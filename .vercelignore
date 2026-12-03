@@ -5,4 +5,5 @@
 # dist/ — it stays in the repo as the LAN installation's server.
 node_modules
 phone-media
+meeting-media
 .git

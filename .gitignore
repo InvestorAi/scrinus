@@ -21,3 +21,6 @@ Thumbs.db
 
 # Phone Companion captures saved by the local server
 phone-media/
+
+# Meeting chat files saved by the local server
+meeting-media/
