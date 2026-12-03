@@ -4,7 +4,12 @@
   "description": "KERYX — Professional AI-Native Church Presentation & Ministry Operating System",
   "scripts": {
     "start": "node server.js",
-    "build": "node scripts/build_standalone.js"
+    "build:bundle": "esbuild src/app.js --bundle --format=esm --outfile=bundle.js",
+    "build": "npm run build:bundle && node scripts/build_standalone.js",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   },
   "keywords": [
     "church-presentation",
