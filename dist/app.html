@@ -21019,6 +21019,270 @@ init_aiStore();
 // src/features/ai/speechEngine.js
 init_aiStore();
 
+// src/features/ai/groqTranscriber.js
+var GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
+var GROQ_WHISPER_MODEL = "whisper-large-v3-turbo";
+var GROQ_CHUNK_MS = 5e3;
+var PROVIDER_KEY = "keryx.transcription.provider";
+var API_KEY_KEY = "keryx.groq.apiKey";
+var TranscriptionSettings = class {
+  /** @returns {'browser'|'groq'} the selected provider ('browser' is the default) */
+  static getProvider() {
+    try {
+      return localStorage.getItem(PROVIDER_KEY) === "groq" ? "groq" : "browser";
+    } catch (e) {
+      return "browser";
+    }
+  }
+  static setProvider(provider) {
+    try {
+      localStorage.setItem(PROVIDER_KEY, provider === "groq" ? "groq" : "browser");
+    } catch (e) {
+    }
+  }
+  static getApiKey() {
+    try {
+      return (localStorage.getItem(API_KEY_KEY) || "").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+  static setApiKey(key) {
+    try {
+      localStorage.setItem(API_KEY_KEY, (key || "").trim());
+    } catch (e) {
+    }
+  }
+  static hasApiKey() {
+    return this.getApiKey().length > 10;
+  }
+};
+function filenameForBlob(blob) {
+  const type = blob && blob.type || "";
+  if (type.includes("mp4")) return "sermon-chunk.mp4";
+  if (type.includes("ogg")) return "sermon-chunk.ogg";
+  if (type.includes("wav")) return "sermon-chunk.wav";
+  if (type.includes("mpeg")) return "sermon-chunk.mp3";
+  return "sermon-chunk.webm";
+}
+var GroqTranscriber = class _GroqTranscriber {
+  /**
+   * @param {object} options
+   * @param {string} options.apiKey operator's Groq API key
+   * @param {(text: string) => void} [options.onFinalText] called with each final transcript segment
+   * @param {(result: object) => void} [options.onError] called once when the session fails fatally
+   * @param {Function} [options.fetchImpl] fetch implementation (injectable for tests)
+   * @param {number} [options.chunkMs] rolling chunk length (default 5000)
+   */
+  constructor(options = {}) {
+    this.apiKey = (options.apiKey || "").trim();
+    this.onFinalText = options.onFinalText || null;
+    this.onError = options.onError || null;
+    this.fetchImpl = options.fetchImpl || null;
+    this.chunkMs = options.chunkMs || GROQ_CHUNK_MS;
+    this.active = false;
+    this.failed = false;
+    this.stopping = false;
+    this.stream = null;
+    this.recorder = null;
+    this.chunks = [];
+    this.chunkTimer = null;
+  }
+  /** Build the multipart form body for one audio chunk. */
+  static buildFormData(blob) {
+    const form = new FormData();
+    form.append("file", blob, filenameForBlob(blob));
+    form.append("model", GROQ_WHISPER_MODEL);
+    form.append("response_format", "json");
+    return form;
+  }
+  /** Build the exact fetch arguments for one transcription request. */
+  static buildRequest(blob, apiKey) {
+    return {
+      url: GROQ_TRANSCRIPTION_URL,
+      options: {
+        method: "POST",
+        headers: { Authorization: `Bearer ${(apiKey || "").trim()}` },
+        body: _GroqTranscriber.buildFormData(blob)
+      }
+    };
+  }
+  /**
+   * Transcribe one audio chunk.
+   * @returns {Promise<{ok:true, text:string} | {ok:false, code:string, message:string, status?:number}>}
+   * Never throws for expected failures and never fabricates text.
+   */
+  static async transcribeBlob(blob, apiKey, fetchImpl) {
+    const key = (apiKey || "").trim();
+    if (!key) {
+      return {
+        ok: false,
+        code: "NO_KEY",
+        message: "No Groq API key is saved. Add your free Groq API key in Settings \u2192 AI & Intelligence to use Groq transcription."
+      };
+    }
+    if (!blob || !blob.size) {
+      return { ok: false, code: "EMPTY_CHUNK", message: "Empty audio chunk." };
+    }
+    const doFetch = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+    if (!doFetch) {
+      return { ok: false, code: "NO_FETCH", message: "No network fetch implementation is available in this browser." };
+    }
+    const { url, options } = _GroqTranscriber.buildRequest(blob, key);
+    let response;
+    try {
+      response = await doFetch(url, options);
+    } catch (err) {
+      return {
+        ok: false,
+        code: "NETWORK_ERROR",
+        message: `Could not reach Groq (${err && err.message || "network error"}). Check the internet connection on this machine.`
+      };
+    }
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const errData = await response.json();
+        if (errData && errData.error && errData.error.message) detail = errData.error.message;
+      } catch (e) {
+      }
+      return {
+        ok: false,
+        code: "API_ERROR",
+        status: response.status,
+        message: `Groq transcription failed: ${detail}`
+      };
+    }
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (e) {
+      return { ok: false, code: "BAD_RESPONSE", message: "Groq returned an unreadable response." };
+    }
+    return { ok: true, text: (data && data.text || "").trim() };
+  }
+  /**
+   * Start rolling-chunk capture on an existing microphone stream.
+   * @param {MediaStream} stream
+   * @returns {boolean} true if capture started
+   */
+  start(stream) {
+    if (this.active) return true;
+    if (typeof MediaRecorder === "undefined") {
+      this.fail({
+        ok: false,
+        code: "UNSUPPORTED",
+        message: "This browser does not support MediaRecorder, which Groq transcription needs to capture audio."
+      });
+      return false;
+    }
+    if (!stream) {
+      this.fail({ ok: false, code: "NO_STREAM", message: "No microphone stream is available for Groq transcription." });
+      return false;
+    }
+    this.stream = stream;
+    this.active = true;
+    this.failed = false;
+    this.stopping = false;
+    this.cycleRecorder();
+    return true;
+  }
+  pickMimeType() {
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
+    for (const candidate of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+      } catch (e) {
+      }
+    }
+    return "";
+  }
+  cycleRecorder() {
+    if (!this.active) return;
+    const mimeType = this.pickMimeType();
+    let recorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
+    } catch (err) {
+      this.fail({ ok: false, code: "RECORDER_ERROR", message: `Could not start audio recording: ${err && err.message || err}` });
+      return;
+    }
+    this.recorder = recorder;
+    this.chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size) this.chunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      const wasStopping = this.stopping;
+      this.stopping = false;
+      const parts = this.chunks;
+      this.chunks = [];
+      if (this.active && !wasStopping) this.cycleRecorder();
+      if (wasStopping || !parts.length) return;
+      const blob = new Blob(parts, { type: recorder.mimeType || mimeType || "audio/webm" });
+      if (blob.size < 1e3) return;
+      const result = await _GroqTranscriber.transcribeBlob(blob, this.apiKey, this.fetchImpl || void 0);
+      if (result.ok) {
+        if (result.text && this.onFinalText) {
+          try {
+            this.onFinalText(result.text);
+          } catch (e) {
+            console.warn("[KERYX Groq] Transcript handler error:", e);
+          }
+        }
+      } else if (result.code !== "EMPTY_CHUNK") {
+        this.fail(result);
+      }
+    };
+    try {
+      recorder.start();
+    } catch (err) {
+      this.fail({ ok: false, code: "RECORDER_ERROR", message: `Could not start audio recording: ${err && err.message || err}` });
+      return;
+    }
+    this.chunkTimer = setTimeout(() => {
+      if (this.recorder && this.recorder.state !== "inactive") {
+        try {
+          this.recorder.stop();
+        } catch (e) {
+        }
+      }
+    }, this.chunkMs);
+  }
+  /** Fatal failure: stop the session and report exactly once. */
+  fail(result) {
+    if (this.failed) return;
+    this.failed = true;
+    this.stop();
+    if (this.onError) {
+      try {
+        this.onError(result);
+      } catch (e) {
+        console.warn("[KERYX Groq] Error handler error:", e);
+      }
+    }
+  }
+  /** Stop capture. The in-flight partial chunk is discarded, not transcribed. */
+  stop() {
+    this.active = false;
+    if (this.chunkTimer) {
+      clearTimeout(this.chunkTimer);
+      this.chunkTimer = null;
+    }
+    if (this.recorder && this.recorder.state !== "inactive") {
+      this.stopping = true;
+      try {
+        this.recorder.stop();
+      } catch (e) {
+        this.stopping = false;
+      }
+    }
+    this.recorder = null;
+    this.stream = null;
+  }
+};
+
 // src/features/ai/localBibleIndex.js
 var BASE_CANONICAL_VERSES = [
   {
@@ -22375,6 +22639,9 @@ var SpeechEngine = class {
     this.vuLevel = 0;
     this.simulatedTimer = null;
     this.deepLaneDebounceTimer = null;
+    this.groq = null;
+    this.micStream = null;
+    this.usingGroq = false;
     this.lastInterimProcessed = "";
     this.isDemoStreaming = false;
     this.demoStreamInterval = null;
@@ -22534,6 +22801,10 @@ var SpeechEngine = class {
     }, 1200);
   }
   async start() {
+    if (TranscriptionSettings.getProvider() === "groq") {
+      const groqStarted = await this.startGroq();
+      if (groqStarted) return;
+    }
     let hasNativeRecognition = false;
     if (this.recognition) {
       try {
@@ -22547,6 +22818,7 @@ var SpeechEngine = class {
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         const source = this.audioContext.createMediaStreamSource(stream);
         this.analyser = this.audioContext.createAnalyser();
@@ -22570,7 +22842,107 @@ var SpeechEngine = class {
       });
     }
   }
+  /**
+   * Groq provider path: capture the microphone with MediaRecorder and send
+   * rolling ~5s chunks to Groq Whisper. Final transcript text enters the
+   * exact same pipeline as browser-engine finals (handleFinalTranscript).
+   * @returns {Promise<boolean>} true if Groq capture is running
+   */
+  async startGroq() {
+    const apiKey = TranscriptionSettings.getApiKey();
+    if (!apiKey) {
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "Groq API Key Needed",
+        message: "Groq transcription is selected, but no Groq API key is saved. Add your free Groq API key in Settings \u2192 AI & Intelligence. Listening with the browser speech engine for now."
+      });
+      return false;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "Groq Transcription Unavailable",
+        message: "This browser cannot record microphone audio for Groq transcription. Listening with the browser speech engine for now."
+      });
+      return false;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      eventBus.emit("toast:notify", {
+        type: "danger",
+        title: "Microphone Access Denied",
+        message: "Groq transcription needs microphone permission. Allow microphone access and try again."
+      });
+      return false;
+    }
+    this.micStream = stream;
+    try {
+      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = this.audioContext.createMediaStreamSource(stream);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 64;
+      source.connect(this.analyser);
+      this.startVUPolling();
+    } catch (e) {
+      console.warn("[KERYX Speech] VU analyser notice:", e.message);
+    }
+    this.groq = new GroqTranscriber({
+      apiKey,
+      onFinalText: (text) => {
+        this.handleFinalTranscript(text, void 0, performance.now());
+      },
+      onError: (result) => this.handleGroqError(result)
+    });
+    const started2 = this.groq.start(stream);
+    this.usingGroq = started2;
+    if (started2) {
+      eventBus.emit("toast:notify", {
+        type: "success",
+        title: "Groq Whisper Listening",
+        message: "Sermon audio is being transcribed by Groq Whisper in short chunks."
+      });
+    }
+    return started2;
+  }
+  /**
+   * A Groq session failed fatally (bad key, API error, network down).
+   * Tell the operator plainly and fall back to the browser speech engine
+   * so the service is never left without transcription in silence.
+   */
+  handleGroqError(result) {
+    const detail = result && result.message || "Groq transcription stopped unexpectedly.";
+    this.groq = null;
+    this.usingGroq = false;
+    if (!aiStore.isListening) return;
+    eventBus.emit("toast:notify", {
+      type: "danger",
+      title: "Groq Transcription Stopped",
+      message: `${detail} Switching to the browser speech engine.`
+    });
+    if (this.recognition) {
+      try {
+        this.recognition.start();
+      } catch (e) {
+      }
+    } else {
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "Microphone / Web Speech Notice",
+        message: "Web Speech API is supported on Google Chrome, Edge, and Chromium browsers. Ensure microphone permissions are allowed."
+      });
+    }
+  }
   stop() {
+    if (this.groq) {
+      try {
+        this.groq.stop();
+      } catch (e) {
+      }
+      this.groq = null;
+    }
+    this.usingGroq = false;
     if (this.recognition) {
       try {
         this.recognition.stop();
@@ -22583,6 +22955,13 @@ var SpeechEngine = class {
       } catch (e) {
       }
       this.audioContext = null;
+    }
+    if (this.micStream) {
+      try {
+        this.micStream.getTracks().forEach((track) => track.stop());
+      } catch (e) {
+      }
+      this.micStream = null;
     }
     if (this.simulatedTimer) {
       clearInterval(this.simulatedTimer);
@@ -24646,6 +25025,7 @@ var SettingsView = class {
   static render() {
     const { church, currentUser, offlineMode } = appStore.getState();
     const { autopilotMode, autoApproveThreshold, reviewThreshold } = aiStore.getState();
+    const transcriptionProvider = TranscriptionSettings.getProvider();
     return `
       <section class="page settings-page">
         <div class="page-heading">
@@ -25015,10 +25395,10 @@ var SettingsView = class {
                     <option value="Manual" ${autopilotMode === "Manual" ? "selected" : ""}>Manual (AI suggestions disabled)</option>
                   </select>
                 </label>
-                <label>Speech Recognition Engine
+                <label>Speech Transcription Provider
                   <select id="set-ai-engine">
-                    <option selected>WebSpeech API + Local Keyword Heuristics (Zero-Latency)</option>
-                    <option>Offline Local Whisper-Tiny Model</option>
+                    <option value="browser" ${transcriptionProvider === "browser" ? "selected" : ""}>Browser built-in (Web Speech API)</option>
+                    <option value="groq" ${transcriptionProvider === "groq" ? "selected" : ""}>Groq Whisper (cloud \u2014 your own free Groq key)</option>
                   </select>
                 </label>
                 <label>Live Translation Language Pair
@@ -25074,6 +25454,40 @@ var SettingsView = class {
                     </select>
                   </label>
                 </div>
+              </div>
+
+              <!-- Groq Whisper Transcription Settings -->
+              <div class="settings-groq-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
+                      <span>\u{1F399}</span> Groq Whisper Transcription
+                    </strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
+                      Optional speech-to-text provider. Select "Groq Whisper" as the Speech Transcription Provider above, add your own free Groq API key, and sermon audio is transcribed by Groq's Whisper model in short chunks \u2014 in any browser, not just Chrome.
+                    </small>
+                  </div>
+                  <span id="groq-status-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? "online" : "standby"}">
+                    ${TranscriptionSettings.hasApiKey() ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key"}
+                  </span>
+                </div>
+
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">Groq API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="set-groq-api-key" value="${TranscriptionSettings.getApiKey()}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
+                      <button class="secondary-button" id="btn-toggle-groq-key-vis" type="button">Show</button>
+                      <button class="primary-button" id="btn-save-groq-key" type="button">Save Key</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">
+                      Get a free API key at <a href="https://console.groq.com/" target="_blank" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in local storage on this machine only.
+                    </small>
+                  </label>
+                </div>
+
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
+                  With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.
+                </p>
               </div>
 
               <div class="setting-toggle-row" style="margin-top:20px;">
@@ -25333,6 +25747,14 @@ var SettingsView = class {
       if (geminiModel) {
         GeminiClient.setModel(geminiModel);
       }
+      const transcriptionProviderValue = container.querySelector("#set-ai-engine")?.value;
+      if (transcriptionProviderValue) {
+        TranscriptionSettings.setProvider(transcriptionProviderValue);
+      }
+      const groqKey = container.querySelector("#set-groq-api-key")?.value;
+      if (groqKey !== void 0) {
+        TranscriptionSettings.setApiKey(groqKey);
+      }
       const current = appStore.getState().church;
       const updatedChurch = {
         ...current,
@@ -25389,6 +25811,33 @@ var SettingsView = class {
       } else {
         eventBus.emit("toast:notify", { type: "danger", title: "Connection Failed", message: result.message });
       }
+    });
+    const groqKeyInput = container.querySelector("#set-groq-api-key");
+    const groqVisBtn = container.querySelector("#btn-toggle-groq-key-vis");
+    const groqSaveBtn = container.querySelector("#btn-save-groq-key");
+    const groqStatusPill = container.querySelector("#groq-status-pill");
+    groqVisBtn?.addEventListener("click", () => {
+      if (groqKeyInput.type === "password") {
+        groqKeyInput.type = "text";
+        groqVisBtn.textContent = "Hide";
+      } else {
+        groqKeyInput.type = "password";
+        groqVisBtn.textContent = "Show";
+      }
+    });
+    groqSaveBtn?.addEventListener("click", () => {
+      const key = groqKeyInput?.value?.trim() || "";
+      TranscriptionSettings.setApiKey(key);
+      if (groqStatusPill) {
+        const saved = TranscriptionSettings.hasApiKey();
+        groqStatusPill.className = `status-pill ${saved ? "online" : "standby"}`;
+        groqStatusPill.textContent = saved ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key";
+      }
+      eventBus.emit("toast:notify", {
+        type: key ? "success" : "info",
+        title: key ? "Groq Key Saved \u2713" : "Groq Key Cleared",
+        message: key ? "Groq Whisper will be used whenever it is selected as the transcription provider." : "No Groq key is saved. Groq transcription will ask for a key before it can start."
+      });
     });
     container.querySelector("#set-btn-export-backup")?.addEventListener("click", async () => {
       try {

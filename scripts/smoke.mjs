@@ -91,6 +91,8 @@ try {
   check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
   check('GET /styles.css', (await get('/styles.css')).status === 200);
+  check('app ships the Groq transcription provider', appPage.body.includes('api.groq.com') && appPage.body.includes('whisper-large-v3-turbo'));
+  check('app ships the transcription provider settings', appPage.body.includes('keryx.groq.apiKey') && appPage.body.includes('keryx.transcription.provider'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/README.md', '/scripts/build_standalone.js']) {
