@@ -743,6 +743,11 @@ var SEED_PRESENTATION = {
 // src/database/db.js
 var DB_NAME = "keryx_church_os_db";
 var FALLBACK_KEY_PREFIX = "keryx.store.";
+var REFERENCE_TABLES = /* @__PURE__ */ new Set([TABLE_NAMES.BIBLE_TRANSLATIONS, TABLE_NAMES.BIBLE_VERSES]);
+var REFERENCE_SEEDS = {
+  [TABLE_NAMES.BIBLE_TRANSLATIONS]: SEED_BIBLES,
+  [TABLE_NAMES.BIBLE_VERSES]: SEED_VERSES
+};
 var DatabaseAdapter = class {
   constructor() {
     this.db = null;
@@ -786,6 +791,12 @@ var DatabaseAdapter = class {
         };
       });
       await this._seedIndexedDBIfEmpty();
+      for (const tableName of REFERENCE_TABLES) {
+        try {
+          localStorage.removeItem(FALLBACK_KEY_PREFIX + tableName);
+        } catch (e) {
+        }
+      }
       this.initialized = true;
       return this;
     } catch (err) {
@@ -821,10 +832,8 @@ var DatabaseAdapter = class {
     }
   }
   _seedLocalStorageIfEmpty() {
-    const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.BIBLE_VERSES;
+    const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS;
     if (!localStorage.getItem(key)) {
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.BIBLE_TRANSLATIONS, JSON.stringify(SEED_BIBLES));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.BIBLE_VERSES, JSON.stringify(SEED_VERSES));
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.CUSTOM_SCRIPTURES, JSON.stringify(SEED_CUSTOM_SCRIPTURES));
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SERVICE_ITEMS, JSON.stringify(SEED_SERVICE_ITEMS));
@@ -836,7 +845,9 @@ var DatabaseAdapter = class {
   async getAll(tableName) {
     if (!this.db) {
       const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
-      return raw ? JSON.parse(raw) : [];
+      if (raw) return JSON.parse(raw);
+      if (REFERENCE_TABLES.has(tableName)) return [...REFERENCE_SEEDS[tableName]];
+      return [];
     }
     return new Promise((resolve, reject) => {
       try {
@@ -847,7 +858,9 @@ var DatabaseAdapter = class {
         request.onerror = () => reject(request.error);
       } catch (e) {
         const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
-        resolve(raw ? JSON.parse(raw) : []);
+        if (raw) resolve(JSON.parse(raw));
+        else if (REFERENCE_TABLES.has(tableName)) resolve([...REFERENCE_SEEDS[tableName]]);
+        else resolve([]);
       }
     });
   }
@@ -872,17 +885,19 @@ var DatabaseAdapter = class {
     if (!item.id) {
       item.id = "keryx_" + Math.random().toString(36).substr(2, 9) + "_" + Date.now();
     }
-    try {
-      const items = await this.getAll(tableName);
-      const index = items.findIndex((i) => i.id === item.id);
-      if (index >= 0) {
-        items[index] = item;
-      } else {
-        items.push(item);
+    if (!REFERENCE_TABLES.has(tableName)) {
+      try {
+        const items = await this.getAll(tableName);
+        const index = items.findIndex((i) => i.id === item.id);
+        if (index >= 0) {
+          items[index] = item;
+        } else {
+          items.push(item);
+        }
+        localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
+      } catch (err) {
+        console.warn("[KERYX DB Cache Warn]", err);
       }
-      localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
-    } catch (err) {
-      console.warn("[KERYX DB Cache Warn]", err);
     }
     if (!this.db) return item;
     return new Promise((resolve, reject) => {
@@ -904,12 +919,14 @@ var DatabaseAdapter = class {
     return this.set(tableName, updated);
   }
   async delete(tableName, id) {
-    try {
-      const items = await this.getAll(tableName);
-      const filtered = items.filter((i) => i.id !== id);
-      localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
-    } catch (err) {
-      console.warn("[KERYX DB Delete Cache Warn]", err);
+    if (!REFERENCE_TABLES.has(tableName)) {
+      try {
+        const items = await this.getAll(tableName);
+        const filtered = items.filter((i) => i.id !== id);
+        localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
+      } catch (err) {
+        console.warn("[KERYX DB Delete Cache Warn]", err);
+      }
     }
     if (!this.db) return true;
     return new Promise((resolve, reject) => {

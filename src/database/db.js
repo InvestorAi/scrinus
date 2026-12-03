@@ -17,6 +17,17 @@ import {
 const DB_NAME = 'keryx_church_os_db';
 const FALLBACK_KEY_PREFIX = 'keryx.store.';
 
+// Pure reference data: read-only everywhere in the app (verified — nothing
+// writes to these tables; custom scriptures live in their own table). They
+// are therefore never mirrored into localStorage: the canonical copies are
+// IndexedDB and the in-memory SEED_* constants, which keeps the localStorage
+// cache small and clear of quota pressure. (Audit 2026-12-03, B6.)
+const REFERENCE_TABLES = new Set([TABLE_NAMES.BIBLE_TRANSLATIONS, TABLE_NAMES.BIBLE_VERSES]);
+const REFERENCE_SEEDS = {
+  [TABLE_NAMES.BIBLE_TRANSLATIONS]: SEED_BIBLES,
+  [TABLE_NAMES.BIBLE_VERSES]: SEED_VERSES
+};
+
 class DatabaseAdapter {
   constructor() {
     this.db = null;
@@ -68,6 +79,15 @@ class DatabaseAdapter {
       });
 
       await this._seedIndexedDBIfEmpty();
+      // Drop stale localStorage mirrors of the reference tables from older
+      // versions — the data is immutable seed content, safe to regenerate.
+      for (const tableName of REFERENCE_TABLES) {
+        try {
+          localStorage.removeItem(FALLBACK_KEY_PREFIX + tableName);
+        } catch (e) {
+          /* storage unavailable — nothing to clean */
+        }
+      }
       this.initialized = true;
       return this;
     } catch (err) {
@@ -106,10 +126,10 @@ class DatabaseAdapter {
   }
 
   _seedLocalStorageIfEmpty() {
-    const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.BIBLE_VERSES;
+    const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS;
     if (!localStorage.getItem(key)) {
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.BIBLE_TRANSLATIONS, JSON.stringify(SEED_BIBLES));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.BIBLE_VERSES, JSON.stringify(SEED_VERSES));
+      // Reference tables (Bibles, verses) are intentionally NOT persisted
+      // here — getAll serves them from the in-memory seeds. (B6)
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.CUSTOM_SCRIPTURES, JSON.stringify(SEED_CUSTOM_SCRIPTURES));
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SERVICE_ITEMS, JSON.stringify(SEED_SERVICE_ITEMS));
@@ -122,7 +142,10 @@ class DatabaseAdapter {
   async getAll(tableName) {
     if (!this.db) {
       const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
-      return raw ? JSON.parse(raw) : [];
+      if (raw) return JSON.parse(raw);
+      // Reference data is served from the in-memory seeds in fallback mode.
+      if (REFERENCE_TABLES.has(tableName)) return [...REFERENCE_SEEDS[tableName]];
+      return [];
     }
 
     return new Promise((resolve, reject) => {
@@ -135,7 +158,9 @@ class DatabaseAdapter {
       } catch (e) {
         // Fallback
         const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
-        resolve(raw ? JSON.parse(raw) : []);
+        if (raw) resolve(JSON.parse(raw));
+        else if (REFERENCE_TABLES.has(tableName)) resolve([...REFERENCE_SEEDS[tableName]]);
+        else resolve([]);
       }
     });
   }
@@ -164,18 +189,21 @@ class DatabaseAdapter {
       item.id = 'keryx_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
     }
 
-    // Always update localStorage as immediate synchronous cache
-    try {
-      const items = await this.getAll(tableName);
-      const index = items.findIndex((i) => i.id === item.id);
-      if (index >= 0) {
-        items[index] = item;
-      } else {
-        items.push(item);
+    // Always update localStorage as immediate synchronous cache — except
+    // reference tables, which are never mirrored. (B6)
+    if (!REFERENCE_TABLES.has(tableName)) {
+      try {
+        const items = await this.getAll(tableName);
+        const index = items.findIndex((i) => i.id === item.id);
+        if (index >= 0) {
+          items[index] = item;
+        } else {
+          items.push(item);
+        }
+        localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
+      } catch (err) {
+        console.warn('[KERYX DB Cache Warn]', err);
       }
-      localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
-    } catch (err) {
-      console.warn('[KERYX DB Cache Warn]', err);
     }
 
     if (!this.db) return item;
@@ -201,12 +229,14 @@ class DatabaseAdapter {
   }
 
   async delete(tableName, id) {
-    try {
-      const items = await this.getAll(tableName);
-      const filtered = items.filter((i) => i.id !== id);
-      localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
-    } catch (err) {
-      console.warn('[KERYX DB Delete Cache Warn]', err);
+    if (!REFERENCE_TABLES.has(tableName)) {
+      try {
+        const items = await this.getAll(tableName);
+        const filtered = items.filter((i) => i.id !== id);
+        localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
+      } catch (err) {
+        console.warn('[KERYX DB Delete Cache Warn]', err);
+      }
     }
 
     if (!this.db) return true;
