@@ -1,114 +1,250 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="theme-color" content="#080710" />
-<title>SCRINUS — AI Church Presentation & Ministry OS</title>
+<title>SCRINUS — The Pastor Speaks the Verse. The Screen Shows It.</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
-<meta name="description" content="SCRINUS runs the church service on the big screen — live presentation, offline Bible, lyrics, sermon listening with AI scripture detection — and gathers the church in video meetings anyone can join by link or QR, from anywhere." />
+<meta name="description" content="SCRINUS listens to the sermon and surfaces the scripture as it is spoken. One console runs verses, lyrics, media and the whole service — and gathers the church in meetings anyone can join by link or QR. Present • Meet • Worship." />
+<script>
+  /* Theme + JS flag, set before first paint: saved choice wins, then the
+     visitor's OS preference, then dark (the product's home theme). */
+  (function () {
+    var root = document.documentElement;
+    root.classList.add('js');
+    var t = 'dark';
+    try {
+      t = localStorage.getItem('scrinus.landing.theme') ||
+        ((window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark');
+    } catch (e) { /* storage unavailable — stay dark */ }
+    root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+  })();
+</script>
 <style>
-  /* SCRINUS landing — design system (shared with the console):
-     Palette: --bg #080710, --bg2 #0d0b1e, --panel #12101f, --panel2 #17142b,
-       --line rgba(167,139,250,.18), --text #f1f0fb, --muted #a49fc4,
-       --muted2 #7d789e, --brand #8b5cf6, --brand2 #6366f1, --accent #a78bfa,
-       --live #df654e (live/danger accent).
+  /* SCRINUS landing — design system.
+     Dark is the home theme (ink/violet, leaning into the logo's blue→purple
+     gradient); the light theme is a designed counterpart — pale surfaces,
+     navy text, the same gradient accents, and the navy-wordmark lockup.
      Type: display 'Plus Jakarta Sans', body 'Inter' — named first so a
-       locally available copy wins, with system fallbacks; the page loads
-       NO external assets, so it renders instantly and works offline.
-     Logo: the SCRINUS identity (gradient S ribbon + wordmark) ships as
-       PNG assets under /assets/ — white lockup in the header and hero,
-       the mark alone in the footer, the app icon as favicon. */
+     locally available copy wins, with system fallbacks; the page loads NO
+     external assets (the /assets/*.png logo files are the only requests),
+     so it renders instantly and works offline.
+     Logo: white lockup on dark surfaces, navy lockup (transparent PNG) on
+     light, the mark alone in the footer, the app icon as favicon. */
   :root{
-    --bg:#080710; --bg2:#0d0b1e; --panel:#12101f; --panel2:#17142b;
-    --line:rgba(167,139,250,.18); --text:#f1f0fb; --muted:#a49fc4; --muted2:#7d789e;
+    --bg:#080710; --bg2:#0c0a1c; --panel:#12101f; --panel2:#17142b;
+    --line:rgba(167,139,250,.18); --text:#f1f0fb; --muted:#a9a4c8; --muted2:#7d789e;
     --brand:#8b5cf6; --brand2:#6366f1; --accent:#a78bfa; --live:#df654e;
+    --g1:#38b6ff; --g2:#7c5cff; --g3:#b45cff;
+    --header-bg:rgba(8,7,16,.82); --input-bg:#0b0a18;
+    --shadow:0 24px 60px rgba(0,0,0,.45); --card-shadow:0 12px 30px rgba(0,0,0,.28);
+    --glass:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
+    --beam-op:.55; --beam-blend:screen;
     --radius:16px; --maxw:1140px;
     --font-display:'Plus Jakarta Sans','Avenir Next','Segoe UI',system-ui,-apple-system,sans-serif;
     --font-body:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
   }
+  :root[data-theme="light"]{
+    --bg:#f3f4fa; --bg2:#e9ebf7; --panel:#ffffff; --panel2:#f6f7fc;
+    --line:rgba(35,30,90,.14); --text:#141233; --muted:#4e4c6d; --muted2:#83819c;
+    --accent:#6d4bd8;
+    --header-bg:rgba(243,244,250,.86); --input-bg:#ffffff;
+    --shadow:0 24px 50px rgba(35,30,90,.16); --card-shadow:0 12px 28px rgba(35,30,90,.09);
+    --glass:linear-gradient(180deg,#ffffff,#fbfbfe);
+    --beam-op:.16; --beam-blend:normal;
+  }
   *{box-sizing:border-box;margin:0;padding:0}
   html{scroll-behavior:smooth}
-  body{background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.6;-webkit-font-smoothing:antialiased}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
   h1,h2,h3,.wordmark{font-family:var(--font-display)}
   a{color:inherit}
   .wrap{max-width:var(--maxw);margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+  body,header,footer,section,.card,.step,.join-panel,.note-strip,.ai-panel,.theme-toggle,.join-form input,.marquee{
+    transition:background-color .45s ease,color .45s ease,border-color .45s ease,box-shadow .45s ease}
 
   /* Header */
-  header{position:sticky;top:0;z-index:50;background:rgba(8,7,16,.85);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  header{position:sticky;top:0;z-index:60;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
   .nav{display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
-  /* Brand lockup: the SCRINUS logo image (mark + wordmark + tagline). */
   .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
+  .logo-light{display:none}
+  :root[data-theme="light"] .logo-light{display:block}
+  :root[data-theme="light"] .logo-dark{display:none}
   .nav-links{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
   .nav-links a{color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500}
   .nav-links a:hover{color:var(--text)}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:12px;padding:12px 22px;font-weight:600;font-size:15.5px;font-family:var(--font-display);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .15s ease, box-shadow .15s ease, background .15s ease;background:none;color:var(--text)}
-  .btn:hover{transform:translateY(-1px)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:12px;padding:12px 22px;font-weight:600;font-size:15.5px;font-family:var(--font-display);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .18s ease, box-shadow .18s ease, background-color .3s ease, border-color .3s ease, color .3s ease;background:none;color:var(--text)}
+  .btn:hover{transform:translateY(-2px)}
+  .btn:active{transform:translateY(0)}
   .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .btn-primary{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 10px 28px rgba(99,102,241,.35)}
+  .btn-primary{background:linear-gradient(120deg,#2596ff,var(--g2) 60%,#a855f7);color:#fff;box-shadow:0 10px 28px rgba(99,102,241,.35)}
+  .btn-primary:hover{box-shadow:0 16px 36px rgba(99,102,241,.45)}
   .btn-meet{background:rgba(139,92,246,.10);border-color:rgba(167,139,250,.45);color:var(--text)}
   .btn-meet:hover{background:rgba(139,92,246,.18)}
   .btn-sm{padding:9px 17px;font-size:14px;border-radius:11px}
   .btn svg{flex:none}
+  /* Theme toggle */
+  .theme-toggle{margin-left:4px;width:40px;height:40px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:var(--text);cursor:pointer}
+  .theme-toggle:hover{transform:translateY(-1px);border-color:var(--accent)}
+  .theme-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .theme-toggle .icon-sun{display:none}
+  :root[data-theme="light"] .theme-toggle .icon-sun{display:block}
+  :root[data-theme="light"] .theme-toggle .icon-moon{display:none}
 
   /* Hero */
-  .hero{padding:clamp(54px,8vw,96px) 0 clamp(46px,6vw,72px);background:
-    radial-gradient(760px 400px at 16% -80px, rgba(139,92,246,.30), transparent 65%),
-    radial-gradient(640px 360px at 90% -20px, rgba(99,102,241,.20), transparent 60%), var(--bg);
-    border-bottom:1px solid var(--line)}
-  .hero-mark{margin-bottom:26px}
-  .hero-mark .logo-lockup{width:min(430px,82vw);height:auto;display:block;filter:drop-shadow(0 18px 42px rgba(56,130,246,.30))}
-  .hero h1{font-size:clamp(36px,5.4vw,60px);line-height:1.07;font-weight:800;letter-spacing:-.01em;margin-top:14px;max-width:17em}
-  .hero h1 .grad{background:linear-gradient(92deg,var(--accent),#818cf8);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero p.lede{margin:20px 0 30px;font-size:clamp(16px,1.7vw,19px);color:var(--muted);max-width:38rem}
-  .hero-cta{display:flex;gap:14px;flex-wrap:wrap}
+  .hero{position:relative;padding:clamp(54px,7vw,92px) 0 clamp(52px,6vw,76px);overflow:hidden;border-bottom:1px solid var(--line);
+    background:
+    radial-gradient(820px 420px at 14% -90px, rgba(56,150,255,.28), transparent 65%),
+    radial-gradient(700px 400px at 88% -30px, rgba(139,92,246,.26), transparent 62%),
+    radial-gradient(560px 380px at 55% 115%, rgba(180,92,255,.12), transparent 65%), var(--bg)}
+  :root[data-theme="light"] .hero{background:
+    radial-gradient(820px 420px at 14% -90px, rgba(56,150,255,.20), transparent 65%),
+    radial-gradient(700px 400px at 88% -30px, rgba(139,92,246,.16), transparent 62%),
+    radial-gradient(560px 380px at 55% 115%, rgba(180,92,255,.10), transparent 65%), var(--bg)}
+  .hero-inner{position:relative;z-index:2}
+  .hero-grid{display:grid;grid-template-columns:1.04fr .96fr;gap:clamp(30px,4.5vw,58px);align-items:center}
+  /* Light beams — soft volumetric-style rays from above the screen side */
+  .beams{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;opacity:var(--beam-op);mix-blend-mode:var(--beam-blend)}
+  .beam{position:absolute;top:-32%;height:135%;width:300px;
+    background:linear-gradient(180deg,rgba(160,200,255,.34),rgba(139,92,246,.12) 52%,transparent 82%);
+    clip-path:polygon(43% 0,57% 0,100% 100%,0 100%);filter:blur(16px);transform-origin:50% 0;
+    transform:rotate(var(--r));animation:beamSway 15s ease-in-out infinite alternate}
+  .beam.b1{left:56%;--r:13deg}
+  .beam.b2{left:70%;--r:-9deg;width:210px;animation-duration:19s;animation-delay:-6s;opacity:.75}
+  .beam.b3{left:38%;--r:22deg;width:170px;animation-duration:22s;animation-delay:-11s;opacity:.55}
+  @keyframes beamSway{from{transform:rotate(calc(var(--r) - 2.6deg))}to{transform:rotate(calc(var(--r) + 2.6deg))}}
+  .orb{position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0}
+  .orb.o1{width:340px;height:340px;left:-110px;top:32%;background:rgba(56,150,255,.20);animation:orbFloat 17s ease-in-out infinite alternate}
+  .orb.o2{width:300px;height:300px;right:-90px;top:-70px;background:rgba(168,85,247,.18);animation:orbFloat 21s ease-in-out infinite alternate-reverse}
+  @keyframes orbFloat{from{transform:translate3d(0,0,0)}to{transform:translate3d(26px,34px,0)}}
+  .hero-mark{margin-bottom:24px}
+  .hero-mark .logo-lockup{width:min(350px,76vw);height:auto;display:block;filter:drop-shadow(0 16px 38px rgba(56,130,246,.28))}
+  /* Kinetic headline entrance — lines rise in sequence on load */
+  .hero h1{font-size:clamp(38px,5.6vw,64px);line-height:1.06;font-weight:800;letter-spacing:-.015em;max-width:12.5em}
+  .h-line{display:block;overflow:hidden;padding-bottom:.09em;margin-bottom:-.09em}
+  .h-line>span{display:inline-block;animation:lineRise .95s cubic-bezier(.19,.7,.22,1) both}
+  .h-line:nth-child(2)>span{animation-delay:.14s}
+  @keyframes lineRise{from{opacity:0;transform:translateY(58px) rotate(1.2deg)}to{opacity:1;transform:none}}
+  .grad{background:linear-gradient(92deg,var(--g1),var(--g2) 55%,var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
+  /* Rotating word in the headline */
+  .rotator{display:inline-block;position:relative;vertical-align:bottom;transition:opacity .32s ease,transform .32s ease}
+  .rotator.flip{opacity:0;transform:translateY(10px)}
+  .hero p.lede{margin:20px 0 28px;font-size:clamp(16px,1.7vw,19px);color:var(--muted);max-width:36rem;animation:fadeUp 1s .3s cubic-bezier(.19,.7,.22,1) both}
+  .hero-cta{display:flex;gap:14px;flex-wrap:wrap;animation:fadeUp 1s .44s cubic-bezier(.19,.7,.22,1) both}
   .hero-cta .btn{padding:15px 28px;font-size:16.5px;border-radius:13px}
-  .hero-note{margin-top:16px;font-size:13.5px;color:var(--muted2)}
+  .hero-note{margin-top:16px;font-size:13.5px;color:var(--muted2);max-width:34rem;animation:fadeUp 1s .56s cubic-bezier(.19,.7,.22,1) both}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+
+  /* The hero "live screen" mock — cycles verse / lyric / welcome slides */
+  .screen-wrap{position:relative}
+  .screen{position:relative;border-radius:20px;padding:14px 14px 16px;
+    background:linear-gradient(165deg,#1b1836,#0d0b1e 60%);border:1px solid rgba(167,139,250,.35);
+    box-shadow:0 34px 80px rgba(2,0,16,.55),0 0 0 1px rgba(0,0,0,.35),0 0 90px rgba(124,92,255,.22)}
+  .screen::after{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;
+    background:linear-gradient(115deg,rgba(255,255,255,.09),transparent 42%)}
+  .screen-bar{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:11.5px;font-weight:700;letter-spacing:.16em;color:#cdc8ee;padding:2px 4px 12px}
+  .live-dot{width:8px;height:8px;border-radius:50%;background:#ff5a47;box-shadow:0 0 0 0 rgba(255,90,71,.55);animation:livePulse 1.8s ease-out infinite}
+  @keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(255,90,71,.5)}70%{box-shadow:0 0 0 9px rgba(255,90,71,0)}100%{box-shadow:0 0 0 0 rgba(255,90,71,0)}}
+  .screen-bar .bar-title{margin-left:2px;color:#8f89b8;letter-spacing:.1em;font-weight:600}
+  .screen-bar img{margin-left:auto;height:18px;width:auto}
+  .slides{position:relative;aspect-ratio:16/9.4;border-radius:12px;overflow:hidden;background:radial-gradient(120% 130% at 50% 0%,#241f4d,#100d24 70%)}
+  .slide{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:26px 30px;opacity:0;transform:scale(1.035);transition:opacity .85s ease,transform .85s ease;pointer-events:none}
+  .slide.active{opacity:1;transform:none;pointer-events:auto}
+  .slide .s-ref{font-family:var(--font-display);font-weight:700;font-size:13px;letter-spacing:.22em;color:#9ecbff;text-transform:uppercase}
+  .slide .s-text{font-family:var(--font-display);font-weight:700;font-size:clamp(19px,2.3vw,27px);line-height:1.32;color:#f4f2ff;max-width:22em}
+  .slide .s-big{font-family:var(--font-display);font-weight:800;font-size:clamp(24px,3vw,36px);color:#f4f2ff}
+  .slide .s-sub{color:#b9b4dd;font-size:clamp(14px,1.6vw,17px)}
+  .chip{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:#d9d4ff;background:rgba(139,92,246,.20);border:1px solid rgba(167,139,250,.45);border-radius:999px;padding:5px 12px}
+  .chip .dot{width:6px;height:6px;border-radius:50%;background:var(--g1)}
+  .screen-dots{display:flex;gap:7px;justify-content:center;padding-top:13px}
+  .screen-dots button{width:22px;height:5px;border-radius:99px;border:0;background:rgba(167,139,250,.30);cursor:pointer;padding:0;transition:background .3s ease,width .3s ease}
+  .screen-dots button.active{background:linear-gradient(90deg,var(--g1),var(--g2));width:34px}
+  .screen-caption{margin-top:14px;text-align:center;color:var(--muted2);font-size:13.5px}
 
   /* Join panel */
-  .join-panel{margin-top:26px;max-width:620px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
-  .js .join-panel{display:none}
-  .js .join-panel.open{display:block}
+  .join-panel{margin-top:26px;max-width:620px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);
+    transition:opacity .45s ease,transform .45s ease,max-height .5s ease,margin .45s ease,padding .45s ease,background-color .45s ease,border-color .45s ease}
+  .js .join-panel{opacity:0;transform:translateY(-10px) scale(.995);max-height:0;overflow:hidden;padding-top:0;padding-bottom:0;margin-top:0;border-width:0;pointer-events:none}
+  .js .join-panel.open{opacity:1;transform:none;max-height:520px;padding:22px;margin-top:26px;border-width:1px;pointer-events:auto}
   .join-panel h2{font-size:19px;font-weight:800;margin-bottom:6px}
   .join-panel p{color:var(--muted);font-size:14.5px;margin-bottom:16px}
   .join-form{display:flex;gap:10px;flex-wrap:wrap}
-  .join-form input{flex:1 1 200px;background:#0b0a18;border:1px solid var(--line);border-radius:11px;color:var(--text);font-size:17px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;padding:12px 15px;font-family:var(--font-display)}
+  .join-form input{flex:1 1 200px;background:var(--input-bg);border:1px solid var(--line);border-radius:11px;color:var(--text);font-size:17px;font-weight:600;letter-spacing:.18em;text-transform:uppercase;padding:12px 15px;font-family:var(--font-display)}
   .join-form input::placeholder{color:var(--muted2);letter-spacing:.04em;text-transform:none;font-weight:500}
   .join-form input:focus{outline:2px solid var(--brand);outline-offset:1px}
   .join-error{display:none;color:#fda4af;font-size:13.5px;margin-top:10px}
+  :root[data-theme="light"] .join-error{color:#be123c}
   .join-error.show{display:block}
   .join-alt{margin-top:14px;font-size:13.5px;color:var(--muted2)}
   .join-alt a{color:var(--accent);text-decoration:none;font-weight:600}
   .join-alt a:hover{text-decoration:underline}
 
+  /* Marquee — a slow river of capabilities under the hero */
+  .marquee{border-bottom:1px solid var(--line);background:var(--bg2);overflow:hidden;padding:15px 0;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+  .marquee-track{display:flex;gap:0;width:max-content;animation:marquee 46s linear infinite}
+  .marquee:hover .marquee-track{animation-play-state:paused}
+  .marquee-track span{font-family:var(--font-display);font-size:13.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);white-space:nowrap;padding:0 18px}
+  .marquee-track span i{font-style:normal;color:var(--g2);padding-right:36px}
+  @keyframes marquee{to{transform:translateX(-50%)}}
+
   /* Sections */
-  section{padding:clamp(52px,8vw,88px) 0}
+  section{padding:clamp(56px,8vw,92px) 0}
   section.alt{background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
   .sec-head{max-width:46rem;margin-bottom:clamp(28px,4vw,44px)}
   .kicker{font-size:12px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:12px}
   .sec-head h2{font-size:clamp(27px,3.6vw,40px);font-weight:800;line-height:1.14}
   .sec-head p{margin-top:12px;color:var(--muted);font-size:16.5px}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .card{position:relative;background:var(--glass);background-color:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--card-shadow);
+    transition:transform .3s ease,box-shadow .3s ease,border-color .3s ease,background-color .45s ease;will-change:transform}
+  .card:hover{transform:translateY(-5px);border-color:rgba(167,139,250,.5);box-shadow:0 22px 44px rgba(60,40,160,.28)}
   .card .tag{font-size:11px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
   .card h3{font-size:17px;font-weight:700;margin-bottom:7px}
   .card p{color:var(--muted);font-size:15px}
   .note-strip{margin-top:22px;border:1px solid var(--line);border-radius:var(--radius);padding:18px 22px;background:rgba(139,92,246,.06);color:var(--muted);font-size:14.5px}
   .note-strip strong{color:var(--text)}
 
+  /* AI spotlight panel */
+  .ai-panel{position:relative;overflow:hidden;border:1px solid rgba(167,139,250,.4);border-radius:24px;padding:clamp(26px,4.5vw,48px);
+    background:linear-gradient(135deg,rgba(56,150,255,.15),rgba(139,92,246,.16) 55%,rgba(200,100,255,.10)),var(--panel);box-shadow:var(--shadow)}
+  .ai-panel::before{content:"";position:absolute;width:420px;height:420px;right:-140px;top:-180px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(124,92,255,.35),transparent 65%);filter:blur(10px)}
+  .ai-panel h2{font-size:clamp(26px,3.6vw,40px);font-weight:800;line-height:1.14;max-width:16em;position:relative}
+  .ai-panel .lead{margin-top:14px;color:var(--muted);font-size:16.5px;max-width:42rem;position:relative}
+  .ai-panel .lead strong{color:var(--text)}
+  .flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:26px 0;position:relative}
+  .flow .f-step{font-family:var(--font-display);font-weight:700;font-size:14.5px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:9px 17px}
+  .flow .f-arrow{color:var(--accent);font-weight:800}
+  .ai-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px;position:relative}
+  .ai-col{background:var(--glass);background-color:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+  .ai-col h3{font-size:16px;font-weight:700;margin-bottom:6px}
+  .ai-col p{color:var(--muted);font-size:14.5px}
+  .ai-control{margin-top:18px;color:var(--muted);font-size:14.5px;position:relative}
+  .ai-control strong{color:var(--text)}
+
+  /* Premium */
+  .card .pill{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#fff;
+    background:linear-gradient(120deg,#2596ff,var(--g2),#a855f7);border-radius:999px;padding:4px 11px;margin-bottom:12px}
+  .premium-cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:28px;align-items:center}
+  .premium-note{color:var(--muted2);font-size:13.5px}
+
   /* Steps */
   .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px}
-  .step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
-  .step .num{font-family:var(--font-display);font-weight:800;font-size:15px;color:var(--accent);letter-spacing:.14em}
+  .step{background:var(--glass);background-color:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px;box-shadow:var(--card-shadow);
+    transition:transform .3s ease,box-shadow .3s ease,border-color .3s ease,background-color .45s ease}
+  .step:hover{transform:translateY(-5px);border-color:rgba(167,139,250,.5)}
+  .step .num{font-family:var(--font-display);font-weight:800;font-size:15px;letter-spacing:.14em;
+    background:linear-gradient(92deg,var(--g1),var(--g2));-webkit-background-clip:text;background-clip:text;color:transparent}
   .step h3{font-size:17px;font-weight:700;margin:8px 0 7px}
   .step p{color:var(--muted);font-size:15px}
 
   /* Final CTA + footer */
   .cta-final{text-align:center}
-  .cta-final h2{font-size:clamp(27px,3.8vw,40px);font-weight:800;line-height:1.15}
+  .cta-final h2{font-size:clamp(27px,3.8vw,42px);font-weight:800;line-height:1.15}
   .cta-final p{color:var(--muted);margin:14px auto 28px;max-width:36rem;font-size:16.5px}
-  .cta-final .hero-cta{justify-content:center}
+  .cta-final .hero-cta{justify-content:center;animation:none}
   footer{border-top:1px solid var(--line);padding:34px 0 44px;color:var(--muted2);font-size:14px}
   .foot{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
   .foot-brand{display:inline-flex;align-items:center;gap:9px}
@@ -117,9 +253,28 @@
   footer a:hover{color:var(--text)}
   .foot-links{display:flex;gap:20px;flex-wrap:wrap}
 
+  /* Scroll reveal — sections and cards rise in, staggered, as they arrive */
+  .js .rv{opacity:0;transform:translateY(28px);transition:opacity .85s cubic-bezier(.19,.7,.22,1),transform .85s cubic-bezier(.19,.7,.22,1)}
+  .js .rv.in{opacity:1;transform:none}
+
+  @media (max-width:980px){
+    .hero-grid{grid-template-columns:1fr}
+    .screen-wrap{max-width:560px}
+  }
   @media (max-width:640px){
-    .hero-cta .btn{flex:1 1 100%}
+    .hero-cta .btn,.premium-cta .btn{flex:1 1 100%}
     .nav-links a:not(.btn){display:none}
+    .beam.b3{display:none}
+  }
+
+  /* Reduced motion: everything settles to a calm, static page */
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
+    .js .rv{opacity:1;transform:none}
+    .marquee-track{animation:none}
+    .beams{display:none}
+    .slide{transition:none}
   }
 </style>
 </head>
@@ -127,12 +282,20 @@
 
 <header>
   <div class="wrap nav">
-    <!-- Brand lockup: SCRINUS logo (white lockup for the dark header) -->
-    <a class="wordmark" href="/"><img class="logo-lockup" src="/assets/scrinus-lockup-white.png" alt="SCRINUS — Present • Meet • Worship" /></a>
+    <!-- Brand lockup: white-wordmark logo on dark, navy-wordmark logo on light -->
+    <a class="wordmark" href="/">
+      <img class="logo-lockup logo-dark" src="/assets/scrinus-lockup-white.png" alt="SCRINUS — Present • Meet • Worship" />
+      <img class="logo-lockup logo-light" src="/assets/scrinus-lockup-transparent.png" alt="SCRINUS — Present • Meet • Worship" />
+    </a>
     <nav class="nav-links">
       <a href="#present">Present</a>
       <a href="#meet">Meet</a>
+      <a href="#premium">Premium</a>
       <a href="#how">How it works</a>
+      <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch between light and dark mode" title="Light / dark mode">
+        <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 13.2A8.2 8.2 0 0 1 10.8 4 8.5 8.5 0 1 0 20 13.2Z" fill="currentColor"/></svg>
+        <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      </button>
       <a class="btn btn-primary btn-sm" href="/app.html">Launch App</a>
     </nav>
   </div>
@@ -141,19 +304,62 @@
 <main>
   <!-- HERO -->
   <div class="hero">
-    <div class="wrap">
-      <div class="hero-mark"><img class="logo-lockup" src="/assets/scrinus-lockup-white.png" alt="SCRINUS — Present • Meet • Worship" /></div>
-      <h1>The service on the big screen. <span class="grad">The whole church in the room — wherever they are.</span></h1>
-      <p class="lede">SCRINUS is the AI Church Presentation &amp; Ministry OS: one console that presents the service — Bible, lyrics, media, the sermon as it is preached — and gathers the church in video meetings anyone can join by link or QR code, from anywhere.</p>
-      <div class="hero-cta">
-        <a class="btn btn-primary" href="/app.html">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5Z" fill="currentColor"/></svg>
-          Go to Presenter
-        </a>
-        <button class="btn btn-meet" id="meetToggle" type="button" aria-expanded="false" aria-controls="joinPanel">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 19.5c.8-3.2 3.6-5 7-5 1.5 0 2.9.35 4 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M15.5 11.2 21 8.6v7.3l-5.5-2.6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
-          Go to Meeting
-        </button>
+    <div class="beams" aria-hidden="true"><span class="beam b1"></span><span class="beam b2"></span><span class="beam b3"></span></div>
+    <div class="orb o1" aria-hidden="true"></div>
+    <div class="orb o2" aria-hidden="true"></div>
+    <div class="wrap hero-inner">
+      <div class="hero-grid">
+        <div>
+          <div class="hero-mark">
+            <img class="logo-lockup logo-dark" src="/assets/scrinus-lockup-white.png" alt="SCRINUS — Present • Meet • Worship" />
+            <img class="logo-lockup logo-light" src="/assets/scrinus-lockup-transparent.png" alt="SCRINUS — Present • Meet • Worship" />
+          </div>
+          <h1>
+            <span class="h-line"><span>The pastor speaks the verse.</span></span>
+            <span class="h-line"><span>The screen <span class="rotator grad" id="rotator">shows it.</span></span></span>
+          </h1>
+          <p class="lede">SCRINUS listens to the sermon and surfaces the scripture as it is spoken — while one console runs your verses, lyrics, media and the whole flow of the service, and your church gathers in meetings anyone can join from a single link.</p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="/app.html">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 4.5v15l13-7.5-13-7.5Z" fill="currentColor"/></svg>
+              Go to Presenter
+            </a>
+            <button class="btn btn-meet" id="meetToggle" type="button" aria-expanded="false" aria-controls="joinPanel">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 19.5c.8-3.2 3.6-5 7-5 1.5 0 2.9.35 4 1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M15.5 11.2 21 8.6v7.3l-5.5-2.6" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+              Go to Meeting
+            </button>
+          </div>
+          <p class="hero-note">Runs in your browser, on your own machine — the Bible, lyrics and presentation keep working when the internet doesn't. Guests join meetings with no downloads and no accounts.</p>
+        </div>
+
+        <!-- The live screen: what the congregation sees, cycling on its own -->
+        <div class="screen-wrap">
+          <div class="screen" aria-label="A preview of the SCRINUS live presentation screen">
+            <div class="screen-bar"><span class="live-dot"></span>LIVE<span class="bar-title">MAIN SCREEN</span><img src="/assets/scrinus-mark-transparent.png" alt="" aria-hidden="true" /></div>
+            <div class="slides" id="slides">
+              <div class="slide active">
+                <p class="s-ref">John 3:16</p>
+                <p class="s-text">&ldquo;For God so loved the world, that he gave his one and only Son&hellip;&rdquo;</p>
+                <span class="chip"><span class="dot"></span>Heard in the sermon — sent to screen</span>
+              </div>
+              <div class="slide">
+                <p class="s-text">Amazing grace, how sweet the sound<br />that saved a wretch like me</p>
+                <span class="chip"><span class="dot"></span>Lyrics &middot; Verse 1</span>
+              </div>
+              <div class="slide">
+                <p class="s-big">Welcome to church</p>
+                <p class="s-sub">We&rsquo;re glad you&rsquo;re here</p>
+                <span class="chip"><span class="dot"></span>Welcome</span>
+              </div>
+            </div>
+            <div class="screen-dots" id="screenDots">
+              <button type="button" class="active" aria-label="Show the verse slide"></button>
+              <button type="button" aria-label="Show the lyric slide"></button>
+              <button type="button" aria-label="Show the welcome slide"></button>
+            </div>
+          </div>
+          <p class="screen-caption">What the congregation sees — staged, checked, and sent live from one console.</p>
+        </div>
       </div>
 
       <!-- JOIN PANEL (revealed by "Go to Meeting"; also visible when JS is unavailable) -->
@@ -167,27 +373,69 @@
         <p class="join-error" id="joinError">Please enter the meeting code from your host.</p>
         <p class="join-alt">Hosting instead? Meetings are created and run from the Presenter console — <a href="/app.html">open the Presenter</a> and choose Meetings.</p>
       </div>
-
-      <p class="hero-note">Local-first: the Presenter runs in your browser, on your own machine — presentation, Bible and lyrics keep working when the internet doesn't.</p>
     </div>
   </div>
 
-  <!-- PRESENT -->
-  <section id="present">
+  <!-- CAPABILITY MARQUEE -->
+  <div class="marquee" aria-hidden="true">
+    <div class="marquee-track" id="marqueeTrack">
+      <span>AI Scripture Detection <i>&bull;</i></span><span>Offline Bible <i>&bull;</i></span><span>Lyrics &amp; Media <i>&bull;</i></span><span>Service Planner <i>&bull;</i></span><span>Phone Companion <i>&bull;</i></span><span>Live Undo <i>&bull;</i></span><span>Session Recovery <i>&bull;</i></span><span>Internet Meetings <i>&bull;</i></span><span>Waiting Room <i>&bull;</i></span><span>Screen Sharing <i>&bull;</i></span><span>Polls &amp; Whiteboard <i>&bull;</i></span><span>Local Recording <i>&bull;</i></span>
+    </div>
+  </div>
+
+  <!-- THE PAIN -->
+  <section id="pain">
     <div class="wrap">
-      <div class="sec-head">
-        <p class="kicker">Present</p>
-        <h2>Run the service, without the scramble.</h2>
-        <p>Everything the congregation sees is staged, checked and sent live from one console — calmly, even when the service changes mid-flow.</p>
+      <div class="sec-head rv">
+        <p class="kicker">The scramble</p>
+        <h2>Every media team knows the pause.</h2>
+        <p>The preacher says, &ldquo;Turn with me to&hellip;&rdquo; — and the whole room waits on the screen. SCRINUS was built to end that pause.</p>
       </div>
       <div class="grid">
-        <div class="card"><p class="tag">Live engine</p><h3>Presentation that can't embarrass you</h3><p>Preview and Live are strictly separate — nothing reaches the congregation screen until you send it. Blackout, clear, freeze and an emergency override are always one key away.</p></div>
-        <div class="card"><p class="tag">Bible</p><h3>The whole Bible, offline</h3><p>Full Bible translations (WEB and KJV) live on your machine — search by reference, phrase or topic in the middle of a service, no internet needed. Stage scripture queues before the preacher asks.</p></div>
-        <div class="card"><p class="tag">Worship</p><h3>Lyrics &amp; media, in step</h3><p>Songs structured by verse, chorus and bridge, advanced by keyboard or click, with the stage monitor always showing the team what comes next. Photos and videos sent from phones land straight in the library.</p></div>
-        <div class="card"><p class="tag">Sermon AI</p><h3>It listens, so verses appear as they're preached</h3><p>SCRINUS transcribes the sermon live and detects scripture references in real time — the operator approves each one, or autopilot sends it to the screen. Use the browser's speech engine, or your own free Groq key for Whisper transcription.</p></div>
-        <div class="card"><p class="tag">Planning</p><h3>Service planner</h3><p>Build the order of service ahead of time — songs, scriptures, media, announcements — then run the whole service from the plan, in order, without hunting for files.</p></div>
-        <div class="card"><p class="tag">Phones</p><h3>Phone companion</h3><p>Pair a phone by QR code: send photos and videos into the service, or use the phone as a live camera feed — over the church network, no cables, no accounts.</p></div>
-        <div class="card"><p class="tag">Safety net</p><h3>Undo &amp; session recovery</h3><p>Sent the wrong slide live? Undo steps back through your live changes. If the browser crashes mid-service, SCRINUS restores the live session where you left it — the service carries on.</p></div>
+        <div class="card rv"><p class="tag">The hunt</p><h3>Hunting for the verse</h3><p>The reference was spoken ten seconds ago. You are still typing, the preacher is filling silence, and the moment is slipping away.</p></div>
+        <div class="card rv"><p class="tag">The slip</p><h3>The wrong slide, live</h3><p>The chorus is on screen but the verse is being sung — or last week&rsquo;s announcement greets this week&rsquo;s visitors. A small slip, but the whole room sees it.</p></div>
+        <div class="card rv"><p class="tag">Dead air</p><h3>The video that won&rsquo;t play</h3><p>The file is on a USB stick. The USB stick is at home. The service stalls while somebody goes looking.</p></div>
+        <div class="card rv"><p class="tag">The fear</p><h3>One crash, whole service</h3><p>A frozen screen five minutes before the sermon can unravel a whole morning. It is the fear every church media team carries into Sunday.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRESENT -->
+  <section id="present" class="alt">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <p class="kicker">Present</p>
+        <h2>One console. The whole service, in hand.</h2>
+        <p>Stage everything, check it in preview, and send it live only when it is right — calmly, even when the service changes mid-flow.</p>
+      </div>
+      <div class="grid">
+        <div class="card rv"><p class="tag">Live engine</p><h3>Preview first. Live when you say so.</h3><p>Preview and Live are strictly separate — nothing reaches the congregation screen until you send it. Blackout, clear and freeze are always one key away.</p></div>
+        <div class="card rv"><p class="tag">Bible</p><h3>The whole Bible, already on your machine</h3><p>Full Bible translations (WEB and KJV) are built in and stored locally. Search by reference, phrase or topic in the middle of a service — no internet needed, ever.</p></div>
+        <div class="card rv"><p class="tag">Worship</p><h3>Lyrics &amp; media, in step</h3><p>Songs structured by verse, chorus and bridge, advanced by keyboard or click, with the stage monitor always showing the team what comes next.</p></div>
+        <div class="card rv"><p class="tag">Planning</p><h3>Build Sunday before Sunday</h3><p>The service planner lines up songs, scriptures, media and announcements ahead of time — then you run the whole service in order, without hunting for files.</p></div>
+        <div class="card rv"><p class="tag">Phones</p><h3>Phone Companion</h3><p>Pair a phone by QR code and its photos and videos land straight in the service. It can even become a live camera feed — over the church network, no cables.</p></div>
+        <div class="card rv"><p class="tag">Safety net</p><h3>Undo &amp; session recovery</h3><p>Wrong slide sent live? Undo steps back through your live changes. The browser crashes mid-service? SCRINUS restores the live session where you left it — the service carries on.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI SPOTLIGHT -->
+  <section id="ai">
+    <div class="wrap">
+      <div class="ai-panel rv">
+        <p class="kicker">The difference</p>
+        <h2>It hears the verse <span class="grad">before you can type it.</span></h2>
+        <p class="lead">Other presentation tools wait for you to find the verse. <strong>SCRINUS listens for it.</strong> While the sermon is preached, SCRINUS transcribes it live and detects scripture references in real time — staged for the screen the moment they are spoken.</p>
+        <div class="flow" aria-hidden="true">
+          <span class="f-step">The preacher speaks</span><span class="f-arrow">&rarr;</span>
+          <span class="f-step">SCRINUS hears the reference</span><span class="f-arrow">&rarr;</span>
+          <span class="f-step">The verse is on screen</span>
+        </div>
+        <div class="ai-cols">
+          <div class="ai-col"><h3>Built in, ready now</h3><p>The browser&rsquo;s own speech engine powers sermon listening out of the box — open the Presenter, start the sermon, and verses begin surfacing. Nothing to install.</p></div>
+          <div class="ai-col"><h3>Full accuracy, your own key</h3><p>For sharper ears, add your own free Groq key in Settings and Whisper transcription takes over — higher-accuracy detection, tuned for the pace of preaching.</p></div>
+        </div>
+        <p class="ai-control"><strong>You stay in control:</strong> approve each verse before it shows, or let autopilot send it to the screen. The pulpit leads; SCRINUS keeps up.</p>
       </div>
     </div>
   </section>
@@ -195,44 +443,65 @@
   <!-- MEET -->
   <section id="meet" class="alt">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head rv">
         <p class="kicker">Meet</p>
-        <h2>Gather the church, from anywhere.</h2>
-        <p>Every meeting gets a link and a QR code. Members at home, guests in another city — anyone with the link joins from their own phone or laptop, on their own network. No downloads, no accounts for guests.</p>
+        <h2>One link, and the whole church is in the room.</h2>
+        <p>Members at home, family in another city, a guest with just a phone — if they have the link or the QR code, they are in. No downloads. No accounts for guests.</p>
       </div>
       <div class="grid">
-        <div class="card"><p class="tag">Joining</p><h3>Link or QR — that's all they need</h3><p>Share the meeting link or show the QR code; guests open it in a browser and they're in. Have only a code? Enter it under <strong>Go to Meeting</strong> at the top of this page.</p></div>
-        <div class="card"><p class="tag">Waiting room</p><h3>You decide who comes in</h3><p>Guests wait in the lobby until the host admits them — nobody walks into a church meeting unannounced, and waiting guests can't reach the room until you say so.</p></div>
-        <div class="card"><p class="tag">Host controls</p><h3>The host stays in charge</h3><p>Admit or remove people, lock the meeting, and request mute-all. Removing someone ends their access on the spot — their key to the room stops working.</p></div>
-        <div class="card"><p class="tag">Sharing</p><h3>Screen sharing &amp; whiteboard</h3><p>Share a screen — several people can share, and the host can spotlight one for everyone. A shared whiteboard is there when the teaching needs a sketch.</p></div>
-        <div class="card"><p class="tag">Together</p><h3>Chat, files, polls &amp; hands</h3><p>In-meeting chat with file and photo sharing, raise-hand and reactions, and polls the room votes on live — late joiners still see the conversation so far.</p></div>
-        <div class="card"><p class="tag">Recording</p><h3>Record, on your own device</h3><p>The host can record the meeting to their own device — a red indicator tells everyone recording is on. Nothing is uploaded to a cloud you don't control.</p></div>
+        <div class="card rv"><p class="tag">Joining</p><h3>Link or QR — that&rsquo;s all they need</h3><p>Share the meeting link or show the QR code; guests open it in a browser and they are in. Have only a code? Enter it under <strong>Go to Meeting</strong> at the top of this page.</p></div>
+        <div class="card rv"><p class="tag">Waiting room</p><h3>You decide who comes in</h3><p>Guests wait in the lobby until the host admits them — nobody walks into a church meeting unannounced, and waiting guests cannot reach the room until you say so.</p></div>
+        <div class="card rv"><p class="tag">Host controls</p><h3>The host stays in charge</h3><p>Admit or remove people, lock the meeting, and request mute-all. Removing someone ends their access on the spot — their key to the room stops working.</p></div>
+        <div class="card rv"><p class="tag">Sharing</p><h3>Screen sharing &amp; whiteboard</h3><p>Share a screen — several people can share, and the host can spotlight one for everyone. A shared whiteboard is there when the teaching needs a sketch.</p></div>
+        <div class="card rv"><p class="tag">Together</p><h3>Chat, files, polls &amp; raised hands</h3><p>In-meeting chat with file and photo sharing, raise-hand and reactions, and polls the room votes on live — late joiners still see the conversation so far.</p></div>
+        <div class="card rv"><p class="tag">Recording</p><h3>Recorded on your device, not a cloud</h3><p>The host can record the meeting to their own device — a red indicator tells everyone recording is on. Nothing is uploaded to a cloud you don&rsquo;t control.</p></div>
       </div>
-      <div class="note-strip"><strong>How internet meetings work:</strong> meetings created in the Presenter can run on this network or on the internet. Internet meetings are hosted on the SCRINUS meeting house, and most home networks connect directly. A few strict networks need a relay — a free TURN account can be added in the Presenter's Settings when that day comes.</div>
+      <div class="note-strip rv"><strong>Straight talk on connections:</strong> meetings created in the Presenter can run on this network or on the internet, hosted on the SCRINUS meeting house — and most home networks connect directly. A few very restrictive networks may need a relay; if that day comes, a free TURN account can be added in the Presenter&rsquo;s Settings.</div>
     </div>
   </section>
 
   <!-- HOW IT WORKS -->
   <section id="how">
     <div class="wrap">
-      <div class="sec-head">
+      <div class="sec-head rv">
         <p class="kicker">How it works</p>
         <h2>One console, two gatherings.</h2>
       </div>
       <div class="steps">
-        <div class="step"><span class="num">01</span><h3>Open the Presenter</h3><p>Launch the console on the church computer — it runs in the browser, with your Bible, songs and settings stored on your own machine.</p></div>
-        <div class="step"><span class="num">02</span><h3>Run the service</h3><p>Present scriptures, lyrics and media to the big screen and stage monitor while SCRINUS listens to the sermon and surfaces verses as they're preached.</p></div>
-        <div class="step"><span class="num">03</span><h3>Start the meeting</h3><p>Create a meeting in the same console, share the link or QR code, and the church gathers — in the building and from anywhere in the world.</p></div>
+        <div class="step rv"><span class="num">01</span><h3>Open the Presenter</h3><p>Launch the console on the church computer — it runs in the browser, with your Bible, songs and settings stored on your own machine.</p></div>
+        <div class="step rv"><span class="num">02</span><h3>Run the service</h3><p>Present scriptures, lyrics and media to the big screen and stage monitor while SCRINUS listens to the sermon and surfaces verses as they are preached.</p></div>
+        <div class="step rv"><span class="num">03</span><h3>Start the meeting</h3><p>Create a meeting in the same console, share the link or QR code, and the church gathers — in the building and from anywhere in the world.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PREMIUM -->
+  <section id="premium" class="alt">
+    <div class="wrap">
+      <div class="sec-head rv">
+        <p class="kicker">Premium</p>
+        <h2>Free to start. Premium when the service depends on it.</h2>
+        <p>Start free and run real services on SCRINUS. But when the room is full, the sermon is flowing and there is no room for a fumble — that is what Premium is for: SCRINUS at full power.</p>
+      </div>
+      <div class="grid">
+        <div class="card rv"><span class="pill">Premium</span><h3>AI detection at full accuracy</h3><p>Whisper-grade transcription through your own Groq key, tuned for sermons — the verse found faster, and found right, every single service.</p></div>
+        <div class="card rv"><span class="pill">Premium</span><h3>Meetings from anywhere</h3><p>Internet meetings on the SCRINUS meeting house — link, QR code, waiting room and host controls for a church that gathers far beyond one building.</p></div>
+        <div class="card rv"><span class="pill">Premium</span><h3>The complete toolkit</h3><p>Presentation, planning, Phone Companion, meetings and recording — every control in one console, the full ministry toolkit with no pieces held back.</p></div>
+      </div>
+      <div class="premium-cta rv">
+        <a class="btn btn-primary" href="/app.html">Start free — open the Presenter</a>
+        <a class="btn btn-meet" href="/app.html">Go Premium in the Presenter</a>
+        <span class="premium-note">Premium lives inside the Presenter — ready when you are.</span>
       </div>
     </div>
   </section>
 
   <!-- FINAL CTA -->
-  <section class="cta-final alt">
+  <section class="cta-final">
     <div class="wrap">
-      <h2>Your next service could run on SCRINUS.</h2>
-      <p>Open the Presenter and run a rehearsal — or join the meeting your host invited you to.</p>
-      <div class="hero-cta">
+      <h2 class="rv">Sunday is coming. Run it on SCRINUS.</h2>
+      <p class="rv">Open the Presenter and rehearse this week&rsquo;s service — or join the meeting your host invited you to.</p>
+      <div class="hero-cta rv">
         <a class="btn btn-primary" href="/app.html">Go to Presenter</a>
         <a class="btn btn-meet" href="#joinPanel" id="meetCta">Go to Meeting</a>
       </div>
@@ -242,10 +511,11 @@
 
 <footer>
   <div class="wrap foot">
-    <span class="foot-brand"><img class="logo-mark" src="/assets/scrinus-mark-transparent.png" alt="" aria-hidden="true" />© SCRINUS — AI Church Presentation &amp; Ministry OS</span>
+    <span class="foot-brand"><img class="logo-mark" src="/assets/scrinus-mark-transparent.png" alt="" aria-hidden="true" />&copy; SCRINUS — Present &bull; Meet &bull; Worship</span>
     <span class="foot-links">
       <a href="/app.html">Presenter</a>
       <a href="#meet">Meetings</a>
+      <a href="#premium">Premium</a>
       <a href="https://github.com/InvestorAi/scrinus">GitHub</a>
       <a href="mailto:media@scrinus.org">media@scrinus.org</a>
     </span>
@@ -253,29 +523,41 @@
 </footer>
 
 <script>
-  document.documentElement.classList.add('js');
   (function () {
+    var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    /* ---- Theme toggle: persist the visitor's choice ---- */
+    var toggle = document.getElementById('themeToggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem('scrinus.landing.theme', next); } catch (e) { /* private mode — theme just won't persist */ }
+      });
+    }
+
+    /* ---- Join a meeting (behaviour unchanged) ---- */
     var MEETING_BASE = 'https://scrinus.onrender.com/meeting/';
     var panel = document.getElementById('joinPanel');
-    var toggle = document.getElementById('meetToggle');
+    var meetToggle = document.getElementById('meetToggle');
     var form = document.getElementById('joinForm');
     var input = document.getElementById('joinCode');
     var error = document.getElementById('joinError');
     function openPanel(focus) {
       panel.classList.add('open');
-      toggle.setAttribute('aria-expanded', 'true');
+      meetToggle.setAttribute('aria-expanded', 'true');
       if (focus) { input.focus(); }
     }
-    toggle.addEventListener('click', function () {
+    meetToggle.addEventListener('click', function () {
       var isOpen = panel.classList.toggle('open');
-      toggle.setAttribute('aria-expanded', String(isOpen));
+      meetToggle.setAttribute('aria-expanded', String(isOpen));
       if (isOpen) { input.focus(); }
     });
     document.getElementById('meetCta').addEventListener('click', function (e) {
       e.preventDefault();
       openPanel(false);
-      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      setTimeout(function () { input.focus(); }, 350);
+      panel.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' });
+      setTimeout(function () { input.focus(); }, RM ? 0 : 500);
     });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -288,6 +570,79 @@
       error.classList.remove('show');
       window.location.href = MEETING_BASE + encodeURIComponent(code);
     });
+
+    /* ---- Rotating word in the headline ---- */
+    var rotator = document.getElementById('rotator');
+    if (rotator && !RM) {
+      var words = ['shows it.', 'finds it.', 'never misses.'];
+      var wi = 0;
+      setInterval(function () {
+        rotator.classList.add('flip');
+        setTimeout(function () {
+          wi = (wi + 1) % words.length;
+          rotator.textContent = words[wi];
+          rotator.classList.remove('flip');
+        }, 330);
+      }, 2800);
+    }
+
+    /* ---- Hero live-screen: cycle verse / lyric / welcome slides ---- */
+    var slides = Array.prototype.slice.call(document.querySelectorAll('#slides .slide'));
+    var dots = Array.prototype.slice.call(document.querySelectorAll('#screenDots button'));
+    var current = 0, timer = null;
+    function showSlide(n) {
+      current = n;
+      slides.forEach(function (s, i) { s.classList.toggle('active', i === n); });
+      dots.forEach(function (d, i) { d.classList.toggle('active', i === n); });
+    }
+    function startCycle() {
+      if (RM || timer || slides.length < 2) { return; }
+      timer = setInterval(function () {
+        if (document.hidden) { return; }
+        showSlide((current + 1) % slides.length);
+      }, 4200);
+    }
+    dots.forEach(function (d, i) {
+      d.addEventListener('click', function () {
+        showSlide(i);
+        if (timer) { clearInterval(timer); timer = null; startCycle(); }
+      });
+    });
+    startCycle();
+
+    /* ---- Marquee: duplicate the track once for a seamless loop ---- */
+    var track = document.getElementById('marqueeTrack');
+    if (track) { track.innerHTML += track.innerHTML; }
+
+    /* ---- Scroll reveal: staggered rise as sections arrive ---- */
+    var rvEls = Array.prototype.slice.call(document.querySelectorAll('.rv'));
+    rvEls.forEach(function (el) {
+      var sibs = Array.prototype.filter.call(el.parentElement.children, function (c) { return c.classList.contains('rv'); });
+      el.style.transitionDelay = Math.min(sibs.indexOf(el) * 85, 420) + 'ms';
+    });
+    if ('IntersectionObserver' in window && !RM) {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+      rvEls.forEach(function (el) { io.observe(el); });
+    } else {
+      rvEls.forEach(function (el) { el.classList.add('in'); });
+    }
+
+    /* ---- Card tilt: a gentle 3D lean toward the cursor (fine pointers only) ---- */
+    if (!RM && window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      document.querySelectorAll('.card, .step').forEach(function (card) {
+        card.addEventListener('mousemove', function (e) {
+          var r = card.getBoundingClientRect();
+          var x = (e.clientX - r.left) / r.width - 0.5;
+          var y = (e.clientY - r.top) / r.height - 0.5;
+          card.style.transform = 'translateY(-5px) perspective(800px) rotateX(' + (-y * 4).toFixed(2) + 'deg) rotateY(' + (x * 4).toFixed(2) + 'deg)';
+        });
+        card.addEventListener('mouseleave', function () { card.style.transform = ''; });
+      });
+    }
   })();
 </script>
 
