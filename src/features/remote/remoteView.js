@@ -148,10 +148,36 @@ export class RemoteView {
               <div class="qr-instructions">
                 <strong>Meetings — small-group video on your church network</strong>
                 <p id="mt-status">Create a meeting and people on the church Wi-Fi can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
+                <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px">
+                  <input type="checkbox" id="mt-lobby" />
+                  Waiting room — guests wait until you admit them
+                </label>
                 <button class="remote-btn primary-next" id="mt-create" type="button">Create Meeting</button>
                 <button class="remote-btn nav-btn" id="mt-end" type="button" style="display:none">End Meeting</button>
-                <p id="mt-code-line" style="display:none;margin-top:10px">Meeting code: <code id="mt-code"></code><br /><small id="mt-join-url"></small></p>
+                <p id="mt-code-line" style="display:none;margin-top:10px">Meeting code: <code id="mt-code"></code><br /><small id="mt-join-url"></small><br /><a id="mt-host-join" href="#" target="_blank" rel="noopener" style="display:none">Join as host (opens the meeting page with host controls)</a></p>
+                <div id="mt-host-controls" style="display:none;margin-top:10px">
+                  <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button class="remote-btn nav-btn" id="mt-lock" type="button">🔓 Lock Meeting</button>
+                    <button class="remote-btn nav-btn" id="mt-mute-all" type="button">🔇 Ask All to Mute</button>
+                  </div>
+                  <p id="mt-recording" style="display:none;margin-top:8px"><small style="color:#ffb4b4">● Someone is recording this meeting (the file is saved on their device).</small></p>
+                </div>
+                <div id="mt-waiting" style="margin-top:12px"></div>
                 <div id="mt-participants" style="margin-top:12px"></div>
+                <div id="mt-poll-box" style="display:none;margin-top:14px;border-top:1px solid var(--border-color,#2a2440);padding-top:12px">
+                  <strong>Poll</strong>
+                  <input type="text" id="mt-poll-question" placeholder="Poll question" maxlength="200" style="width:100%;margin-top:8px" />
+                  <textarea id="mt-poll-options" rows="3" placeholder="One option per line (2–5)" style="width:100%;margin-top:8px"></textarea>
+                  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                    <button class="remote-btn nav-btn" id="mt-poll-create" type="button">Start Poll</button>
+                    <button class="remote-btn nav-btn" id="mt-poll-close" type="button" style="display:none">Close Poll</button>
+                  </div>
+                  <div id="mt-poll-results" style="margin-top:8px"></div>
+                </div>
+                <div id="mt-chat-box" style="display:none;margin-top:14px;border-top:1px solid var(--border-color,#2a2440);padding-top:12px">
+                  <strong>Meeting chat</strong> <small>(live here; people reply from the meeting page)</small>
+                  <div id="mt-chat-log" style="max-height:180px;overflow-y:auto;margin-top:8px;font-size:13.5px;line-height:1.55"></div>
+                </div>
                 <p style="margin-top:10px"><small>Meetings run through your local KERYX server on the church network — small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
               </div>
             </div>
@@ -342,15 +368,32 @@ export class RemoteView {
       }
     });
 
-    // --- Meetings (2026-12-03) ---
+    // --- Meetings (2026-12-03; v2 the same day) ---
     // Rooms are created by the local broadcast server (server.js) and live
     // on the church LAN. On any other host the create request fails and
-    // the panel says so plainly, exactly like Phone Companion above.
+    // the panel says so plainly, exactly like Phone Companion above. v2:
+    // waiting room with admit/deny, lock, mute-all, remove, polls and a
+    // live (read-only) chat feed — all enforced by the server; the host
+    // token this panel holds IS the host authority.
     const { church: mtChurch } = appStore.getState();
     const mtStatus = container.querySelector('#mt-status');
     const mtQrBox = container.querySelector('#mt-qr-box');
     const mtList = container.querySelector('#mt-participants');
+    const mtWaitingBox = container.querySelector('#mt-waiting');
     let mtSession = null;
+    let mtLocked = false;
+    let mtPoll = null;
+
+    const mtHostPost = async (path, extra = {}) => {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: mtSession.code, host_token: mtSession.host_token, ...extra })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || data.error || 'request_failed');
+      return data;
+    };
 
     const renderMeetingParticipants = (participants) => {
       if (!mtList) return;
@@ -361,11 +404,14 @@ export class RemoteView {
         mtList.appendChild(empty);
         return;
       }
-      for (const p of participants) {
+      const sorted = [...participants].sort((a, b) => Number(b.hand_raised) - Number(a.hand_raised));
+      for (const p of sorted) {
         const row = document.createElement('div');
         row.style.cssText = 'border:1px solid var(--border-color,#2a2440);border-radius:12px;padding:10px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
         const label = document.createElement('small');
-        label.textContent = `👤 ${p.name} · joined ${new Date(p.joined_at).toLocaleTimeString()}`;
+        label.textContent = `${p.hand_raised ? '✋ ' : '👤 '}${p.name}${p.is_host ? ' · host' : ''} · joined ${new Date(p.joined_at).toLocaleTimeString()}`;
+        const actions = document.createElement('span');
+        actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
         const btn = document.createElement('button');
         btn.className = 'remote-btn nav-btn';
         btn.type = 'button';
@@ -380,10 +426,123 @@ export class RemoteView {
           }, 'Meetings');
           eventBus.emit('toast:notify', { type: 'success', title: 'Name Card Live', message: `${p.name}'s name card is on the live output.` });
         });
+        const removeBtn = document.createElement('button');
+        removeBtn.className = 'remote-btn nav-btn';
+        removeBtn.type = 'button';
+        removeBtn.textContent = 'Remove';
+        removeBtn.addEventListener('click', async () => {
+          try {
+            await mtHostPost('/api/v1/meetings/remove', { target_id: p.peer_id });
+            eventBus.emit('toast:notify', { type: 'info', title: 'Participant Removed', message: `${p.name} was removed from the meeting.` });
+            refreshMeetingParticipants();
+          } catch (err) {
+            eventBus.emit('toast:notify', { type: 'danger', title: 'Remove Failed', message: err.message });
+          }
+        });
+        actions.appendChild(btn);
+        actions.appendChild(removeBtn);
         row.appendChild(label);
-        row.appendChild(btn);
+        row.appendChild(actions);
         mtList.appendChild(row);
       }
+    };
+
+    const renderMeetingWaiting = (waiting) => {
+      if (!mtWaitingBox) return;
+      mtWaitingBox.innerHTML = '';
+      if (!waiting || !waiting.length) return;
+      const title = document.createElement('p');
+      title.innerHTML = '<small><strong>⏳ Waiting room</strong> — these people are waiting to be admitted:</small>';
+      mtWaitingBox.appendChild(title);
+      for (const p of waiting) {
+        const row = document.createElement('div');
+        row.style.cssText = 'border:1px dashed var(--border-color,#453a75);border-radius:12px;padding:10px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+        const label = document.createElement('small');
+        label.textContent = `⏳ ${p.name}`;
+        const actions = document.createElement('span');
+        actions.style.cssText = 'display:flex;gap:6px';
+        const admit = document.createElement('button');
+        admit.className = 'remote-btn primary-next';
+        admit.type = 'button';
+        admit.textContent = 'Admit';
+        admit.addEventListener('click', async () => {
+          try {
+            await mtHostPost('/api/v1/meetings/admit', { target_id: p.peer_id });
+            refreshMeetingParticipants();
+          } catch (err) {
+            eventBus.emit('toast:notify', { type: 'danger', title: 'Admit Failed', message: err.message });
+          }
+        });
+        const deny = document.createElement('button');
+        deny.className = 'remote-btn nav-btn';
+        deny.type = 'button';
+        deny.textContent = 'Deny';
+        deny.addEventListener('click', async () => {
+          try {
+            await mtHostPost('/api/v1/meetings/deny', { target_id: p.peer_id });
+            refreshMeetingParticipants();
+          } catch (err) {
+            eventBus.emit('toast:notify', { type: 'danger', title: 'Deny Failed', message: err.message });
+          }
+        });
+        actions.appendChild(admit);
+        actions.appendChild(deny);
+        row.appendChild(label);
+        row.appendChild(actions);
+        mtWaitingBox.appendChild(row);
+      }
+    };
+
+    const renderMeetingPoll = () => {
+      const box = container.querySelector('#mt-poll-results');
+      const closeBtn = container.querySelector('#mt-poll-close');
+      if (!box) return;
+      box.innerHTML = '';
+      if (closeBtn) closeBtn.style.display = mtPoll && mtPoll.open ? '' : 'none';
+      if (!mtPoll) return;
+      const q = document.createElement('p');
+      q.innerHTML = `<small><strong>${esc(mtPoll.question)}</strong> · ${mtPoll.total} vote${mtPoll.total === 1 ? '' : 's'}${mtPoll.open ? '' : ' · closed'}</small>`;
+      box.appendChild(q);
+      mtPoll.options.forEach((option, idx) => {
+        const count = mtPoll.counts[idx] || 0;
+        const pct = mtPoll.total ? Math.round((count / mtPoll.total) * 100) : 0;
+        const line = document.createElement('p');
+        line.innerHTML = `<small>${esc(option)} — ${count} (${pct}%)</small>`;
+        box.appendChild(line);
+      });
+    };
+
+    const appendMeetingChat = (message) => {
+      const log = container.querySelector('#mt-chat-log');
+      if (!log || !message) return;
+      const line = document.createElement('div');
+      const time = new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (message.kind === 'file' && message.file) {
+        line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> — shared a file: <a href="${esc(message.file.url)}" target="_blank" rel="noopener">${esc(message.file.name)}</a>`;
+      } else {
+        line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> — ${esc(message.text || '')}`;
+      }
+      log.appendChild(line);
+      log.scrollTop = log.scrollHeight;
+    };
+
+    const resetMeetingPanel = (statusText) => {
+      mtSession = null;
+      mtLocked = false;
+      mtPoll = null;
+      const endBtn = container.querySelector('#mt-end');
+      if (endBtn) endBtn.style.display = 'none';
+      const line = container.querySelector('#mt-code-line');
+      if (line) line.style.display = 'none';
+      const controls = container.querySelector('#mt-host-controls');
+      if (controls) controls.style.display = 'none';
+      const pollBox = container.querySelector('#mt-poll-box');
+      if (pollBox) pollBox.style.display = 'none';
+      const chatBox = container.querySelector('#mt-chat-box');
+      if (chatBox) chatBox.style.display = 'none';
+      if (mtList) mtList.innerHTML = '';
+      if (mtWaitingBox) mtWaitingBox.innerHTML = '';
+      if (mtStatus && statusText) mtStatus.textContent = statusText;
     };
 
     const refreshMeetingParticipants = async () => {
@@ -393,25 +552,32 @@ export class RemoteView {
         if (!res.ok) throw new Error('gone');
         const data = await res.json();
         renderMeetingParticipants(data.participants || []);
+        renderMeetingWaiting(data.waiting || []);
+        if (data.poll !== undefined) { mtPoll = data.poll; renderMeetingPoll(); }
+        if (data.room) {
+          mtLocked = !!data.room.locked;
+          const lockBtn = container.querySelector('#mt-lock');
+          if (lockBtn) lockBtn.textContent = mtLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+        }
       } catch (err) {
-        if (mtStatus) mtStatus.textContent = 'This meeting has ended. Create a new one when you are ready.';
-        mtSession = null;
-        const endBtn = container.querySelector('#mt-end');
-        if (endBtn) endBtn.style.display = 'none';
-        if (mtList) mtList.innerHTML = '';
+        resetMeetingPanel('This meeting has ended. Create a new one when you are ready.');
       }
     };
 
     container.querySelector('#mt-create')?.addEventListener('click', async () => {
       if (mtStatus) mtStatus.textContent = 'Creating the meeting room…';
       try {
+        const lobby = !!container.querySelector('#mt-lobby')?.checked;
         const res = await fetch('/api/v1/meetings/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: `${mtChurch.name} Meeting` })
+          body: JSON.stringify({ name: `${mtChurch.name} Meeting`, lobby })
         });
         if (!res.ok) throw new Error('server_unavailable');
         mtSession = await res.json();
+        mtLocked = false;
+        mtPoll = null;
+        renderMeetingPoll();
         const joinUrl = `${location.origin}${mtSession.meeting_path}`;
         if (mtQrBox) {
           mtQrBox.innerHTML = qrSvg(joinUrl, { moduleSize: 5 });
@@ -423,12 +589,28 @@ export class RemoteView {
         const urlEl = container.querySelector('#mt-join-url');
         if (codeEl) codeEl.textContent = mtSession.code;
         if (urlEl) urlEl.textContent = joinUrl;
+        const hostJoin = container.querySelector('#mt-host-join');
+        if (hostJoin) {
+          hostJoin.href = `${joinUrl}#h=${mtSession.host_token}`;
+          hostJoin.style.display = '';
+        }
         const line = container.querySelector('#mt-code-line');
         if (line) line.style.display = 'block';
         const endBtn = container.querySelector('#mt-end');
         if (endBtn) endBtn.style.display = '';
-        if (mtStatus) mtStatus.textContent = 'Meeting is open. People join by scanning the QR code or opening the link and typing the code. The room closes 2 hours after creation, or when the last person leaves.';
+        const controls = container.querySelector('#mt-host-controls');
+        if (controls) controls.style.display = 'block';
+        const pollBox = container.querySelector('#mt-poll-box');
+        if (pollBox) pollBox.style.display = 'block';
+        const chatBox = container.querySelector('#mt-chat-box');
+        if (chatBox) chatBox.style.display = 'block';
+        const chatLog = container.querySelector('#mt-chat-log');
+        if (chatLog) chatLog.innerHTML = '';
+        if (mtStatus) mtStatus.textContent = mtSession.lobby
+          ? 'Meeting is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves.'
+          : 'Meeting is open. People join by scanning the QR code or opening the link and typing the code. The room closes 2 hours after creation, or when the last person leaves.';
         renderMeetingParticipants([]);
+        renderMeetingWaiting([]);
         eventBus.emit('toast:notify', { type: 'success', title: 'Meeting Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
       } catch (err) {
         if (mtStatus) mtStatus.textContent = 'Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address — meetings do not run on the public website demo.';
@@ -438,20 +620,63 @@ export class RemoteView {
     container.querySelector('#mt-end')?.addEventListener('click', async () => {
       if (!mtSession) return;
       try {
-        await fetch('/api/v1/meetings/end', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: mtSession.code, host_token: mtSession.host_token })
-        });
+        await mtHostPost('/api/v1/meetings/end', {});
       } catch (err) { /* the room also expires on its own; the panel resets either way */ }
-      mtSession = null;
-      const endBtn = container.querySelector('#mt-end');
-      if (endBtn) endBtn.style.display = 'none';
-      const line = container.querySelector('#mt-code-line');
-      if (line) line.style.display = 'none';
-      if (mtList) mtList.innerHTML = '';
-      if (mtStatus) mtStatus.textContent = 'Meeting ended. Create a new one whenever you are ready.';
+      resetMeetingPanel('Meeting ended. Create a new one whenever you are ready.');
       eventBus.emit('toast:notify', { type: 'info', title: 'Meeting Ended', message: 'The meeting room has been closed.' });
+    });
+
+    container.querySelector('#mt-lock')?.addEventListener('click', async (e) => {
+      if (!mtSession) return;
+      try {
+        const data = await mtHostPost('/api/v1/meetings/lock', { locked: !mtLocked });
+        mtLocked = data.locked;
+        e.target.textContent = mtLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+        eventBus.emit('toast:notify', { type: 'info', title: mtLocked ? 'Meeting Locked' : 'Meeting Unlocked', message: mtLocked ? 'No new participants can join.' : 'New participants can join again.' });
+      } catch (err) {
+        eventBus.emit('toast:notify', { type: 'danger', title: 'Lock Failed', message: err.message });
+      }
+    });
+
+    container.querySelector('#mt-mute-all')?.addEventListener('click', async () => {
+      if (!mtSession) return;
+      try {
+        await mtHostPost('/api/v1/meetings/mute-all', {});
+        eventBus.emit('toast:notify', { type: 'info', title: 'Mute Request Sent', message: 'Everyone in the meeting was asked to mute.' });
+      } catch (err) {
+        eventBus.emit('toast:notify', { type: 'danger', title: 'Mute Request Failed', message: err.message });
+      }
+    });
+
+    container.querySelector('#mt-poll-create')?.addEventListener('click', async () => {
+      if (!mtSession) return;
+      const question = container.querySelector('#mt-poll-question')?.value.trim();
+      const options = (container.querySelector('#mt-poll-options')?.value || '').split('\n').map((s) => s.trim()).filter(Boolean);
+      if (!question || options.length < 2) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'Poll Needs More', message: 'Give the poll a question and at least 2 options, one per line.' });
+        return;
+      }
+      try {
+        const data = await mtHostPost('/api/v1/meetings/poll/create', { question, options });
+        mtPoll = data.poll;
+        renderMeetingPoll();
+        container.querySelector('#mt-poll-question').value = '';
+        container.querySelector('#mt-poll-options').value = '';
+        eventBus.emit('toast:notify', { type: 'success', title: 'Poll Started', message: 'Everyone in the meeting can vote now.' });
+      } catch (err) {
+        eventBus.emit('toast:notify', { type: 'danger', title: 'Poll Failed', message: err.message });
+      }
+    });
+
+    container.querySelector('#mt-poll-close')?.addEventListener('click', async () => {
+      if (!mtSession) return;
+      try {
+        const data = await mtHostPost('/api/v1/meetings/poll/close', {});
+        mtPoll = data.poll;
+        renderMeetingPoll();
+      } catch (err) {
+        eventBus.emit('toast:notify', { type: 'danger', title: 'Close Poll Failed', message: err.message });
+      }
     });
 
     eventBus.on('meeting:companion', (message) => {
@@ -467,10 +692,36 @@ export class RemoteView {
         if (Array.isArray(payload.participants)) renderMeetingParticipants(payload.participants);
         else refreshMeetingParticipants();
       }
+      if (message.event === 'meeting.waiting-updated') {
+        renderMeetingWaiting(payload.waiting || []);
+        if ((payload.waiting || []).length) {
+          eventBus.emit('toast:notify', { type: 'info', title: 'Waiting Room', message: `${payload.waiting[0].name || 'Someone'} is waiting to join.` });
+        }
+      }
+      if (message.event === 'meeting.chat') {
+        appendMeetingChat(payload.message);
+      }
+      if (message.event === 'meeting.hand') {
+        if (Array.isArray(payload.participants)) renderMeetingParticipants(payload.participants);
+        if (payload.raised) {
+          eventBus.emit('toast:notify', { type: 'info', title: 'Hand Raised', message: `${payload.name || 'Someone'} raised their hand ✋` });
+        }
+      }
+      if (message.event === 'meeting.poll') {
+        mtPoll = payload.poll;
+        renderMeetingPoll();
+      }
+      if (message.event === 'meeting.lock') {
+        mtLocked = !!payload.locked;
+        const lockBtn = container.querySelector('#mt-lock');
+        if (lockBtn) lockBtn.textContent = mtLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+      }
+      if (message.event === 'meeting.recording') {
+        const rec = container.querySelector('#mt-recording');
+        if (rec) rec.style.display = payload.recording ? 'block' : 'none';
+      }
       if (message.event === 'meeting.ended') {
-        mtSession = null;
-        if (mtStatus) mtStatus.textContent = 'This meeting has ended. Create a new one when you are ready.';
-        if (mtList) mtList.innerHTML = '';
+        resetMeetingPanel('This meeting has ended. Create a new one when you are ready.');
       }
     });
   }
