@@ -4,12 +4,14 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <title>SCRINUS Meeting</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20240%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22tile%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%237C3AED%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%234C1D95%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22gold%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%23FDE68A%22%2F%3E%3Cstop%20offset%3D%220.55%22%20stop-color%3D%22%23F5C451%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23D97706%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20x%3D%2216%22%20y%3D%2216%22%20width%3D%22208%22%20height%3D%22208%22%20rx%3D%2252%22%20fill%3D%22url%28%23tile%29%22%2F%3E%3Cpath%20d%3D%22M%20152%2082%20C%20128%2058%2C%2082%2066%2C%2083%2099%20C%2084%20127%2C%20157%20119%2C%20156%20147%20C%20155%20179%2C%20110%20188%2C%2088%20160%22%20fill%3D%22none%22%20stroke%3D%22url%28%23gold%29%22%20stroke-width%3D%2221%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%22160%22%20cy%3D%2276%22%20r%3D%2213.5%22%20fill%3D%22none%22%20stroke%3D%22url%28%23gold%29%22%20stroke-width%3D%2210%22%2F%3E%3Ccircle%20cx%3D%2280%22%20cy%3D%22166%22%20r%3D%2213.5%22%20fill%3D%22none%22%20stroke%3D%22url%28%23gold%29%22%20stroke-width%3D%2210%22%2F%3E%3C%2Fsvg%3E" />
 <style>
   :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:18px 16px 40px; }
   .brand { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
-  .brand-mark { width:38px; height:38px; border-radius:11px; background:linear-gradient(135deg,var(--accent),var(--accent2)); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px; }
+  .brand-mark { width:38px; height:38px; flex:none; }
+  .brand-mark svg { width:100%; height:100%; display:block; }
   h1 { font-size:20px; letter-spacing:.02em; }
   .sub { color:var(--muted); font-size:13.5px; line-height:1.5; margin:6px 0 18px; }
   .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
@@ -91,7 +93,7 @@
 </style>
 </head>
 <body>
-  <div class="brand"><div class="brand-mark">K</div><h1>SCRINUS Meeting</h1></div>
+  <div class="brand"><div class="brand-mark"><svg class="logo-mark" viewBox="0 0 240 240" role="img" aria-label="SCRINUS logo" focusable="false"><defs><linearGradient id="lg-meet-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#4C1D95"/></linearGradient><linearGradient id="lg-meet-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="0.55" stop-color="#F5C451"/><stop offset="1" stop-color="#D97706"/></linearGradient></defs><rect x="16" y="16" width="208" height="208" rx="52" fill="url(#lg-meet-tile)"/><path d="M 152 82 C 128 58, 82 66, 83 99 C 84 127, 157 119, 156 147 C 155 179, 110 188, 88 160" fill="none" stroke="url(#lg-meet-gold)" stroke-width="21" stroke-linecap="round"/><circle cx="160" cy="76" r="13.5" fill="none" stroke="url(#lg-meet-gold)" stroke-width="10"/><circle cx="80" cy="166" r="13.5" fill="none" stroke="url(#lg-meet-gold)" stroke-width="10"/></svg></div><h1>SCRINUS Meeting</h1></div>
   <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span>. Video and voice travel directly between the people in the meeting where possible — small groups (about 2–6) work best.</p>
   <p class="sub" id="netNote" style="margin-top:-10px"></p>
 
