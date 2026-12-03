@@ -58,6 +58,23 @@ function postH(pathname, body, headers = {}) {
   });
 }
 
+// Raw request helper for checks that need response HEADERS (CORS) or a
+// non-GET/POST method (OPTIONS preflight).
+function raw(method, pathname, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: PORT, path: pathname, method, headers, setHost: true },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 // Minimal SSE consumer for the meeting signaling protocol test: collects
 // parsed events and lets a check wait for one matching a predicate.
 function openSse(pathname) {
@@ -523,6 +540,111 @@ try {
 
   sseB.close();
   sseA.close();
+
+  // --- Internet meetings: ICE config, host stream, CORS ---
+  check('meeting page ships public STUN servers', mtPage.body.includes('stun:stun.l.google.com:19302') && mtPage.body.includes('stun:stun.cloudflare.com:3478'));
+  check('meeting page ships the optional TURN settings keys', mtPage.body.includes('keryx.turn.url') && mtPage.body.includes('keryx.turn.credential'));
+  check('meeting page carries the plain internet-joining line', mtPage.body.includes('You are joining over the internet'));
+  check('app ships the internet-meeting settings', appPage.body.includes('keryx.meetings.publicUrl') && appPage.body.includes('keryx.turn.url'));
+  check('app ships the remote host-stream client', appPage.body.includes('/api/v1/meetings/host-stream'));
+
+  // CORS: a console on another origin must be able to preflight a JSON
+  // POST (create/chat/upload) and read API responses at all.
+  const preflight = await raw('OPTIONS', '/api/v1/meetings/create', {
+    Origin: 'https://console.example.org',
+    'Access-Control-Request-Method': 'POST',
+    'Access-Control-Request-Headers': 'content-type',
+  });
+  check('CORS preflight for a meetings POST succeeds', preflight.status === 204
+    && preflight.headers['access-control-allow-origin'] === '*'
+    && (preflight.headers['access-control-allow-methods'] || '').includes('POST')
+    && (preflight.headers['access-control-allow-headers'] || '').includes('content-type'),
+  `got ${preflight.status} methods=${preflight.headers['access-control-allow-methods']} headers=${preflight.headers['access-control-allow-headers']}`);
+  const corsGet = await raw('GET', '/api/v1/health', { Origin: 'https://console.example.org' });
+  check('API responses carry Access-Control-Allow-Origin', corsGet.status === 200 && corsGet.headers['access-control-allow-origin'] === '*', `got ${corsGet.status}`);
+
+  // Host stream: a non-peer host (remote console) follows the room.
+  const hsUnknown = await get('/api/v1/meetings/host-stream?code=ZZZZZZ&host_token=whatever');
+  check('host stream for an unknown room is a 404', hsUnknown.status === 404, `got ${hsUnknown.status}`);
+
+  const hsCreate = await jp('/api/v1/meetings/create', { name: 'Host Stream Meeting' });
+  const hs = hsCreate.json;
+  check('host-stream room created', hsCreate.status === 201 && !!hs.code && !!hs.host_token, `got ${hsCreate.status}`);
+
+  const hsBadToken = await get(`/api/v1/meetings/host-stream?code=${hs.code}&host_token=wrong`);
+  check('host stream with a bad host token is a 401', hsBadToken.status === 401, `got ${hsBadToken.status}`);
+
+  const sseHost = openSse(`/api/v1/meetings/host-stream?code=${hs.code}&host_token=${hs.host_token}`);
+  try {
+    const ready = await sseHost.waitFor((e) => e.event === 'ready');
+    check('host stream opens with a room snapshot', Array.isArray(ready.data.participants) && ready.data.participants.length === 0);
+  } catch (e) {
+    check('host stream opens with a room snapshot', false, e.message);
+  }
+
+  const joinP = await jp('/api/v1/meetings/join', { code: hs.code, peer_name: 'Remote Peer' });
+  const rp = joinP.json;
+  check('a peer joins the host-stream room', joinP.status === 200 && !!rp.peer_id, `got ${joinP.status}`);
+  try {
+    const ev = await sseHost.waitFor((e) => e.event === 'meeting' && e.data?.event === 'meeting.peer-joined' && e.data?.payload?.peer_id === rp.peer_id);
+    check('the remote host sees the join on the host stream', ev.data.payload.name === 'Remote Peer');
+  } catch (e) {
+    check('the remote host sees the join on the host stream', false, e.message);
+  }
+
+  const hsChat = await jp('/api/v1/meetings/chat', { code: hs.code, peer_id: rp.peer_id, token: rp.token, text: 'Hello over the internet' });
+  check('the peer can chat in the host-stream room', hsChat.status === 201, `got ${hsChat.status}`);
+  try {
+    const ev = await sseHost.waitFor((e) => e.event === 'meeting' && e.data?.event === 'meeting.chat' && e.data?.payload?.message?.text === 'Hello over the internet');
+    check('the remote host sees the chat on the host stream', true);
+  } catch (e) {
+    check('the remote host sees the chat on the host stream', false, e.message);
+  }
+
+  const hsPoll = await jp('/api/v1/meetings/poll/create', { code: hs.code, host_token: hs.host_token, question: 'Following along?', options: ['Yes', 'Not yet'] });
+  check('the remote host can create a poll', hsPoll.status === 201, `got ${hsPoll.status}`);
+  try {
+    await sseHost.waitFor((e) => e.event === 'meeting' && e.data?.event === 'meeting.poll' && e.data?.payload?.poll?.question === 'Following along?');
+    check('the remote host sees the poll on the host stream', true);
+  } catch (e) {
+    check('the remote host sees the poll on the host stream', false, e.message);
+  }
+
+  const hsEnd = await jp('/api/v1/meetings/end', { code: hs.code, host_token: hs.host_token });
+  check('the remote host can end the meeting', hsEnd.status === 200, `got ${hsEnd.status}`);
+  try {
+    await sseHost.waitFor((e) => e.event === 'meeting' && e.data?.event === 'meeting.ended');
+    check('the remote host sees the meeting end on the host stream', true);
+  } catch (e) {
+    check('the remote host sees the meeting end on the host stream', false, e.message);
+  }
+  sseHost.close();
+
+  // Host stream + waiting room: the remote host watches the lobby and admits.
+  const hs2Create = await jp('/api/v1/meetings/create', { name: 'Host Stream Lobby', lobby: true });
+  const hs2 = hs2Create.json;
+  check('host-stream lobby room created', hs2Create.status === 201 && hs2.lobby === true, `got ${hs2Create.status}`);
+  const sseHost2 = openSse(`/api/v1/meetings/host-stream?code=${hs2.code}&host_token=${hs2.host_token}`);
+  await sseHost2.waitFor((e) => e.event === 'ready');
+  const joinW3 = await jp('/api/v1/meetings/join', { code: hs2.code, peer_name: 'Lobby Guest' });
+  const w3 = joinW3.json;
+  check('a guest waits in the host-stream lobby', joinW3.status === 200 && w3.state === 'waiting', `got ${joinW3.status}`);
+  try {
+    const ev = await sseHost2.waitFor((e) => e.event === 'meeting' && e.data?.event === 'meeting.waiting-updated' && Array.isArray(e.data?.payload?.waiting) && e.data.payload.waiting.some((p) => p.peer_id === w3.peer_id));
+    check('the remote host sees the waiting guest on the host stream', true);
+  } catch (e) {
+    check('the remote host sees the waiting guest on the host stream', false, e.message);
+  }
+  const hs2Admit = await jp('/api/v1/meetings/admit', { code: hs2.code, host_token: hs2.host_token, target_id: w3.peer_id });
+  check('the remote host can admit the waiting guest', hs2Admit.status === 200, `got ${hs2Admit.status}`);
+  try {
+    await sseHost2.waitFor((e) => e.event === 'meeting' && e.data?.event === 'meeting.peer-joined' && e.data?.payload?.peer_id === w3.peer_id);
+    check('the remote host sees the admission on the host stream', true);
+  } catch (e) {
+    check('the remote host sees the admission on the host stream', false, e.message);
+  }
+  await jp('/api/v1/meetings/end', { code: hs2.code, host_token: hs2.host_token });
+  sseHost2.close();
 } finally {
   server.kill('SIGTERM');
 }
