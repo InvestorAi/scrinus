@@ -2571,6 +2571,11 @@ var BibleStore = class {
 };
 var bibleStore = new BibleStore();
 
+// src/core/html.js
+function esc(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 // src/app/commandPalette.js
 var CommandPalette = class {
   static open() {
@@ -2647,7 +2652,7 @@ var CommandPalette = class {
       currentResults = [...matched, ...cmdMatches];
       if (selectedIndex >= currentResults.length) selectedIndex = 0;
       if (currentResults.length === 0) {
-        resultsContainer.innerHTML = `<div class="palette-empty">No matching commands or scriptures found for "<strong>${q}</strong>"</div>`;
+        resultsContainer.innerHTML = `<div class="palette-empty">No matching commands or scriptures found for "<strong>${esc(q)}</strong>"</div>`;
         return;
       }
       resultsContainer.innerHTML = currentResults.map(
@@ -2655,10 +2660,10 @@ var CommandPalette = class {
         <div class="palette-item ${idx === selectedIndex ? "selected" : ""} ${item.type === "danger" ? "danger-item" : ""}" data-idx="${idx}">
           <div class="palette-item-icon">${item.type === "scripture" ? "\u2726" : item.type === "action" ? "\u25B6" : item.type === "view" ? "\u25EB" : item.type === "danger" ? "\u26A0" : "\u2699"}</div>
           <div class="palette-item-text">
-            <strong>${item.title}</strong>
-            <small>${item.desc}</small>
+            <strong>${esc(item.title)}</strong>
+            <small>${esc(item.desc)}</small>
           </div>
-          ${item.badge ? `<span class="palette-badge">${item.badge}</span>` : ""}
+          ${item.badge ? `<span class="palette-badge">${esc(item.badge)}</span>` : ""}
         </div>
       `
       ).join("");
@@ -6588,11 +6593,11 @@ var CustomScriptureView = class {
                   <div class="staged-scrip-num">0${idx + 1}</div>
                   <div class="staged-scrip-info">
                     <div class="staged-scrip-meta">
-                      <strong>${item.reference}</strong>
-                      <span class="verse-badge">${item.translation}</span>
-                      ${item.notes ? `<small class="staged-notes">\u{1F4DD} ${item.notes}</small>` : ""}
+                      <strong>${esc(item.reference)}</strong>
+                      <span class="verse-badge">${esc(item.translation)}</span>
+                      ${item.notes ? `<small class="staged-notes">\u{1F4DD} ${esc(item.notes)}</small>` : ""}
                     </div>
-                    <p class="staged-scrip-text">${item.text}</p>
+                    <p class="staged-scrip-text">${esc(item.text)}</p>
                   </div>
                   <div class="staged-scrip-actions">
                     <button class="secondary-button small queue-btn-preview" data-idx="${idx}">Preview</button>
@@ -6640,11 +6645,11 @@ var CustomScriptureView = class {
         (c) => `
         <div class="custom-item-card" data-id="${c.id}">
           <div class="custom-item-top">
-            <strong>${c.reference}</strong>
-            <span class="custom-badge">${c.translation}</span>
+            <strong>${esc(c.reference)}</strong>
+            <span class="custom-badge">${esc(c.translation)}</span>
           </div>
-          <p class="custom-item-text">${c.text}</p>
-          ${c.notes ? `<div class="custom-item-notes"><strong>Note:</strong> ${c.notes}</div>` : ""}
+          <p class="custom-item-text">${esc(c.text)}</p>
+          ${c.notes ? `<div class="custom-item-notes"><strong>Note:</strong> ${esc(c.notes)}</div>` : ""}
           <div class="custom-item-actions">
             <button class="secondary-button small catalog-btn-preview">Preview</button>
             <button class="primary-button small catalog-btn-live">Live</button>
@@ -6698,11 +6703,11 @@ var CustomScriptureView = class {
           <div class="staged-scrip-num">0${idx + 1}</div>
           <div class="staged-scrip-info">
             <div class="staged-scrip-meta">
-              <strong>${item.reference}</strong>
-              <span class="verse-badge">${item.translation}</span>
-              ${item.notes ? `<small class="staged-notes">\u{1F4DD} ${item.notes}</small>` : ""}
+              <strong>${esc(item.reference)}</strong>
+              <span class="verse-badge">${esc(item.translation)}</span>
+              ${item.notes ? `<small class="staged-notes">\u{1F4DD} ${esc(item.notes)}</small>` : ""}
             </div>
-            <p class="staged-scrip-text">${item.text}</p>
+            <p class="staged-scrip-text">${esc(item.text)}</p>
           </div>
           <div class="staged-scrip-actions">
             <button class="secondary-button small queue-btn-preview" data-idx="${idx}">Preview</button>
@@ -6885,10 +6890,10 @@ var SongsView = class {
         (sec, idx) => `
         <div class="lyric-section-card ${idx === activeSectionIndex ? "active-section" : ""}" data-idx="${idx}">
           <div class="lyric-section-tag">
-            <span class="section-type ${sec.type}">${sec.name}</span>
+            <span class="section-type ${sec.type}">${esc(sec.name)}</span>
             <kbd>${idx + 1}</kbd>
           </div>
-          <div class="lyric-lines">${sec.lyrics.replace(/\n/g, "<br />")}</div>
+          <div class="lyric-lines">${esc(sec.lyrics).replace(/\n/g, "<br />")}</div>
           <div class="lyric-actions">
             <button class="secondary-button small sec-btn-preview">Preview</button>
             <button class="primary-button small sec-btn-live">Go Live <span>\u2192</span></button>
@@ -6949,10 +6954,10 @@ var SongsView = class {
         <div class="song-item-row ${currentSong && currentSong.id === s.id ? "selected" : ""}" data-id="${s.id}">
           <div class="song-icon">\u266B</div>
           <div class="song-item-info">
-            <strong>${s.title}</strong>
-            <small>${s.artist} \xB7 ${s.sections.length} sections</small>
+            <strong>${esc(s.title)}</strong>
+            <small>${esc(s.artist)} \xB7 ${s.sections.length} sections</small>
           </div>
-          <span class="song-key-badge">${s.key || "C"}</span>
+          <span class="song-key-badge">${esc(s.key || "C")}</span>
         </div>
       `
       ).join("");
@@ -7125,13 +7130,13 @@ var MediaView = class {
       grid.innerHTML = filtered.map(
         (m) => `
         <div class="media-asset-card panel" data-id="${m.id}">
-          <div class="media-thumbnail" style="background: ${m.color || "#1b2428"};">
-            <span class="media-type-badge">${m.type.toUpperCase()}</span>
+          <div class="media-thumbnail" style="background: ${esc(m.color || "#1b2428")};">
+            <span class="media-type-badge">${esc(m.type.toUpperCase())}</span>
             <span class="media-icon">${m.type === "video" ? "\u{1F3AC}" : m.type === "audio" ? "\u{1F50A}" : "\u{1F5BC}"}</span>
           </div>
           <div class="media-meta">
-            <strong>${m.name}</strong>
-            <small>${m.resolution || m.duration || "Standard"} \xB7 ${m.size}</small>
+            <strong>${esc(m.name)}</strong>
+            <small>${esc(m.resolution || m.duration || "Standard")} \xB7 ${esc(m.size)}</small>
           </div>
           <div class="media-card-actions">
             <button class="secondary-button small media-btn-preview">Preview</button>
@@ -7693,14 +7698,14 @@ var SermonsView = class {
                 <span class="brain-badge">AI CHURCH BRAIN SYNTHESIS</span>
                 <small>Source Grounded Answer</small>
               </div>
-              <p class="brain-answer-text">${this.currentSearchResult.answer}</p>
+              <p class="brain-answer-text">${esc(this.currentSearchResult.answer)}</p>
               ${this.currentSearchResult.citations && this.currentSearchResult.citations.length > 0 ? `
                 <div class="brain-citations-row">
                   <span class="cite-label">CITATIONS:</span>
                   ${this.currentSearchResult.citations.map(
       (c) => `
-                    <span class="brain-cite-pill" title="${c.ref}">
-                      \u{1F4DC} <strong>${c.title}</strong> (${c.date}) \xB7 <em>${c.ref}</em>
+                    <span class="brain-cite-pill" title="${esc(c.ref)}">
+                      \u{1F4DC} <strong>${esc(c.title)}</strong> (${esc(c.date)}) \xB7 <em>${esc(c.ref)}</em>
                     </span>
                   `
     ).join("")}
@@ -7725,13 +7730,13 @@ var SermonsView = class {
       (s, idx) => `
                 <div class="sermon-card-entry ${idx === this.selectedSermonIndex ? "selected-sermon" : ""}" data-idx="${idx}">
                   <div class="sermon-entry-top">
-                    <strong>${s.title}</strong>
-                    <span class="sermon-status-tag ${s.series ? "series" : ""}">${s.series || "Single"}</span>
+                    <strong>${esc(s.title)}</strong>
+                    <span class="sermon-status-tag ${s.series ? "series" : ""}">${esc(s.series || "Single")}</span>
                   </div>
-                  <small class="sermon-entry-sub">Pastor ${s.pastor} \xB7 ${s.date}</small>
-                  <p class="sermon-entry-oneliner">${s.oneLiner}</p>
+                  <small class="sermon-entry-sub">Pastor ${esc(s.pastor)} \xB7 ${esc(s.date)}</small>
+                  <p class="sermon-entry-oneliner">${esc(s.oneLiner)}</p>
                   <div class="sermon-refs-pills">
-                    ${s.scriptures.map((ref) => `<span class="ref-pill">\u2726 ${ref}</span>`).join("")}
+                    ${s.scriptures.map((ref) => `<span class="ref-pill">\u2726 ${esc(ref)}</span>`).join("")}
                   </div>
                 </div>
               `
@@ -7744,15 +7749,15 @@ var SermonsView = class {
             <div class="panel-header">
               <div>
                 <span class="eyebrow">SERMON DETAILS & MEMORY</span>
-                <h2>${selectedSermon.title}</h2>
-                <small>Preached by Pastor ${selectedSermon.pastor} \xB7 ${selectedSermon.date} \xB7 Series: ${selectedSermon.series || "Independent"}</small>
+                <h2>${esc(selectedSermon.title)}</h2>
+                <small>Preached by Pastor ${esc(selectedSermon.pastor)} \xB7 ${esc(selectedSermon.date)} \xB7 Series: ${esc(selectedSermon.series || "Independent")}</small>
               </div>
             </div>
 
             <div class="sermon-detail-content">
               <div class="detail-section">
                 <span class="eyebrow">THEOLOGICAL SUMMARY</span>
-                <p class="summary-body-text">${selectedSermon.summary}</p>
+                <p class="summary-body-text">${esc(selectedSermon.summary)}</p>
               </div>
 
               <div class="detail-section">
@@ -7761,8 +7766,8 @@ var SermonsView = class {
                   ${selectedSermon.notes.map(
       (n) => `
                     <div class="detail-note-card">
-                      <strong>${n.category}</strong>
-                      <p>${n.content}</p>
+                      <strong>${esc(n.category)}</strong>
+                      <p>${esc(n.content)}</p>
                     </div>
                   `
     ).join("")}
@@ -7775,7 +7780,7 @@ var SermonsView = class {
                   ${selectedSermon.scriptures.map(
       (ref) => `
                     <div class="detail-scrip-row">
-                      <strong>\u2726 ${ref}</strong>
+                      <strong>\u2726 ${esc(ref)}</strong>
                       <span>Referenced and projected on sanctuary displays</span>
                     </div>
                   `
@@ -7786,7 +7791,7 @@ var SermonsView = class {
               <div class="detail-section">
                 <span class="eyebrow">PULPIT TRANSCRIPT EXCERPT</span>
                 <blockquote class="transcript-quote-box">
-                  \u201C${selectedSermon.transcriptExcerpt || "Transcript recorded and indexed."}\u201D
+                  \u201C${esc(selectedSermon.transcriptExcerpt || "Transcript recorded and indexed.")}\u201D
                 </blockquote>
               </div>
             </div>

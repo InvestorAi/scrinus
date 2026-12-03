@@ -8,6 +8,7 @@ import { TABLE_NAMES } from '../../database/schema.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { Modal } from '../../components/modal.js';
+import { esc } from '../../core/html.js';
 
 export class SongsView {
   static render() {
@@ -95,10 +96,10 @@ export class SongsView {
           (sec, idx) => `
         <div class="lyric-section-card ${idx === activeSectionIndex ? 'active-section' : ''}" data-idx="${idx}">
           <div class="lyric-section-tag">
-            <span class="section-type ${sec.type}">${sec.name}</span>
+            <span class="section-type ${sec.type}">${esc(sec.name)}</span>
             <kbd>${idx + 1}</kbd>
           </div>
-          <div class="lyric-lines">${sec.lyrics.replace(/\n/g, '<br />')}</div>
+          <div class="lyric-lines">${esc(sec.lyrics).replace(/\n/g, '<br />')}</div>
           <div class="lyric-actions">
             <button class="secondary-button small sec-btn-preview">Preview</button>
             <button class="primary-button small sec-btn-live">Go Live <span>→</span></button>
@@ -170,10 +171,10 @@ export class SongsView {
         <div class="song-item-row ${currentSong && currentSong.id === s.id ? 'selected' : ''}" data-id="${s.id}">
           <div class="song-icon">♫</div>
           <div class="song-item-info">
-            <strong>${s.title}</strong>
-            <small>${s.artist} · ${s.sections.length} sections</small>
+            <strong>${esc(s.title)}</strong>
+            <small>${esc(s.artist)} · ${s.sections.length} sections</small>
           </div>
-          <span class="song-key-badge">${s.key || 'C'}</span>
+          <span class="song-key-badge">${esc(s.key || 'C')}</span>
         </div>
       `
         )

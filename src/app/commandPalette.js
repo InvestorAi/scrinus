@@ -8,6 +8,7 @@ import { liveStore } from '../stores/liveStore.js';
 import { bibleStore } from '../stores/bibleStore.js';
 import { aiStore } from '../stores/aiStore.js';
 import { eventBus } from '../core/eventBus.js';
+import { esc } from '../core/html.js';
 
 export class CommandPalette {
   static open() {
@@ -98,7 +99,7 @@ export class CommandPalette {
       if (selectedIndex >= currentResults.length) selectedIndex = 0;
 
       if (currentResults.length === 0) {
-        resultsContainer.innerHTML = `<div class="palette-empty">No matching commands or scriptures found for "<strong>${q}</strong>"</div>`;
+        resultsContainer.innerHTML = `<div class="palette-empty">No matching commands or scriptures found for "<strong>${esc(q)}</strong>"</div>`;
         return;
       }
 
@@ -108,10 +109,10 @@ export class CommandPalette {
         <div class="palette-item ${idx === selectedIndex ? 'selected' : ''} ${item.type === 'danger' ? 'danger-item' : ''}" data-idx="${idx}">
           <div class="palette-item-icon">${item.type === 'scripture' ? '✦' : item.type === 'action' ? '▶' : item.type === 'view' ? '◫' : item.type === 'danger' ? '⚠' : '⚙'}</div>
           <div class="palette-item-text">
-            <strong>${item.title}</strong>
-            <small>${item.desc}</small>
+            <strong>${esc(item.title)}</strong>
+            <small>${esc(item.desc)}</small>
           </div>
-          ${item.badge ? `<span class="palette-badge">${item.badge}</span>` : ''}
+          ${item.badge ? `<span class="palette-badge">${esc(item.badge)}</span>` : ''}
         </div>
       `
         )

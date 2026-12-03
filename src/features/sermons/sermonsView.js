@@ -8,6 +8,7 @@ import { appStore } from '../../stores/appStore.js';
 import { aiStore } from '../../stores/aiStore.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ChurchBrain, HISTORICAL_SERMONS } from './churchBrain.js';
+import { esc } from '../../core/html.js';
 
 export class SermonsView {
   static selectedSermonIndex = 0;
@@ -56,7 +57,7 @@ export class SermonsView {
                 <span class="brain-badge">AI CHURCH BRAIN SYNTHESIS</span>
                 <small>Source Grounded Answer</small>
               </div>
-              <p class="brain-answer-text">${this.currentSearchResult.answer}</p>
+              <p class="brain-answer-text">${esc(this.currentSearchResult.answer)}</p>
               ${
                 this.currentSearchResult.citations && this.currentSearchResult.citations.length > 0
                   ? `
@@ -65,8 +66,8 @@ export class SermonsView {
                   ${this.currentSearchResult.citations
                     .map(
                       (c) => `
-                    <span class="brain-cite-pill" title="${c.ref}">
-                      📜 <strong>${c.title}</strong> (${c.date}) · <em>${c.ref}</em>
+                    <span class="brain-cite-pill" title="${esc(c.ref)}">
+                      📜 <strong>${esc(c.title)}</strong> (${esc(c.date)}) · <em>${esc(c.ref)}</em>
                     </span>
                   `
                     )
@@ -97,13 +98,13 @@ export class SermonsView {
                   (s, idx) => `
                 <div class="sermon-card-entry ${idx === this.selectedSermonIndex ? 'selected-sermon' : ''}" data-idx="${idx}">
                   <div class="sermon-entry-top">
-                    <strong>${s.title}</strong>
-                    <span class="sermon-status-tag ${s.series ? 'series' : ''}">${s.series || 'Single'}</span>
+                    <strong>${esc(s.title)}</strong>
+                    <span class="sermon-status-tag ${s.series ? 'series' : ''}">${esc(s.series || 'Single')}</span>
                   </div>
-                  <small class="sermon-entry-sub">Pastor ${s.pastor} · ${s.date}</small>
-                  <p class="sermon-entry-oneliner">${s.oneLiner}</p>
+                  <small class="sermon-entry-sub">Pastor ${esc(s.pastor)} · ${esc(s.date)}</small>
+                  <p class="sermon-entry-oneliner">${esc(s.oneLiner)}</p>
                   <div class="sermon-refs-pills">
-                    ${s.scriptures.map((ref) => `<span class="ref-pill">✦ ${ref}</span>`).join('')}
+                    ${s.scriptures.map((ref) => `<span class="ref-pill">✦ ${esc(ref)}</span>`).join('')}
                   </div>
                 </div>
               `
@@ -117,15 +118,15 @@ export class SermonsView {
             <div class="panel-header">
               <div>
                 <span class="eyebrow">SERMON DETAILS & MEMORY</span>
-                <h2>${selectedSermon.title}</h2>
-                <small>Preached by Pastor ${selectedSermon.pastor} · ${selectedSermon.date} · Series: ${selectedSermon.series || 'Independent'}</small>
+                <h2>${esc(selectedSermon.title)}</h2>
+                <small>Preached by Pastor ${esc(selectedSermon.pastor)} · ${esc(selectedSermon.date)} · Series: ${esc(selectedSermon.series || 'Independent')}</small>
               </div>
             </div>
 
             <div class="sermon-detail-content">
               <div class="detail-section">
                 <span class="eyebrow">THEOLOGICAL SUMMARY</span>
-                <p class="summary-body-text">${selectedSermon.summary}</p>
+                <p class="summary-body-text">${esc(selectedSermon.summary)}</p>
               </div>
 
               <div class="detail-section">
@@ -135,8 +136,8 @@ export class SermonsView {
                     .map(
                       (n) => `
                     <div class="detail-note-card">
-                      <strong>${n.category}</strong>
-                      <p>${n.content}</p>
+                      <strong>${esc(n.category)}</strong>
+                      <p>${esc(n.content)}</p>
                     </div>
                   `
                     )
@@ -151,7 +152,7 @@ export class SermonsView {
                     .map(
                       (ref) => `
                     <div class="detail-scrip-row">
-                      <strong>✦ ${ref}</strong>
+                      <strong>✦ ${esc(ref)}</strong>
                       <span>Referenced and projected on sanctuary displays</span>
                     </div>
                   `
@@ -163,7 +164,7 @@ export class SermonsView {
               <div class="detail-section">
                 <span class="eyebrow">PULPIT TRANSCRIPT EXCERPT</span>
                 <blockquote class="transcript-quote-box">
-                  “${selectedSermon.transcriptExcerpt || 'Transcript recorded and indexed.'}”
+                  “${esc(selectedSermon.transcriptExcerpt || 'Transcript recorded and indexed.')}”
                 </blockquote>
               </div>
             </div>

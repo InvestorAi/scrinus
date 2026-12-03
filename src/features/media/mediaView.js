@@ -7,6 +7,7 @@ import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
+import { esc } from '../../core/html.js';
 
 const SEED_MEDIA = [
   { id: 'med_1', name: 'Deep Nebula Motion Background', type: 'video', category: 'Backgrounds', resolution: '3840x2160 (4K)', size: '42 MB', url: '', color: '#16222f' },
@@ -90,13 +91,13 @@ export class MediaView {
         .map(
           (m) => `
         <div class="media-asset-card panel" data-id="${m.id}">
-          <div class="media-thumbnail" style="background: ${m.color || '#1b2428'};">
-            <span class="media-type-badge">${m.type.toUpperCase()}</span>
+          <div class="media-thumbnail" style="background: ${esc(m.color || '#1b2428')};">
+            <span class="media-type-badge">${esc(m.type.toUpperCase())}</span>
             <span class="media-icon">${m.type === 'video' ? '🎬' : m.type === 'audio' ? '🔊' : '🖼'}</span>
           </div>
           <div class="media-meta">
-            <strong>${m.name}</strong>
-            <small>${m.resolution || m.duration || 'Standard'} · ${m.size}</small>
+            <strong>${esc(m.name)}</strong>
+            <small>${esc(m.resolution || m.duration || 'Standard')} · ${esc(m.size)}</small>
           </div>
           <div class="media-card-actions">
             <button class="secondary-button small media-btn-preview">Preview</button>

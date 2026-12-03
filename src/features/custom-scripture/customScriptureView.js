@@ -9,6 +9,7 @@ import { bibleStore } from '../../stores/bibleStore.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { Modal } from '../../components/modal.js';
+import { esc } from '../../core/html.js';
 
 export class CustomScriptureView {
   static render() {
@@ -52,11 +53,11 @@ export class CustomScriptureView {
                   <div class="staged-scrip-num">0${idx + 1}</div>
                   <div class="staged-scrip-info">
                     <div class="staged-scrip-meta">
-                      <strong>${item.reference}</strong>
-                      <span class="verse-badge">${item.translation}</span>
-                      ${item.notes ? `<small class="staged-notes">📝 ${item.notes}</small>` : ''}
+                      <strong>${esc(item.reference)}</strong>
+                      <span class="verse-badge">${esc(item.translation)}</span>
+                      ${item.notes ? `<small class="staged-notes">📝 ${esc(item.notes)}</small>` : ''}
                     </div>
-                    <p class="staged-scrip-text">${item.text}</p>
+                    <p class="staged-scrip-text">${esc(item.text)}</p>
                   </div>
                   <div class="staged-scrip-actions">
                     <button class="secondary-button small queue-btn-preview" data-idx="${idx}">Preview</button>
@@ -109,11 +110,11 @@ export class CustomScriptureView {
           (c) => `
         <div class="custom-item-card" data-id="${c.id}">
           <div class="custom-item-top">
-            <strong>${c.reference}</strong>
-            <span class="custom-badge">${c.translation}</span>
+            <strong>${esc(c.reference)}</strong>
+            <span class="custom-badge">${esc(c.translation)}</span>
           </div>
-          <p class="custom-item-text">${c.text}</p>
-          ${c.notes ? `<div class="custom-item-notes"><strong>Note:</strong> ${c.notes}</div>` : ''}
+          <p class="custom-item-text">${esc(c.text)}</p>
+          ${c.notes ? `<div class="custom-item-notes"><strong>Note:</strong> ${esc(c.notes)}</div>` : ''}
           <div class="custom-item-actions">
             <button class="secondary-button small catalog-btn-preview">Preview</button>
             <button class="primary-button small catalog-btn-live">Live</button>
@@ -176,11 +177,11 @@ export class CustomScriptureView {
           <div class="staged-scrip-num">0${idx + 1}</div>
           <div class="staged-scrip-info">
             <div class="staged-scrip-meta">
-              <strong>${item.reference}</strong>
-              <span class="verse-badge">${item.translation}</span>
-              ${item.notes ? `<small class="staged-notes">📝 ${item.notes}</small>` : ''}
+              <strong>${esc(item.reference)}</strong>
+              <span class="verse-badge">${esc(item.translation)}</span>
+              ${item.notes ? `<small class="staged-notes">📝 ${esc(item.notes)}</small>` : ''}
             </div>
-            <p class="staged-scrip-text">${item.text}</p>
+            <p class="staged-scrip-text">${esc(item.text)}</p>
           </div>
           <div class="staged-scrip-actions">
             <button class="secondary-button small queue-btn-preview" data-idx="${idx}">Preview</button>
