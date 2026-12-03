@@ -77,29 +77,34 @@ ${bundle}
 </html>
 `;
 
-// Write to root index.html
-fs.writeFileSync(indexPath, standaloneHtml, 'utf8');
+// Site structure (2026-12-03): the public site gets a real front door.
+//   index.html  -> the KERYX landing page (web/landing.html)
+//   app.html    -> the standalone application (linked as /app on the site)
+// Both are written at the repo root AND mirrored into dist/, because the
+// production host serves the repository root (its project settings override
+// the outputDirectory in vercel.json — verified live 2026-12-03, when only
+// root files were reachable). The local broadcast server maps / to app.html,
+// so on the church LAN the app is still the front door, not the marketing
+// page. dist/ stays a faithful mirror for any host that does use it.
+if (!fs.existsSync(landingPath)) {
+  throw new Error('web/landing.html is missing — the public site needs its landing page.');
+}
+const landingHtml = fs.readFileSync(landingPath, 'utf8');
+const appPath = path.join(rootDir, 'app.html');
+fs.writeFileSync(indexPath, landingHtml, 'utf8');
+fs.writeFileSync(appPath, standaloneHtml, 'utf8');
 
 // Ensure dist directory exists
 if (!fs.existsSync(distDir)) {
   fs.mkdirSync(distDir, { recursive: true });
 }
-
-// Site structure (2026-12-03): the public site gets a real front door.
-//   dist/index.html  -> the KERYX landing page (web/landing.html)
-//   dist/app.html    -> the standalone application (served at /app)
-// The repo-root index.html stays the application for the local broadcast
-// server, which is an operations tool, not a marketing surface.
-if (!fs.existsSync(landingPath)) {
-  throw new Error('web/landing.html is missing — the public site needs its landing page.');
-}
-fs.writeFileSync(path.join(distDir, 'index.html'), fs.readFileSync(landingPath, 'utf8'), 'utf8');
+fs.writeFileSync(path.join(distDir, 'index.html'), landingHtml, 'utf8');
 fs.writeFileSync(path.join(distDir, 'app.html'), standaloneHtml, 'utf8');
 
 // Copy bundle.js and styles.css to dist/
 fs.copyFileSync(bundlePath, path.join(distDir, 'bundle.js'));
 fs.copyFileSync(cssPath, path.join(distDir, 'styles.css'));
 
-console.log('Successfully generated standalone index.html and dist/ assets!');
-console.log('Root index.html size: ' + (Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(2) + ' KB');
-console.log('Dist assets populated: index.html (landing), app.html (application), bundle.js, styles.css');
+console.log('Successfully generated the site (landing + app) at root and in dist/!');
+console.log('Application (app.html) size: ' + (Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(2) + ' KB');
+console.log('Assets populated: index.html (landing), app.html (application), bundle.js, styles.css');

@@ -281,7 +281,10 @@ function handleRequest(req, res) {
 
   let pathname = decodeURIComponent(parsedUrl.pathname);
   if (pathname === '/' || pathname === '') {
-    pathname = '/index.html';
+    // The broadcast server is an operations tool: its front door is the
+    // application (app.html). The marketing landing page lives at
+    // /index.html for the public website and stays reachable here too.
+    pathname = '/app.html';
   }
 
   // Control API (v1) — handled before any file logic.
@@ -334,7 +337,7 @@ function handleRequest(req, res) {
         res.end(`404 Not Found: ${pathname}`);
         return;
       }
-      filePath = path.join(ROOT_DIR, 'index.html');
+      filePath = path.join(ROOT_DIR, 'app.html');
     }
 
     fs.stat(filePath, (statErr, finalStats) => {

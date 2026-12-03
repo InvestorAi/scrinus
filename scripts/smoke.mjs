@@ -70,6 +70,10 @@ try {
 
   const home = await get('/');
   check('GET / serves the app', home.status === 200 && home.body.includes('KERYX'));
+  const landing = await get('/index.html');
+  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Launch KERYX'));
+  const appPage = await get('/app.html');
+  check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
   check('GET /styles.css', (await get('/styles.css')).status === 200);
 
