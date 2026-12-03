@@ -1,5 +1,5 @@
 /**
- * KERYX Service Planner View
+ * SCRINUS Service Planner View
  * Drag-ready service timeline, moment structuring, template loading, and rehearsal execution.
  */
 

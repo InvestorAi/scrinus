@@ -1,5 +1,5 @@
 /**
- * KERYX Real-Time AI Scripture Detector & Safety Engine
+ * SCRINUS Real-Time AI Scripture Detector & Safety Engine
  * Pure in-memory execution (<5ms) using LocalBibleIndex, StreamingScriptureParser,
  * RealtimeContextResolver, and LatencyTelemetry.
  * Zero IndexedDB disk I/O in the critical path.

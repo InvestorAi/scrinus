@@ -1,5 +1,5 @@
 /**
- * KERYX Presentation Engine View
+ * SCRINUS Presentation Engine View
  * Slide canvas editor, aspect ratio control (16:9 / 4:3), layer properties inspector, and stage notes.
  */
 

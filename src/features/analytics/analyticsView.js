@@ -1,5 +1,5 @@
 /**
- * KERYX Ministry Analytics View
+ * SCRINUS Ministry Analytics View
  * Service duration tracking, sermon metrics, top referenced scriptures, and AI detection accuracy.
  */
 

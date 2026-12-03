@@ -1,5 +1,5 @@
 /**
- * KERYX Bible Store
+ * SCRINUS Bible Store
  * Instant Bible search, translation comparison, and local manual scripture queue.
  */
 

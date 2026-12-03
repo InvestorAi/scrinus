@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>KERYX Phone Companion</title>
+<title>SCRINUS Phone Companion</title>
 <style>
   :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --err:#f87171; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -32,14 +32,14 @@
 </style>
 </head>
 <body>
-  <div class="brand"><div class="brand-mark">K</div><h1>KERYX Phone Companion</h1></div>
-  <p class="sub">This phone is pairing with the KERYX software on the media computer using code <span class="code-chip" id="codeChip">······</span>. Photos, videos and your live camera are saved straight into KERYX on that computer.</p>
+  <div class="brand"><div class="brand-mark">K</div><h1>SCRINUS Phone Companion</h1></div>
+  <p class="sub">This phone is pairing with the SCRINUS software on the media computer using code <span class="code-chip" id="codeChip">······</span>. Photos, videos and your live camera are saved straight into SCRINUS on that computer.</p>
 
   <div class="card" id="connectCard">
     <label for="phoneName">This phone's name</label>
     <input type="text" id="phoneName" value="My Phone" maxlength="60" />
     <div style="height:12px"></div>
-    <button class="btn-primary" id="connectBtn">Connect to KERYX</button>
+    <button class="btn-primary" id="connectBtn">Connect to SCRINUS</button>
     <p class="status" id="connectStatus" style="margin-top:10px"></p>
   </div>
 
@@ -52,7 +52,7 @@
     </div>
     <div style="height:10px"></div>
     <button class="btn-ghost" id="liveBtn">▶ Start Live Camera Feed</button>
-    <p class="status" style="margin-top:10px">Photos and videos save into KERYX immediately — the operator can add them to the media library and put them on the big screen. The live feed appears on the operator's console, ready to preview and send live.</p>
+    <p class="status" style="margin-top:10px">Photos and videos save into SCRINUS immediately — the operator can add them to the media library and put them on the big screen. The live feed appears on the operator's console, ready to preview and send live.</p>
   </div>
 
   <div class="card">
@@ -125,7 +125,7 @@
     if (!dataUrl) { log('Camera is not ready yet.'); return; }
     try {
       await api('/api/v1/phone/media', { method: 'POST', body: JSON.stringify({ kind: 'photo', data_url: dataUrl }) });
-      log('Photo saved into KERYX ✓');
+      log('Photo saved into SCRINUS ✓');
     } catch (err) { log(`Photo failed: ${err.message}`); }
   });
 
@@ -143,7 +143,7 @@
       const dataUrl = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
       try {
         await api('/api/v1/phone/media', { method: 'POST', body: JSON.stringify({ kind: 'video', data_url: dataUrl }) });
-        log(`Video saved into KERYX ✓ (${(blob.size / 1024 / 1024).toFixed(1)} MB)`);
+        log(`Video saved into SCRINUS ✓ (${(blob.size / 1024 / 1024).toFixed(1)} MB)`);
       } catch (err) { log(`Video failed: ${err.message}`); }
     };
     recorder.start(1000);

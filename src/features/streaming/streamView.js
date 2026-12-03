@@ -1,5 +1,5 @@
 /**
- * KERYX Livestream Studio & Lower-Thirds View
+ * SCRINUS Livestream Studio & Lower-Thirds View
  * Scene switching, transparent overlays, lower-thirds manager, and local broadcast recording.
  */
 

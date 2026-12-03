@@ -1,5 +1,5 @@
 /**
- * KERYX AI & Speech Intelligence Store
+ * SCRINUS AI & Speech Intelligence Store
  * Manages streaming transcript segments, scripture detection queue, confidence scoring,
  * micro-note event stream, telemetry state, and Lane A/Lane B event coordination.
  */
@@ -174,7 +174,7 @@ class AIStore {
       try {
         listener(state);
       } catch (e) {
-        console.error('[KERYX AIStore] Listener notification error:', e);
+        console.error('[SCRINUS AIStore] Listener notification error:', e);
       }
     });
     eventBus.emit('ai:changed', state);

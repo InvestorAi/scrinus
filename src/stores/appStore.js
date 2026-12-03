@@ -1,11 +1,11 @@
 /**
- * KERYX App Store
+ * SCRINUS App Store
  * Manages active church, campuses, user session, view routing, and system health.
  */
 
 import { eventBus } from '../core/eventBus.js';
 
-const APP_STATE_KEY = 'keryx.app.state.v2';
+const APP_STATE_KEY = 'scrinus.app.state.v2';
 
 const initialChurch = {
   id: 'church_default',
@@ -66,7 +66,7 @@ class AppStore {
 
   loadFromStorage() {
     try {
-      const saved = localStorage.getItem(APP_STATE_KEY) || localStorage.getItem('keryx.app.state.v1');
+      const saved = localStorage.getItem(APP_STATE_KEY) || localStorage.getItem('keryx.app.state.v2') || localStorage.getItem('keryx.app.state.v1');
       if (saved) {
         const parsed = JSON.parse(saved);
         if (parsed.church) this.church = parsed.church;
@@ -80,7 +80,7 @@ class AppStore {
         this.activeView = 'Dashboard';
       }
     } catch (e) {
-      console.warn('[KERYX AppStore] Failed to parse saved app state:', e);
+      console.warn('[SCRINUS AppStore] Failed to parse saved app state:', e);
       this.activeView = 'Dashboard';
     }
   }
@@ -96,7 +96,7 @@ class AppStore {
         })
       );
     } catch (e) {
-      console.warn('[KERYX AppStore] Failed to save app state:', e);
+      console.warn('[SCRINUS AppStore] Failed to save app state:', e);
     }
   }
 

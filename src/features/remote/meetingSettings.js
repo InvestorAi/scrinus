@@ -1,30 +1,36 @@
 /**
- * KERYX Meeting Network Settings (internet meetings)
+ * SCRINUS Meeting Network Settings (internet meetings)
  *
  * Operator settings for running meetings beyond the church LAN, persisted
  * in localStorage alongside the other operator keys (mirrors the
  * TranscriptionSettings pattern in ../ai/groqTranscriber.js):
  *
- * - `keryx.meetings.publicUrl` — the public base URL of a KERYX server
+ * - `scrinus.meetings.publicUrl` — the public base URL of a SCRINUS server
  *   the operator has deployed at an internet address (e.g. a free-tier
  *   host). The Remote view's Meetings panel can create and host meetings
  *   on THAT server: guests anywhere open the join link/QR on their own
  *   connection. Empty = internet meetings disabled.
- * - `keryx.turn.url` / `keryx.turn.username` / `keryx.turn.credential` —
+ * - `scrinus.turn.url` / `scrinus.turn.username` / `scrinus.turn.credential` —
  *   the operator's OWN TURN server (a free-tier TURN account is fine).
  *   TURN relays meeting media for strict networks where STUN cannot
  *   find a direct path. The meeting page reads the same keys from local
- *   storage on the device it runs on; KERYX itself provides no TURN.
+ *   storage on the device it runs on; SCRINUS itself provides no TURN.
  */
 
-const PUBLIC_URL_KEY = 'keryx.meetings.publicUrl';
-const TURN_URL_KEY = 'keryx.turn.url';
-const TURN_USERNAME_KEY = 'keryx.turn.username';
-const TURN_CREDENTIAL_KEY = 'keryx.turn.credential';
+const PUBLIC_URL_KEY = 'scrinus.meetings.publicUrl';
+const TURN_URL_KEY = 'scrinus.turn.url';
+const TURN_USERNAME_KEY = 'scrinus.turn.username';
+const TURN_CREDENTIAL_KEY = 'scrinus.turn.credential';
 
 function read(key) {
   try {
-    return (localStorage.getItem(key) || '').trim();
+    let value = localStorage.getItem(key);
+    if ((value === null || value === undefined || value === '') && key.indexOf('scrinus.') === 0) {
+      // Pre-rename installs stored these under the keryx.* prefix; fall back
+      // so the operator's public URL / TURN settings survive the rename.
+      value = localStorage.getItem('keryx.' + key.slice('scrinus.'.length));
+    }
+    return (value || '').trim();
   } catch (e) {
     return '';
   }

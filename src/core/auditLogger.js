@@ -1,5 +1,5 @@
 /**
- * KERYX Audit Logger
+ * SCRINUS Audit Logger
  * Records operator broadcast actions and AI detection decisions for ministry accountability.
  */
 
@@ -20,11 +20,11 @@ export class AuditLogger {
       newState
     };
 
-    console.log(`[KERYX AUDIT] [${entry.timestamp}] ${entry.userName} (${entry.userRole}): ${entry.action} -> ${entry.resource}`);
+    console.log(`[SCRINUS AUDIT] [${entry.timestamp}] ${entry.userName} (${entry.userRole}): ${entry.action} -> ${entry.resource}`);
     try {
       await db.set(TABLE_NAMES.AUDIT_LOGS, entry);
     } catch (err) {
-      console.warn('[KERYX AUDIT] Failed to persist audit log:', err);
+      console.warn('[SCRINUS AUDIT] Failed to persist audit log:', err);
     }
     return entry;
   }

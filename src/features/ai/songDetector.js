@@ -1,5 +1,5 @@
 /**
- * KERYX AI Song Detection Engine (PRD §33)
+ * SCRINUS AI Song Detection Engine (PRD §33)
  * Analyzes real-time transcript stream and matches spoken or sung phrases against
  * the church worship song library, allowing immediate one-click cueing of song slides.
  */

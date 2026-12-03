@@ -1,5 +1,5 @@
 /**
- * KERYX Database Schema & Entity Definitions
+ * SCRINUS Database Schema & Entity Definitions
  * Strongly typed relational entity models for offline-first church operations.
  */
 

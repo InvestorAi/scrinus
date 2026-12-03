@@ -1,5 +1,5 @@
 /**
- * KERYX Pre-Flight System Check
+ * SCRINUS Pre-Flight System Check
  * Comprehensive operational diagnostic verification before service starts.
  */
 
@@ -50,7 +50,7 @@ export class PreflightDiagnostics {
     `;
 
     Modal.open({
-      title: 'KERYX System Pre-Flight Diagnostics',
+      title: 'SCRINUS System Pre-Flight Diagnostics',
       content: contentHtml,
       confirmText: 'Ready for Service',
       cancelText: null,

@@ -1,5 +1,5 @@
 /**
- * KERYX Modern Dashboard View
+ * SCRINUS Modern Dashboard View
  * Redesigned to faithfully match the frosted glass UI/UX reference:
  * - Center Column: Hero greeting, quick action pills, glass search/prompt bar, 4 feature glass cards, and operators table.
  * - Right Column: Service readiness (3D stacked visual), capabilities checklist, telemetry stats with sparkline wave, and pro suite badge.
@@ -274,7 +274,7 @@ export class DashboardView {
             <div class="chatgpt-side-card plus-pill-card" data-view="Settings">
               <div class="plus-star-icon">★</div>
               <div class="plus-text-group">
-                <strong>KERYX Pro Ministry Suite</strong>
+                <strong>SCRINUS Pro Ministry Suite</strong>
                 <small>100% CCLI Licensed & Offline Core</small>
               </div>
               <span class="plus-arrow">→</span>

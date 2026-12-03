@@ -1,8 +1,8 @@
-# KERYX Presentation Engine Specification
+# SCRINUS Presentation Engine Specification
 
 ## 1. Dual-State Architecture (Preview vs. Live)
 
-Traditional presentation tools frequently suffer from accidental on-air edits. KERYX implements an **isolated dual-state state machine**:
+Traditional presentation tools frequently suffer from accidental on-air edits. SCRINUS implements an **isolated dual-state state machine**:
 
 ```text
 ┌────────────────────────────────┐         ┌────────────────────────────────┐

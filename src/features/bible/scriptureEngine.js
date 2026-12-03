@@ -1,5 +1,5 @@
 /**
- * KERYX Scripture Engine
+ * SCRINUS Scripture Engine
  * High-performance Bible reference parser, abbreviations lookup,
  * canonical verse repository, and dynamic chapter verse generator.
  */

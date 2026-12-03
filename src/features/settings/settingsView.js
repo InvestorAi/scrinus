@@ -1,5 +1,5 @@
 /**
- * KERYX System Settings View
+ * SCRINUS System Settings View
  * Comprehensive 16-category control room and ministry operating system preferences.
  */
 
@@ -297,7 +297,7 @@ export class SettingsView {
                   </select>
                 </label>
                 <label>NDI Broadcast Output Stream Name
-                  <input id="set-ndi-name" value="KERYX-CHURCH-PGM" />
+                  <input id="set-ndi-name" value="SCRINUS-CHURCH-PGM" />
                 </label>
                 <label>NDI Output Video Standard
                   <select id="set-ndi-format">
@@ -485,7 +485,7 @@ export class SettingsView {
               <div class="setting-toggle-row" style="margin-top:20px;">
                 <div>
                   <strong>Offline-First Graceful Fallback</strong>
-                  <small>When offline or without an API key, KERYX continues using high-speed local regex, fuzzy matching, and local offline Bibles.</small>
+                  <small>When offline or without an API key, SCRINUS continues using high-speed local regex, fuzzy matching, and local offline Bibles.</small>
                 </div>
                 <button class="toggle-switch on"><i></i></button>
               </div>
@@ -536,7 +536,7 @@ export class SettingsView {
                       <span>🌍</span> Meetings over the Internet
                     </strong>
                     <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Meetings normally run on this computer's KERYX server, for people on the church network. To let guests join from anywhere, run a KERYX server at a public internet address (for example on a free-tier host) and put its address here — the Meetings panel can then hold the meeting on that server instead, and anyone with the link or QR code can join from their own connection.
+                      Meetings normally run on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address (for example on a free-tier host) and put its address here — the Meetings panel can then hold the meeting on that server instead, and anyone with the link or QR code can join from their own connection.
                     </small>
                   </div>
                   <span id="meetings-net-status-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? 'online' : 'standby'}">
@@ -567,7 +567,7 @@ export class SettingsView {
                 </div>
 
                 <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
-                  How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by KERYX, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not — that is the honest limit of a free setup. The public server address and TURN details are saved in this browser only; the TURN details apply to meetings joined from this device.
+                  How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by SCRINUS, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not — that is the honest limit of a free setup. The public server address and TURN details are saved in this browser only; the TURN details apply to meetings joined from this device.
                 </p>
               </div>
             </div>
@@ -579,7 +579,7 @@ export class SettingsView {
               <p>Assign granular presentation, live output, and administrative permissions.</p>
 
               <div class="users-roles-table-wrap" style="overflow-x: auto; margin-top: 14px;">
-                <table class="keryx-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+                <table class="scrinus-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
                   <thead>
                     <tr style="border-bottom: 1px solid rgba(167, 139, 250, 0.2); color: #c4b5fd; text-align: left;">
                       <th style="padding: 10px 14px;">Role Name</th>
@@ -640,7 +640,7 @@ export class SettingsView {
                 </div>
                 <div class="storage-card panel">
                   <h4>Restore From Backup</h4>
-                  <p>Import a previously saved KERYX backup file into this workstation's local storage.</p>
+                  <p>Import a previously saved SCRINUS backup file into this workstation's local storage.</p>
                   <label class="secondary-button small" style="cursor:pointer; display:inline-block; border-color: rgba(167, 139, 250, 0.3);">
                     Select Backup File (.json)
                     <input type="file" id="set-file-import-backup" accept=".json" style="display:none;" />
@@ -954,7 +954,7 @@ export class SettingsView {
     container.querySelector('#set-btn-export-backup')?.addEventListener('click', async () => {
       try {
         const backupJson = await db.exportBackup();
-        SermonIntelligence.downloadFile(`keryx-church-backup-${Date.now()}.json`, backupJson, 'application/json');
+        SermonIntelligence.downloadFile(`scrinus-church-backup-${Date.now()}.json`, backupJson, 'application/json');
         eventBus.emit('toast:notify', { type: 'success', title: 'Backup Exported', message: 'Church database archive saved.' });
       } catch (err) {
         eventBus.emit('toast:notify', { type: 'error', title: 'Backup Failed', message: err.message });

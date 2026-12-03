@@ -1,5 +1,5 @@
 /**
- * KERYX Groq Whisper Transcription Provider
+ * SCRINUS Groq Whisper Transcription Provider
  *
  * Operator-selectable alternative to the browser's built-in speech
  * recognition. When the operator selects the "groq" transcription provider
@@ -23,19 +23,21 @@ export const GROQ_TRANSCRIPTION_URL = 'https://api.groq.com/openai/v1/audio/tran
 export const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
 export const GROQ_CHUNK_MS = 5000;
 
-const PROVIDER_KEY = 'keryx.transcription.provider';
-const API_KEY_KEY = 'keryx.groq.apiKey';
+const PROVIDER_KEY = 'scrinus.transcription.provider';
+const LEGACY_PROVIDER_KEY = 'keryx.transcription.provider';
+const API_KEY_KEY = 'scrinus.groq.apiKey';
+const LEGACY_API_KEY_KEY = 'keryx.groq.apiKey';
 
 /**
  * Transcription provider + Groq key settings, persisted in localStorage
  * alongside the other AI settings (mirrors the GeminiClient key pattern:
- * `keryx.gemini.apiKey` / `keryx.gemini.model`).
+ * `scrinus.gemini.apiKey` / `scrinus.gemini.model`).
  */
 export class TranscriptionSettings {
   /** @returns {'browser'|'groq'} the selected provider ('browser' is the default) */
   static getProvider() {
     try {
-      return localStorage.getItem(PROVIDER_KEY) === 'groq' ? 'groq' : 'browser';
+      return (localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY)) === 'groq' ? 'groq' : 'browser';
     } catch (e) {
       return 'browser';
     }
@@ -49,7 +51,7 @@ export class TranscriptionSettings {
 
   static getApiKey() {
     try {
-      return (localStorage.getItem(API_KEY_KEY) || '').trim();
+      return (localStorage.getItem(API_KEY_KEY) || localStorage.getItem(LEGACY_API_KEY_KEY) || '').trim();
     } catch (e) {
       return '';
     }
@@ -248,7 +250,7 @@ export class GroqTranscriber {
       const result = await GroqTranscriber.transcribeBlob(blob, this.apiKey, this.fetchImpl || undefined);
       if (result.ok) {
         if (result.text && this.onFinalText) {
-          try { this.onFinalText(result.text); } catch (e) { console.warn('[KERYX Groq] Transcript handler error:', e); }
+          try { this.onFinalText(result.text); } catch (e) { console.warn('[SCRINUS Groq] Transcript handler error:', e); }
         }
       } else if (result.code !== 'EMPTY_CHUNK') {
         this.fail(result);
@@ -275,7 +277,7 @@ export class GroqTranscriber {
     this.failed = true;
     this.stop();
     if (this.onError) {
-      try { this.onError(result); } catch (e) { console.warn('[KERYX Groq] Error handler error:', e); }
+      try { this.onError(result); } catch (e) { console.warn('[SCRINUS Groq] Error handler error:', e); }
     }
   }
 

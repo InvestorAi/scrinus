@@ -1,5 +1,5 @@
 /**
- * KERYX QR code generator (2026-12-03) — zero-dependency, byte mode,
+ * SCRINUS QR code generator (2026-12-03) — zero-dependency, byte mode,
  * error-correction level M, versions 1–10 (up to ~213 characters).
  * Written from the QR specification (ISO/IEC 18004): Reed–Solomon over
  * GF(256), BCH format/version information, all 8 mask patterns scored by
@@ -7,7 +7,7 @@
  * reference `qrcode` implementation during development.
  *
  * Used by the Phone Companion panel to render the pairing QR — the code a
- * phone scans to connect to this KERYX installation.
+ * phone scans to connect to this SCRINUS installation.
  */
 
 // --- GF(256) arithmetic ---------------------------------------------------

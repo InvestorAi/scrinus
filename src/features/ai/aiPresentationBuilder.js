@@ -1,5 +1,5 @@
 /**
- * KERYX AI Presentation Builder
+ * SCRINUS AI Presentation Builder
  * Automatically drafts complete sermon presentation decks from topics, scriptures, and homiletic points.
  */
 

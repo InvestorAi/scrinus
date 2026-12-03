@@ -1,5 +1,5 @@
 /**
- * KERYX Broadcast Keyboard Shortcuts
+ * SCRINUS Broadcast Keyboard Shortcuts
  * Global low-latency broadcast controls for live church media operators.
  */
 
@@ -74,7 +74,7 @@ export class KeyboardShortcuts {
 
   static showCheatSheet() {
     Modal.open({
-      title: 'KERYX Broadcast Keyboard Shortcuts',
+      title: 'SCRINUS Broadcast Keyboard Shortcuts',
       width: '640px',
       content: `
         <div class="shortcuts-cheat-grid">

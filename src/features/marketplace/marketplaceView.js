@@ -1,5 +1,5 @@
 /**
- * KERYX Church Marketplace & Plugin Ecosystem View
+ * SCRINUS Church Marketplace & Plugin Ecosystem View
  * Downloadable broadcast themes, 4K motion loops, worship set packs, and AI models.
  */
 
@@ -10,7 +10,7 @@ const MARKETPLACE_PACKS = [
     id: 'pack_1',
     title: 'Radiant Amber Swiss Theme',
     category: 'Themes',
-    author: 'KERYX Design Lab',
+    author: 'SCRINUS Design Lab',
     size: '14 MB',
     desc: 'High-contrast warm amber & charcoal design system optimized for high-brightness LED sanctuary walls.',
     installed: true,
@@ -30,7 +30,7 @@ const MARKETPLACE_PACKS = [
     id: 'pack_3',
     title: 'African Languages Translation Pack',
     category: 'Language Packs',
-    author: 'KERYX Global Ministry',
+    author: 'SCRINUS Global Ministry',
     size: '48 MB',
     desc: 'Theological dictionary and scripture translation packs for Yoruba, Igbo, Hausa, and Swahili.',
     installed: true,

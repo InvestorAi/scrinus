@@ -1,5 +1,5 @@
 /**
- * KERYX Local In-Memory Bible Multi-Index & Quotation Engine
+ * SCRINUS Local In-Memory Bible Multi-Index & Quotation Engine
  * Ultra-low-latency in-memory Bible corpus with O(1) reference hashing,
  * sliding 3-gram quotation inverted index, and predictive neighbor pre-caching.
  * Zero disk I/O, zero network calls, sub-millisecond execution.

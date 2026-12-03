@@ -1,5 +1,5 @@
 /**
- * KERYX BibleShow Software — Authentic Broadcast Interface
+ * SCRINUS BibleShow Software — Authentic Broadcast Interface
  * Faithfully designed based on the iconic BibleShow software UI reference:
  * - Ribbon Menu: Reference, Browser, Control, Monitor, Options, Program, Search, History, AutoPlay, Help, Exit
  * - Quick Jump: Instant manual scripture parser supporting abbreviations (jn 3 16, mat 5 1, 1co 13 4, ps 23 1)
@@ -176,7 +176,7 @@ export class BibleView {
               ${this.activeReference}
             </div>
             <div class="bshow-titlebar-tools">
-              <button class="bshow-tool-btn" id="bshow-tool-studio" title="Jump to KERYX Church Studio">🎥 Church Studio</button>
+              <button class="bshow-tool-btn" id="bshow-tool-studio" title="Jump to SCRINUS Church Studio">🎥 Church Studio</button>
               <button class="bshow-tool-btn" id="bshow-tool-theme-toggle" title="Light / Dark Theme">🌓</button>
               <button class="bshow-tool-btn" id="bshow-tool-settings" title="Options">⚙️</button>
               <button class="bshow-tool-btn" id="bshow-tool-display" title="Projection Output">🖥️</button>

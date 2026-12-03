@@ -1,5 +1,5 @@
 /**
- * KERYX AI Church Brain & Semantic Knowledge Engine (PRD §37 & §38)
+ * SCRINUS AI Church Brain & Semantic Knowledge Engine (PRD §37 & §38)
  * Private church knowledge system indexing sermons, transcripts, notes, and scriptures.
  * Supports natural-language questions with source citations.
  */

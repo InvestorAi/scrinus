@@ -1,5 +1,5 @@
 /**
- * KERYX Live & Preview Broadcast Store
+ * SCRINUS Live & Preview Broadcast Store
  * Strict state isolation: Preview never accidentally alters Live output.
  * Expanded with Lower Thirds and Live Service Countdown Timers.
  */
@@ -44,7 +44,7 @@ class LiveStore {
       type: 'emergency',
       title: 'Service Will Resume Shortly',
       text: 'Please remain seated and join us in prayer.',
-      subtitle: 'KERYX Emergency Override Active'
+      subtitle: 'SCRINUS Emergency Override Active'
     };
 
     this.listeners = new Set();
@@ -108,7 +108,7 @@ class LiveStore {
 
   _restoreSession() {
     try {
-      const raw = localStorage.getItem('keryx.sessionRecovery.v1');
+      const raw = localStorage.getItem('scrinus.sessionRecovery.v1') || localStorage.getItem('keryx.sessionRecovery.v1');
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (!saved || !saved.state || !saved.state.currentLive) return;
@@ -125,7 +125,7 @@ class LiveStore {
     if (now - this._lastRecoveryWrite < 1000) return;
     this._lastRecoveryWrite = now;
     try {
-      localStorage.setItem('keryx.sessionRecovery.v1', JSON.stringify({ savedAt: now, state: this._snapshot() }));
+      localStorage.setItem('scrinus.sessionRecovery.v1', JSON.stringify({ savedAt: now, state: this._snapshot() }));
     } catch (e) {
       /* best-effort */
     }
@@ -143,7 +143,7 @@ class LiveStore {
     eventBus.emit('live:changed', state);
     if (typeof BroadcastChannel !== 'undefined') {
       try {
-        if (!this.displayChannel) this.displayChannel = new BroadcastChannel('keryx_display_bus');
+        if (!this.displayChannel) this.displayChannel = new BroadcastChannel('scrinus_display_bus');
         this.displayChannel.postMessage({ type: 'LIVE_STATE', payload: state });
       } catch (e) {}
     }
@@ -182,7 +182,7 @@ class LiveStore {
     // and a safety control that asks permission is not a safety control.
     if (!requirePermission('can_control_live', 'send content to the live screen')) return;
     if (this.isEmergency) {
-      console.warn('[KERYX Live] Cannot transition live while Emergency mode is active.');
+      console.warn('[SCRINUS Live] Cannot transition live while Emergency mode is active.');
       return;
     }
 

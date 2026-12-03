@@ -1,5 +1,5 @@
 /**
- * KERYX Song Library & Lyric Advancement View
+ * SCRINUS Song Library & Lyric Advancement View
  * Worship songs, structured sections (Verse, Chorus, Bridge), and live lyric broadcast.
  */
 

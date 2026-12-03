@@ -1,5 +1,5 @@
 /**
- * KERYX Application Router & Shell Coordinator
+ * SCRINUS Application Router & Shell Coordinator
  * Orchestrates mega menu, sidebar navigation, view rendering, and broadcast controller bar.
  * Expanded with V2 features: Stream Studio, Analytics, Marketplace, and AI Copilot.
  */
@@ -143,20 +143,20 @@ export class AppRouter {
       ];
 
       root.innerHTML = `
-        <div class="keryx-desktop-root ${activeView === 'Studio' ? 'is-studio-mode' : ''}">
-          <div class="keryx-window-frame">
+        <div class="scrinus-desktop-root ${activeView === 'Studio' ? 'is-studio-mode' : ''}">
+          <div class="scrinus-window-frame">
             <!-- Top Application Mega Menu Bar -->
-            <header class="keryx-top-menu-strip">
+            <header class="scrinus-top-menu-strip">
               <div class="brand-badge-mini">
                 <div class="brand-mark-mini">K</div>
-                <strong>KERYX</strong>
+                <strong>SCRINUS</strong>
               </div>
               ${MegaMenuController.renderBar()}
 
               <!-- Center Search Pill (Matching Reference) -->
-              <div class="header-center-search-pill" id="top-header-search-box" title="Search KERYX (Ctrl+K)">
+              <div class="header-center-search-pill" id="top-header-search-box" title="Search SCRINUS (Ctrl+K)">
                 <span class="header-search-ico">🔍</span>
-                <span class="header-search-placeholder">Search KERYX...</span>
+                <span class="header-search-placeholder">Search SCRINUS...</span>
                 <kbd>⌘K</kbd>
               </div>
 
@@ -174,7 +174,7 @@ export class AppRouter {
                 </button>
 
                 <!-- AI Copilot Trigger Button -->
-                <button class="topbar-pill-btn copilot-top-btn" id="top-btn-copilot" title="Ask KERYX AI Copilot">
+                <button class="topbar-pill-btn copilot-top-btn" id="top-btn-copilot" title="Ask SCRINUS AI Copilot">
                   <span class="copilot-sparkle">✳</span> Copilot
                 </button>
 
@@ -192,7 +192,7 @@ export class AppRouter {
             </header>
 
             <!-- Main Body: Sidebar + Dynamic Workspace View -->
-            <div class="keryx-workspace-body ${activeView === 'Studio' ? 'studio-active-mode' : ''}">
+            <div class="scrinus-workspace-body ${activeView === 'Studio' ? 'studio-active-mode' : ''}">
               <!-- Primary Navigation Sidebar (Frosted Glass Aesthetic) -->
               <aside class="sidebar aeux-sidebar ${activeView === 'Studio' ? 'studio-collapsed-sidebar' : ''}">
                 <!-- Workspace Pill Switcher -->
@@ -268,8 +268,8 @@ export class AppRouter {
                 <!-- Bottom Broadcast Controller Bar — Included inside layout flow (No more hanging fixed bar!) -->
                 ${
                   activeView !== 'Studio'
-                    ? `<div class="keryx-integrated-dock-container">
-                        <footer class="keryx-bottom-broadcast-strip" id="keryx-bottom-broadcast-strip">
+                    ? `<div class="scrinus-integrated-dock-container">
+                        <footer class="scrinus-bottom-broadcast-strip" id="scrinus-bottom-broadcast-strip">
                           ${PreviewLiveBar.render()}
                         </footer>
                       </div>`
@@ -283,11 +283,11 @@ export class AppRouter {
 
       this.attachShellEvents(root, activeView);
     } catch (renderError) {
-      console.error('[KERYX AppRouter Render Failure]:', renderError);
+      console.error('[SCRINUS AppRouter Render Failure]:', renderError);
       root.innerHTML = `
         <div style="background:#0d1417; color:#fff; padding:40px; font-family:sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
-            <h2 style="color:#df654e; margin-bottom:12px;">KERYX Workspace Recovery</h2>
+            <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
             <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${renderError.message}</p>
             <button onclick="localStorage.clear(); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Local Storage &amp; Reload</button>
           </div>
@@ -337,7 +337,7 @@ export class AppRouter {
           return DashboardView.render();
       }
     } catch (e) {
-      console.error(`[KERYX View Render Error in ${activeView}]:`, e);
+      console.error(`[SCRINUS View Render Error in ${activeView}]:`, e);
       return `
         <div style="padding:40px; text-align:center; color:#df654e;">
           <h3>Failed to load view: ${activeView}</h3>
@@ -420,14 +420,14 @@ export class AppRouter {
             role: roleId,
             title: roleDef.name
           });
-          document.querySelector('.keryx-modal-backdrop')?.remove();
+          document.querySelector('.scrinus-modal-backdrop')?.remove();
           this.render();
         });
       });
     });
 
     // Attach broadcast bar events
-    const broadcastBar = root.querySelector('#keryx-bottom-broadcast-strip');
+    const broadcastBar = root.querySelector('#scrinus-bottom-broadcast-strip');
     if (broadcastBar) PreviewLiveBar.attachEvents(broadcastBar);
 
     // Attach active feature view events
@@ -490,7 +490,7 @@ export class AppRouter {
   }
 
   static updateBroadcastBar() {
-    const strip = document.querySelector('#keryx-bottom-broadcast-strip');
+    const strip = document.querySelector('#scrinus-bottom-broadcast-strip');
     if (strip) {
       strip.innerHTML = PreviewLiveBar.render();
       PreviewLiveBar.attachEvents(strip);

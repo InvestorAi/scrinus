@@ -1,6 +1,6 @@
-# KERYX Database & Storage Specification
+# SCRINUS Database & Storage Specification
 
-KERYX employs an **offline-first relational database architecture** implemented via IndexedDB with automatic transactional fallback to structured LocalStorage.
+SCRINUS employs an **offline-first relational database architecture** implemented via IndexedDB with automatic transactional fallback to structured LocalStorage.
 
 ## 1. Schema Entities
 

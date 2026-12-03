@@ -1,4 +1,4 @@
-# KERYX Local Development & Broadcast Server
+# SCRINUS Local Development & Broadcast Server
 param([int]$Port = 8080)
 
 $root = $PSScriptRoot
@@ -11,7 +11,7 @@ $listener.Prefixes.Add("http://127.0.0.1:$Port/")
 try {
     $listener.Start()
     Write-Host "=================================================" -ForegroundColor Cyan
-    Write-Host "  KERYX CHURCH OS -- Local Web Server Running     " -ForegroundColor Green
+    Write-Host "  SCRINUS CHURCH OS -- Local Web Server Running     " -ForegroundColor Green
     Write-Host "  URL: http://localhost:$Port/                    " -ForegroundColor Yellow
     Write-Host "  Serving from: $root                            " -ForegroundColor White
     Write-Host "=================================================" -ForegroundColor Cyan

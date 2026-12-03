@@ -1,4 +1,4 @@
-# KERYX Workspace Instructions
+# SCRINUS Workspace Instructions
 
 - Preserve the offline-first boundary: presentation and live output must not depend on AI or cloud services.
 - Keep domain code modular and avoid giant components as the React/TypeScript migration begins.

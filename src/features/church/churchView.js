@@ -1,5 +1,5 @@
 /**
- * KERYX Church Profile & Multi-Campus View
+ * SCRINUS Church Profile & Multi-Campus View
  * Church administration, branding colors, campus management, and organizational settings.
  */
 

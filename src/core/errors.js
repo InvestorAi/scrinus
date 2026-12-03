@@ -1,5 +1,5 @@
 /**
- * KERYX Error & Isolation Boundaries
+ * SCRINUS Error & Isolation Boundaries
  * Ensures presentation engine remains unaffected by AI, network, or external failures.
  */
 
@@ -10,7 +10,7 @@ export class SafeBoundary {
     try {
       return fn();
     } catch (error) {
-      console.error(`[KERYX ERROR BOUNDARY] Non-fatal failure in "${operationName}":`, error);
+      console.error(`[SCRINUS ERROR BOUNDARY] Non-fatal failure in "${operationName}":`, error);
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: `${operationName} Warning`,
@@ -24,7 +24,7 @@ export class SafeBoundary {
     try {
       return await asyncFn();
     } catch (error) {
-      console.error(`[KERYX ERROR BOUNDARY] Non-fatal async failure in "${operationName}":`, error);
+      console.error(`[SCRINUS ERROR BOUNDARY] Non-fatal async failure in "${operationName}":`, error);
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: `${operationName} Warning`,

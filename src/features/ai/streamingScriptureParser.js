@@ -1,5 +1,5 @@
 /**
- * KERYX Streaming Incremental Scripture Parser & ASR Error Normalizer
+ * SCRINUS Streaming Incremental Scripture Parser & ASR Error Normalizer
  * Ultra-fast token-level streaming parser with spoken number recognition,
  * homophone phonetic recovery, relative verse detection, and candidate state machine.
  */

@@ -1,5 +1,5 @@
 /**
- * KERYX Real-Time Performance & 300ms SLA Acceptance Benchmark Suite
+ * SCRINUS Real-Time Performance & 300ms SLA Acceptance Benchmark Suite
  * Automated harness executing the 5 required benchmark scenarios:
  * 1. Romans 8:28 (1,000 iterations measuring P50, P90, P95, P99, max)
  * 2. Psalm 23:1 local quotation matching
@@ -47,7 +47,7 @@ export class BenchmarkSuite {
    * Target: P50 <= 100ms, P95 <= 300ms, P99 <= 500ms
    */
   static async runTest1_Romans828(iterations = 1000) {
-    console.log(`[KERYX BENCHMARK] Starting Test 1 (Romans 8:28) with ${iterations} iterations...`);
+    console.log(`[SCRINUS BENCHMARK] Starting Test 1 (Romans 8:28) with ${iterations} iterations...`);
     const latencies = [];
     let detectedCount = 0;
     let verifiedRef = null;
@@ -87,7 +87,7 @@ export class BenchmarkSuite {
       stats
     };
 
-    console.log('[KERYX BENCHMARK] Test 1 Complete:', report);
+    console.log('[SCRINUS BENCHMARK] Test 1 Complete:', report);
     return report;
   }
 
@@ -97,7 +97,7 @@ export class BenchmarkSuite {
    * Identify Psalm 23:1 through local in-memory quotation matching.
    */
   static async runTest2_QuotationMatch(iterations = 200) {
-    console.log(`[KERYX BENCHMARK] Starting Test 2 (Psalm 23:1 quotation match)...`);
+    console.log(`[SCRINUS BENCHMARK] Starting Test 2 (Psalm 23:1 quotation match)...`);
     const phrase = 'The Lord is my shepherd, I shall not want.';
     const latencies = [];
     let matchSuccess = 0;
@@ -130,7 +130,7 @@ export class BenchmarkSuite {
       stats
     };
 
-    console.log('[KERYX BENCHMARK] Test 2 Complete:', report);
+    console.log('[SCRINUS BENCHMARK] Test 2 Complete:', report);
     return report;
   }
 
@@ -141,7 +141,7 @@ export class BenchmarkSuite {
    * Resolves Romans 8:28 without an LLM.
    */
   static async runTest3_ContextualResolution(iterations = 200) {
-    console.log(`[KERYX BENCHMARK] Starting Test 3 (Contextual relative verse resolution)...`);
+    console.log(`[SCRINUS BENCHMARK] Starting Test 3 (Contextual relative verse resolution)...`);
     const latencies = [];
     let successCount = 0;
 
@@ -176,7 +176,7 @@ export class BenchmarkSuite {
       stats
     };
 
-    console.log('[KERYX BENCHMARK] Test 3 Complete:', report);
+    console.log('[SCRINUS BENCHMARK] Test 3 Complete:', report);
     return report;
   }
 
@@ -187,7 +187,7 @@ export class BenchmarkSuite {
    * Resolves Romans 8:29 instantly from predictive pre-cache without network call.
    */
   static async runTest4_PredictiveNextVerse(iterations = 200) {
-    console.log(`[KERYX BENCHMARK] Starting Test 4 (Predictive next-verse pre-cache)...`);
+    console.log(`[SCRINUS BENCHMARK] Starting Test 4 (Predictive next-verse pre-cache)...`);
     const latencies = [];
     let successCount = 0;
 
@@ -222,7 +222,7 @@ export class BenchmarkSuite {
       stats
     };
 
-    console.log('[KERYX BENCHMARK] Test 4 Complete:', report);
+    console.log('[SCRINUS BENCHMARK] Test 4 Complete:', report);
     return report;
   }
 
@@ -233,7 +233,7 @@ export class BenchmarkSuite {
    * verifying zero memory leak and constant <=300ms P95 latency.
    */
   static async runTest5_ContinuousSermonLoad(totalSegments = 10000, scriptureCadence = 100) {
-    console.log(`[KERYX BENCHMARK] Starting Test 5 (Continuous Sermon Load: ${totalSegments} segments)...`);
+    console.log(`[SCRINUS BENCHMARK] Starting Test 5 (Continuous Sermon Load: ${totalSegments} segments)...`);
     const corpus = [
       'Beloved church, we are gathered here to understand God’s eternal covenant.',
       'Faith requires us to trust God even when we don’t understand what He is doing.',
@@ -298,7 +298,7 @@ export class BenchmarkSuite {
       passed
     };
 
-    console.log('[KERYX BENCHMARK] Test 5 Complete:', report);
+    console.log('[SCRINUS BENCHMARK] Test 5 Complete:', report);
     return report;
   }
 

@@ -1,5 +1,5 @@
 /**
- * KERYX Mobile & Local Web Remote Controller (PRD §72 & §16)
+ * SCRINUS Mobile & Local Web Remote Controller (PRD §72 & §16)
  * Handheld, high-contrast touch interface for pastors on stage or operators walking the sanctuary.
  * Controls slides, live transitions, blackouts, and countdown timers.
  */
@@ -123,7 +123,7 @@ export class RemoteView {
               </div>
               <div class="qr-instructions">
                 <strong>Phone Companion — your phone becomes a camera</strong>
-                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video and stream its camera — everything saves into KERYX on this computer, ready to preview and send live.</p>
+                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video and stream its camera — everything saves into SCRINUS on this computer, ready to preview and send live.</p>
                 <button class="remote-btn primary-next" id="pc-generate" type="button">Generate Pairing QR</button>
                 <p id="pc-code-line" style="display:none;margin-top:10px">Pairing code: <code id="pc-code"></code><br /><small id="pc-pair-url"></small></p>
                 <div id="pc-feed-wrap" style="display:none;margin-top:12px">
@@ -190,7 +190,7 @@ export class RemoteView {
                   <strong>Meeting chat</strong> <small>(live here; people reply from the meeting page)</small>
                   <div id="mt-chat-log" style="max-height:180px;overflow-y:auto;margin-top:8px;font-size:13.5px;line-height:1.55"></div>
                 </div>
-                <p style="margin-top:10px"><small>Meetings run through a KERYX server — this computer's, for people on the church network, or your public server (set in Settings → Streaming), for guests joining from anywhere with the link or QR. Small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
+                <p style="margin-top:10px"><small>Meetings run through a SCRINUS server — this computer's, for people on the church network, or your public server (set in Settings → Streaming), for guests joining from anywhere with the link or QR. Small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
               </div>
             </div>
 
@@ -337,7 +337,7 @@ export class RemoteView {
         const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
         if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
       } catch (err) {
-        if (pcStatus) pcStatus.textContent = 'Phone Companion needs the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address — pairing does not run on the public website demo.';
+        if (pcStatus) pcStatus.textContent = 'Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website demo.';
       }
     });
 
@@ -351,7 +351,7 @@ export class RemoteView {
           if (wrap) wrap.style.display = 'block';
           if (feed) feed.src = `/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`;
         }
-        eventBus.emit('toast:notify', { type: 'success', title: 'Phone Connected', message: `${message.payload.phone_name || 'A phone'} paired with KERYX.` });
+        eventBus.emit('toast:notify', { type: 'success', title: 'Phone Connected', message: `${message.payload.phone_name || 'A phone'} paired with SCRINUS.` });
       }
       if (message.event === 'phone.media') addPhoneMediaCard(message.payload);
     });
@@ -381,13 +381,13 @@ export class RemoteView {
     });
 
     // --- Meetings (2026-12-03; v2 the same day; internet meetings later) ---
-    // Rooms are created by a KERYX server (server.js). In local mode that
+    // Rooms are created by a SCRINUS server (server.js). In local mode that
     // is the broadcast server serving this console, and room events arrive
     // over its console channel. In internet mode the room lives on the
     // operator's PUBLIC server (Settings → Streaming → Public Meetings
     // Server URL): every call goes to that base URL and events arrive on
     // the room's host stream, because this console has no console channel
-    // there. On a host with no KERYX server at all the create request
+    // there. On a host with no SCRINUS server at all the create request
     // fails and the panel says so plainly, exactly like Phone Companion
     // above. v2: waiting room with admit/deny, lock, mute-all, remove,
     // polls and a live (read-only) chat feed — all enforced by the
@@ -478,7 +478,7 @@ export class RemoteView {
           liveStore.goLive({
             type: 'service_moment',
             title: p.name,
-            subtitle: `Meeting Guest · ${mtSession?.name || 'KERYX Meeting'}`,
+            subtitle: `Meeting Guest · ${mtSession?.name || 'SCRINUS Meeting'}`,
             text: p.name,
             bgColor: '#8b5cf6'
           }, 'Meetings');
@@ -685,8 +685,8 @@ export class RemoteView {
         eventBus.emit('toast:notify', { type: 'success', title: 'Meeting Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
       } catch (err) {
         if (mtStatus) mtStatus.textContent = internet
-          ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the KERYX server there is running and reachable from the internet.`
-          : 'Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address — meetings do not run on the public website demo.';
+          ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
+          : 'Meetings need the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — meetings do not run on the public website demo.';
         mtBase = '';
       }
     });

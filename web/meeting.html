@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<title>KERYX Meeting</title>
+<title>SCRINUS Meeting</title>
 <style>
   :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -91,7 +91,7 @@
 </style>
 </head>
 <body>
-  <div class="brand"><div class="brand-mark">K</div><h1>KERYX Meeting</h1></div>
+  <div class="brand"><div class="brand-mark">K</div><h1>SCRINUS Meeting</h1></div>
   <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span>. Video and voice travel directly between the people in the meeting where possible — small groups (about 2–6) work best.</p>
   <p class="sub" id="netNote" style="margin-top:-10px"></p>
 
@@ -237,8 +237,8 @@
 
   // ICE servers: public STUN is built in, so connections work across the
   // internet — STUN helps each side find a direct path to the other. The
-  // operator may also save their own TURN server in KERYX Settings
-  // (keryx.turn.* in this browser's local storage): TURN relays the media
+  // operator may also save their own TURN server in SCRINUS Settings
+  // (scrinus.turn.* in this browser's local storage): TURN relays the media
   // for strict networks where no direct path exists. Guests on their own
   // devices use the STUN defaults.
   const DEFAULT_STUN_SERVERS = [
@@ -249,11 +249,11 @@
   function buildIceServers() {
     const servers = [...DEFAULT_STUN_SERVERS];
     try {
-      const turnUrl = (localStorage.getItem('keryx.turn.url') || '').trim();
+      const turnUrl = (localStorage.getItem('scrinus.turn.url') || localStorage.getItem('keryx.turn.url') || '').trim();
       if (turnUrl) {
         const turn = { urls: turnUrl };
-        const turnUser = (localStorage.getItem('keryx.turn.username') || '').trim();
-        const turnCred = localStorage.getItem('keryx.turn.credential') || '';
+        const turnUser = (localStorage.getItem('scrinus.turn.username') || localStorage.getItem('keryx.turn.username') || '').trim();
+        const turnCred = localStorage.getItem('scrinus.turn.credential') || localStorage.getItem('keryx.turn.credential') || '';
         if (turnUser) turn.username = turnUser;
         if (turnCred) turn.credential = turnCred;
         servers.push(turn);
@@ -826,7 +826,7 @@
         ctx.fillStyle = '#a49ec4';
         ctx.font = '700 34px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('KERYX Meeting', W / 2, H / 2);
+        ctx.fillText('SCRINUS Meeting', W / 2, H / 2);
         ctx.textAlign = 'left';
         return;
       }
@@ -880,7 +880,7 @@
         const blob = new Blob(chunks, { type: 'video/webm' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `keryx-meeting-${MEETING_CODE}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+        a.download = `scrinus-meeting-${MEETING_CODE}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 10000);
         log(`Recording saved on this device (${(blob.size / (1024 * 1024)).toFixed(1)} MB)${audioMixed ? '' : ' — video only, audio mixing was unavailable'}.`);

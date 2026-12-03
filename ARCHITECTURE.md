@@ -1,8 +1,8 @@
-# KERYX Architecture Specification
+# SCRINUS Architecture Specification
 
 ## 1. Executive Summary & Core Philosophy
 
-**KERYX** is a professional, AI-native church presentation and ministry operating system designed to control presentations, Bibles, lyrics, media, stage displays, livestreams, sermon transcription, AI scripture detection, sermon notes, translation, and church knowledge workflows.
+**SCRINUS** is a professional, AI-native church presentation and ministry operating system designed to control presentations, Bibles, lyrics, media, stage displays, livestreams, sermon transcription, AI scripture detection, sermon notes, translation, and church knowledge workflows.
 
 The architectural foundation is governed by four immutable principles:
 1. **AI Assists, but the Church Remains in Control**: Every AI feature has a direct manual fallback. AI automation never removes operator agency.

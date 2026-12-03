@@ -1,5 +1,5 @@
 /**
- * KERYX Multi-Output Display Engine View
+ * SCRINUS Multi-Output Display Engine View
  * Independent routing for Main Auditorium, Stage Confidence Monitor, Lobby, and Livestream.
  */
 
@@ -39,7 +39,7 @@ export class OutputsView {
           </div>
 
           <div class="screens-table-wrap">
-            <table class="keryx-table">
+            <table class="scrinus-table">
               <thead>
                 <tr>
                   <th>Display Target</th>
@@ -182,7 +182,7 @@ export class OutputsView {
   }
 
   static openStageWindow() {
-    const stageWindow = window.open('', 'KeryxStageDisplay', 'width=960,height=540');
+    const stageWindow = window.open('', 'ScrinusStageDisplay', 'width=960,height=540');
     if (!stageWindow) {
       alert('Please allow popups to open the separate Stage Display.');
       return;
@@ -195,7 +195,7 @@ export class OutputsView {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>KERYX Stage Display (Live Foldback)</title>
+        <title>SCRINUS Stage Display (Live Foldback)</title>
         <style>
           body { background:#0a0f12; color:#fff; font-family:sans-serif; margin:0; padding:24px; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; user-select:none; }
           .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding-bottom:12px; }
@@ -224,7 +224,7 @@ export class OutputsView {
           updateClock();
 
           // Real-time synchronization bus
-          const bc = new BroadcastChannel('keryx_display_bus');
+          const bc = new BroadcastChannel('scrinus_display_bus');
           bc.onmessage = (e) => {
             if (e.data && e.data.type === 'LIVE_STATE') {
               const s = e.data.payload;
@@ -244,7 +244,7 @@ export class OutputsView {
   }
 
   static openMainWindow() {
-    const mainWindow = window.open('', 'KeryxMainAuditoriumScreen', 'width=1280,height=720');
+    const mainWindow = window.open('', 'ScrinusMainAuditoriumScreen', 'width=1280,height=720');
     if (!mainWindow) {
       alert('Please allow popups to open the separate Auditorium Screen.');
       return;
@@ -257,7 +257,7 @@ export class OutputsView {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>KERYX Live Output (Auditorium Projection)</title>
+        <title>SCRINUS Live Output (Auditorium Projection)</title>
         <style>
           body { background:#0d1417; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:6vw; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
           .slide-box { max-width:1400px; margin:0 auto; transition:opacity 0.25s ease; }
@@ -273,7 +273,7 @@ export class OutputsView {
         </div>
         <script>
           // Real-time synchronization bus
-          const bc = new BroadcastChannel('keryx_display_bus');
+          const bc = new BroadcastChannel('scrinus_display_bus');
           bc.onmessage = (e) => {
             if (e.data && e.data.type === 'LIVE_STATE') {
               const s = e.data.payload;

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * KERYX smoke test — boots the local broadcast server and checks the routes
+ * SCRINUS smoke test — boots the local broadcast server and checks the routes
  * that matter, including the S1 access-policy regression probes (the server
  * must never serve .git, sources, scripts, server code or config files).
  * Zero dependencies. Usage: npm run smoke
@@ -150,15 +150,15 @@ try {
   if (!up) throw new Error('server did not come up');
 
   const home = await get('/');
-  check('GET / serves the app', home.status === 200 && home.body.includes('KERYX'));
+  check('GET / serves the app', home.status === 200 && home.body.includes('SCRINUS'));
   const landing = await get('/index.html');
-  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Launch KERYX'));
+  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Launch SCRINUS'));
   const appPage = await get('/app.html');
   check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
   check('GET /styles.css', (await get('/styles.css')).status === 200);
   check('app ships the Groq transcription provider', appPage.body.includes('api.groq.com') && appPage.body.includes('whisper-large-v3-turbo'));
-  check('app ships the transcription provider settings', appPage.body.includes('keryx.groq.apiKey') && appPage.body.includes('keryx.transcription.provider'));
+  check('app ships the transcription provider settings', appPage.body.includes('scrinus.groq.apiKey') && appPage.body.includes('scrinus.transcription.provider'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/README.md', '/scripts/build_standalone.js']) {
@@ -169,7 +169,7 @@ try {
   const missing = await get('/definitely-missing.png');
   check('missing asset is an honest 404', missing.status === 404, `got ${missing.status}`);
   const spa = await get('/some/client/route');
-  check('extension-less path falls back to the app', spa.status === 200 && spa.body.includes('KERYX'));
+  check('extension-less path falls back to the app', spa.status === 200 && spa.body.includes('SCRINUS'));
 
   const range = await get('/bundle.js', { Range: 'bytes=0-99' });
   check('valid Range -> 206', range.status === 206, `got ${range.status}`);
@@ -180,7 +180,7 @@ try {
   const apiHealth = await get('/api/v1/health');
   let healthJson = {};
   try { healthJson = JSON.parse(apiHealth.body); } catch (e) { /* handled by the check below */ }
-  check('API health identifies KERYX v1', apiHealth.status === 200 && healthJson.service === 'keryx' && healthJson.api === 'v1', `got ${apiHealth.status}`);
+  check('API health identifies SCRINUS v1', apiHealth.status === 200 && healthJson.service === 'scrinus' && healthJson.api === 'v1', `got ${apiHealth.status}`);
   check('API reports no console connected', healthJson.console_connected === false);
 
   const apiOffline = await post('/api/v1/live/black');
@@ -240,7 +240,7 @@ try {
   check('meeting create issues a code + host token', mtCreate.status === 201 && /^[A-Z0-9]{6}$/.test(mt.code || '') && !!mt.host_token, `got ${mtCreate.status}`);
 
   const mtPage = await get(`/meeting/${mt.code}`);
-  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('KERYX Meeting'), `got ${mtPage.status}`);
+  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS Meeting'), `got ${mtPage.status}`);
 
   const mtJoinUnknown = await post('/api/v1/meetings/join', JSON.stringify({ code: 'ZZZZZZ', peer_name: 'Nobody' }));
   check('joining an unknown meeting is a 404', mtJoinUnknown.status === 404, `got ${mtJoinUnknown.status}`);
@@ -543,9 +543,9 @@ try {
 
   // --- Internet meetings: ICE config, host stream, CORS ---
   check('meeting page ships public STUN servers', mtPage.body.includes('stun:stun.l.google.com:19302') && mtPage.body.includes('stun:stun.cloudflare.com:3478'));
-  check('meeting page ships the optional TURN settings keys', mtPage.body.includes('keryx.turn.url') && mtPage.body.includes('keryx.turn.credential'));
+  check('meeting page ships the optional TURN settings keys', mtPage.body.includes('scrinus.turn.url') && mtPage.body.includes('scrinus.turn.credential'));
   check('meeting page carries the plain internet-joining line', mtPage.body.includes('You are joining over the internet'));
-  check('app ships the internet-meeting settings', appPage.body.includes('keryx.meetings.publicUrl') && appPage.body.includes('keryx.turn.url'));
+  check('app ships the internet-meeting settings', appPage.body.includes('scrinus.meetings.publicUrl') && appPage.body.includes('scrinus.turn.url'));
   check('app ships the remote host-stream client', appPage.body.includes('/api/v1/meetings/host-stream'));
 
   // CORS: a console on another origin must be able to preflight a JSON

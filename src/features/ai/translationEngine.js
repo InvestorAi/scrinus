@@ -1,5 +1,5 @@
 /**
- * KERYX Multilingual AI Translation Engine
+ * SCRINUS Multilingual AI Translation Engine
  * Translates pulpit speech, scriptures, lyrics, and slide titles across 10 global languages.
  */
 
@@ -160,7 +160,7 @@ export class TranslationEngine {
           return translated.trim();
         }
       } catch (e) {
-        console.warn('[KERYX Translation Gemini Error]:', e);
+        console.warn('[SCRINUS Translation Gemini Error]:', e);
       }
     }
 

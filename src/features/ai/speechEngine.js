@@ -1,5 +1,5 @@
 /**
- * KERYX Real-Time Speech Recognition & Dual-Pipe Audio Pipeline
+ * SCRINUS Real-Time Speech Recognition & Dual-Pipe Audio Pipeline
  *
  * Transcription provider is operator-selectable (Settings → AI & Intelligence,
  * persisted via TranscriptionSettings):
@@ -86,7 +86,7 @@ class SpeechEngine {
 
         this.recognition.onerror = (err) => {
           if (err.error !== 'no-speech') {
-            console.warn('[KERYX Speech] Web Speech notice:', err.error);
+            console.warn('[SCRINUS Speech] Web Speech notice:', err.error);
           }
           if (aiStore.isListening && err.error !== 'not-allowed') {
             setTimeout(() => {
@@ -99,7 +99,7 @@ class SpeechEngine {
           }
         };
       } catch (e) {
-        console.warn('[KERYX Speech] SpeechRecognition initialization notice:', e);
+        console.warn('[SCRINUS Speech] SpeechRecognition initialization notice:', e);
       }
     }
   }
@@ -125,7 +125,7 @@ class SpeechEngine {
           aiStore.addDetectedScripture(detected);
         }
       } catch (e) {
-        console.warn('[KERYX Speech] Interim detector notice:', e);
+        console.warn('[SCRINUS Speech] Interim detector notice:', e);
       }
     }
   }
@@ -164,7 +164,7 @@ class SpeechEngine {
         if (detected) {
           aiStore.addDetectedScripture(detected);
         }
-      }).catch((e) => console.warn('[KERYX Speech] Scripture detector error:', e)),
+      }).catch((e) => console.warn('[SCRINUS Speech] Scripture detector error:', e)),
 
       // Fanout B: Sub-300ms Micro-Note Extraction
       Promise.resolve().then(() => {
@@ -214,7 +214,7 @@ class SpeechEngine {
           aiStore.setSummary(updatedSummary);
         }
       } catch (e) {
-        console.warn('[KERYX Speech] Lane B intelligence update error:', e);
+        console.warn('[SCRINUS Speech] Lane B intelligence update error:', e);
       }
     }, 1200); // 1.2s debounce to preserve UI responsiveness
   }
@@ -254,7 +254,7 @@ class SpeechEngine {
         hasMicStream = true;
       }
     } catch (e) {
-      console.warn('[KERYX Speech] Microphone stream permission notice:', e.message);
+      console.warn('[SCRINUS Speech] Microphone stream permission notice:', e.message);
     }
 
     if (!hasMicStream) {
@@ -319,7 +319,7 @@ class SpeechEngine {
       source.connect(this.analyser);
       this.startVUPolling();
     } catch (e) {
-      console.warn('[KERYX Speech] VU analyser notice:', e.message);
+      console.warn('[SCRINUS Speech] VU analyser notice:', e.message);
     }
 
     this.groq = new GroqTranscriber({

@@ -1,5 +1,5 @@
 /**
- * KERYX Onboarding & Church Setup View
+ * SCRINUS Onboarding & Church Setup View
  * Initial church creation, role switching, and offline workspace authentication.
  */
 
@@ -16,7 +16,7 @@ export class AuthView {
           <div class="brand-lockup light">
             <div class="brand-mark">K</div>
             <div>
-              <strong>KERYX</strong>
+              <strong>SCRINUS</strong>
               <span>MINISTRY OS</span>
             </div>
           </div>
@@ -29,7 +29,7 @@ export class AuthView {
 
           <div class="quote">
             “AI assists. Humans control. The presentation never fails.”
-            <span>KERYX Operating Principle</span>
+            <span>SCRINUS Operating Principle</span>
           </div>
         </aside>
 

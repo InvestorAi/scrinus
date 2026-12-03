@@ -1,5 +1,5 @@
 /**
- * KERYX Database Adapter
+ * SCRINUS Database Adapter
  * Offline-first transactional storage layer utilizing IndexedDB with structured localStorage caching.
  */
 
@@ -14,8 +14,27 @@ import {
   SEED_PRESENTATION
 } from './seedData.js';
 
+// DB_NAME intentionally keeps its original value: it names the on-device
+// IndexedDB database that holds the church's library. Renaming it would
+// orphan every existing installation's data. It is an internal identifier
+// only and never shown to users. (Product renamed KERYX -> SCRINUS,
+// 2026-12-03.)
 const DB_NAME = 'keryx_church_os_db';
-const FALLBACK_KEY_PREFIX = 'keryx.store.';
+const FALLBACK_KEY_PREFIX = 'scrinus.store.';
+// Pre-rename localStorage mirror prefix. Reads fall back to it and copy the
+// value forward, so libraries mirrored before the rename survive.
+const LEGACY_FALLBACK_KEY_PREFIX = 'keryx.store.';
+
+function readMirror(tableName) {
+  const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
+  if (raw !== null && raw !== undefined) return raw;
+  const legacy = localStorage.getItem(LEGACY_FALLBACK_KEY_PREFIX + tableName);
+  if (legacy !== null && legacy !== undefined) {
+    try { localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, legacy); } catch (e) { /* best-effort */ }
+    return legacy;
+  }
+  return null;
+}
 
 // Pure reference data: read-only everywhere in the app (verified — nothing
 // writes to these tables; custom scriptures live in their own table). They
@@ -39,7 +58,7 @@ class DatabaseAdapter {
     if (this.initialized) return this;
 
     if (!this.isIndexedDBAvailable) {
-      console.warn('[KERYX DB] IndexedDB unavailable, falling back to LocalStorage repository engine.');
+      console.warn('[SCRINUS DB] IndexedDB unavailable, falling back to LocalStorage repository engine.');
       this._seedLocalStorageIfEmpty();
       this.initialized = true;
       return this;
@@ -55,7 +74,7 @@ class DatabaseAdapter {
 
         request.onblocked = () => {
           clearTimeout(timeout);
-          console.warn('[KERYX DB] IndexedDB open blocked by another connection.');
+          console.warn('[SCRINUS DB] IndexedDB open blocked by another connection.');
           reject(new Error('IndexedDB blocked by another open tab'));
         };
 
@@ -84,6 +103,7 @@ class DatabaseAdapter {
       for (const tableName of REFERENCE_TABLES) {
         try {
           localStorage.removeItem(FALLBACK_KEY_PREFIX + tableName);
+          localStorage.removeItem(LEGACY_FALLBACK_KEY_PREFIX + tableName);
         } catch (e) {
           /* storage unavailable — nothing to clean */
         }
@@ -91,7 +111,7 @@ class DatabaseAdapter {
       this.initialized = true;
       return this;
     } catch (err) {
-      console.warn('[KERYX DB] Failed to initialize IndexedDB, falling back to LocalStorage:', err);
+      console.warn('[SCRINUS DB] Failed to initialize IndexedDB, falling back to LocalStorage:', err);
       this._seedLocalStorageIfEmpty();
       this.initialized = true;
       return this;
@@ -102,7 +122,7 @@ class DatabaseAdapter {
     try {
       const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
       if (verses.length === 0) {
-        console.log('[KERYX DB] Seeding initial database assets (Bibles, Songs, Outputs, Services)...');
+        console.log('[SCRINUS DB] Seeding initial database assets (Bibles, Songs, Outputs, Services)...');
         const tx = this.db.transaction(Object.values(TABLE_NAMES), 'readwrite');
         for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
         for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
@@ -120,14 +140,15 @@ class DatabaseAdapter {
         this._seedLocalStorageIfEmpty();
       }
     } catch (e) {
-      console.warn('[KERYX DB] Error during batch seeding:', e);
+      console.warn('[SCRINUS DB] Error during batch seeding:', e);
       this._seedLocalStorageIfEmpty();
     }
   }
 
   _seedLocalStorageIfEmpty() {
-    const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS;
-    if (!localStorage.getItem(key)) {
+    // readMirror also migrates a pre-rename mirror forward; only seed when
+    // neither the current nor the legacy mirror has data.
+    if (!readMirror(TABLE_NAMES.SONGS)) {
       // Reference tables (Bibles, verses) are intentionally NOT persisted
       // here — getAll serves them from the in-memory seeds. (B6)
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
@@ -141,7 +162,7 @@ class DatabaseAdapter {
 
   async getAll(tableName) {
     if (!this.db) {
-      const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
+      const raw = readMirror(tableName);
       if (raw) return JSON.parse(raw);
       // Reference data is served from the in-memory seeds in fallback mode.
       if (REFERENCE_TABLES.has(tableName)) return [...REFERENCE_SEEDS[tableName]];
@@ -157,7 +178,7 @@ class DatabaseAdapter {
         request.onerror = () => reject(request.error);
       } catch (e) {
         // Fallback
-        const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
+        const raw = readMirror(tableName);
         if (raw) resolve(JSON.parse(raw));
         else if (REFERENCE_TABLES.has(tableName)) resolve([...REFERENCE_SEEDS[tableName]]);
         else resolve([]);
@@ -186,7 +207,7 @@ class DatabaseAdapter {
 
   async set(tableName, item) {
     if (!item.id) {
-      item.id = 'keryx_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+      item.id = 'scrinus_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
     }
 
     // Always update localStorage as immediate synchronous cache — except
@@ -202,7 +223,7 @@ class DatabaseAdapter {
         }
         localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
       } catch (err) {
-        console.warn('[KERYX DB Cache Warn]', err);
+        console.warn('[SCRINUS DB Cache Warn]', err);
       }
     }
 
@@ -235,7 +256,7 @@ class DatabaseAdapter {
         const filtered = items.filter((i) => i.id !== id);
         localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
       } catch (err) {
-        console.warn('[KERYX DB Delete Cache Warn]', err);
+        console.warn('[SCRINUS DB Delete Cache Warn]', err);
       }
     }
 
@@ -275,7 +296,7 @@ class DatabaseAdapter {
 
   async importBackup(jsonString) {
     const parsed = JSON.parse(jsonString);
-    if (!parsed.tables) throw new Error('Invalid KERYX backup file format');
+    if (!parsed.tables) throw new Error('Invalid SCRINUS backup file format');
 
     for (const [tableName, rows] of Object.entries(parsed.tables)) {
       if (Object.values(TABLE_NAMES).includes(tableName)) {

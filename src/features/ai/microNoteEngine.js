@@ -1,5 +1,5 @@
 /**
- * KERYX Sub-300ms Real-Time Micro-Note Event Engine
+ * SCRINUS Sub-300ms Real-Time Micro-Note Event Engine
  * Mode A: Ultra-low-latency deterministic micro-note and sermon structure event extractor.
  * Emits typed events (SCRIPTURE_ANCHOR, POINT, DECLARATION, PRAYER, APPLICATION, QUESTION, KEY_IDEA, QUOTE, INSIGHT)
  * with DEVELOPING -> CONFIRMED lifecycle states within < 2ms without cloud LLM blocking.

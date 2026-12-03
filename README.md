@@ -1,8 +1,8 @@
-# KERYX — AI Church Presentation & Ministry OS
+# SCRINUS — AI Church Presentation & Ministry OS
 
 > *“Run the service. Capture the message. Amplify the ministry.”*
 
-**KERYX** is a professional, AI-native church presentation and ministry operating system designed to control presentations, Bibles, lyrics, media, stage confidence monitors, livestreams, sermon transcription, AI scripture detection, sermon notes, translation, service planning, and church knowledge management.
+**SCRINUS** is a professional, AI-native church presentation and ministry operating system designed to control presentations, Bibles, lyrics, media, stage confidence monitors, livestreams, sermon transcription, AI scripture detection, sermon notes, translation, service planning, and church knowledge management.
 
 ---
 
@@ -26,7 +26,7 @@
 - **Selectable Transcription Provider**: Speech-to-text runs on the browser's built-in recognition by default, or on **Groq Whisper** (Settings → AI & Intelligence) using the operator's own free Groq API key — the operator chooses which service hears the sermon audio.
 - **Sermon Intelligence**: Automated real-time note taker, sermon summarizer, and social media content repurposer (Facebook post, Instagram caption, carousel slides, TikTok script, WhatsApp pastoral message) with one-click export to Markdown, Plain Text, and Print/PDF.
 - **AI Presentation Generator**: Automated deck architect creating an 8-slide sermon presentation with anchor scriptures, homiletic points, and stage notes from topic and preacher name.
-- **AI Copilot Tool-Calling Assistant**: "Ask KERYX Copilot" executing real software tools (`searchBible`, `sendLive`, `toggleBlackout`, `startCountdown`, `generatePresentation`, `translateSlide`).
+- **AI Copilot Tool-Calling Assistant**: "Ask SCRINUS Copilot" executing real software tools (`searchBible`, `sendLive`, `toggleBlackout`, `startCountdown`, `generatePresentation`, `translateSlide`).
 - **10-Language Theological Translation Engine**: Instant translation to French, Spanish, Portuguese, Yoruba, Swahili, German, Italian, Tagalog, Mandarin, and Arabic.
 
 ### 3. Studio Broadcast, Church Brain & Remote Surface (V2 + V3)
@@ -36,15 +36,15 @@
 - **AI Church Brain & Semantic Knowledge Search (PRD §37 & §38)**: Private knowledge base answering natural questions (*"What did we teach about prayer?"*) with grounded answers and direct citations back to historical sermons and scriptures.
 - **AI Worship Song Detection (PRD §33)**: Scans live audio transcript and matches sung or spoken lyrics against the church song library with one-click staging.
 - **Mobile & Stage Web Remote Controller (PRD §72 & §16)**: High-contrast touch keypad for pastors on stage or roaming operators on iPhone, Android, or iPad over local Wi-Fi.
-- **Meetings**: Small-group video meetings — the operator creates a room in the Remote view, guests join from any phone or laptop with a code or QR scan, and video flows peer-to-peer (WebRTC mesh relayed by the KERYX server). Zoom-style v2 feature set, all enforced by the server: optional waiting room with host admission, host controls (remove, lock, mute-all request), screen sharing (multiple simultaneous shares), in-meeting chat with file sharing and history for late joiners, raise hand and reactions, gallery + speaker view with pinning, polls with live tallies, a shared whiteboard, and local recording on the recorder's own device with a recording indicator for everyone. Built for small groups of about 2–6; not a cloud meeting service.
-- **Meetings over the internet**: Meetings are not limited to the church network. Deploy this same KERYX server at a public address (a free-tier host is enough — it only relays signaling, never the video itself), save that address in Settings → Streaming as the Public Meetings Server URL, and the Meetings panel can hold the meeting on that server: anyone with the link or QR code joins from anywhere, on their own connection, while the operator hosts from the console as usual. Public STUN servers are built in, which is what lets participants find a direct path to each other across the internet — most home networks connect directly. Strict networks (some offices, hotels and mobile carriers) can block every direct path; for those, the operator can add their own TURN server in Settings (free-tier TURN accounts exist), which relays the media for those guests. Without TURN, most guests connect and some do not — KERYX does not provide a TURN service, and the limit is stated plainly rather than hidden.
+- **Meetings**: Small-group video meetings — the operator creates a room in the Remote view, guests join from any phone or laptop with a code or QR scan, and video flows peer-to-peer (WebRTC mesh relayed by the SCRINUS server). Zoom-style v2 feature set, all enforced by the server: optional waiting room with host admission, host controls (remove, lock, mute-all request), screen sharing (multiple simultaneous shares), in-meeting chat with file sharing and history for late joiners, raise hand and reactions, gallery + speaker view with pinning, polls with live tallies, a shared whiteboard, and local recording on the recorder's own device with a recording indicator for everyone. Built for small groups of about 2–6; not a cloud meeting service.
+- **Meetings over the internet**: Meetings are not limited to the church network. Deploy this same SCRINUS server at a public address (a free-tier host is enough — it only relays signaling, never the video itself), save that address in Settings → Streaming as the Public Meetings Server URL, and the Meetings panel can hold the meeting on that server: anyone with the link or QR code joins from anywhere, on their own connection, while the operator hosts from the console as usual. Public STUN servers are built in, which is what lets participants find a direct path to each other across the internet — most home networks connect directly. Strict networks (some offices, hotels and mobile carriers) can block every direct path; for those, the operator can add their own TURN server in Settings (free-tier TURN accounts exist), which relays the media for those guests. Without TURN, most guests connect and some do not — SCRINUS does not provide a TURN service, and the limit is stated plainly rather than hidden.
 - **Church Marketplace & Plugins**: Pre-installed and downloadable broadcast themes, 4K motion graphics, hymnals, and overlay bundles.
 
 ---
 
-## Running KERYX
+## Running SCRINUS
 
-KERYX is built as a zero-dependency, modular ES6+ desktop web application:
+SCRINUS is built as a zero-dependency, modular ES6+ desktop web application:
 
 1. Open `index.html` directly in any modern browser (Google Chrome, Microsoft Edge, Mozilla Firefox, Safari, or embedded desktop webview).
 2. No Node/npm packages or external web servers are required to launch the complete offline control room.

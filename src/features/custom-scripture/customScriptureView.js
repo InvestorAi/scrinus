@@ -1,5 +1,5 @@
 /**
- * KERYX Custom Scripture & Local Queue View
+ * SCRINUS Custom Scripture & Local Queue View
  * Full manual scripture authoring and pre-service queue management without AI dependency.
  */
 

@@ -1,5 +1,5 @@
 /**
- * KERYX Countdown & Service Timer Engine
+ * SCRINUS Countdown & Service Timer Engine
  * Pre-service countdown, sermon elapsed stopwatch, and stage monitor synchronization.
  */
 

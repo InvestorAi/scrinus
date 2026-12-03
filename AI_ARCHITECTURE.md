@@ -1,8 +1,8 @@
-# KERYX AI Architecture & Speech Pipeline
+# SCRINUS AI Architecture & Speech Pipeline
 
 ## 1. Pipeline Overview
 
-KERYX is an AI-native operating system where AI is deeply embedded into the service lifecycle rather than bolted on as a detached chatbot.
+SCRINUS is an AI-native operating system where AI is deeply embedded into the service lifecycle rather than bolted on as a detached chatbot.
 
 ```text
 Audio Input (Microphone / NDI / Virtual Audio Cable)

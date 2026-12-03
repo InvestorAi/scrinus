@@ -1,36 +1,36 @@
 /**
- * KERYX Modal Component
+ * SCRINUS Modal Component
  * Accessible, keyboard-navigable modal dialog system.
  */
 
 export class Modal {
   static open({ title, content, confirmText = 'Confirm', cancelText = 'Cancel', onConfirm, onCancel, width = '560px' }) {
-    const existing = document.querySelector('.keryx-modal-backdrop');
+    const existing = document.querySelector('.scrinus-modal-backdrop');
     if (existing) existing.remove();
 
     const backdrop = document.createElement('div');
-    backdrop.className = 'keryx-modal-backdrop';
+    backdrop.className = 'scrinus-modal-backdrop';
 
     const container = document.createElement('div');
-    container.className = 'keryx-modal-container';
+    container.className = 'scrinus-modal-container';
     container.style.maxWidth = width;
 
     container.innerHTML = `
-      <div class="keryx-modal-header">
+      <div class="scrinus-modal-header">
         <h3>${title}</h3>
-        <button class="keryx-modal-close" aria-label="Close">&times;</button>
+        <button class="scrinus-modal-close" aria-label="Close">&times;</button>
       </div>
-      <div class="keryx-modal-body">
+      <div class="scrinus-modal-body">
         ${typeof content === 'string' ? content : ''}
       </div>
-      <div class="keryx-modal-footer">
-        ${cancelText ? `<button class="secondary-button keryx-modal-cancel">${cancelText}</button>` : ''}
-        ${confirmText ? `<button class="primary-button keryx-modal-confirm">${confirmText}</button>` : ''}
+      <div class="scrinus-modal-footer">
+        ${cancelText ? `<button class="secondary-button scrinus-modal-cancel">${cancelText}</button>` : ''}
+        ${confirmText ? `<button class="primary-button scrinus-modal-confirm">${confirmText}</button>` : ''}
       </div>
     `;
 
     if (typeof content !== 'string' && content instanceof HTMLElement) {
-      container.querySelector('.keryx-modal-body').appendChild(content);
+      container.querySelector('.scrinus-modal-body').appendChild(content);
     }
 
     backdrop.appendChild(container);
@@ -41,17 +41,17 @@ export class Modal {
       setTimeout(() => backdrop.remove(), 150);
     };
 
-    container.querySelector('.keryx-modal-close')?.addEventListener('click', () => {
+    container.querySelector('.scrinus-modal-close')?.addEventListener('click', () => {
       if (onCancel) onCancel();
       close();
     });
 
-    container.querySelector('.keryx-modal-cancel')?.addEventListener('click', () => {
+    container.querySelector('.scrinus-modal-cancel')?.addEventListener('click', () => {
       if (onCancel) onCancel();
       close();
     });
 
-    container.querySelector('.keryx-modal-confirm')?.addEventListener('click', () => {
+    container.querySelector('.scrinus-modal-confirm')?.addEventListener('click', () => {
       if (onConfirm) onConfirm();
       close();
     });

@@ -1,7 +1,7 @@
 /**
- * KERYX Control API — console client (2026-12-03, S3).
+ * SCRINUS Control API — console client (2026-12-03, S3).
  *
- * When KERYX is served by its own broadcast server (server.js), this module
+ * When SCRINUS is served by its own broadcast server (server.js), this module
  * connects the running app to the server's /api/v1 relay so external tools
  * (Stream Deck, OBS companions, church systems) can drive the REAL live
  * state: transitions, blackout, Bible search, AI detections and transcripts.
@@ -180,9 +180,9 @@ export async function initControlClient() {
     const probe = await fetch('/api/v1/health');
     if (!probe.ok) return;
     const health = await probe.json();
-    if (health.service !== 'keryx' || health.api !== 'v1') return;
+    if (health.service !== 'scrinus' || health.api !== 'v1') return;
   } catch (e) {
-    return; // Not served by the KERYX broadcast server — stay inert.
+    return; // Not served by the SCRINUS broadcast server — stay inert.
   }
 
   const stream = new EventSource('/api/v1/console/stream');
@@ -229,5 +229,5 @@ export async function initControlClient() {
   pushState();
   forwardEvents();
   post('/api/v1/console/event', { name: 'service.started', payload: {} });
-  console.log('[KERYX API] Control API console connected — external control is live.');
+  console.log('[SCRINUS API] Control API console connected — external control is live.');
 }

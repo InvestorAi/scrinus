@@ -1,5 +1,5 @@
 /**
- * KERYX Preview & Live Broadcast Controller Bar
+ * SCRINUS Preview & Live Broadcast Controller Bar
  * Real-time dual monitor strip with live broadcast toggles: Go Live, Black, Clear, Freeze, Logo, Emergency.
  */
 
@@ -24,7 +24,7 @@ export class PreviewLiveBar {
       : live.text || live.title || 'Black Output';
 
     return `
-      <div class="keryx-broadcast-bar" id="keryx-broadcast-bar">
+      <div class="scrinus-broadcast-bar" id="scrinus-broadcast-bar">
         <!-- Preview Monitor Card -->
         <div class="broadcast-monitor-card preview-card">
           <div class="monitor-header">

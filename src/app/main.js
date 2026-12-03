@@ -1,5 +1,5 @@
 /**
- * KERYX Main Bootstrapper
+ * SCRINUS Main Bootstrapper
  * Initializes offline database engine, seeds initial church assets, and launches AppRouter.
  */
 
@@ -11,32 +11,32 @@ import { liveStore } from '../stores/liveStore.js';
 import { eventBus } from '../core/eventBus.js';
 
 async function bootstrap() {
-  console.log('[KERYX] Bootstrapping Church Presentation & Ministry OS...');
+  console.log('[SCRINUS] Bootstrapping Church Presentation & Ministry OS...');
 
   // 1. Initialize main application router IMMEDIATELY so the entire workspace renders
   try {
     AppRouter.init();
-    console.log('[KERYX Router] Shell and navigation mounted.');
+    console.log('[SCRINUS Router] Shell and navigation mounted.');
   } catch (err) {
-    console.error('[KERYX Router Error]:', err);
+    console.error('[SCRINUS Router Error]:', err);
   }
 
   // 2. Initialize offline-first relational database and seed foundational assets in background
   try {
     await db.init();
-    console.log('[KERYX DB] Relational storage ready (Bibles, Songs, Outputs, Services).');
+    console.log('[SCRINUS DB] Relational storage ready (Bibles, Songs, Outputs, Services).');
   } catch (err) {
-    console.warn('[KERYX DB] Storage initialized with warnings:', err);
+    console.warn('[SCRINUS DB] Storage initialized with warnings:', err);
   }
 
-  // 3. Control API console — activates only when served by the KERYX
+  // 3. Control API console — activates only when served by the SCRINUS
   // broadcast server (it probes /api/v1/health and stays inert elsewhere).
   // Optional infrastructure: it must never block or break the boot.
   try {
     const { initControlClient } = await import('../features/remote/controlClient.js');
     await initControlClient();
   } catch (err) {
-    console.warn('[KERYX API] Control API console unavailable:', err);
+    console.warn('[SCRINUS API] Control API console unavailable:', err);
   }
 
   // 4. Session recovery notice + live undo shortcut (2026-12-03).
@@ -62,7 +62,7 @@ async function bootstrap() {
     }
   });
 
-  console.log('[KERYX] System operational. Control room online.');
+  console.log('[SCRINUS] System operational. Control room online.');
 }
 
 const init = () => {

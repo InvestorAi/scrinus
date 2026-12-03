@@ -1,6 +1,6 @@
-# KERYX Plugin & Extension Architecture
+# SCRINUS Plugin & Extension Architecture
 
-KERYX is designed with provider-agnostic abstraction layers so future developers, audio engineers, and church tech teams can extend its core engines without modifying the application shell.
+SCRINUS is designed with provider-agnostic abstraction layers so future developers, audio engineers, and church tech teams can extend its core engines without modifying the application shell.
 
 ## 1. Core Provider Interfaces
 

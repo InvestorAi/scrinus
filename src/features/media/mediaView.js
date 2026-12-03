@@ -1,5 +1,5 @@
 /**
- * KERYX Media Asset Library View
+ * SCRINUS Media Asset Library View
  * Management of motion graphics, video loops, images, and presentation backgrounds.
  */
 

@@ -1,4 +1,4 @@
 /**
- * KERYX Entry Point Forwarder
+ * SCRINUS Entry Point Forwarder
  */
 import './app/main.js';

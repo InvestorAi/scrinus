@@ -1,5 +1,5 @@
 /**
- * KERYX HTML Safety Helper
+ * SCRINUS HTML Safety Helper
  *
  * Escape user-supplied strings before interpolating them into innerHTML.
  * Church content (song titles and lyrics, sermon titles, media file names,

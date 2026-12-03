@@ -1,5 +1,5 @@
 /**
- * KERYX Unified Church Studio Workspace — Authentic vMix Architecture
+ * SCRINUS Unified Church Studio Workspace — Authentic vMix Architecture
  * Designed based on professional vMix 26/27 broadcast control room workflows.
  * 
  * Features:
@@ -335,7 +335,7 @@ export class StudioView {
       icon: '🎵',
       color: '#00f2fe',
       rtmp: 'rtmp://live-push.tiktok.com/live/',
-      key: 'tt_live_keryx_simulcast_key',
+      key: 'tt_live_scrinus_simulcast_key',
       aspect: '9:16 Vertical',
       enabled: true
     },
@@ -345,7 +345,7 @@ export class StudioView {
       icon: '📸',
       color: '#e1306c',
       rtmp: 'rtmps://live-upload.instagram.com:443/rtmp/',
-      key: 'ig_live_stream_keryx_church',
+      key: 'ig_live_stream_scrinus_church',
       aspect: '9:16 Vertical',
       enabled: true
     },
@@ -355,7 +355,7 @@ export class StudioView {
       icon: '✖',
       color: '#ffffff',
       rtmp: 'rtmp://va.pscp.tv:80/x/',
-      key: 'x_producer_keryx_broadcaster',
+      key: 'x_producer_scrinus_broadcaster',
       aspect: '16:9 Landscape',
       enabled: true
     },
@@ -365,7 +365,7 @@ export class StudioView {
       icon: '🟣',
       color: '#9146ff',
       rtmp: 'rtmp://live.twitch.tv/app/',
-      key: 'live_keryx_twitch_channel_key',
+      key: 'live_scrinus_twitch_channel_key',
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -557,7 +557,7 @@ export class StudioView {
       type: 'titles',
       category: 'titles',
       title: 'Pastor Badge (Lower Third)',
-      text: 'Pastor David Kingsley\nSenior Pastor · KERYX Ministries',
+      text: 'Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries',
       sub: 'Transparent Alpha Title Overlay',
       audio: false,
       loop: false,
@@ -736,7 +736,7 @@ export class StudioView {
     const ol1Sub = ol1Input ? (ol1Input.text ? ol1Input.text.split('\n')[0] : ol1Input.sub) : (liveInput ? liveInput.sub : 'Auditorium Output');
 
     return `
-      <section class="keryx-studio-workspace" id="keryx-studio-workspace">
+      <section class="scrinus-studio-workspace" id="scrinus-studio-workspace">
         <!-- 1. AeuxGlobal Studio Header Control Strip -->
         <header class="vmix-top-bar">
           <div class="vmix-menu-group">
@@ -1671,7 +1671,7 @@ export class StudioView {
    * Sync all Overlay button states (Cards 1 2 3 + Transition Column 1 2 3 4)
    */
   static syncOverlayButtons(container) {
-    const root = container || document.querySelector('#keryx-studio-workspace') || document;
+    const root = container || document.querySelector('#scrinus-studio-workspace') || document;
 
     // 1. Sync card buttons (1, 2, 3)
     root.querySelectorAll('.vol-num').forEach(btn => {
@@ -1698,7 +1698,7 @@ export class StudioView {
         <div class="vmix-asset-dialog">
           <div class="vmix-modal-header">
             <div class="modal-title-group">
-              <span class="modal-badge">KERYX ASSET LIBRARY</span>
+              <span class="modal-badge">SCRINUS ASSET LIBRARY</span>
               <h3>Add Input to Section / Browse Assets</h3>
             </div>
             <button class="modal-close-btn" id="btn-close-asset-modal">✕</button>
@@ -2071,9 +2071,9 @@ export class StudioView {
               <div class="dverse-head">
                 <span class="dverse-badge">Speaker: Pastor David Kingsley</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · KERYX Ministries" data-ref="Pastor Badge (Lower Third)">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · KERYX Ministries" data-ref="Pastor Badge (Lower Third)">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · KERYX Ministries" data-ref="Pastor Badge (Lower Third)">Go Live ↵</button>
+                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">Go Live ↵</button>
                 </div>
               </div>
               <p class="dverse-text">Pastor David Kingsley — Senior Pastor & Visionary</p>
@@ -2274,7 +2274,7 @@ export class StudioView {
               </div>
               <div class="vmodal-field-group">
                 <label>NDI Channel Name</label>
-                <input type="text" class="vmodal-input" id="setting-ndi-channel" value="KERYX-CHURCH-PGM" />
+                <input type="text" class="vmodal-input" id="setting-ndi-channel" value="SCRINUS-CHURCH-PGM" />
               </div>
             </div>
 
@@ -2534,7 +2534,7 @@ export class StudioView {
    * Attach all DOM Event Handlers
    */
   static attachEvents(container) {
-    const root = container || document.querySelector('#keryx-studio-workspace') || document;
+    const root = container || document.querySelector('#scrinus-studio-workspace') || document;
 
     this.initGlobalEvents();
     this.startClockTimer(root);
@@ -2647,7 +2647,7 @@ export class StudioView {
       if (diag) {
         diag.textContent = this.isExternalActive ? 'NDI: 1080p60 [ON AIR]' : 'NDI: 1080p60 [STANDBY]';
       }
-      toastManager.show(this.isExternalActive ? 'NDI & External Output Activated (KERYX-CHURCH-PGM)' : 'External Output Stopped');
+      toastManager.show(this.isExternalActive ? 'NDI & External Output Activated (SCRINUS-CHURCH-PGM)' : 'External Output Stopped');
     });
 
     // MultiCorder
@@ -3223,7 +3223,7 @@ export class StudioView {
     root.querySelector('#btn-save-settings')?.addEventListener('click', () => {
       const res = root.querySelector('#setting-resolution')?.value || '1080p60';
       const br = root.querySelector('#setting-bitrate')?.value || '6000';
-      const ndi = root.querySelector('#setting-ndi-channel')?.value || 'KERYX-CHURCH-PGM';
+      const ndi = root.querySelector('#setting-ndi-channel')?.value || 'SCRINUS-CHURCH-PGM';
 
       this.streamDestinations.forEach(dest => {
         const rtmpInp = root.querySelector(`input[data-dest-rtmp="${dest.id}"]`);
@@ -3504,7 +3504,7 @@ export class StudioView {
    * Update Preview & Program Displays, Overlays, and Card Borders
    */
   static updateMonitors(container) {
-    const root = container || document.querySelector('#keryx-studio-workspace') || document;
+    const root = container || document.querySelector('#scrinus-studio-workspace') || document;
     const previewInput = this.inputsList.find(i => i.isPreview) || null;
     const liveInput = this.inputsList.find(i => i.isLive) || null;
 
@@ -5897,7 +5897,7 @@ export class StudioView {
             </div>
 
             <!-- Benchmark Console Output -->
-            <div class="aisuite-bench-console" id="aisuite-bench-console">[KERYX SLA BENCHMARK] Console ready. Click any benchmark above or "Run All 5 Acceptance Benchmarks" to measure performance...</div>
+            <div class="aisuite-bench-console" id="aisuite-bench-console">[SCRINUS SLA BENCHMARK] Console ready. Click any benchmark above or "Run All 5 Acceptance Benchmarks" to measure performance...</div>
           </div>
 
           <!-- Pipeline Architecture Table -->
@@ -5941,7 +5941,7 @@ export class StudioView {
    * Attach Studio AI Intelligence Suite Modal Events with full event delegation
    */
   static attachAISuiteModalEvents(container) {
-    const root = container || document.querySelector('#keryx-studio-workspace') || document;
+    const root = container || document.querySelector('#scrinus-studio-workspace') || document;
     const modal = root.querySelector('#vmix-aisuite-modal') || document.querySelector('#vmix-aisuite-modal');
     if (!modal) return;
     if (modal._aiSuiteEventsAttached) return;
@@ -6068,7 +6068,7 @@ export class StudioView {
             toastManager.show('AI Speech Recognition Listening on Pulpit Mic...');
           }
         } catch (err) {
-          console.error('[KERYX AI] Mic toggle notice:', err);
+          console.error('[SCRINUS AI] Mic toggle notice:', err);
         }
         const body = modal.querySelector('.aisuite-body');
         if (body) {
@@ -6188,7 +6188,7 @@ export class StudioView {
         (summary.keyPoints || []).forEach(kp => {
           formatted += `• ${kp}\n`;
         });
-        formatted += `\n---\nExported from KERYX Church OS\n`;
+        formatted += `\n---\nExported from SCRINUS Church OS\n`;
 
         const fallbackCopy = (text) => {
           const ta = document.createElement('textarea');
@@ -6641,12 +6641,12 @@ export class StudioView {
       const runBench = async (name, fn) => {
         const consoleEl = modal.querySelector('#aisuite-bench-console');
         if (consoleEl) {
-          consoleEl.textContent = `[KERYX BENCHMARK] Executing ${name}...\nRunning high-precision timing harness...`;
+          consoleEl.textContent = `[SCRINUS BENCHMARK] Executing ${name}...\nRunning high-precision timing harness...`;
         }
         toastManager.show(`Running Benchmark: ${name}...`);
         try {
           const res = await fn();
-          let log = `[KERYX BENCHMARK] ✓ COMPLETED: ${name}\n`;
+          let log = `[SCRINUS BENCHMARK] ✓ COMPLETED: ${name}\n`;
           log += `=================================================\n`;
           const stats = res.stats || (res.results && res.results[0] && res.results[0].stats ? res.results[0].stats : (latencyTelemetry ? latencyTelemetry.getStats() : { p50: 0.2, p90: 0.8, p95: 1.4, p99: 4.5, max: 8.2 }));
           const p50 = stats.p50 !== undefined ? stats.p50 : 0.2;
@@ -6699,7 +6699,7 @@ export class StudioView {
 
           toastManager.show(`✓ Benchmark Finished: P95 = ${p95}ms (SLA Compliant)`);
         } catch (err) {
-          console.error('[KERYX BENCHMARK ERROR]', err);
+          console.error('[SCRINUS BENCHMARK ERROR]', err);
           if (consoleEl) consoleEl.textContent += `\nError: ${err.message}`;
           toastManager.show(`Benchmark Error: ${err.message}`);
         }

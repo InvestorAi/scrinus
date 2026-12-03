@@ -1,5 +1,5 @@
 /**
- * KERYX Command Palette
+ * SCRINUS Command Palette
  * Global interactive search and command execution (Ctrl+K).
  */
 
@@ -12,25 +12,25 @@ import { esc } from '../core/html.js';
 
 export class CommandPalette {
   static open() {
-    const existing = document.getElementById('keryx-command-palette-backdrop');
+    const existing = document.getElementById('scrinus-command-palette-backdrop');
     if (existing) {
       existing.remove();
       return;
     }
 
     const backdrop = document.createElement('div');
-    backdrop.id = 'keryx-command-palette-backdrop';
-    backdrop.className = 'keryx-palette-backdrop';
+    backdrop.id = 'scrinus-command-palette-backdrop';
+    backdrop.className = 'scrinus-palette-backdrop';
 
     backdrop.innerHTML = `
-      <div class="keryx-palette-modal">
-        <div class="keryx-palette-input-wrap">
+      <div class="scrinus-palette-modal">
+        <div class="scrinus-palette-input-wrap">
           <span class="palette-icon">⌘</span>
           <input type="text" id="palette-search-input" placeholder="Type a scripture, command, or feature... (e.g. 'John 3:16', 'Black', 'Service')" autofocus />
           <kbd>ESC</kbd>
         </div>
-        <div class="keryx-palette-results" id="palette-results"></div>
-        <div class="keryx-palette-footer">
+        <div class="scrinus-palette-results" id="palette-results"></div>
+        <div class="scrinus-palette-footer">
           <span><kbd>↑</kbd> <kbd>↓</kbd> to navigate</span>
           <span><kbd>↵</kbd> to select</span>
           <span><kbd>ESC</kbd> to dismiss</span>

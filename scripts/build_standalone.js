@@ -29,7 +29,7 @@ const standaloneHtml = `<!doctype html>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
-    <title>KERYX — AI Church Presentation & Ministry OS</title>
+    <title>SCRINUS — AI Church Presentation & Ministry OS</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -43,11 +43,11 @@ ${css}
         if (e.filename && (e.filename.includes('extension') || e.filename.includes('share-modal') || !e.filename.includes(window.location.host))) {
           return;
         }
-        console.error('[KERYX ERROR]', e.error || e.message);
+        console.error('[SCRINUS ERROR]', e.error || e.message);
         const errDiv = document.createElement('div');
-        errDiv.id = 'keryx-fatal-error';
+        errDiv.id = 'scrinus-fatal-error';
         errDiv.style.cssText = 'position:fixed;bottom:20px;right:20px;max-width:440px;padding:16px 20px;background:#1a252c;border:1px solid #df654e;border-radius:10px;color:#fff;z-index:999999;font-family:sans-serif;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,0.6);';
-        errDiv.innerHTML = '<strong style="color:#df654e;display:block;margin-bottom:6px;">KERYX Runtime Notice</strong><span>' + (e.message || 'Operation recovered safely.') + '</span>';
+        errDiv.innerHTML = '<strong style="color:#df654e;display:block;margin-bottom:6px;">SCRINUS Runtime Notice</strong><span>' + (e.message || 'Operation recovered safely.') + '</span>';
         if (document.body) {
           document.body.appendChild(errDiv);
         } else {
@@ -58,7 +58,7 @@ ${css}
         setTimeout(function() { if (errDiv.parentNode) errDiv.remove(); }, 8000);
       });
       window.addEventListener('unhandledrejection', function(e) {
-        console.warn('[KERYX UNHANDLED REJECTION]', e.reason);
+        console.warn('[SCRINUS UNHANDLED REJECTION]', e.reason);
       });
     </script>
   </head>
@@ -66,7 +66,7 @@ ${css}
     <div id="app">
       <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#080710;color:#f1f0fb;font-family:'Plus Jakarta Sans',system-ui,sans-serif;">
         <div style="width:52px;height:52px;border-radius:14px;background:linear-gradient(135deg,#8b5cf6,#6366f1);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:26px;box-shadow:0 0 30px rgba(139,92,246,0.5);margin-bottom:16px;color:#fff;">K</div>
-        <h2 style="margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:0.5px;">KERYX CHURCH OS</h2>
+        <h2 style="margin:0 0 8px;font-size:20px;font-weight:700;letter-spacing:0.5px;">SCRINUS CHURCH OS</h2>
         <p style="margin:0;color:#9490b8;font-size:13px;">Initializing Ministry Presentation Engine...</p>
       </div>
     </div>
@@ -78,7 +78,7 @@ ${bundle}
 `;
 
 // Site structure (2026-12-03): the public site gets a real front door.
-//   index.html  -> the KERYX landing page (web/landing.html)
+//   index.html  -> the SCRINUS landing page (web/landing.html)
 //   app.html    -> the standalone application (linked as /app on the site)
 // Both are written at the repo root AND mirrored into dist/, because the
 // production host serves the repository root (its project settings override

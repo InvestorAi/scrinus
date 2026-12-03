@@ -1,5 +1,5 @@
 /**
- * KERYX Google Gemini AI Cloud Client
+ * SCRINUS Google Gemini AI Cloud Client
  * Connects directly to Google Gemini 2.5 Flash / 1.5 Flash API for live production ministry intelligence:
  * - Real sermon synthesis and theological summary
  * - Live dynamic sermon slide deck generation
@@ -16,22 +16,22 @@ const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 
 export class GeminiClient {
   static getApiKey() {
-    return localStorage.getItem('keryx.gemini.apiKey') || appStore.getState().geminiApiKey || '';
+    return localStorage.getItem('scrinus.gemini.apiKey') || localStorage.getItem('keryx.gemini.apiKey') || appStore.getState().geminiApiKey || '';
   }
 
   static setApiKey(key) {
     const cleanKey = (key || '').trim();
-    localStorage.setItem('keryx.gemini.apiKey', cleanKey);
+    localStorage.setItem('scrinus.gemini.apiKey', cleanKey);
     appStore.update({ geminiApiKey: cleanKey });
     eventBus.emit('gemini:key_changed', cleanKey);
   }
 
   static getModel() {
-    return localStorage.getItem('keryx.gemini.model') || appStore.getState().aiModel || 'gemini-2.5-flash';
+    return localStorage.getItem('scrinus.gemini.model') || localStorage.getItem('keryx.gemini.model') || appStore.getState().aiModel || 'gemini-2.5-flash';
   }
 
   static setModel(model) {
-    localStorage.setItem('keryx.gemini.model', model);
+    localStorage.setItem('scrinus.gemini.model', model);
     appStore.update({ aiModel: model });
   }
 
@@ -89,7 +89,7 @@ export class GeminiClient {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
-        console.warn('[KERYX Gemini API Notice]:', message);
+        console.warn('[SCRINUS Gemini API Notice]:', message);
         eventBus.emit('toast:notify', {
           type: 'warning',
           title: 'Gemini Cloud Notice',
@@ -103,7 +103,7 @@ export class GeminiClient {
       const text = candidate?.content?.parts?.[0]?.text;
       return text || null;
     } catch (err) {
-      console.warn('[KERYX Gemini Network Error]:', err);
+      console.warn('[SCRINUS Gemini Network Error]:', err);
       return null;
     }
   }

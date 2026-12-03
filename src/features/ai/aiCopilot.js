@@ -1,5 +1,5 @@
 /**
- * KERYX AI Copilot & Voice Command Interface
+ * SCRINUS AI Copilot & Voice Command Interface
  * Natural-language assistant with actual software tool-calling capability.
  */
 
@@ -14,23 +14,23 @@ import { eventBus } from '../../core/eventBus.js';
 
 export class AICopilot {
   static open() {
-    const existing = document.getElementById('keryx-copilot-backdrop');
+    const existing = document.getElementById('scrinus-copilot-backdrop');
     if (existing) {
       existing.remove();
       return;
     }
 
     const backdrop = document.createElement('div');
-    backdrop.id = 'keryx-copilot-backdrop';
-    backdrop.className = 'keryx-copilot-backdrop';
+    backdrop.id = 'scrinus-copilot-backdrop';
+    backdrop.className = 'scrinus-copilot-backdrop';
 
     backdrop.innerHTML = `
-      <div class="keryx-copilot-modal panel">
+      <div class="scrinus-copilot-modal panel">
         <div class="copilot-header">
           <div class="copilot-brand">
             <span class="copilot-icon">✳</span>
             <div>
-              <strong>KERYX AI Copilot</strong>
+              <strong>SCRINUS AI Copilot</strong>
               <small>Tool-Calling Ministry Agent & Voice Assistant</small>
             </div>
           </div>
@@ -39,7 +39,7 @@ export class AICopilot {
 
         <div class="copilot-chat-history" id="copilot-chat-box">
           <div class="copilot-msg copilot-agent">
-            <span class="agent-badge">KERYX AI</span>
+            <span class="agent-badge">SCRINUS AI</span>
             <p>Peace be with you! I am your ministry production copilot. I can search scriptures, advance slides, trigger blackouts, launch countdowns, generate presentations, or translate slides live. What would you like to do?</p>
           </div>
         </div>
@@ -54,7 +54,7 @@ export class AICopilot {
         </div>
 
         <div class="copilot-input-bar">
-          <input type="text" id="copilot-text-input" placeholder="Ask KERYX AI... (e.g. 'Show Romans 8:28', 'Black screen', 'Next slide')" autofocus />
+          <input type="text" id="copilot-text-input" placeholder="Ask SCRINUS AI... (e.g. 'Show Romans 8:28', 'Black screen', 'Next slide')" autofocus />
           <button class="primary-button small" id="copilot-send-btn">Execute <span>→</span></button>
         </div>
       </div>
@@ -87,7 +87,7 @@ export class AICopilot {
       const el = document.createElement('div');
       el.className = `copilot-msg copilot-${role}`;
       el.innerHTML = `
-        <span class="${role === 'agent' ? 'agent-badge' : 'user-badge'}">${role === 'agent' ? 'KERYX AI' : 'Operator'}</span>
+        <span class="${role === 'agent' ? 'agent-badge' : 'user-badge'}">${role === 'agent' ? 'SCRINUS AI' : 'Operator'}</span>
         <p>${msg}</p>
         ${tool ? `<span class="tool-tag">⚡ Executed Tool: <code>${tool}</code></span>` : ''}
       `;
@@ -224,7 +224,7 @@ export class AICopilot {
     if (GeminiClient.isAvailable()) {
       try {
         const { church } = appStore.getState();
-        const systemPrompt = `You are KERYX AI Copilot, a wise, reverent theological assistant and media director copilot for ${church.name || 'the church'}.
+        const systemPrompt = `You are SCRINUS AI Copilot, a wise, reverent theological assistant and media director copilot for ${church.name || 'the church'}.
 Pastor: ${church.pastor || 'Pastor'}.
 You assist pastors and media operators with scriptures, sermon insights, ministry outlines, prayer points, and church production ideas.
 Keep your answer concise (2-4 paragraphs max), inspiring, practical, and formatted in clean markdown.`;
@@ -237,7 +237,7 @@ Keep your answer concise (2-4 paragraphs max), inspiring, practical, and formatt
           };
         }
       } catch (err) {
-        console.warn('[KERYX Copilot Gemini Error]:', err);
+        console.warn('[SCRINUS Copilot Gemini Error]:', err);
       }
     }
 

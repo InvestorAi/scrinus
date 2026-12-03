@@ -1,5 +1,5 @@
 /**
- * KERYX Real-Time Deterministic Context Resolver & Safety Engine
+ * SCRINUS Real-Time Deterministic Context Resolver & Safety Engine
  * Sub-millisecond sermon and scripture context tracker with relative verse resolution,
  * correction detection ("Sorry, Romans 8:28"), and false-positive protection.
  */

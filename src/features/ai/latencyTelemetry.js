@@ -1,5 +1,5 @@
 /**
- * KERYX Real-Time Latency Telemetry & SLA Engine
+ * SCRINUS Real-Time Latency Telemetry & SLA Engine
  * High-precision performance tracking using performance.now()
  * Percentiles (P50, P90, P95, P99), jitter, bottleneck attribution,
  * and SLA breach detection for the <=300ms P95 processing contract.

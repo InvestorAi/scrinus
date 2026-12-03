@@ -1,5 +1,5 @@
 /**
- * KERYX Sermon Archive & Church Brain View (PRD §37 & §38)
+ * SCRINUS Sermon Archive & Church Brain View (PRD §37 & §38)
  * Searchable knowledge repository of sermon transcripts, notes, scriptures, and teachings.
  * Powered by ChurchBrain semantic Q&A with grounded citations.
  */

@@ -1,5 +1,5 @@
 /**
- * KERYX AI Center View
+ * SCRINUS AI Center View
  * Pulpit speech transcription, scripture detection queue, confidence badges,
  * real-time micro-notes, latency telemetry monitor, benchmarks, and exports.
  */
@@ -738,13 +738,13 @@ export class AICenterView {
     container.querySelector('#ai-btn-export-txt')?.addEventListener('click', () => {
       if (!requirePermission('can_export_sermons', 'export sermon notes')) return;
       const content = SermonIntelligence.exportAsPlainText();
-      SermonIntelligence.downloadFile('sermon-notes-keryx.txt', content, 'text/plain');
+      SermonIntelligence.downloadFile('sermon-notes-scrinus.txt', content, 'text/plain');
     });
 
     container.querySelector('#ai-btn-export-md')?.addEventListener('click', () => {
       if (!requirePermission('can_export_sermons', 'export sermon notes')) return;
       const content = SermonIntelligence.exportAsMarkdown();
-      SermonIntelligence.downloadFile('sermon-notes-keryx.md', content, 'text/markdown');
+      SermonIntelligence.downloadFile('sermon-notes-scrinus.md', content, 'text/markdown');
     });
 
     container.querySelector('#ai-btn-print-pdf')?.addEventListener('click', () => {

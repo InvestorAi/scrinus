@@ -88,7 +88,7 @@ kbd {
 /* ==========================================================================
    DESKTOP APPLICATION ROOT & UNIFIED GLASS WINDOW CONTAINER
    ========================================================================== */
-.keryx-desktop-root {
+.scrinus-desktop-root {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -103,7 +103,7 @@ kbd {
   padding: 12px;
 }
 
-.keryx-window-frame {
+.scrinus-window-frame {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -121,7 +121,7 @@ kbd {
   position: relative;
 }
 
-.keryx-top-menu-strip {
+.scrinus-top-menu-strip {
   height: 48px;
   background: rgba(18, 15, 36, 0.75);
   color: #c0cfd2;
@@ -298,7 +298,7 @@ kbd {
   border: 1.5px solid #080710;
 }
 
-.keryx-workspace-body {
+.scrinus-workspace-body {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -310,7 +310,7 @@ kbd {
 /* ==========================================================================
    MEGA MENU (Frosted Glass Cosmic Violet)
    ========================================================================== */
-.keryx-mega-menu-bar {
+.scrinus-mega-menu-bar {
   display: flex;
   align-items: center;
   margin-left: 8px;
@@ -1049,7 +1049,7 @@ h3 {
 /* ==========================================================================
    INTEGRATED BOTTOM BROADCAST CONTROLLER DOCK (Frosted Glass)
    ========================================================================== */
-.keryx-integrated-dock-container {
+.scrinus-integrated-dock-container {
   padding: 16px 36px 36px;
   width: 100%;
   display: flex;
@@ -1059,7 +1059,7 @@ h3 {
   margin-top: 20px;
 }
 
-.keryx-bottom-broadcast-strip {
+.scrinus-bottom-broadcast-strip {
   width: 100%;
   max-width: 1360px;
   min-height: 80px;
@@ -1076,7 +1076,7 @@ h3 {
   box-sizing: border-box;
 }
 
-.keryx-broadcast-bar {
+.scrinus-broadcast-bar {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -3173,31 +3173,31 @@ h3 {
   margin-top: 14px;
 }
 
-.keryx-table {
+.scrinus-table {
   width: 100%;
   border-collapse: collapse;
   text-align: left;
   font-size: 12px;
 }
 
-.keryx-table th {
+.scrinus-table th {
   font: 10px 'DM Mono', monospace;
   color: #7b8e91;
   padding: 10px;
   border-bottom: 1px solid var(--line);
 }
 
-.keryx-table td {
+.scrinus-table td {
   padding: 12px 10px;
   border-bottom: 1px solid #edf2f1;
 }
 
-.keryx-table td strong {
+.scrinus-table td strong {
   display: block;
   font-size: 12px;
 }
 
-.keryx-table td small {
+.scrinus-table td small {
   color: #77888b;
   font-size: 10px;
 }
@@ -3285,8 +3285,8 @@ h3 {
 /* ==========================================================================
    COMMAND PALETTE & MODALS
    ========================================================================== */
-.keryx-palette-backdrop,
-.keryx-modal-backdrop {
+.scrinus-palette-backdrop,
+.scrinus-modal-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(8, 13, 16, 0.7);
@@ -3302,7 +3302,7 @@ h3 {
   to { opacity: 1; }
 }
 
-.keryx-palette-modal {
+.scrinus-palette-modal {
   width: 90%;
   max-width: 580px;
   background: #121a1e;
@@ -3313,7 +3313,7 @@ h3 {
   overflow: hidden;
 }
 
-.keryx-palette-input-wrap {
+.scrinus-palette-input-wrap {
   display: flex;
   align-items: center;
   padding: 14px 18px;
@@ -3326,7 +3326,7 @@ h3 {
   color: var(--coral);
 }
 
-.keryx-palette-input-wrap input {
+.scrinus-palette-input-wrap input {
   flex: 1;
   background: transparent;
   border: 0;
@@ -3335,7 +3335,7 @@ h3 {
   outline: none;
 }
 
-.keryx-palette-results {
+.scrinus-palette-results {
   max-height: 340px;
   overflow-y: auto;
   padding: 6px 0;
@@ -3393,7 +3393,7 @@ h3 {
   font-size: 12px;
 }
 
-.keryx-palette-footer {
+.scrinus-palette-footer {
   padding: 10px 18px;
   border-top: 1px solid #1c272b;
   display: flex;
@@ -3404,7 +3404,7 @@ h3 {
 }
 
 /* Modal Dialog */
-.keryx-modal-container {
+.scrinus-modal-container {
   width: 90%;
   background: #fff;
   border-radius: 6px;
@@ -3412,7 +3412,7 @@ h3 {
   overflow: hidden;
 }
 
-.keryx-modal-header {
+.scrinus-modal-header {
   padding: 16px 20px;
   border-bottom: 1px solid var(--line);
   display: flex;
@@ -3420,23 +3420,23 @@ h3 {
   align-items: center;
 }
 
-.keryx-modal-header h3 {
+.scrinus-modal-header h3 {
   font-size: 15px;
 }
 
-.keryx-modal-close {
+.scrinus-modal-close {
   background: transparent;
   font-size: 20px;
   color: var(--muted);
 }
 
-.keryx-modal-body {
+.scrinus-modal-body {
   padding: 20px;
   max-height: 70vh;
   overflow-y: auto;
 }
 
-.keryx-modal-footer {
+.scrinus-modal-footer {
   padding: 12px 20px;
   border-top: 1px solid var(--line);
   display: flex;
@@ -3446,7 +3446,7 @@ h3 {
 }
 
 /* Toast Notifications */
-.keryx-toast-container {
+.scrinus-toast-container {
   position: fixed;
   bottom: 124px;
   right: 24px;
@@ -3456,7 +3456,7 @@ h3 {
   z-index: 99999;
 }
 
-.keryx-toast {
+.scrinus-toast {
   background: #111a1e;
   color: #fff;
   border: 1px solid #233238;
@@ -3471,22 +3471,22 @@ h3 {
   max-width: 380px;
 }
 
-.keryx-toast-success { border-left: 4px solid var(--green); }
-.keryx-toast-danger { border-left: 4px solid var(--danger); }
-.keryx-toast-warning { border-left: 4px solid var(--gold); }
-.keryx-toast-info { border-left: 4px solid var(--blue); }
+.scrinus-toast-success { border-left: 4px solid var(--green); }
+.scrinus-toast-danger { border-left: 4px solid var(--danger); }
+.scrinus-toast-warning { border-left: 4px solid var(--gold); }
+.scrinus-toast-info { border-left: 4px solid var(--blue); }
 
-.keryx-toast-content strong {
+.scrinus-toast-content strong {
   display: block;
   font-size: 11px;
 }
 
-.keryx-toast-content span {
+.scrinus-toast-content span {
   font-size: 11px;
   color: #a0b2b5;
 }
 
-.keryx-toast-close {
+.scrinus-toast-close {
   background: transparent;
   color: #637779;
   font-size: 16px;
@@ -4801,7 +4801,7 @@ h3 {
 /* ==========================================================================
    V2: AI COPILOT INTERFACE
    ========================================================================== */
-.keryx-copilot-backdrop {
+.scrinus-copilot-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(8, 12, 14, 0.75);
@@ -4814,7 +4814,7 @@ h3 {
   animation: fadeIn 0.2s ease-out;
 }
 
-.keryx-copilot-modal {
+.scrinus-copilot-modal {
   width: 640px;
   max-width: 100%;
   background: #0f1619;
@@ -6264,7 +6264,7 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
    ========================================================================== */
 
 /* 1. Master Workspace Container */
-.keryx-studio-workspace {
+.scrinus-studio-workspace {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -6290,7 +6290,7 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   margin: 0 !important;
 }
 
-.keryx-workspace-body.studio-active-mode {
+.scrinus-workspace-body.studio-active-mode {
   flex: 1;
   height: calc(100vh - 38px);
   min-height: 0;
@@ -9860,7 +9860,7 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
 }
 
 /* ==========================================================================
-   KERYX BIBLE SHOW SCRIPTURE SOFTWARE & STUDIO AI INTELLIGENCE SUITE
+   SCRINUS BIBLE SHOW SCRIPTURE SOFTWARE & STUDIO AI INTELLIGENCE SUITE
    ========================================================================== */
 
 /* 1. Live Program Subtitles / Closed Captions & Translation Overlay */
@@ -12488,7 +12488,7 @@ img, video, canvas, svg, iframe { max-width: 100%; }
 /* --- Large screens: TV / projector control rooms ------------------------- */
 @media (min-width: 1920px) {
   html { font-size: 18px; }
-  .keryx-bottom-broadcast-strip { max-width: 1680px; }
+  .scrinus-bottom-broadcast-strip { max-width: 1680px; }
 }
 @media (min-width: 2560px) {
   html { font-size: 20px; }
@@ -12525,14 +12525,14 @@ img, video, canvas, svg, iframe { max-width: 100%; }
   .custom-scrip-grid, .church-grid, .bible-content-grid,
   .songs-workspace-grid, .settings-layout-grid, .onboarding-container,
   .presentation-workspace-grid { grid-template-columns: 1fr; }
-  .keryx-top-menu-strip { overflow-x: auto; scrollbar-width: none; }
-  .keryx-top-menu-strip::-webkit-scrollbar { display: none; }
+  .scrinus-top-menu-strip { overflow-x: auto; scrollbar-width: none; }
+  .scrinus-top-menu-strip::-webkit-scrollbar { display: none; }
   .header-center-search-pill { display: none; }
 }
 
 /* --- Phones: bottom navigation bar, one column, touch targets ------------- */
 @media (max-width: 640px) {
-  .keryx-workspace-body { flex-direction: column; }
+  .scrinus-workspace-body { flex-direction: column; }
   .main-content-viewport { order: 1; }
   .sidebar, .aeux-sidebar {
     order: 2;
@@ -12555,7 +12555,7 @@ img, video, canvas, svg, iframe { max-width: 100%; }
   }
   .sidebar .aeux-user-section, .aeux-sidebar .aeux-user-section { display: none; }
   .nav-item { min-width: 52px; min-height: 44px; justify-content: center; }
-  .keryx-bottom-broadcast-strip {
+  .scrinus-bottom-broadcast-strip {
     max-width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
@@ -12563,14 +12563,14 @@ img, video, canvas, svg, iframe { max-width: 100%; }
     gap: 8px;
   }
   .broadcast-action-btn { min-height: 44px; white-space: nowrap; }
-  .keryx-palette-modal {
+  .scrinus-palette-modal {
     width: calc(100vw - 20px);
     left: 10px;
     right: 10px;
     margin: 0 auto;
   }
-  .keryx-modal-backdrop { padding: 10px; }
-  .keryx-modal-backdrop > * { max-width: 100%; max-height: calc(100dvh - 20px); overflow-y: auto; }
+  .scrinus-modal-backdrop { padding: 10px; }
+  .scrinus-modal-backdrop > * { max-width: 100%; max-height: calc(100dvh - 20px); overflow-y: auto; }
   button, .nav-item, select, input[type="checkbox"], input[type="radio"] { min-height: 40px; }
   input, select, textarea { font-size: 16px; } /* prevents iOS focus zoom */
   .page { padding: 12px; }
@@ -12580,8 +12580,8 @@ img, video, canvas, svg, iframe { max-width: 100%; }
 
 /* --- Short screens (landscape phones, small projectors) ------------------- */
 @media (max-height: 500px) {
-  .keryx-top-menu-strip { height: 40px; }
-  .keryx-bottom-broadcast-strip { padding-top: 6px; padding-bottom: 6px; }
+  .scrinus-top-menu-strip { height: 40px; }
+  .scrinus-bottom-broadcast-strip { padding-top: 6px; padding-bottom: 6px; }
 }
 
 /* --- Reduced motion: respect the operator's OS setting --------------------- */

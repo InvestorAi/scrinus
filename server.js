@@ -1,5 +1,5 @@
 /**
- * KERYX Church OS - Production Local Broadcast & Web Server
+ * SCRINUS Church OS - Production Local Broadcast & Web Server
  * Zero-dependency Node.js HTTP server with ES module support, range streaming, and LAN broadcast.
  */
 
@@ -36,10 +36,10 @@ const MIME_TYPES = {
 };
 
 // ============================================================================
-// KERYX Control API (v1) — implemented 2026-12-03 (audit finding S3).
+// SCRINUS Control API (v1) — implemented 2026-12-03 (audit finding S3).
 //
 // The application state lives in the operator's browser, so this server is a
-// relay: the running KERYX app (the "console") keeps an SSE channel open to
+// relay: the running SCRINUS app (the "console") keeps an SSE channel open to
 // /api/v1/console/stream; API calls are forwarded down that channel and the
 // console answers via /api/v1/console/respond. External tools (Stream Deck,
 // OBS companions, church systems) therefore control the REAL live state, and
@@ -154,7 +154,7 @@ function apiOpenStream(req, res, registry, helloEvent) {
     Connection: 'keep-alive'
   });
   registry.add(res);
-  apiSse(res, helloEvent, { service: 'keryx', api: 'v1' });
+  apiSse(res, helloEvent, { service: 'scrinus', api: 'v1' });
   const heartbeat = setInterval(() => {
     try {
       res.write(': heartbeat\n\n');
@@ -171,7 +171,7 @@ function apiOpenStream(req, res, registry, helloEvent) {
 // --- Phone Companion (2026-12-03) ------------------------------------------
 // A phone pairs with THIS installation by scanning the QR code the console
 // shows (Remote → Phone Companion). The code is generated per pairing —
-// KERYX has no cloud accounts, so there is nothing to "register" with a
+// SCRINUS has no cloud accounts, so there is nothing to "register" with a
 // central service; the pairing code + token ARE the credential, valid on
 // this local network only. The phone can then send photos and videos
 // (saved under phone-media/ and offered to the console's media library)
@@ -221,7 +221,7 @@ function pushMjpegFrame(code, buffer) {
   if (!clients) return;
   for (const res of clients) {
     try {
-      res.write(`--keryxframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${buffer.length}\r\n\r\n`);
+      res.write(`--scrinusframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${buffer.length}\r\n\r\n`);
       res.write(buffer);
       res.write('\r\n');
     } catch { /* client gone; cleaned up on close */ }
@@ -273,7 +273,7 @@ function newMeetingRoom(name, lobby) {
   } while (meetingRooms.has(code));
   const room = {
     code,
-    name: String(name || 'KERYX Meeting').slice(0, 80),
+    name: String(name || 'SCRINUS Meeting').slice(0, 80),
     hostToken: crypto.randomBytes(16).toString('hex'),
     createdAt: Date.now(),
     peers: new Map(), // peerId -> peer
@@ -329,7 +329,7 @@ function notifyMeetingConsoles(event, payload) {
       apiSse(consoleRes, 'meeting', { event, payload });
     } catch { /* dead console sockets are cleaned up on close */ }
   }
-  // A host running a meeting on a REMOTE (public) KERYX server is not
+  // A host running a meeting on a REMOTE (public) SCRINUS server is not
   // connected to that server's console channel — their console holds an
   // SSE connection to the room itself instead (/meetings/host-stream).
   // Host streams receive exactly the same { event, payload } envelope.
@@ -426,7 +426,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
   try {
     if (req.method === 'GET' && pathname === '/api/v1/health') {
       return apiJson(res, 200, {
-        service: 'keryx',
+        service: 'scrinus',
         api: 'v1',
         console_connected: apiConsoles.size > 0,
         pending_requests: apiPending.size
@@ -446,7 +446,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     if (req.method === 'POST' && pathname === '/api/v1/pairing/claim') {
       const body = await apiReadBody(req).catch(() => ({}));
       const session = getPairingSession(String(body.code || ''));
-      if (!session) return apiJson(res, 404, { error: 'pairing_not_found', message: 'This pairing code is unknown or expired. Generate a new QR code in KERYX (Remote → Phone Companion).' });
+      if (!session) return apiJson(res, 404, { error: 'pairing_not_found', message: 'This pairing code is unknown or expired. Generate a new QR code in SCRINUS (Remote → Phone Companion).' });
       session.phoneName = String(body.phone_name || 'Phone').slice(0, 60);
       session.claimedAt = Date.now();
       notifyPhoneEvent('phone.connected', { code: session.code, phone_name: session.phoneName });
@@ -494,7 +494,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     if (req.method === 'GET' && pathname === '/api/v1/phone/feed.mjpeg') {
       const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
       if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
-      res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=keryxframe', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=scrinusframe', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       if (!mjpegClients.has(session.code)) mjpegClients.set(session.code, new Set());
       mjpegClients.get(session.code).add(res);
       req.on('close', () => mjpegClients.get(session.code)?.delete(res));
@@ -606,7 +606,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       });
       peer.res = res;
       apiSse(res, 'ready', {
-        service: 'keryx',
+        service: 'scrinus',
         api: 'v1',
         room: meetingRoomInfo(room),
         you: peer.id,
@@ -651,7 +651,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       });
       room.hostStreams.add(res);
       apiSse(res, 'ready', {
-        service: 'keryx',
+        service: 'scrinus',
         api: 'v1',
         room: { ...meetingRoomInfo(room), created_at: new Date(room.createdAt).toISOString() },
         participants: meetingAdmittedList(room),
@@ -971,7 +971,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return apiJson(res, 200, { ok: true });
     }
 
-    // --- Console channel (the running KERYX app) ---
+    // --- Console channel (the running SCRINUS app) ---
     if (req.method === 'GET' && pathname === '/api/v1/console/stream') {
       return apiOpenStream(req, res, apiConsoles, 'ready');
     }
@@ -1076,7 +1076,7 @@ function getNetworkAddresses() {
 
 function handleRequest(req, res) {
   // CORS & Security headers. Any origin may call the API: a console on
-  // one address legitimately runs meetings on a KERYX server deployed at
+  // one address legitimately runs meetings on a SCRINUS server deployed at
   // a public address (cross-origin fetches, SSE streams and file
   // uploads), and every route still demands its own token. Preflight
   // must therefore allow POST and echo the requested headers — without
@@ -1255,17 +1255,17 @@ function startServer(port) {
 
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
-      console.log(`[KERYX Server] Port ${port} is in use, attempting port ${port + 1}...`);
+      console.log(`[SCRINUS Server] Port ${port} is in use, attempting port ${port + 1}...`);
       startServer(port + 1);
     } else {
-      console.error('[KERYX Server Error]:', err);
+      console.error('[SCRINUS Server Error]:', err);
     }
   });
 
   server.listen(port, '0.0.0.0', () => {
     const netAddrs = getNetworkAddresses();
     console.log('================================================================');
-    console.log('  KERYX — AI Church Presentation & Ministry OS');
+    console.log('  SCRINUS — AI Church Presentation & Ministry OS');
     console.log('  Live Production & Broadcast Server Operational');
     console.log('================================================================');
     console.log(`  Local URL:        http://localhost:${port}/`);

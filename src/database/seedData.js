@@ -1,5 +1,5 @@
 /**
- * KERYX Seed Data
+ * SCRINUS Seed Data
  * Authentic public-domain Bibles, structured worship songs, service templates, and output configurations.
  */
 

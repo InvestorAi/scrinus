@@ -1,5 +1,5 @@
 /**
- * KERYX Permissions Engine
+ * SCRINUS Permissions Engine
  * Granular Role-Based Access Control (RBAC).
  *
  * Wired into the live broadcast store, the AI autopilot controls and the

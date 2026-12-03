@@ -1,5 +1,5 @@
 /**
- * KERYX Central Pub/Sub Event Bus
+ * SCRINUS Central Pub/Sub Event Bus
  * Decoupled reactive event dispatch for live broadcasting, state stores, and UI notifications.
  */
 

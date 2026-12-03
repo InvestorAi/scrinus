@@ -1,5 +1,5 @@
 /**
- * KERYX Mega Menu System
+ * SCRINUS Mega Menu System
  * 14-category broadcast menu routing to real application actions and views.
  */
 
@@ -99,13 +99,13 @@ export const MENU_CONFIG = {
   ],
   HELP: [
     {
-      label: 'About KERYX',
+      label: 'About SCRINUS',
       action: () => {
         Modal.open({
-          title: 'About KERYX',
+          title: 'About SCRINUS',
           content: `
             <div style="line-height:1.6; font-size:13px;">
-              <strong style="font-size:16px; display:block; margin-bottom:8px;">KERYX — AI Church Presentation & Ministry OS</strong>
+              <strong style="font-size:16px; display:block; margin-bottom:8px;">SCRINUS — AI Church Presentation & Ministry OS</strong>
               <p>“Run the service. Capture the message. Amplify the ministry.”</p>
               <div style="margin:12px 0; padding:10px; background:#10171b; border-radius:4px; color:#a2b2b5; font-family:'DM Mono', monospace; font-size:11px;">
                 Version: 1.0.0 (Production Release)<br/>
@@ -128,7 +128,7 @@ export class MegaMenuController {
   static renderBar() {
     const keys = Object.keys(MENU_CONFIG);
     return `
-      <div class="keryx-mega-menu-bar" id="mega-menu-bar">
+      <div class="scrinus-mega-menu-bar" id="mega-menu-bar">
         ${keys
           .map(
             (key) => `

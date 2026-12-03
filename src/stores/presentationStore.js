@@ -1,5 +1,5 @@
 /**
- * KERYX Presentation Store
+ * SCRINUS Presentation Store
  * Presentation decks, slide canvas models, aspect ratio settings, and slide element layers.
  */
 

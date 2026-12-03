@@ -1,10 +1,10 @@
-# KERYX Offline-First Operating Architecture
+# SCRINUS Offline-First Operating Architecture
 
 ## 1. Zero Cloud Dependency for Live Presentation
 
 A fundamental church production reality: **internet connectivity in sanctuaries and auditoriums can fail unpredictably.**
 
-In KERYX, **no live presentation feature depends on an active internet connection.**
+In SCRINUS, **no live presentation feature depends on an active internet connection.**
 
 The following operate 100% locally:
 - **Presentation Workspace**: Slide editing, layer canvas, text rendering, and themes.
@@ -22,7 +22,7 @@ The following operate 100% locally:
 
 ```text
 Workstation Local Storage
-├── IndexedDB (`keryx_church_os_db`)
+├── IndexedDB (`scrinus_church_os_db`)
 │     ├── Bibles (WEB, KJV)
 │     ├── Custom Scriptures & Local Queue
 │     ├── Songs & Structured Lyrics
@@ -31,7 +31,7 @@ Workstation Local Storage
 │     ├── Service Timelines
 │     ├── Audit Logs
 │     └── Church Workspace Profile & Campuses
-└── LocalStorage (`keryx.store.*`)
+└── LocalStorage (`scrinus.store.*`)
       └── High-speed synchronous cache fallback for instant restoration
 ```
 
@@ -42,5 +42,5 @@ Workstation Local Storage
 When network connectivity is detected:
 1. Church statistics and attendance logs can sync to church administrative databases.
 2. Cloud backups can be pushed to remote archives.
-3. If internet drops mid-service, KERYX silently transitions to offline mode without interrupting active projection or triggering error dialogs.
+3. If internet drops mid-service, SCRINUS silently transitions to offline mode without interrupting active projection or triggering error dialogs.
 
