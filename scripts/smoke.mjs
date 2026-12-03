@@ -28,6 +28,21 @@ function get(pathname, headers = {}, rawPath = false) {
   });
 }
 
+function post(pathname, body = '{}') {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: PORT, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json' }, setHost: true },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 const checks = [];
 function check(name, ok, detail = '') {
   checks.push({ name, ok, detail });
@@ -73,6 +88,25 @@ try {
   check('valid Range -> 206', range.status === 206, `got ${range.status}`);
   const badRange = await get('/bundle.js', { Range: 'bytes=99999999-100' });
   check('invalid Range -> 416', badRange.status === 416, `got ${badRange.status}`);
+
+  // --- Control API (v1) ---
+  const apiHealth = await get('/api/v1/health');
+  let healthJson = {};
+  try { healthJson = JSON.parse(apiHealth.body); } catch (e) { /* handled by the check below */ }
+  check('API health identifies KERYX v1', apiHealth.status === 200 && healthJson.service === 'keryx' && healthJson.api === 'v1', `got ${apiHealth.status}`);
+  check('API reports no console connected', healthJson.console_connected === false);
+
+  const apiOffline = await post('/api/v1/live/black');
+  check('live command without a console fails honestly (503)', apiOffline.status === 503, `got ${apiOffline.status}`);
+
+  const apiStatus = await get('/api/v1/live/status');
+  check('live status without a console is 503', apiStatus.status === 503, `got ${apiStatus.status}`);
+
+  const apiUnknown = await get('/api/v1/does-not-exist');
+  check('unknown API route is a JSON 404', apiUnknown.status === 404, `got ${apiUnknown.status}`);
+
+  const apiBadSearch = await get('/api/v1/bible/search');
+  check('Bible search without q is a 400', apiBadSearch.status === 400, `got ${apiBadSearch.status}`);
 } finally {
   server.kill('SIGTERM');
 }

@@ -34,6 +34,216 @@ const MIME_TYPES = {
   '.ttf': 'font/ttf'
 };
 
+// ============================================================================
+// KERYX Control API (v1) — implemented 2026-12-03 (audit finding S3).
+//
+// The application state lives in the operator's browser, so this server is a
+// relay: the running KERYX app (the "console") keeps an SSE channel open to
+// /api/v1/console/stream; API calls are forwarded down that channel and the
+// console answers via /api/v1/console/respond. External tools (Stream Deck,
+// OBS companions, church systems) therefore control the REAL live state, and
+// every answer they get back is the console's actual response — never a guess
+// made by the file server. If no console is connected, calls fail honestly
+// with 503 console_offline instead of pretending to succeed.
+// ============================================================================
+const apiConsoles = new Set();
+const apiEventSubscribers = new Set();
+const apiPending = new Map();
+let apiLastStatus = null;
+let apiRequestSeq = 0;
+
+function apiJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body)
+  });
+  res.end(body);
+}
+
+function apiReadBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > 1_000_000) {
+        reject(new Error('body_too_large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch (e) {
+        reject(new Error('invalid_json'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function apiSse(res, event, payload) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+}
+
+function apiRelay(action, params) {
+  return new Promise((resolve, reject) => {
+    if (apiConsoles.size === 0) {
+      reject(Object.assign(new Error('console_offline'), { code: 503 }));
+      return;
+    }
+    const id = 'req_' + ++apiRequestSeq + '_' + Date.now();
+    const timer = setTimeout(() => {
+      apiPending.delete(id);
+      reject(Object.assign(new Error('console_timeout'), { code: 504 }));
+    }, 6000);
+    apiPending.set(id, { resolve, timer });
+    const message = { id, action, params: params || {} };
+    for (const consoleRes of apiConsoles) {
+      try {
+        apiSse(consoleRes, 'request', message);
+      } catch (e) {
+        /* a dead console socket is cleaned up by its close handler */
+      }
+    }
+  });
+}
+
+async function apiRelayRoute(res, action, params) {
+  try {
+    const reply = await apiRelay(action, params);
+    if (reply && reply.ok) {
+      apiJson(res, 200, { ok: true, result: reply.data ?? null });
+    } else {
+      apiJson(res, 400, { ok: false, error: (reply && reply.error) || 'console_error' });
+    }
+  } catch (err) {
+    apiJson(res, err.code || 500, { ok: false, error: err.message });
+  }
+}
+
+function apiOpenStream(req, res, registry, helloEvent) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive'
+  });
+  registry.add(res);
+  apiSse(res, helloEvent, { service: 'keryx', api: 'v1' });
+  const heartbeat = setInterval(() => {
+    try {
+      res.write(': heartbeat\n\n');
+    } catch (e) {
+      /* closed below */
+    }
+  }, 25000);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    registry.delete(res);
+  });
+}
+
+async function handleApi(req, res, pathname, parsedUrl) {
+  try {
+    if (req.method === 'GET' && pathname === '/api/v1/health') {
+      return apiJson(res, 200, {
+        service: 'keryx',
+        api: 'v1',
+        console_connected: apiConsoles.size > 0,
+        pending_requests: apiPending.size
+      });
+    }
+
+    // --- Console channel (the running KERYX app) ---
+    if (req.method === 'GET' && pathname === '/api/v1/console/stream') {
+      return apiOpenStream(req, res, apiConsoles, 'ready');
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/console/respond') {
+      const body = await apiReadBody(req);
+      const pending = body.id ? apiPending.get(body.id) : null;
+      if (pending) {
+        clearTimeout(pending.timer);
+        apiPending.delete(body.id);
+        pending.resolve({ ok: !!body.ok, data: body.data, error: body.error });
+      }
+      return apiJson(res, 200, { received: true });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/console/state') {
+      const body = await apiReadBody(req);
+      apiLastStatus = { ...body, received_at: new Date().toISOString() };
+      return apiJson(res, 200, { stored: true });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/console/event') {
+      const body = await apiReadBody(req);
+      if (body.name) {
+        for (const sub of apiEventSubscribers) {
+          try {
+            apiSse(sub, body.name, body.payload || {});
+          } catch (e) {
+            /* cleaned up on close */
+          }
+        }
+      }
+      return apiJson(res, 200, { broadcast: apiEventSubscribers.size });
+    }
+
+    // --- Public event stream (API.md section 2) ---
+    if (req.method === 'GET' && pathname === '/api/v1/events') {
+      return apiOpenStream(req, res, apiEventSubscribers, 'ready');
+    }
+
+    // --- Live broadcast control ---
+    if (req.method === 'GET' && pathname === '/api/v1/live/status') {
+      if (!apiLastStatus) {
+        return apiJson(res, 503, { ok: false, error: apiConsoles.size ? 'no_status_yet' : 'console_offline' });
+      }
+      return apiJson(res, 200, { ok: true, live: apiLastStatus.live || null, ai: apiLastStatus.ai || null, received_at: apiLastStatus.received_at });
+    }
+    const liveActions = {
+      '/api/v1/live/transition': 'live.transition',
+      '/api/v1/live/black': 'live.black',
+      '/api/v1/live/clear': 'live.clear',
+      '/api/v1/live/freeze': 'live.freeze',
+      '/api/v1/live/emergency': 'live.emergency'
+    };
+    if (req.method === 'POST' && liveActions[pathname]) {
+      return await apiRelayRoute(res, liveActions[pathname], await apiReadBody(req));
+    }
+
+    // --- Bible & scripture ---
+    if (req.method === 'GET' && pathname === '/api/v1/bible/search') {
+      const q = parsedUrl.searchParams.get('q');
+      if (!q) return apiJson(res, 400, { ok: false, error: 'missing_query_parameter_q' });
+      return await apiRelayRoute(res, 'bible.search', { query: q });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/bible/preview') {
+      return await apiRelayRoute(res, 'bible.preview', await apiReadBody(req));
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/bible/live') {
+      return await apiRelayRoute(res, 'bible.live', await apiReadBody(req));
+    }
+
+    // --- AI & speech intelligence ---
+    if (req.method === 'POST' && pathname === '/api/v1/ai/listening/toggle') {
+      return await apiRelayRoute(res, 'ai.listening.toggle', await apiReadBody(req));
+    }
+    if (req.method === 'GET' && pathname === '/api/v1/ai/detections') {
+      return await apiRelayRoute(res, 'ai.detections', {});
+    }
+    const approveMatch = pathname.match(/^\/api\/v1\/ai\/detections\/([^/]+)\/approve$/);
+    if (req.method === 'POST' && approveMatch) {
+      return await apiRelayRoute(res, 'ai.detections.approve', { id: decodeURIComponent(approveMatch[1]) });
+    }
+    if (req.method === 'GET' && pathname === '/api/v1/ai/transcript') {
+      return await apiRelayRoute(res, 'ai.transcript', {});
+    }
+
+    return apiJson(res, 404, { ok: false, error: 'unknown_api_route' });
+  } catch (err) {
+    return apiJson(res, 500, { ok: false, error: err.message || 'api_error' });
+  }
+}
+
 function getNetworkAddresses() {
   const interfaces = os.networkInterfaces();
   const addresses = [];
@@ -72,6 +282,12 @@ function handleRequest(req, res) {
   let pathname = decodeURIComponent(parsedUrl.pathname);
   if (pathname === '/' || pathname === '') {
     pathname = '/index.html';
+  }
+
+  // Control API (v1) — handled before any file logic.
+  if (pathname.startsWith('/api/')) {
+    handleApi(req, res, pathname, parsedUrl);
+    return;
   }
 
   // --- Access policy -------------------------------------------------------

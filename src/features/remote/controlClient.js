@@ -1,0 +1,210 @@
+/**
+ * KERYX Control API — console client (2026-12-03, S3).
+ *
+ * When KERYX is served by its own broadcast server (server.js), this module
+ * connects the running app to the server's /api/v1 relay so external tools
+ * (Stream Deck, OBS companions, church systems) can drive the REAL live
+ * state: transitions, blackout, Bible search, AI detections and transcripts.
+ *
+ * On any other host (e.g. the public Vercel site) the health probe fails and
+ * this module stays completely inert — zero effect on the app.
+ */
+
+import { liveStore } from '../../stores/liveStore.js';
+import { bibleStore } from '../../stores/bibleStore.js';
+import { aiStore } from '../../stores/aiStore.js';
+import { db } from '../../database/db.js';
+import { TABLE_NAMES } from '../../database/schema.js';
+
+let started = false;
+
+function post(path, body) {
+  fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }).catch(() => {});
+}
+
+function liveSummary() {
+  const s = liveStore.getState();
+  return {
+    title: s.currentLive?.title || s.currentLive?.reference || null,
+    type: s.currentLive?.type || null,
+    blackout: s.isBlackout,
+    clear: s.isClear,
+    frozen: s.isFrozen,
+    logo: s.isLogo,
+    emergency: s.isEmergency,
+    preview: s.currentPreview?.title || s.currentPreview?.reference || null
+  };
+}
+
+async function resolveVerse(params) {
+  if (params.verse && params.verse.text) return params.verse;
+  if (params.id) {
+    const verses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+    const hit = verses.find((v) => v.id === params.id);
+    if (hit) return { id: hit.id, reference: hit.reference, translation: hit.translation || 'WEB', text: hit.text };
+    const customs = await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES);
+    const custom = customs.find((c) => c.id === params.id);
+    if (custom) return { id: custom.id, reference: custom.reference, translation: custom.translation, text: custom.text, notes: custom.notes };
+    return null;
+  }
+  if (params.reference) {
+    const results = await bibleStore.search(params.reference);
+    if (!results.length) return null;
+    return results.find((r) => r.reference.toLowerCase() === params.reference.toLowerCase()) || results[0];
+  }
+  return null;
+}
+
+async function execute(action, params) {
+  switch (action) {
+    case 'live.transition':
+      liveStore.goLive(null, 'Control API');
+      return liveSummary();
+    case 'live.black':
+      liveStore.toggleBlackout();
+      return liveSummary();
+    case 'live.clear':
+      liveStore.toggleClear();
+      return liveSummary();
+    case 'live.freeze':
+      liveStore.toggleFreeze();
+      return liveSummary();
+    case 'live.emergency':
+      liveStore.triggerEmergency();
+      return liveSummary();
+    case 'bible.search': {
+      const results = await bibleStore.search(params.query || '');
+      return results.slice(0, 25);
+    }
+    case 'bible.preview': {
+      const verse = await resolveVerse(params);
+      if (!verse) throw new Error('verse_not_found');
+      bibleStore.previewVerse(verse);
+      return { preview: verse.reference };
+    }
+    case 'bible.live': {
+      const verse = await resolveVerse(params);
+      if (!verse) throw new Error('verse_not_found');
+      bibleStore.sendVerseLive(verse);
+      return liveSummary();
+    }
+    case 'ai.listening.toggle': {
+      const target = typeof params.listening === 'boolean' ? params.listening : !aiStore.getState().isListening;
+      aiStore.setListening(target);
+      return { listening: aiStore.getState().isListening };
+    }
+    case 'ai.detections':
+      return aiStore.getState().detectedScriptures.map((d) => ({
+        id: d.id,
+        reference: d.reference,
+        text: d.text,
+        confidence: d.confidence,
+        status: d.status
+      }));
+    case 'ai.detections.approve':
+      aiStore.sendScriptureLive(params.id, 'Control API');
+      return liveSummary();
+    case 'ai.transcript': {
+      const state = aiStore.getState();
+      const segments = state.transcriptSegments.slice(-50);
+      return {
+        listening: state.isListening,
+        segments,
+        text: segments.map((s) => s.text || '').join(' ')
+      };
+    }
+    default:
+      throw new Error('unknown_action');
+  }
+}
+
+// --- State + event forwarding -------------------------------------------
+let lastLiveTitle = null;
+let lastEmergency = false;
+let lastDetectionCount = 0;
+let pushTimer = null;
+
+function pushState() {
+  const ai = aiStore.getState();
+  post('/api/v1/console/state', {
+    live: liveSummary(),
+    ai: {
+      listening: ai.isListening,
+      autopilot_mode: ai.autopilotMode,
+      detections_pending: ai.detectedScriptures.filter((d) => d.status !== 'live').length
+    }
+  });
+}
+
+function forwardEvents() {
+  const s = liveStore.getState();
+  const title = s.currentLive?.title || s.currentLive?.reference || null;
+  if (title && title !== lastLiveTitle) {
+    post('/api/v1/console/event', { name: 'presentation.live', payload: { title } });
+  }
+  if (s.isEmergency && !lastEmergency) {
+    post('/api/v1/console/event', { name: 'emergency.triggered', payload: {} });
+  }
+  lastLiveTitle = title;
+  lastEmergency = s.isEmergency;
+
+  const detections = aiStore.getState().detectedScriptures;
+  if (detections.length > lastDetectionCount) {
+    const newest = detections[detections.length - 1];
+    post('/api/v1/console/event', {
+      name: 'scripture.detected',
+      payload: { reference: newest.reference, confidence: newest.confidence }
+    });
+  }
+  lastDetectionCount = detections.length;
+}
+
+function scheduleSync() {
+  if (pushTimer) return;
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    pushState();
+    forwardEvents();
+  }, 800);
+}
+
+export async function initControlClient() {
+  if (started) return;
+  started = true;
+  try {
+    const probe = await fetch('/api/v1/health');
+    if (!probe.ok) return;
+    const health = await probe.json();
+    if (health.service !== 'keryx' || health.api !== 'v1') return;
+  } catch (e) {
+    return; // Not served by the KERYX broadcast server — stay inert.
+  }
+
+  const stream = new EventSource('/api/v1/console/stream');
+  stream.addEventListener('request', async (event) => {
+    let message;
+    try {
+      message = JSON.parse(event.data);
+    } catch (e) {
+      return;
+    }
+    try {
+      const data = await execute(message.action, message.params || {});
+      post('/api/v1/console/respond', { id: message.id, ok: true, data });
+    } catch (err) {
+      post('/api/v1/console/respond', { id: message.id, ok: false, error: err.message || 'execution_failed' });
+    }
+    scheduleSync();
+  });
+
+  liveStore.subscribe(scheduleSync);
+  aiStore.subscribe(scheduleSync);
+  pushState();
+  forwardEvents();
+  post('/api/v1/console/event', { name: 'service.started', payload: {} });
+  console.log('[KERYX API] Control API console connected — external control is live.');
+}

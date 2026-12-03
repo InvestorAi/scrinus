@@ -27,6 +27,16 @@ async function bootstrap() {
     console.warn('[KERYX DB] Storage initialized with warnings:', err);
   }
 
+  // 3. Control API console — activates only when served by the KERYX
+  // broadcast server (it probes /api/v1/health and stays inert elsewhere).
+  // Optional infrastructure: it must never block or break the boot.
+  try {
+    const { initControlClient } = await import('../features/remote/controlClient.js');
+    await initControlClient();
+  } catch (err) {
+    console.warn('[KERYX API] Control API console unavailable:', err);
+  }
+
   console.log('[KERYX] System operational. Control room online.');
 }
 

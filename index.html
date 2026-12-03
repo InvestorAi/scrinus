@@ -12642,1279 +12642,1316 @@ img, video, canvas, svg, iframe { max-width: 100%; }
       </div>
     </div>
     <script type="module">
-// src/database/schema.js
-var SCHEMA_VERSION = 1;
-var TABLE_NAMES = {
-  ORGANIZATIONS: "organizations",
-  CHURCHES: "churches",
-  CAMPUSES: "campuses",
-  USERS: "users",
-  ROLES: "roles",
-  PERMISSIONS: "permissions",
-  SERVICES: "services",
-  SERVICE_ITEMS: "service_items",
-  PRESENTATIONS: "presentations",
-  SLIDES: "slides",
-  SONGS: "songs",
-  SONG_SECTIONS: "song_sections",
-  BIBLE_TRANSLATIONS: "bible_translations",
-  BIBLE_BOOKS: "bible_books",
-  BIBLE_VERSES: "bible_verses",
-  CUSTOM_SCRIPTURES: "custom_scriptures",
-  SCRIPTURE_QUEUE: "scripture_queue",
-  MEDIA_ASSETS: "media_assets",
-  SERMONS: "sermons",
-  TRANSCRIPTS: "transcripts",
-  TRANSCRIPT_SEGMENTS: "transcript_segments",
-  AI_NOTES: "ai_notes",
-  AI_SUMMARIES: "ai_summaries",
-  SCRIPTURE_DETECTIONS: "scripture_detections",
-  AI_EVENTS: "ai_events",
-  OUTPUT_SCREENS: "output_screens",
-  TEMPLATES: "templates",
-  SETTINGS: "settings",
-  AUDIT_LOGS: "audit_logs"
-};
-var DEFAULT_ROLES = [
-  {
-    id: "role_owner",
-    name: "Owner",
-    description: "Full organizational authority and church administrative ownership",
-    permissions: ["*"]
-  },
-  {
-    id: "role_super_admin",
-    name: "Super Admin",
-    description: "System administration across all campuses and settings",
-    permissions: ["*"]
-  },
-  {
-    id: "role_pastor",
-    name: "Pastor",
-    description: "Sermon preparation, Bible research, notes, sermon archive, presentation approval",
-    permissions: [
-      "can_view_dashboard",
-      "can_manage_bible",
-      "can_manage_custom_scriptures",
-      "can_edit_presentations",
-      "can_manage_services",
-      "can_manage_sermons",
-      "can_export_sermons",
-      "can_manage_ai",
-      "can_view_analytics"
-    ]
-  },
-  {
-    id: "role_media_director",
-    name: "Media Director",
-    description: "Full live production, screen routing, livestream, media, and presentations",
-    permissions: [
-      "can_view_dashboard",
-      "can_manage_services",
-      "can_edit_presentations",
-      "can_control_live",
-      "can_control_outputs",
-      "can_manage_media",
-      "can_manage_bible",
-      "can_manage_songs",
-      "can_manage_stream",
-      "can_manage_ai",
-      "can_manage_settings"
-    ]
-  },
-  {
-    id: "role_presentation_operator",
-    name: "Presentation Operator",
-    description: "Live control room operator: preview, live, lyrics, scriptures, detection queue",
-    permissions: [
-      "can_view_dashboard",
-      "can_control_live",
-      "can_control_outputs",
-      "can_view_bible",
-      "can_view_songs",
-      "can_view_media",
-      "can_manage_custom_scriptures",
-      "can_approve_ai_scriptures"
-    ]
-  },
-  {
-    id: "role_worship_leader",
-    name: "Worship Leader",
-    description: "Songs library, lyrics structuring, setlists, and worship presentations",
-    permissions: [
-      "can_view_dashboard",
-      "can_manage_songs",
-      "can_edit_presentations",
-      "can_view_bible"
-    ]
-  },
-  {
-    id: "role_volunteer",
-    name: "Volunteer",
-    description: "Simple live slide advancement and assigned service tasks with safe boundaries",
-    permissions: [
-      "can_view_dashboard",
-      "can_control_live"
-    ]
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
   }
-];
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// src/database/schema.js
+var SCHEMA_VERSION, TABLE_NAMES, DEFAULT_ROLES;
+var init_schema = __esm({
+  "src/database/schema.js"() {
+    SCHEMA_VERSION = 1;
+    TABLE_NAMES = {
+      ORGANIZATIONS: "organizations",
+      CHURCHES: "churches",
+      CAMPUSES: "campuses",
+      USERS: "users",
+      ROLES: "roles",
+      PERMISSIONS: "permissions",
+      SERVICES: "services",
+      SERVICE_ITEMS: "service_items",
+      PRESENTATIONS: "presentations",
+      SLIDES: "slides",
+      SONGS: "songs",
+      SONG_SECTIONS: "song_sections",
+      BIBLE_TRANSLATIONS: "bible_translations",
+      BIBLE_BOOKS: "bible_books",
+      BIBLE_VERSES: "bible_verses",
+      CUSTOM_SCRIPTURES: "custom_scriptures",
+      SCRIPTURE_QUEUE: "scripture_queue",
+      MEDIA_ASSETS: "media_assets",
+      SERMONS: "sermons",
+      TRANSCRIPTS: "transcripts",
+      TRANSCRIPT_SEGMENTS: "transcript_segments",
+      AI_NOTES: "ai_notes",
+      AI_SUMMARIES: "ai_summaries",
+      SCRIPTURE_DETECTIONS: "scripture_detections",
+      AI_EVENTS: "ai_events",
+      OUTPUT_SCREENS: "output_screens",
+      TEMPLATES: "templates",
+      SETTINGS: "settings",
+      AUDIT_LOGS: "audit_logs"
+    };
+    DEFAULT_ROLES = [
+      {
+        id: "role_owner",
+        name: "Owner",
+        description: "Full organizational authority and church administrative ownership",
+        permissions: ["*"]
+      },
+      {
+        id: "role_super_admin",
+        name: "Super Admin",
+        description: "System administration across all campuses and settings",
+        permissions: ["*"]
+      },
+      {
+        id: "role_pastor",
+        name: "Pastor",
+        description: "Sermon preparation, Bible research, notes, sermon archive, presentation approval",
+        permissions: [
+          "can_view_dashboard",
+          "can_manage_bible",
+          "can_manage_custom_scriptures",
+          "can_edit_presentations",
+          "can_manage_services",
+          "can_manage_sermons",
+          "can_export_sermons",
+          "can_manage_ai",
+          "can_view_analytics"
+        ]
+      },
+      {
+        id: "role_media_director",
+        name: "Media Director",
+        description: "Full live production, screen routing, livestream, media, and presentations",
+        permissions: [
+          "can_view_dashboard",
+          "can_manage_services",
+          "can_edit_presentations",
+          "can_control_live",
+          "can_control_outputs",
+          "can_manage_media",
+          "can_manage_bible",
+          "can_manage_songs",
+          "can_manage_stream",
+          "can_manage_ai",
+          "can_manage_settings"
+        ]
+      },
+      {
+        id: "role_presentation_operator",
+        name: "Presentation Operator",
+        description: "Live control room operator: preview, live, lyrics, scriptures, detection queue",
+        permissions: [
+          "can_view_dashboard",
+          "can_control_live",
+          "can_control_outputs",
+          "can_view_bible",
+          "can_view_songs",
+          "can_view_media",
+          "can_manage_custom_scriptures",
+          "can_approve_ai_scriptures"
+        ]
+      },
+      {
+        id: "role_worship_leader",
+        name: "Worship Leader",
+        description: "Songs library, lyrics structuring, setlists, and worship presentations",
+        permissions: [
+          "can_view_dashboard",
+          "can_manage_songs",
+          "can_edit_presentations",
+          "can_view_bible"
+        ]
+      },
+      {
+        id: "role_volunteer",
+        name: "Volunteer",
+        description: "Simple live slide advancement and assigned service tasks with safe boundaries",
+        permissions: [
+          "can_view_dashboard",
+          "can_control_live"
+        ]
+      }
+    ];
+  }
+});
 
 // src/database/seedData.js
-var SEED_BIBLES = [
-  {
-    code: "WEB",
-    name: "World English Bible",
-    language: "English",
-    isDefault: true,
-    copyright: "Public Domain"
-  },
-  {
-    code: "KJV",
-    name: "King James Version",
-    language: "English",
-    isDefault: false,
-    copyright: "Public Domain"
-  }
-];
-var SEED_VERSES = [
-  // John
-  {
-    id: "v_john_3_16",
-    book: "John",
-    chapter: 3,
-    verse: 16,
-    reference: "John 3:16",
-    translation: "WEB",
-    text: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life."
-  },
-  {
-    id: "v_john_3_17",
-    book: "John",
-    chapter: 3,
-    verse: 17,
-    reference: "John 3:17",
-    translation: "WEB",
-    text: "For God didn\u2019t send his Son into the world to judge the world, but that the world should be saved through him."
-  },
-  {
-    id: "v_john_1_1",
-    book: "John",
-    chapter: 1,
-    verse: 1,
-    reference: "John 1:1",
-    translation: "WEB",
-    text: "In the beginning was the Word, and the Word was with God, and the Word was God."
-  },
-  {
-    id: "v_john_14_6",
-    book: "John",
-    chapter: 14,
-    verse: 6,
-    reference: "John 14:6",
-    translation: "WEB",
-    text: 'Jesus said to him, "I am the way, the truth, and the life. No one comes to the Father, except through me."'
-  },
-  {
-    id: "v_john_10_10",
-    book: "John",
-    chapter: 10,
-    verse: 10,
-    reference: "John 10:10",
-    translation: "WEB",
-    text: "The thief only comes to steal, kill, and destroy. I came that they may have life, and may have it abundantly."
-  },
-  // Romans
-  {
-    id: "v_rom_8_28",
-    book: "Romans",
-    chapter: 8,
-    verse: 28,
-    reference: "Romans 8:28",
-    translation: "WEB",
-    text: "We know that all things work together for good for those who love God, to those who are called according to his purpose."
-  },
-  {
-    id: "v_rom_8_31",
-    book: "Romans",
-    chapter: 8,
-    verse: 31,
-    reference: "Romans 8:31",
-    translation: "WEB",
-    text: "What then shall we say about these things? If God is for us, who can be against us?"
-  },
-  {
-    id: "v_rom_10_17",
-    book: "Romans",
-    chapter: 10,
-    verse: 17,
-    reference: "Romans 10:17",
-    translation: "WEB",
-    text: "So faith comes by hearing, and hearing by the word of God."
-  },
-  {
-    id: "v_rom_12_1",
-    book: "Romans",
-    chapter: 12,
-    verse: 1,
-    reference: "Romans 12:1",
-    translation: "WEB",
-    text: "Therefore I urge you, brothers, by the mercies of God, to present your bodies a living sacrifice, holy, acceptable to God, which is your spiritual service."
-  },
-  {
-    id: "v_rom_12_2",
-    book: "Romans",
-    chapter: 12,
-    verse: 2,
-    reference: "Romans 12:2",
-    translation: "WEB",
-    text: "Don\u2019t be conformed to this world, but be transformed by the renewing of your mind, so that you may prove what is the good, well-pleasing, and perfect will of God."
-  },
-  // Psalms
-  {
-    id: "v_ps_23_1",
-    book: "Psalms",
-    chapter: 23,
-    verse: 1,
-    reference: "Psalm 23:1",
-    translation: "WEB",
-    text: "The Lord is my shepherd; I shall lack nothing."
-  },
-  {
-    id: "v_ps_23_2",
-    book: "Psalms",
-    chapter: 23,
-    verse: 2,
-    reference: "Psalm 23:2",
-    translation: "WEB",
-    text: "He makes me lie down in green pastures. He leads me beside still waters."
-  },
-  {
-    id: "v_ps_23_3",
-    book: "Psalms",
-    chapter: 23,
-    verse: 3,
-    reference: "Psalm 23:3",
-    translation: "WEB",
-    text: "He restores my soul. He guides me in the paths of righteousness for his name\u2019s sake."
-  },
-  {
-    id: "v_ps_23_4",
-    book: "Psalms",
-    chapter: 23,
-    verse: 4,
-    reference: "Psalm 23:4",
-    translation: "WEB",
-    text: "Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me. Your rod and your staff, they comfort me."
-  },
-  {
-    id: "v_ps_91_1",
-    book: "Psalms",
-    chapter: 91,
-    verse: 1,
-    reference: "Psalm 91:1",
-    translation: "WEB",
-    text: "He who dwells in the secret place of the Most High will rest in the shadow of the Almighty."
-  },
-  {
-    id: "v_ps_100_1",
-    book: "Psalms",
-    chapter: 100,
-    verse: 1,
-    reference: "Psalm 100:1",
-    translation: "WEB",
-    text: "Shout for joy to the Lord, all you lands!"
-  },
-  {
-    id: "v_ps_119_105",
-    book: "Psalms",
-    chapter: 119,
-    verse: 105,
-    reference: "Psalm 119:105",
-    translation: "WEB",
-    text: "Your word is a lamp to my feet, and a light for my path."
-  },
-  // Isaiah
-  {
-    id: "v_isa_40_31",
-    book: "Isaiah",
-    chapter: 40,
-    verse: 31,
-    reference: "Isaiah 40:31",
-    translation: "WEB",
-    text: "But those who wait for the Lord will renew their strength. They will mount up with wings like eagles. They will run, and not be weary. They will walk, and not faint."
-  },
-  {
-    id: "v_isa_41_10",
-    book: "Isaiah",
-    chapter: 41,
-    verse: 10,
-    reference: "Isaiah 41:10",
-    translation: "WEB",
-    text: "Don\u2019t you be afraid, for I am with you. Don\u2019t be dismayed, for I am your God. I will strengthen you. Yes, I will help you. Yes, I will uphold you with the right hand of my righteousness."
-  },
-  // Hebrews
-  {
-    id: "v_heb_11_1",
-    book: "Hebrews",
-    chapter: 11,
-    verse: 1,
-    reference: "Hebrews 11:1",
-    translation: "WEB",
-    text: "Now faith is the assurance of things hoped for, proof of things not seen."
-  },
-  {
-    id: "v_heb_11_6",
-    book: "Hebrews",
-    chapter: 11,
-    verse: 6,
-    reference: "Hebrews 11:6",
-    translation: "WEB",
-    text: "Without faith it is impossible to be well pleasing to him, for he who comes to God must believe that he exists, and that he is a rewarder of those who seek him."
-  },
-  {
-    id: "v_heb_12_2",
-    book: "Hebrews",
-    chapter: 12,
-    verse: 2,
-    reference: "Hebrews 12:2",
-    translation: "WEB",
-    text: "Looking to Jesus, the author and perfecter of faith, who for the joy that was set before him endured the cross, despising its shame, and has sat down at the right hand of the throne of God."
-  },
-  // Philippians
-  {
-    id: "v_phil_4_13",
-    book: "Philippians",
-    chapter: 4,
-    verse: 13,
-    reference: "Philippians 4:13",
-    translation: "WEB",
-    text: "I can do all things through Christ, who strengthens me."
-  },
-  {
-    id: "v_phil_4_6",
-    book: "Philippians",
-    chapter: 4,
-    verse: 6,
-    reference: "Philippians 4:6",
-    translation: "WEB",
-    text: "In nothing be anxious, but in everything, by prayer and petition with thanksgiving, let your requests be made known to God."
-  },
-  {
-    id: "v_phil_4_7",
-    book: "Philippians",
-    chapter: 4,
-    verse: 7,
-    reference: "Philippians 4:7",
-    translation: "WEB",
-    text: "And the peace of God, which surpasses all understanding, will guard your hearts and your thoughts in Christ Jesus."
-  },
-  // 2 Corinthians
-  {
-    id: "v_2cor_5_7",
-    book: "2 Corinthians",
-    chapter: 5,
-    verse: 7,
-    reference: "2 Corinthians 5:7",
-    translation: "WEB",
-    text: "For we walk by faith, not by sight."
-  },
-  {
-    id: "v_2cor_12_9",
-    book: "2 Corinthians",
-    chapter: 12,
-    verse: 9,
-    reference: "2 Corinthians 12:9",
-    translation: "WEB",
-    text: 'He has said to me, "My grace is sufficient for you, for my power is made perfect in weakness."'
-  },
-  // Proverbs
-  {
-    id: "v_prov_3_5",
-    book: "Proverbs",
-    chapter: 3,
-    verse: 5,
-    reference: "Proverbs 3:5",
-    translation: "WEB",
-    text: "Trust in the Lord with all your heart, and don\u2019t lean on your own understanding."
-  },
-  {
-    id: "v_prov_3_6",
-    book: "Proverbs",
-    chapter: 3,
-    verse: 6,
-    reference: "Proverbs 3:6",
-    translation: "WEB",
-    text: "In all your ways acknowledge him, and he will make your paths straight."
-  },
-  // Genesis
-  {
-    id: "v_gen_1_1",
-    book: "Genesis",
-    chapter: 1,
-    verse: 1,
-    reference: "Genesis 1:1",
-    translation: "WEB",
-    text: "In the beginning, God created the heavens and the earth."
-  },
-  {
-    id: "v_gen_1_3",
-    book: "Genesis",
-    chapter: 1,
-    verse: 3,
-    reference: "Genesis 1:3",
-    translation: "WEB",
-    text: 'God said, "Let there be light," and there was light.'
-  },
-  // Matthew
-  {
-    id: "v_matt_6_33",
-    book: "Matthew",
-    chapter: 6,
-    verse: 33,
-    reference: "Matthew 6:33",
-    translation: "WEB",
-    text: "But seek first God\u2019s Kingdom and his righteousness; and all these things will be given to you as well."
-  },
-  {
-    id: "v_matt_28_19",
-    book: "Matthew",
-    chapter: 28,
-    verse: 19,
-    reference: "Matthew 28:19",
-    translation: "WEB",
-    text: "Go and make disciples of all nations, baptizing them in the name of the Father and of the Son and of the Holy Spirit."
-  }
-];
-var SEED_SONGS = [
-  {
-    id: "song_way_maker",
-    title: "Way Maker",
-    artist: "Sinach",
-    author: "Osinachi Kalu Okoro Egbu",
-    ccli: "7115744",
-    key: "E",
-    tempo: "68 BPM",
-    copyright: "\xA9 2016 Sinach",
-    tags: ["Worship", "Praise", "Faith", "Miracles"],
-    sections: [
+var SEED_BIBLES, SEED_VERSES, SEED_SONGS, SEED_CUSTOM_SCRIPTURES, SEED_SERVICE_ITEMS, SEED_OUTPUT_SCREENS, SEED_PRESENTATION;
+var init_seedData = __esm({
+  "src/database/seedData.js"() {
+    SEED_BIBLES = [
       {
-        id: "sec_wm_v1",
-        name: "Verse 1",
-        type: "verse",
-        lyrics: "You are here, moving in our midst\nI worship You, I worship You\nYou are here, working in this place\nI worship You, I worship You"
+        code: "WEB",
+        name: "World English Bible",
+        language: "English",
+        isDefault: true,
+        copyright: "Public Domain"
       },
       {
-        id: "sec_wm_ch",
-        name: "Chorus",
-        type: "chorus",
-        lyrics: "Way Maker, Miracle Worker, Promise Keeper\nLight in the darkness, my God\nThat is who You are"
-      },
-      {
-        id: "sec_wm_v2",
-        name: "Verse 2",
-        type: "verse",
-        lyrics: "You are here, touching every heart\nI worship You, I worship You\nYou are here, healing every heart\nI worship You, I worship You"
-      },
-      {
-        id: "sec_wm_br",
-        name: "Bridge",
-        type: "bridge",
-        lyrics: "Even when I don't see it, You're working\nEven when I don't feel it, You're working\nYou never stop, You never stop working"
-      },
-      {
-        id: "sec_wm_end",
-        name: "Ending",
-        type: "ending",
-        lyrics: "That is who You are\nThat is who You are\nLord, that is who You are"
+        code: "KJV",
+        name: "King James Version",
+        language: "English",
+        isDefault: false,
+        copyright: "Public Domain"
       }
-    ]
-  },
-  {
-    id: "song_goodness_of_god",
-    title: "Goodness of God",
-    artist: "Bethel Music / Jenn Johnson",
-    author: "Jenn Johnson, Ed Cash, Jason Ingram, Ben Fielding, Brian Johnson",
-    ccli: "7117726",
-    key: "Ab",
-    tempo: "70 BPM",
-    copyright: "\xA9 2019 Bethel Music Publishing",
-    tags: ["Faithfulness", "Goodness", "Grace", "Worship"],
-    sections: [
+    ];
+    SEED_VERSES = [
+      // John
       {
-        id: "sec_gog_v1",
-        name: "Verse 1",
-        type: "verse",
-        lyrics: "I love You, Lord, for Your mercy never fails me\nAll my days, I've been held in Your hands\nFrom the moment that I wake up until I lay my head\nOh, I will sing of the goodness of God"
+        id: "v_john_3_16",
+        book: "John",
+        chapter: 3,
+        verse: 16,
+        reference: "John 3:16",
+        translation: "WEB",
+        text: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life."
       },
       {
-        id: "sec_gog_ch",
-        name: "Chorus",
-        type: "chorus",
-        lyrics: "And all my life You have been faithful\nAnd all my life You have been so, so good\nWith every breath that I am able\nOh, I will sing of the goodness of God"
+        id: "v_john_3_17",
+        book: "John",
+        chapter: 3,
+        verse: 17,
+        reference: "John 3:17",
+        translation: "WEB",
+        text: "For God didn\u2019t send his Son into the world to judge the world, but that the world should be saved through him."
       },
       {
-        id: "sec_gog_v2",
-        name: "Verse 2",
-        type: "verse",
-        lyrics: "I love Your voice, You have led me through the fire\nIn darkest night You are close like no other\nI've known You as a Father, I've known You as a Friend\nAnd I have lived in the goodness of God"
+        id: "v_john_1_1",
+        book: "John",
+        chapter: 1,
+        verse: 1,
+        reference: "John 1:1",
+        translation: "WEB",
+        text: "In the beginning was the Word, and the Word was with God, and the Word was God."
       },
       {
-        id: "sec_gog_br",
-        name: "Bridge",
-        type: "bridge",
-        lyrics: "'Cause Your goodness is running after, it's running after me\nYour goodness is running after, it's running after me\nWith my life laid down, I'm surrendered now, I give You everything"
+        id: "v_john_14_6",
+        book: "John",
+        chapter: 14,
+        verse: 6,
+        reference: "John 14:6",
+        translation: "WEB",
+        text: 'Jesus said to him, "I am the way, the truth, and the life. No one comes to the Father, except through me."'
+      },
+      {
+        id: "v_john_10_10",
+        book: "John",
+        chapter: 10,
+        verse: 10,
+        reference: "John 10:10",
+        translation: "WEB",
+        text: "The thief only comes to steal, kill, and destroy. I came that they may have life, and may have it abundantly."
+      },
+      // Romans
+      {
+        id: "v_rom_8_28",
+        book: "Romans",
+        chapter: 8,
+        verse: 28,
+        reference: "Romans 8:28",
+        translation: "WEB",
+        text: "We know that all things work together for good for those who love God, to those who are called according to his purpose."
+      },
+      {
+        id: "v_rom_8_31",
+        book: "Romans",
+        chapter: 8,
+        verse: 31,
+        reference: "Romans 8:31",
+        translation: "WEB",
+        text: "What then shall we say about these things? If God is for us, who can be against us?"
+      },
+      {
+        id: "v_rom_10_17",
+        book: "Romans",
+        chapter: 10,
+        verse: 17,
+        reference: "Romans 10:17",
+        translation: "WEB",
+        text: "So faith comes by hearing, and hearing by the word of God."
+      },
+      {
+        id: "v_rom_12_1",
+        book: "Romans",
+        chapter: 12,
+        verse: 1,
+        reference: "Romans 12:1",
+        translation: "WEB",
+        text: "Therefore I urge you, brothers, by the mercies of God, to present your bodies a living sacrifice, holy, acceptable to God, which is your spiritual service."
+      },
+      {
+        id: "v_rom_12_2",
+        book: "Romans",
+        chapter: 12,
+        verse: 2,
+        reference: "Romans 12:2",
+        translation: "WEB",
+        text: "Don\u2019t be conformed to this world, but be transformed by the renewing of your mind, so that you may prove what is the good, well-pleasing, and perfect will of God."
+      },
+      // Psalms
+      {
+        id: "v_ps_23_1",
+        book: "Psalms",
+        chapter: 23,
+        verse: 1,
+        reference: "Psalm 23:1",
+        translation: "WEB",
+        text: "The Lord is my shepherd; I shall lack nothing."
+      },
+      {
+        id: "v_ps_23_2",
+        book: "Psalms",
+        chapter: 23,
+        verse: 2,
+        reference: "Psalm 23:2",
+        translation: "WEB",
+        text: "He makes me lie down in green pastures. He leads me beside still waters."
+      },
+      {
+        id: "v_ps_23_3",
+        book: "Psalms",
+        chapter: 23,
+        verse: 3,
+        reference: "Psalm 23:3",
+        translation: "WEB",
+        text: "He restores my soul. He guides me in the paths of righteousness for his name\u2019s sake."
+      },
+      {
+        id: "v_ps_23_4",
+        book: "Psalms",
+        chapter: 23,
+        verse: 4,
+        reference: "Psalm 23:4",
+        translation: "WEB",
+        text: "Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me. Your rod and your staff, they comfort me."
+      },
+      {
+        id: "v_ps_91_1",
+        book: "Psalms",
+        chapter: 91,
+        verse: 1,
+        reference: "Psalm 91:1",
+        translation: "WEB",
+        text: "He who dwells in the secret place of the Most High will rest in the shadow of the Almighty."
+      },
+      {
+        id: "v_ps_100_1",
+        book: "Psalms",
+        chapter: 100,
+        verse: 1,
+        reference: "Psalm 100:1",
+        translation: "WEB",
+        text: "Shout for joy to the Lord, all you lands!"
+      },
+      {
+        id: "v_ps_119_105",
+        book: "Psalms",
+        chapter: 119,
+        verse: 105,
+        reference: "Psalm 119:105",
+        translation: "WEB",
+        text: "Your word is a lamp to my feet, and a light for my path."
+      },
+      // Isaiah
+      {
+        id: "v_isa_40_31",
+        book: "Isaiah",
+        chapter: 40,
+        verse: 31,
+        reference: "Isaiah 40:31",
+        translation: "WEB",
+        text: "But those who wait for the Lord will renew their strength. They will mount up with wings like eagles. They will run, and not be weary. They will walk, and not faint."
+      },
+      {
+        id: "v_isa_41_10",
+        book: "Isaiah",
+        chapter: 41,
+        verse: 10,
+        reference: "Isaiah 41:10",
+        translation: "WEB",
+        text: "Don\u2019t you be afraid, for I am with you. Don\u2019t be dismayed, for I am your God. I will strengthen you. Yes, I will help you. Yes, I will uphold you with the right hand of my righteousness."
+      },
+      // Hebrews
+      {
+        id: "v_heb_11_1",
+        book: "Hebrews",
+        chapter: 11,
+        verse: 1,
+        reference: "Hebrews 11:1",
+        translation: "WEB",
+        text: "Now faith is the assurance of things hoped for, proof of things not seen."
+      },
+      {
+        id: "v_heb_11_6",
+        book: "Hebrews",
+        chapter: 11,
+        verse: 6,
+        reference: "Hebrews 11:6",
+        translation: "WEB",
+        text: "Without faith it is impossible to be well pleasing to him, for he who comes to God must believe that he exists, and that he is a rewarder of those who seek him."
+      },
+      {
+        id: "v_heb_12_2",
+        book: "Hebrews",
+        chapter: 12,
+        verse: 2,
+        reference: "Hebrews 12:2",
+        translation: "WEB",
+        text: "Looking to Jesus, the author and perfecter of faith, who for the joy that was set before him endured the cross, despising its shame, and has sat down at the right hand of the throne of God."
+      },
+      // Philippians
+      {
+        id: "v_phil_4_13",
+        book: "Philippians",
+        chapter: 4,
+        verse: 13,
+        reference: "Philippians 4:13",
+        translation: "WEB",
+        text: "I can do all things through Christ, who strengthens me."
+      },
+      {
+        id: "v_phil_4_6",
+        book: "Philippians",
+        chapter: 4,
+        verse: 6,
+        reference: "Philippians 4:6",
+        translation: "WEB",
+        text: "In nothing be anxious, but in everything, by prayer and petition with thanksgiving, let your requests be made known to God."
+      },
+      {
+        id: "v_phil_4_7",
+        book: "Philippians",
+        chapter: 4,
+        verse: 7,
+        reference: "Philippians 4:7",
+        translation: "WEB",
+        text: "And the peace of God, which surpasses all understanding, will guard your hearts and your thoughts in Christ Jesus."
+      },
+      // 2 Corinthians
+      {
+        id: "v_2cor_5_7",
+        book: "2 Corinthians",
+        chapter: 5,
+        verse: 7,
+        reference: "2 Corinthians 5:7",
+        translation: "WEB",
+        text: "For we walk by faith, not by sight."
+      },
+      {
+        id: "v_2cor_12_9",
+        book: "2 Corinthians",
+        chapter: 12,
+        verse: 9,
+        reference: "2 Corinthians 12:9",
+        translation: "WEB",
+        text: 'He has said to me, "My grace is sufficient for you, for my power is made perfect in weakness."'
+      },
+      // Proverbs
+      {
+        id: "v_prov_3_5",
+        book: "Proverbs",
+        chapter: 3,
+        verse: 5,
+        reference: "Proverbs 3:5",
+        translation: "WEB",
+        text: "Trust in the Lord with all your heart, and don\u2019t lean on your own understanding."
+      },
+      {
+        id: "v_prov_3_6",
+        book: "Proverbs",
+        chapter: 3,
+        verse: 6,
+        reference: "Proverbs 3:6",
+        translation: "WEB",
+        text: "In all your ways acknowledge him, and he will make your paths straight."
+      },
+      // Genesis
+      {
+        id: "v_gen_1_1",
+        book: "Genesis",
+        chapter: 1,
+        verse: 1,
+        reference: "Genesis 1:1",
+        translation: "WEB",
+        text: "In the beginning, God created the heavens and the earth."
+      },
+      {
+        id: "v_gen_1_3",
+        book: "Genesis",
+        chapter: 1,
+        verse: 3,
+        reference: "Genesis 1:3",
+        translation: "WEB",
+        text: 'God said, "Let there be light," and there was light.'
+      },
+      // Matthew
+      {
+        id: "v_matt_6_33",
+        book: "Matthew",
+        chapter: 6,
+        verse: 33,
+        reference: "Matthew 6:33",
+        translation: "WEB",
+        text: "But seek first God\u2019s Kingdom and his righteousness; and all these things will be given to you as well."
+      },
+      {
+        id: "v_matt_28_19",
+        book: "Matthew",
+        chapter: 28,
+        verse: 19,
+        reference: "Matthew 28:19",
+        translation: "WEB",
+        text: "Go and make disciples of all nations, baptizing them in the name of the Father and of the Son and of the Holy Spirit."
       }
-    ]
-  },
-  {
-    id: "song_great_are_you_lord",
-    title: "Great Are You Lord",
-    artist: "All Sons & Daughters",
-    author: "David Leonard, Jason Ingram, Leslie Jordan",
-    ccli: "6460220",
-    key: "A",
-    tempo: "72 BPM",
-    copyright: "\xA9 2012 Integrity's Praise! Music",
-    tags: ["Adoration", "Praise", "Exaltation"],
-    sections: [
+    ];
+    SEED_SONGS = [
       {
-        id: "sec_gayl_v1",
-        name: "Verse 1",
-        type: "verse",
-        lyrics: "You give life, You are love\nYou bring light to the darkness\nYou give hope, You restore every heart that is broken\nAnd great are You, Lord"
+        id: "song_way_maker",
+        title: "Way Maker",
+        artist: "Sinach",
+        author: "Osinachi Kalu Okoro Egbu",
+        ccli: "7115744",
+        key: "E",
+        tempo: "68 BPM",
+        copyright: "\xA9 2016 Sinach",
+        tags: ["Worship", "Praise", "Faith", "Miracles"],
+        sections: [
+          {
+            id: "sec_wm_v1",
+            name: "Verse 1",
+            type: "verse",
+            lyrics: "You are here, moving in our midst\nI worship You, I worship You\nYou are here, working in this place\nI worship You, I worship You"
+          },
+          {
+            id: "sec_wm_ch",
+            name: "Chorus",
+            type: "chorus",
+            lyrics: "Way Maker, Miracle Worker, Promise Keeper\nLight in the darkness, my God\nThat is who You are"
+          },
+          {
+            id: "sec_wm_v2",
+            name: "Verse 2",
+            type: "verse",
+            lyrics: "You are here, touching every heart\nI worship You, I worship You\nYou are here, healing every heart\nI worship You, I worship You"
+          },
+          {
+            id: "sec_wm_br",
+            name: "Bridge",
+            type: "bridge",
+            lyrics: "Even when I don't see it, You're working\nEven when I don't feel it, You're working\nYou never stop, You never stop working"
+          },
+          {
+            id: "sec_wm_end",
+            name: "Ending",
+            type: "ending",
+            lyrics: "That is who You are\nThat is who You are\nLord, that is who You are"
+          }
+        ]
       },
       {
-        id: "sec_gayl_ch",
-        name: "Chorus",
-        type: "chorus",
-        lyrics: "It's Your breath in our lungs\nSo we pour out our praise, we pour out our praise\nIt's Your breath in our lungs\nSo we pour out our praise to You only"
+        id: "song_goodness_of_god",
+        title: "Goodness of God",
+        artist: "Bethel Music / Jenn Johnson",
+        author: "Jenn Johnson, Ed Cash, Jason Ingram, Ben Fielding, Brian Johnson",
+        ccli: "7117726",
+        key: "Ab",
+        tempo: "70 BPM",
+        copyright: "\xA9 2019 Bethel Music Publishing",
+        tags: ["Faithfulness", "Goodness", "Grace", "Worship"],
+        sections: [
+          {
+            id: "sec_gog_v1",
+            name: "Verse 1",
+            type: "verse",
+            lyrics: "I love You, Lord, for Your mercy never fails me\nAll my days, I've been held in Your hands\nFrom the moment that I wake up until I lay my head\nOh, I will sing of the goodness of God"
+          },
+          {
+            id: "sec_gog_ch",
+            name: "Chorus",
+            type: "chorus",
+            lyrics: "And all my life You have been faithful\nAnd all my life You have been so, so good\nWith every breath that I am able\nOh, I will sing of the goodness of God"
+          },
+          {
+            id: "sec_gog_v2",
+            name: "Verse 2",
+            type: "verse",
+            lyrics: "I love Your voice, You have led me through the fire\nIn darkest night You are close like no other\nI've known You as a Father, I've known You as a Friend\nAnd I have lived in the goodness of God"
+          },
+          {
+            id: "sec_gog_br",
+            name: "Bridge",
+            type: "bridge",
+            lyrics: "'Cause Your goodness is running after, it's running after me\nYour goodness is running after, it's running after me\nWith my life laid down, I'm surrendered now, I give You everything"
+          }
+        ]
       },
       {
-        id: "sec_gayl_br",
-        name: "Bridge",
-        type: "bridge",
-        lyrics: "And all the earth will shout Your praise\nOur hearts will cry, these bones will sing\nGreat are You, Lord"
+        id: "song_great_are_you_lord",
+        title: "Great Are You Lord",
+        artist: "All Sons & Daughters",
+        author: "David Leonard, Jason Ingram, Leslie Jordan",
+        ccli: "6460220",
+        key: "A",
+        tempo: "72 BPM",
+        copyright: "\xA9 2012 Integrity's Praise! Music",
+        tags: ["Adoration", "Praise", "Exaltation"],
+        sections: [
+          {
+            id: "sec_gayl_v1",
+            name: "Verse 1",
+            type: "verse",
+            lyrics: "You give life, You are love\nYou bring light to the darkness\nYou give hope, You restore every heart that is broken\nAnd great are You, Lord"
+          },
+          {
+            id: "sec_gayl_ch",
+            name: "Chorus",
+            type: "chorus",
+            lyrics: "It's Your breath in our lungs\nSo we pour out our praise, we pour out our praise\nIt's Your breath in our lungs\nSo we pour out our praise to You only"
+          },
+          {
+            id: "sec_gayl_br",
+            name: "Bridge",
+            type: "bridge",
+            lyrics: "And all the earth will shout Your praise\nOur hearts will cry, these bones will sing\nGreat are You, Lord"
+          }
+        ]
+      },
+      {
+        id: "song_amazing_grace",
+        title: "Amazing Grace (My Chains Are Gone)",
+        artist: "Chris Tomlin",
+        author: "John Newton, Chris Tomlin, Louie Giglio",
+        ccli: "4768436",
+        key: "F",
+        tempo: "64 BPM",
+        copyright: "\xA9 2006 worshipogether.com songs",
+        tags: ["Hymn", "Salvation", "Grace", "Redemption"],
+        sections: [
+          {
+            id: "sec_ag_v1",
+            name: "Verse 1",
+            type: "verse",
+            lyrics: "Amazing grace, how sweet the sound\nThat saved a wretch like me\nI once was lost, but now am found\nWas blind, but now I see"
+          },
+          {
+            id: "sec_ag_ch",
+            name: "Chorus",
+            type: "chorus",
+            lyrics: "My chains are gone, I've been set free\nMy God, my Savior has ransomed me\nAnd like a flood His mercy reigns\nUnending love, amazing grace"
+          },
+          {
+            id: "sec_ag_v2",
+            name: "Verse 2",
+            type: "verse",
+            lyrics: "'Twas grace that taught my heart to fear\nAnd grace my fears relieved\nHow precious did that grace appear\nThe hour I first believed"
+          }
+        ]
       }
-    ]
-  },
-  {
-    id: "song_amazing_grace",
-    title: "Amazing Grace (My Chains Are Gone)",
-    artist: "Chris Tomlin",
-    author: "John Newton, Chris Tomlin, Louie Giglio",
-    ccli: "4768436",
-    key: "F",
-    tempo: "64 BPM",
-    copyright: "\xA9 2006 worshipogether.com songs",
-    tags: ["Hymn", "Salvation", "Grace", "Redemption"],
-    sections: [
+    ];
+    SEED_CUSTOM_SCRIPTURES = [
       {
-        id: "sec_ag_v1",
-        name: "Verse 1",
-        type: "verse",
-        lyrics: "Amazing grace, how sweet the sound\nThat saved a wretch like me\nI once was lost, but now am found\nWas blind, but now I see"
+        id: "custom_scrip_1",
+        reference: "Romans 8:28",
+        translation: "The Passion (TPT-Custom)",
+        language: "English",
+        text: "So we are convinced that every detail of our lives is continually woven together for good, for we are his lovers who have been called to fulfill his designed purpose.",
+        copyright: "Authorized church translation reference",
+        tags: ["Faith", "Comfort", "Purpose"],
+        notes: "Used often by Senior Pastor during communion and altar calls."
       },
       {
-        id: "sec_ag_ch",
-        name: "Chorus",
-        type: "chorus",
-        lyrics: "My chains are gone, I've been set free\nMy God, my Savior has ransomed me\nAnd like a flood His mercy reigns\nUnending love, amazing grace"
-      },
-      {
-        id: "sec_ag_v2",
-        name: "Verse 2",
-        type: "verse",
-        lyrics: "'Twas grace that taught my heart to fear\nAnd grace my fears relieved\nHow precious did that grace appear\nThe hour I first believed"
+        id: "custom_scrip_2",
+        reference: "Psalm 23:1-3",
+        translation: "Amplified Classic (AMPC-Custom)",
+        language: "English",
+        text: "The Lord is my Shepherd [to feed, guide, and shield me], I shall not lack. He makes me lie down in [fresh, tender] green pastures; He leads me beside the still and restful waters.",
+        copyright: "Church study excerpt",
+        tags: ["Comfort", "Peace", "Protection"],
+        notes: "Key anchor verse for Sunday evening prayer vigil."
       }
-    ]
+    ];
+    SEED_SERVICE_ITEMS = [
+      { id: "item_1", time: "09:00", title: "Pre-Service Countdown", type: "Countdown", duration: "5m", status: "Ready", notes: "Start precisely 5 minutes before service." },
+      { id: "item_2", time: "09:05", title: "Opening Prayer & Welcome", type: "Service moment", duration: "5m", status: "Ready", notes: "Host pastor on platform." },
+      { id: "item_3", time: "09:10", title: "Praise & Worship Set", type: "Songs", duration: "25m", status: "Ready", notes: "Songs: Way Maker, Great Are You Lord, Goodness of God." },
+      { id: "item_4", time: "09:35", title: "Pastoral Prayer & Intercession", type: "Service moment", duration: "10m", status: "Draft", notes: "Lower third with prayer requests." },
+      { id: "item_5", time: "09:45", title: "Ministry Announcements & Offering", type: "Media", duration: "15m", status: "Ready", notes: "Play weekly church news video reel." },
+      { id: "item_6", time: "10:00", title: "Sermon: Walking By Faith", type: "Presentation", duration: "45m", status: "Draft", notes: "Scriptures: Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7." },
+      { id: "item_7", time: "10:45", title: "Altar Call & Ministry Response", type: "Songs", duration: "15m", status: "Draft", notes: "Soft instrumental worship." },
+      { id: "item_8", time: "11:00", title: "Benediction & Closing", type: "Production", duration: "5m", status: "Ready", notes: "Display fellowship lobby announcements." }
+    ];
+    SEED_OUTPUT_SCREENS = [
+      {
+        id: "out_main",
+        name: "Main Screen",
+        role: "Auditorium Projector / LED Wall",
+        resolution: "1920x1080 (16:9)",
+        activeContent: "Scripture / Lyrics / Slides",
+        status: "Online",
+        isPrimary: true
+      },
+      {
+        id: "out_stage",
+        name: "Stage Display",
+        role: "Confidence Downstage Monitor",
+        resolution: "1920x1080 (16:9)",
+        activeContent: "Speaker Notes + Service Timer + Next Slide",
+        status: "Online",
+        isPrimary: false
+      },
+      {
+        id: "out_lobby",
+        name: "Lobby & Overflow",
+        role: "Welcome Foyer Displays",
+        resolution: "1920x1080 (16:9)",
+        activeContent: "Live Feed + Welcome Notices",
+        status: "Standby",
+        isPrimary: false
+      },
+      {
+        id: "out_stream",
+        name: "Livestream Broadcast",
+        role: "OBS / NDI / Virtual Camera Feed",
+        resolution: "1920x1080 (16:9)",
+        activeContent: "Alpha Channel Lower Thirds & Scripture Overlays",
+        status: "Ready",
+        isPrimary: false
+      }
+    ];
+    SEED_PRESENTATION = {
+      id: "pres_walking_by_faith",
+      title: "Walking By Faith In Difficult Seasons",
+      speaker: "Senior Pastor",
+      aspectRatio: "16:9",
+      theme: "dark-broadcast",
+      slides: [
+        {
+          id: "slide_1",
+          title: "Title Slide",
+          type: "title",
+          bgType: "gradient",
+          bgColor: "#101a1e",
+          elements: [
+            { type: "eyebrow", text: "SERMON SERIES \xB7 UNSHAKABLE" },
+            { type: "heading", text: "Walking By Faith In Difficult Seasons" },
+            { type: "subheading", text: "Pastor Godswill Johnson \xB7 Sunday 13 Sep 2026" }
+          ],
+          notes: "Begin with church welcome, thank media & worship team."
+        },
+        {
+          id: "slide_2",
+          title: "Scripture Foundation",
+          type: "scripture",
+          bgType: "color",
+          bgColor: "#0f171b",
+          elements: [
+            { type: "reference", text: "Hebrews 11:1 (WEB)" },
+            { type: "quote", text: "Now faith is the assurance of things hoped for, proof of things not seen." }
+          ],
+          notes: "Emphasize certainty over feeling. Faith is not blind optimism; it is anchored in God's nature."
+        },
+        {
+          id: "slide_3",
+          title: "Point 1",
+          type: "point",
+          bgType: "color",
+          bgColor: "#141e24",
+          elements: [
+            { type: "pointNumber", text: "01" },
+            { type: "heading", text: "Faith Changes Our Response To Crisis" },
+            { type: "body", text: "Difficulty reveals where our security is placed. When circumstance shakes, our cornerstone remains fixed." }
+          ],
+          notes: "Share personal testimony from previous ministry challenge."
+        },
+        {
+          id: "slide_4",
+          title: "Scripture Anchor",
+          type: "scripture",
+          bgType: "color",
+          bgColor: "#0f171b",
+          elements: [
+            { type: "reference", text: "Romans 8:28 (WEB)" },
+            { type: "quote", text: "We know that all things work together for good for those who love God, to those who are called according to his purpose." }
+          ],
+          notes: "Connect to congregation's current season."
+        },
+        {
+          id: "slide_5",
+          title: "Point 2",
+          type: "point",
+          bgType: "color",
+          bgColor: "#141e24",
+          elements: [
+            { type: "pointNumber", text: "02" },
+            { type: "heading", text: "Faith Requires Deliberate Obedience" },
+            { type: "body", text: "True belief is demonstrated when we take the next step before seeing the entire bridge." }
+          ],
+          notes: "Call for reflection."
+        },
+        {
+          id: "slide_6",
+          title: "Closing Prayer & Call",
+          type: "callToAction",
+          bgType: "gradient",
+          bgColor: "#1b2327",
+          elements: [
+            { type: "heading", text: "Lord, Increase Our Faith." },
+            { type: "body", text: "Altar Ministry \xB7 Prayer Teams Ready at Downstage" }
+          ],
+          notes: "Signal worship team to begin Way Maker instrumental."
+        }
+      ]
+    };
   }
-];
-var SEED_CUSTOM_SCRIPTURES = [
-  {
-    id: "custom_scrip_1",
-    reference: "Romans 8:28",
-    translation: "The Passion (TPT-Custom)",
-    language: "English",
-    text: "So we are convinced that every detail of our lives is continually woven together for good, for we are his lovers who have been called to fulfill his designed purpose.",
-    copyright: "Authorized church translation reference",
-    tags: ["Faith", "Comfort", "Purpose"],
-    notes: "Used often by Senior Pastor during communion and altar calls."
-  },
-  {
-    id: "custom_scrip_2",
-    reference: "Psalm 23:1-3",
-    translation: "Amplified Classic (AMPC-Custom)",
-    language: "English",
-    text: "The Lord is my Shepherd [to feed, guide, and shield me], I shall not lack. He makes me lie down in [fresh, tender] green pastures; He leads me beside the still and restful waters.",
-    copyright: "Church study excerpt",
-    tags: ["Comfort", "Peace", "Protection"],
-    notes: "Key anchor verse for Sunday evening prayer vigil."
-  }
-];
-var SEED_SERVICE_ITEMS = [
-  { id: "item_1", time: "09:00", title: "Pre-Service Countdown", type: "Countdown", duration: "5m", status: "Ready", notes: "Start precisely 5 minutes before service." },
-  { id: "item_2", time: "09:05", title: "Opening Prayer & Welcome", type: "Service moment", duration: "5m", status: "Ready", notes: "Host pastor on platform." },
-  { id: "item_3", time: "09:10", title: "Praise & Worship Set", type: "Songs", duration: "25m", status: "Ready", notes: "Songs: Way Maker, Great Are You Lord, Goodness of God." },
-  { id: "item_4", time: "09:35", title: "Pastoral Prayer & Intercession", type: "Service moment", duration: "10m", status: "Draft", notes: "Lower third with prayer requests." },
-  { id: "item_5", time: "09:45", title: "Ministry Announcements & Offering", type: "Media", duration: "15m", status: "Ready", notes: "Play weekly church news video reel." },
-  { id: "item_6", time: "10:00", title: "Sermon: Walking By Faith", type: "Presentation", duration: "45m", status: "Draft", notes: "Scriptures: Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7." },
-  { id: "item_7", time: "10:45", title: "Altar Call & Ministry Response", type: "Songs", duration: "15m", status: "Draft", notes: "Soft instrumental worship." },
-  { id: "item_8", time: "11:00", title: "Benediction & Closing", type: "Production", duration: "5m", status: "Ready", notes: "Display fellowship lobby announcements." }
-];
-var SEED_OUTPUT_SCREENS = [
-  {
-    id: "out_main",
-    name: "Main Screen",
-    role: "Auditorium Projector / LED Wall",
-    resolution: "1920x1080 (16:9)",
-    activeContent: "Scripture / Lyrics / Slides",
-    status: "Online",
-    isPrimary: true
-  },
-  {
-    id: "out_stage",
-    name: "Stage Display",
-    role: "Confidence Downstage Monitor",
-    resolution: "1920x1080 (16:9)",
-    activeContent: "Speaker Notes + Service Timer + Next Slide",
-    status: "Online",
-    isPrimary: false
-  },
-  {
-    id: "out_lobby",
-    name: "Lobby & Overflow",
-    role: "Welcome Foyer Displays",
-    resolution: "1920x1080 (16:9)",
-    activeContent: "Live Feed + Welcome Notices",
-    status: "Standby",
-    isPrimary: false
-  },
-  {
-    id: "out_stream",
-    name: "Livestream Broadcast",
-    role: "OBS / NDI / Virtual Camera Feed",
-    resolution: "1920x1080 (16:9)",
-    activeContent: "Alpha Channel Lower Thirds & Scripture Overlays",
-    status: "Ready",
-    isPrimary: false
-  }
-];
-var SEED_PRESENTATION = {
-  id: "pres_walking_by_faith",
-  title: "Walking By Faith In Difficult Seasons",
-  speaker: "Senior Pastor",
-  aspectRatio: "16:9",
-  theme: "dark-broadcast",
-  slides: [
-    {
-      id: "slide_1",
-      title: "Title Slide",
-      type: "title",
-      bgType: "gradient",
-      bgColor: "#101a1e",
-      elements: [
-        { type: "eyebrow", text: "SERMON SERIES \xB7 UNSHAKABLE" },
-        { type: "heading", text: "Walking By Faith In Difficult Seasons" },
-        { type: "subheading", text: "Pastor Godswill Johnson \xB7 Sunday 13 Sep 2026" }
-      ],
-      notes: "Begin with church welcome, thank media & worship team."
-    },
-    {
-      id: "slide_2",
-      title: "Scripture Foundation",
-      type: "scripture",
-      bgType: "color",
-      bgColor: "#0f171b",
-      elements: [
-        { type: "reference", text: "Hebrews 11:1 (WEB)" },
-        { type: "quote", text: "Now faith is the assurance of things hoped for, proof of things not seen." }
-      ],
-      notes: "Emphasize certainty over feeling. Faith is not blind optimism; it is anchored in God's nature."
-    },
-    {
-      id: "slide_3",
-      title: "Point 1",
-      type: "point",
-      bgType: "color",
-      bgColor: "#141e24",
-      elements: [
-        { type: "pointNumber", text: "01" },
-        { type: "heading", text: "Faith Changes Our Response To Crisis" },
-        { type: "body", text: "Difficulty reveals where our security is placed. When circumstance shakes, our cornerstone remains fixed." }
-      ],
-      notes: "Share personal testimony from previous ministry challenge."
-    },
-    {
-      id: "slide_4",
-      title: "Scripture Anchor",
-      type: "scripture",
-      bgType: "color",
-      bgColor: "#0f171b",
-      elements: [
-        { type: "reference", text: "Romans 8:28 (WEB)" },
-        { type: "quote", text: "We know that all things work together for good for those who love God, to those who are called according to his purpose." }
-      ],
-      notes: "Connect to congregation's current season."
-    },
-    {
-      id: "slide_5",
-      title: "Point 2",
-      type: "point",
-      bgType: "color",
-      bgColor: "#141e24",
-      elements: [
-        { type: "pointNumber", text: "02" },
-        { type: "heading", text: "Faith Requires Deliberate Obedience" },
-        { type: "body", text: "True belief is demonstrated when we take the next step before seeing the entire bridge." }
-      ],
-      notes: "Call for reflection."
-    },
-    {
-      id: "slide_6",
-      title: "Closing Prayer & Call",
-      type: "callToAction",
-      bgType: "gradient",
-      bgColor: "#1b2327",
-      elements: [
-        { type: "heading", text: "Lord, Increase Our Faith." },
-        { type: "body", text: "Altar Ministry \xB7 Prayer Teams Ready at Downstage" }
-      ],
-      notes: "Signal worship team to begin Way Maker instrumental."
-    }
-  ]
-};
+});
 
 // src/database/db.js
-var DB_NAME = "keryx_church_os_db";
-var FALLBACK_KEY_PREFIX = "keryx.store.";
-var REFERENCE_TABLES = /* @__PURE__ */ new Set([TABLE_NAMES.BIBLE_TRANSLATIONS, TABLE_NAMES.BIBLE_VERSES]);
-var REFERENCE_SEEDS = {
-  [TABLE_NAMES.BIBLE_TRANSLATIONS]: SEED_BIBLES,
-  [TABLE_NAMES.BIBLE_VERSES]: SEED_VERSES
-};
-var DatabaseAdapter = class {
-  constructor() {
-    this.db = null;
-    this.isIndexedDBAvailable = typeof indexedDB !== "undefined";
-    this.initialized = false;
-  }
-  async init() {
-    if (this.initialized) return this;
-    if (!this.isIndexedDBAvailable) {
-      console.warn("[KERYX DB] IndexedDB unavailable, falling back to LocalStorage repository engine.");
-      this._seedLocalStorageIfEmpty();
-      this.initialized = true;
-      return this;
-    }
-    try {
-      this.db = await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => {
-          reject(new Error("IndexedDB open timed out after 1500ms; falling back to LocalStorage"));
-        }, 1500);
-        const request = indexedDB.open(DB_NAME, SCHEMA_VERSION);
-        request.onblocked = () => {
-          clearTimeout(timeout);
-          console.warn("[KERYX DB] IndexedDB open blocked by another connection.");
-          reject(new Error("IndexedDB blocked by another open tab"));
-        };
-        request.onupgradeneeded = (event) => {
-          const db2 = event.target.result;
-          Object.values(TABLE_NAMES).forEach((tableName) => {
-            if (!db2.objectStoreNames.contains(tableName)) {
-              db2.createObjectStore(tableName, { keyPath: "id" });
-            }
-          });
-        };
-        request.onsuccess = () => {
-          clearTimeout(timeout);
-          resolve(request.result);
-        };
-        request.onerror = () => {
-          clearTimeout(timeout);
-          reject(request.error);
-        };
-      });
-      await this._seedIndexedDBIfEmpty();
-      for (const tableName of REFERENCE_TABLES) {
-        try {
-          localStorage.removeItem(FALLBACK_KEY_PREFIX + tableName);
-        } catch (e) {
-        }
-      }
-      this.initialized = true;
-      return this;
-    } catch (err) {
-      console.warn("[KERYX DB] Failed to initialize IndexedDB, falling back to LocalStorage:", err);
-      this._seedLocalStorageIfEmpty();
-      this.initialized = true;
-      return this;
-    }
-  }
-  async _seedIndexedDBIfEmpty() {
-    try {
-      const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
-      if (verses.length === 0) {
-        console.log("[KERYX DB] Seeding initial database assets (Bibles, Songs, Outputs, Services)...");
-        const tx = this.db.transaction(Object.values(TABLE_NAMES), "readwrite");
-        for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
-        for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
-        for (const song of SEED_SONGS) tx.objectStore(TABLE_NAMES.SONGS).put(song);
-        for (const scrip of SEED_CUSTOM_SCRIPTURES) tx.objectStore(TABLE_NAMES.CUSTOM_SCRIPTURES).put(scrip);
-        for (const item of SEED_SERVICE_ITEMS) tx.objectStore(TABLE_NAMES.SERVICE_ITEMS).put(item);
-        for (const out of SEED_OUTPUT_SCREENS) tx.objectStore(TABLE_NAMES.OUTPUT_SCREENS).put(out);
-        for (const role of DEFAULT_ROLES) tx.objectStore(TABLE_NAMES.ROLES).put(role);
-        tx.objectStore(TABLE_NAMES.PRESENTATIONS).put(SEED_PRESENTATION);
-        await new Promise((resolve) => {
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        });
-        this._seedLocalStorageIfEmpty();
-      }
-    } catch (e) {
-      console.warn("[KERYX DB] Error during batch seeding:", e);
-      this._seedLocalStorageIfEmpty();
-    }
-  }
-  _seedLocalStorageIfEmpty() {
-    const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS;
-    if (!localStorage.getItem(key)) {
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.CUSTOM_SCRIPTURES, JSON.stringify(SEED_CUSTOM_SCRIPTURES));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SERVICE_ITEMS, JSON.stringify(SEED_SERVICE_ITEMS));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.OUTPUT_SCREENS, JSON.stringify(SEED_OUTPUT_SCREENS));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.PRESENTATIONS, JSON.stringify([SEED_PRESENTATION]));
-    }
-  }
-  async getAll(tableName) {
-    if (!this.db) {
-      const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
-      if (raw) return JSON.parse(raw);
-      if (REFERENCE_TABLES.has(tableName)) return [...REFERENCE_SEEDS[tableName]];
-      return [];
-    }
-    return new Promise((resolve, reject) => {
-      try {
-        const tx = this.db.transaction(tableName, "readonly");
-        const store = tx.objectStore(tableName);
-        const request = store.getAll();
-        request.onsuccess = () => resolve(request.result || []);
-        request.onerror = () => reject(request.error);
-      } catch (e) {
-        const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
-        if (raw) resolve(JSON.parse(raw));
-        else if (REFERENCE_TABLES.has(tableName)) resolve([...REFERENCE_SEEDS[tableName]]);
-        else resolve([]);
-      }
-    });
-  }
-  async getById(tableName, id) {
-    if (!this.db) {
-      const items = await this.getAll(tableName);
-      return items.find((item) => item.id === id) || null;
-    }
-    return new Promise((resolve, reject) => {
-      try {
-        const tx = this.db.transaction(tableName, "readonly");
-        const store = tx.objectStore(tableName);
-        const request = store.get(id);
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error);
-      } catch (e) {
-        resolve(null);
-      }
-    });
-  }
-  async set(tableName, item) {
-    if (!item.id) {
-      item.id = "keryx_" + Math.random().toString(36).substr(2, 9) + "_" + Date.now();
-    }
-    if (!REFERENCE_TABLES.has(tableName)) {
-      try {
-        const items = await this.getAll(tableName);
-        const index = items.findIndex((i) => i.id === item.id);
-        if (index >= 0) {
-          items[index] = item;
-        } else {
-          items.push(item);
-        }
-        localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
-      } catch (err) {
-        console.warn("[KERYX DB Cache Warn]", err);
-      }
-    }
-    if (!this.db) return item;
-    return new Promise((resolve, reject) => {
-      try {
-        const tx = this.db.transaction(tableName, "readwrite");
-        const store = tx.objectStore(tableName);
-        const request = store.put(item);
-        request.onsuccess = () => resolve(item);
-        request.onerror = () => reject(request.error);
-      } catch (e) {
-        resolve(item);
-      }
-    });
-  }
-  async update(tableName, id, patch) {
-    const item = await this.getById(tableName, id);
-    if (!item) throw new Error(`Item ${id} not found in ${tableName}`);
-    const updated = { ...item, ...patch, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
-    return this.set(tableName, updated);
-  }
-  async delete(tableName, id) {
-    if (!REFERENCE_TABLES.has(tableName)) {
-      try {
-        const items = await this.getAll(tableName);
-        const filtered = items.filter((i) => i.id !== id);
-        localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
-      } catch (err) {
-        console.warn("[KERYX DB Delete Cache Warn]", err);
-      }
-    }
-    if (!this.db) return true;
-    return new Promise((resolve, reject) => {
-      try {
-        const tx = this.db.transaction(tableName, "readwrite");
-        const store = tx.objectStore(tableName);
-        const request = store.delete(id);
-        request.onsuccess = () => resolve(true);
-        request.onerror = () => reject(request.error);
-      } catch (e) {
-        resolve(true);
-      }
-    });
-  }
-  async query(tableName, predicate) {
-    const all = await this.getAll(tableName);
-    return all.filter(predicate);
-  }
-  async exportBackup() {
-    const backup = {
-      version: SCHEMA_VERSION,
-      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-      tables: {}
+var DB_NAME, FALLBACK_KEY_PREFIX, REFERENCE_TABLES, REFERENCE_SEEDS, DatabaseAdapter, db;
+var init_db = __esm({
+  "src/database/db.js"() {
+    init_schema();
+    init_seedData();
+    DB_NAME = "keryx_church_os_db";
+    FALLBACK_KEY_PREFIX = "keryx.store.";
+    REFERENCE_TABLES = /* @__PURE__ */ new Set([TABLE_NAMES.BIBLE_TRANSLATIONS, TABLE_NAMES.BIBLE_VERSES]);
+    REFERENCE_SEEDS = {
+      [TABLE_NAMES.BIBLE_TRANSLATIONS]: SEED_BIBLES,
+      [TABLE_NAMES.BIBLE_VERSES]: SEED_VERSES
     };
-    for (const tableName of Object.values(TABLE_NAMES)) {
-      backup.tables[tableName] = await this.getAll(tableName);
-    }
-    return JSON.stringify(backup, null, 2);
-  }
-  async importBackup(jsonString) {
-    const parsed = JSON.parse(jsonString);
-    if (!parsed.tables) throw new Error("Invalid KERYX backup file format");
-    for (const [tableName, rows] of Object.entries(parsed.tables)) {
-      if (Object.values(TABLE_NAMES).includes(tableName)) {
-        for (const row of rows) {
-          await this.set(tableName, row);
+    DatabaseAdapter = class {
+      constructor() {
+        this.db = null;
+        this.isIndexedDBAvailable = typeof indexedDB !== "undefined";
+        this.initialized = false;
+      }
+      async init() {
+        if (this.initialized) return this;
+        if (!this.isIndexedDBAvailable) {
+          console.warn("[KERYX DB] IndexedDB unavailable, falling back to LocalStorage repository engine.");
+          this._seedLocalStorageIfEmpty();
+          this.initialized = true;
+          return this;
+        }
+        try {
+          this.db = await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => {
+              reject(new Error("IndexedDB open timed out after 1500ms; falling back to LocalStorage"));
+            }, 1500);
+            const request = indexedDB.open(DB_NAME, SCHEMA_VERSION);
+            request.onblocked = () => {
+              clearTimeout(timeout);
+              console.warn("[KERYX DB] IndexedDB open blocked by another connection.");
+              reject(new Error("IndexedDB blocked by another open tab"));
+            };
+            request.onupgradeneeded = (event) => {
+              const db2 = event.target.result;
+              Object.values(TABLE_NAMES).forEach((tableName) => {
+                if (!db2.objectStoreNames.contains(tableName)) {
+                  db2.createObjectStore(tableName, { keyPath: "id" });
+                }
+              });
+            };
+            request.onsuccess = () => {
+              clearTimeout(timeout);
+              resolve(request.result);
+            };
+            request.onerror = () => {
+              clearTimeout(timeout);
+              reject(request.error);
+            };
+          });
+          await this._seedIndexedDBIfEmpty();
+          for (const tableName of REFERENCE_TABLES) {
+            try {
+              localStorage.removeItem(FALLBACK_KEY_PREFIX + tableName);
+            } catch (e) {
+            }
+          }
+          this.initialized = true;
+          return this;
+        } catch (err) {
+          console.warn("[KERYX DB] Failed to initialize IndexedDB, falling back to LocalStorage:", err);
+          this._seedLocalStorageIfEmpty();
+          this.initialized = true;
+          return this;
         }
       }
-    }
-    return true;
+      async _seedIndexedDBIfEmpty() {
+        try {
+          const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
+          if (verses.length === 0) {
+            console.log("[KERYX DB] Seeding initial database assets (Bibles, Songs, Outputs, Services)...");
+            const tx = this.db.transaction(Object.values(TABLE_NAMES), "readwrite");
+            for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
+            for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
+            for (const song of SEED_SONGS) tx.objectStore(TABLE_NAMES.SONGS).put(song);
+            for (const scrip of SEED_CUSTOM_SCRIPTURES) tx.objectStore(TABLE_NAMES.CUSTOM_SCRIPTURES).put(scrip);
+            for (const item of SEED_SERVICE_ITEMS) tx.objectStore(TABLE_NAMES.SERVICE_ITEMS).put(item);
+            for (const out of SEED_OUTPUT_SCREENS) tx.objectStore(TABLE_NAMES.OUTPUT_SCREENS).put(out);
+            for (const role of DEFAULT_ROLES) tx.objectStore(TABLE_NAMES.ROLES).put(role);
+            tx.objectStore(TABLE_NAMES.PRESENTATIONS).put(SEED_PRESENTATION);
+            await new Promise((resolve) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+            });
+            this._seedLocalStorageIfEmpty();
+          }
+        } catch (e) {
+          console.warn("[KERYX DB] Error during batch seeding:", e);
+          this._seedLocalStorageIfEmpty();
+        }
+      }
+      _seedLocalStorageIfEmpty() {
+        const key = FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS;
+        if (!localStorage.getItem(key)) {
+          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
+          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.CUSTOM_SCRIPTURES, JSON.stringify(SEED_CUSTOM_SCRIPTURES));
+          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SERVICE_ITEMS, JSON.stringify(SEED_SERVICE_ITEMS));
+          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.OUTPUT_SCREENS, JSON.stringify(SEED_OUTPUT_SCREENS));
+          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
+          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.PRESENTATIONS, JSON.stringify([SEED_PRESENTATION]));
+        }
+      }
+      async getAll(tableName) {
+        if (!this.db) {
+          const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
+          if (raw) return JSON.parse(raw);
+          if (REFERENCE_TABLES.has(tableName)) return [...REFERENCE_SEEDS[tableName]];
+          return [];
+        }
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = this.db.transaction(tableName, "readonly");
+            const store = tx.objectStore(tableName);
+            const request = store.getAll();
+            request.onsuccess = () => resolve(request.result || []);
+            request.onerror = () => reject(request.error);
+          } catch (e) {
+            const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
+            if (raw) resolve(JSON.parse(raw));
+            else if (REFERENCE_TABLES.has(tableName)) resolve([...REFERENCE_SEEDS[tableName]]);
+            else resolve([]);
+          }
+        });
+      }
+      async getById(tableName, id) {
+        if (!this.db) {
+          const items = await this.getAll(tableName);
+          return items.find((item) => item.id === id) || null;
+        }
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = this.db.transaction(tableName, "readonly");
+            const store = tx.objectStore(tableName);
+            const request = store.get(id);
+            request.onsuccess = () => resolve(request.result || null);
+            request.onerror = () => reject(request.error);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      }
+      async set(tableName, item) {
+        if (!item.id) {
+          item.id = "keryx_" + Math.random().toString(36).substr(2, 9) + "_" + Date.now();
+        }
+        if (!REFERENCE_TABLES.has(tableName)) {
+          try {
+            const items = await this.getAll(tableName);
+            const index = items.findIndex((i) => i.id === item.id);
+            if (index >= 0) {
+              items[index] = item;
+            } else {
+              items.push(item);
+            }
+            localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(items));
+          } catch (err) {
+            console.warn("[KERYX DB Cache Warn]", err);
+          }
+        }
+        if (!this.db) return item;
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = this.db.transaction(tableName, "readwrite");
+            const store = tx.objectStore(tableName);
+            const request = store.put(item);
+            request.onsuccess = () => resolve(item);
+            request.onerror = () => reject(request.error);
+          } catch (e) {
+            resolve(item);
+          }
+        });
+      }
+      async update(tableName, id, patch) {
+        const item = await this.getById(tableName, id);
+        if (!item) throw new Error(`Item ${id} not found in ${tableName}`);
+        const updated = { ...item, ...patch, updatedAt: (/* @__PURE__ */ new Date()).toISOString() };
+        return this.set(tableName, updated);
+      }
+      async delete(tableName, id) {
+        if (!REFERENCE_TABLES.has(tableName)) {
+          try {
+            const items = await this.getAll(tableName);
+            const filtered = items.filter((i) => i.id !== id);
+            localStorage.setItem(FALLBACK_KEY_PREFIX + tableName, JSON.stringify(filtered));
+          } catch (err) {
+            console.warn("[KERYX DB Delete Cache Warn]", err);
+          }
+        }
+        if (!this.db) return true;
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = this.db.transaction(tableName, "readwrite");
+            const store = tx.objectStore(tableName);
+            const request = store.delete(id);
+            request.onsuccess = () => resolve(true);
+            request.onerror = () => reject(request.error);
+          } catch (e) {
+            resolve(true);
+          }
+        });
+      }
+      async query(tableName, predicate) {
+        const all = await this.getAll(tableName);
+        return all.filter(predicate);
+      }
+      async exportBackup() {
+        const backup = {
+          version: SCHEMA_VERSION,
+          timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+          tables: {}
+        };
+        for (const tableName of Object.values(TABLE_NAMES)) {
+          backup.tables[tableName] = await this.getAll(tableName);
+        }
+        return JSON.stringify(backup, null, 2);
+      }
+      async importBackup(jsonString) {
+        const parsed = JSON.parse(jsonString);
+        if (!parsed.tables) throw new Error("Invalid KERYX backup file format");
+        for (const [tableName, rows] of Object.entries(parsed.tables)) {
+          if (Object.values(TABLE_NAMES).includes(tableName)) {
+            for (const row of rows) {
+              await this.set(tableName, row);
+            }
+          }
+        }
+        return true;
+      }
+    };
+    db = new DatabaseAdapter();
   }
-};
-var db = new DatabaseAdapter();
+});
 
 // src/core/eventBus.js
-var EventBus = class {
-  constructor() {
-    this.events = /* @__PURE__ */ new Map();
-  }
-  /**
-   * Subscribe to an event
-   * @param {string} eventName
-   * @param {Function} callback
-   * @returns {Function} Unsubscribe function
-   */
-  on(eventName, callback) {
-    if (!this.events.has(eventName)) {
-      this.events.set(eventName, /* @__PURE__ */ new Set());
-    }
-    this.events.get(eventName).add(callback);
-    return () => this.off(eventName, callback);
-  }
-  /**
-   * Unsubscribe from an event
-   * @param {string} eventName
-   * @param {Function} callback
-   */
-  off(eventName, callback) {
-    if (!this.events.has(eventName)) return;
-    const callbacks = this.events.get(eventName);
-    callbacks.delete(callback);
-    if (callbacks.size === 0) {
-      this.events.delete(eventName);
-    }
-  }
-  /**
-   * Subscribe to an event once
-   * @param {string} eventName
-   * @param {Function} callback
-   */
-  once(eventName, callback) {
-    const wrapped = (payload) => {
-      this.off(eventName, wrapped);
-      callback(payload);
-    };
-    this.on(eventName, wrapped);
-  }
-  /**
-   * Emit an event to all subscribers
-   * @param {string} eventName
-   * @param {any} payload
-   */
-  emit(eventName, payload) {
-    if (!this.events.has(eventName)) return;
-    const callbacks = Array.from(this.events.get(eventName));
-    callbacks.forEach((cb) => {
-      try {
-        cb(payload);
-      } catch (err) {
-        console.error(`[EventBus Error] Exception in handler for "${eventName}":`, err);
+var EventBus, eventBus;
+var init_eventBus = __esm({
+  "src/core/eventBus.js"() {
+    EventBus = class {
+      constructor() {
+        this.events = /* @__PURE__ */ new Map();
       }
-    });
-  }
-  /**
-   * Clear all event subscribers
-   */
-  clear() {
-    this.events.clear();
-  }
-};
-var eventBus = new EventBus();
-
-// src/stores/appStore.js
-var APP_STATE_KEY = "keryx.app.state.v2";
-var initialChurch = {
-  id: "church_default",
-  name: "Grace City Community Church",
-  email: "media@gracecity.org",
-  phone: "+234 800 123 4567",
-  country: "Nigeria",
-  city: "Lagos",
-  address: "12 Faith Avenue, Victoria Island",
-  website: "https://gracecity.org",
-  pastor: "Godswill Johnson",
-  language: "English",
-  timezone: "West Africa Time (WAT)",
-  currency: "NGN (\u20A6)",
-  bibleTranslation: "World English Bible (WEB)",
-  branding: {
-    primaryColor: "#df654e",
-    secondaryColor: "#172226",
-    accentColor: "#3d8a6b",
-    font: "Manrope",
-    watermark: "GRACE CITY CHURCH"
-  },
-  campuses: [
-    { id: "campus_main", name: "Main Campus (Central)", address: "Victoria Island, Lagos" },
-    { id: "campus_lekki", name: "Lekki Campus", address: "Admiralty Way, Lekki" }
-  ]
-};
-var initialUser = {
-  id: "user_admin",
-  name: "Godswill Johnson",
-  email: "pastor@gracecity.org",
-  role: "role_owner",
-  title: "Senior Pastor & System Overseer"
-};
-var initialHealth = {
-  audio: { label: "Audio In", status: "Ready", ok: true },
-  displays: { label: "Displays", status: "4 Active", ok: true },
-  bible: { label: "Bible DB", status: "Indexed (Offline)", ok: true },
-  media: { label: "Media Library", status: "Ready", ok: true },
-  ai: { label: "AI Speech Engine", status: "Standby", ok: true },
-  streaming: { label: "Livestream NDI", status: "Ready", ok: true },
-  storage: { label: "Local Storage", status: "Optimal", ok: true },
-  backup: { label: "Backup Engine", status: "Synced", ok: true }
-};
-var AppStore = class {
-  constructor() {
-    this.church = initialChurch;
-    this.currentUser = initialUser;
-    this.activeView = "Dashboard";
-    this.systemHealth = initialHealth;
-    this.offlineMode = true;
-    this.listeners = /* @__PURE__ */ new Set();
-    this.loadFromStorage();
-  }
-  loadFromStorage() {
-    try {
-      const saved = localStorage.getItem(APP_STATE_KEY) || localStorage.getItem("keryx.app.state.v1");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.church) this.church = parsed.church;
-        if (parsed.currentUser) this.currentUser = parsed.currentUser;
+      /**
+       * Subscribe to an event
+       * @param {string} eventName
+       * @param {Function} callback
+       * @returns {Function} Unsubscribe function
+       */
+      on(eventName, callback) {
+        if (!this.events.has(eventName)) {
+          this.events.set(eventName, /* @__PURE__ */ new Set());
+        }
+        this.events.get(eventName).add(callback);
+        return () => this.off(eventName, callback);
       }
-      let hash = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace(/^#\/?/, "").trim() : "";
-      if (hash && hash !== "/") {
-        this.activeView = hash;
-      } else {
-        this.activeView = "Dashboard";
-      }
-    } catch (e) {
-      console.warn("[KERYX AppStore] Failed to parse saved app state:", e);
-      this.activeView = "Dashboard";
-    }
-  }
-  saveToStorage() {
-    try {
-      localStorage.setItem(
-        APP_STATE_KEY,
-        JSON.stringify({
-          church: this.church,
-          currentUser: this.currentUser,
-          activeView: this.activeView
-        })
-      );
-    } catch (e) {
-      console.warn("[KERYX AppStore] Failed to save app state:", e);
-    }
-  }
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  notify() {
-    this.saveToStorage();
-    this.listeners.forEach((listener) => listener(this.getState()));
-    eventBus.emit("app:changed", this.getState());
-  }
-  getState() {
-    return {
-      church: this.church,
-      currentUser: this.currentUser,
-      activeView: this.activeView,
-      systemHealth: this.systemHealth,
-      offlineMode: this.offlineMode
-    };
-  }
-  setChurch(churchData) {
-    this.church = { ...this.church, ...churchData };
-    this.notify();
-    eventBus.emit("toast:notify", {
-      type: "success",
-      title: "Church Updated",
-      message: `${this.church.name} profile saved.`
-    });
-  }
-  setCurrentUser(user) {
-    this.currentUser = user;
-    this.notify();
-    eventBus.emit("toast:notify", {
-      type: "info",
-      title: "Operator Switched",
-      message: `Logged in as ${user.name} (${user.role})`
-    });
-  }
-  setActiveView(view) {
-    if (!view) return;
-    const clean = view.toLowerCase().replace(/[-_/]/g, "");
-    const map = {
-      "dashboard": "Dashboard",
-      "studio": "Studio",
-      "service": "Service",
-      "present": "Present",
-      "bible": "Bible",
-      "bibleshow": "Bible",
-      "customscripture": "CustomScripture",
-      "scriptures": "CustomScripture",
-      "songs": "Songs",
-      "media": "Media",
-      "sermons": "Sermons",
-      "ai": "AI Center",
-      "aicenter": "AI Center",
-      "stream": "Stream",
-      "outputs": "Outputs",
-      "remote": "Remote",
-      "analytics": "Analytics",
-      "marketplace": "Marketplace",
-      "church": "Church",
-      "settings": "Settings"
-    };
-    const target = map[clean] || view;
-    this.activeView = target;
-    try {
-      if (typeof window !== "undefined" && window.location) {
-        if (target === "Dashboard") {
-          if (window.location.hash) {
-            history.replaceState(null, "", window.location.pathname + window.location.search);
-          }
-        } else {
-          const hashVal = "#" + target.toLowerCase().replace(/\s+/g, "-");
-          if (window.location.hash !== hashVal) {
-            history.replaceState(null, "", hashVal);
-          }
+      /**
+       * Unsubscribe from an event
+       * @param {string} eventName
+       * @param {Function} callback
+       */
+      off(eventName, callback) {
+        if (!this.events.has(eventName)) return;
+        const callbacks = this.events.get(eventName);
+        callbacks.delete(callback);
+        if (callbacks.size === 0) {
+          this.events.delete(eventName);
         }
       }
-    } catch (e) {
-    }
-    this.notify();
-    eventBus.emit("view:navigate", target);
+      /**
+       * Subscribe to an event once
+       * @param {string} eventName
+       * @param {Function} callback
+       */
+      once(eventName, callback) {
+        const wrapped = (payload) => {
+          this.off(eventName, wrapped);
+          callback(payload);
+        };
+        this.on(eventName, wrapped);
+      }
+      /**
+       * Emit an event to all subscribers
+       * @param {string} eventName
+       * @param {any} payload
+       */
+      emit(eventName, payload) {
+        if (!this.events.has(eventName)) return;
+        const callbacks = Array.from(this.events.get(eventName));
+        callbacks.forEach((cb) => {
+          try {
+            cb(payload);
+          } catch (err) {
+            console.error(`[EventBus Error] Exception in handler for "${eventName}":`, err);
+          }
+        });
+      }
+      /**
+       * Clear all event subscribers
+       */
+      clear() {
+        this.events.clear();
+      }
+    };
+    eventBus = new EventBus();
   }
-  setView(view) {
-    if (!view) return;
-    const views = ["Dashboard", "Studio", "Service", "Present", "Bible", "CustomScripture", "Songs", "Media", "Sermons", "AI Center", "Stream", "Outputs", "Remote", "Settings"];
-    const matched = views.find((v) => v.toLowerCase() === String(view).trim().toLowerCase());
-    const normalized = matched || view.charAt(0).toUpperCase() + view.slice(1);
-    this.setActiveView(normalized);
+});
+
+// src/stores/appStore.js
+var APP_STATE_KEY, initialChurch, initialUser, initialHealth, AppStore, appStore;
+var init_appStore = __esm({
+  "src/stores/appStore.js"() {
+    init_eventBus();
+    APP_STATE_KEY = "keryx.app.state.v2";
+    initialChurch = {
+      id: "church_default",
+      name: "Grace City Community Church",
+      email: "media@gracecity.org",
+      phone: "+234 800 123 4567",
+      country: "Nigeria",
+      city: "Lagos",
+      address: "12 Faith Avenue, Victoria Island",
+      website: "https://gracecity.org",
+      pastor: "Godswill Johnson",
+      language: "English",
+      timezone: "West Africa Time (WAT)",
+      currency: "NGN (\u20A6)",
+      bibleTranslation: "World English Bible (WEB)",
+      branding: {
+        primaryColor: "#df654e",
+        secondaryColor: "#172226",
+        accentColor: "#3d8a6b",
+        font: "Manrope",
+        watermark: "GRACE CITY CHURCH"
+      },
+      campuses: [
+        { id: "campus_main", name: "Main Campus (Central)", address: "Victoria Island, Lagos" },
+        { id: "campus_lekki", name: "Lekki Campus", address: "Admiralty Way, Lekki" }
+      ]
+    };
+    initialUser = {
+      id: "user_admin",
+      name: "Godswill Johnson",
+      email: "pastor@gracecity.org",
+      role: "role_owner",
+      title: "Senior Pastor & System Overseer"
+    };
+    initialHealth = {
+      audio: { label: "Audio In", status: "Ready", ok: true },
+      displays: { label: "Displays", status: "4 Active", ok: true },
+      bible: { label: "Bible DB", status: "Indexed (Offline)", ok: true },
+      media: { label: "Media Library", status: "Ready", ok: true },
+      ai: { label: "AI Speech Engine", status: "Standby", ok: true },
+      streaming: { label: "Livestream NDI", status: "Ready", ok: true },
+      storage: { label: "Local Storage", status: "Optimal", ok: true },
+      backup: { label: "Backup Engine", status: "Synced", ok: true }
+    };
+    AppStore = class {
+      constructor() {
+        this.church = initialChurch;
+        this.currentUser = initialUser;
+        this.activeView = "Dashboard";
+        this.systemHealth = initialHealth;
+        this.offlineMode = true;
+        this.listeners = /* @__PURE__ */ new Set();
+        this.loadFromStorage();
+      }
+      loadFromStorage() {
+        try {
+          const saved = localStorage.getItem(APP_STATE_KEY) || localStorage.getItem("keryx.app.state.v1");
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed.church) this.church = parsed.church;
+            if (parsed.currentUser) this.currentUser = parsed.currentUser;
+          }
+          let hash = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace(/^#\/?/, "").trim() : "";
+          if (hash && hash !== "/") {
+            this.activeView = hash;
+          } else {
+            this.activeView = "Dashboard";
+          }
+        } catch (e) {
+          console.warn("[KERYX AppStore] Failed to parse saved app state:", e);
+          this.activeView = "Dashboard";
+        }
+      }
+      saveToStorage() {
+        try {
+          localStorage.setItem(
+            APP_STATE_KEY,
+            JSON.stringify({
+              church: this.church,
+              currentUser: this.currentUser,
+              activeView: this.activeView
+            })
+          );
+        } catch (e) {
+          console.warn("[KERYX AppStore] Failed to save app state:", e);
+        }
+      }
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      }
+      notify() {
+        this.saveToStorage();
+        this.listeners.forEach((listener) => listener(this.getState()));
+        eventBus.emit("app:changed", this.getState());
+      }
+      getState() {
+        return {
+          church: this.church,
+          currentUser: this.currentUser,
+          activeView: this.activeView,
+          systemHealth: this.systemHealth,
+          offlineMode: this.offlineMode
+        };
+      }
+      setChurch(churchData) {
+        this.church = { ...this.church, ...churchData };
+        this.notify();
+        eventBus.emit("toast:notify", {
+          type: "success",
+          title: "Church Updated",
+          message: `${this.church.name} profile saved.`
+        });
+      }
+      setCurrentUser(user) {
+        this.currentUser = user;
+        this.notify();
+        eventBus.emit("toast:notify", {
+          type: "info",
+          title: "Operator Switched",
+          message: `Logged in as ${user.name} (${user.role})`
+        });
+      }
+      setActiveView(view) {
+        if (!view) return;
+        const clean = view.toLowerCase().replace(/[-_/]/g, "");
+        const map = {
+          "dashboard": "Dashboard",
+          "studio": "Studio",
+          "service": "Service",
+          "present": "Present",
+          "bible": "Bible",
+          "bibleshow": "Bible",
+          "customscripture": "CustomScripture",
+          "scriptures": "CustomScripture",
+          "songs": "Songs",
+          "media": "Media",
+          "sermons": "Sermons",
+          "ai": "AI Center",
+          "aicenter": "AI Center",
+          "stream": "Stream",
+          "outputs": "Outputs",
+          "remote": "Remote",
+          "analytics": "Analytics",
+          "marketplace": "Marketplace",
+          "church": "Church",
+          "settings": "Settings"
+        };
+        const target = map[clean] || view;
+        this.activeView = target;
+        try {
+          if (typeof window !== "undefined" && window.location) {
+            if (target === "Dashboard") {
+              if (window.location.hash) {
+                history.replaceState(null, "", window.location.pathname + window.location.search);
+              }
+            } else {
+              const hashVal = "#" + target.toLowerCase().replace(/\s+/g, "-");
+              if (window.location.hash !== hashVal) {
+                history.replaceState(null, "", hashVal);
+              }
+            }
+          }
+        } catch (e) {
+        }
+        this.notify();
+        eventBus.emit("view:navigate", target);
+      }
+      setView(view) {
+        if (!view) return;
+        const views = ["Dashboard", "Studio", "Service", "Present", "Bible", "CustomScripture", "Songs", "Media", "Sermons", "AI Center", "Stream", "Outputs", "Remote", "Settings"];
+        const matched = views.find((v) => v.toLowerCase() === String(view).trim().toLowerCase());
+        const normalized = matched || view.charAt(0).toUpperCase() + view.slice(1);
+        this.setActiveView(normalized);
+      }
+      toggleOfflineMode() {
+        this.offlineMode = !this.offlineMode;
+        this.notify();
+      }
+      updateSystemHealth(key, status, ok = true) {
+        if (this.systemHealth[key]) {
+          this.systemHealth[key].status = status;
+          this.systemHealth[key].ok = ok;
+          this.notify();
+        }
+      }
+    };
+    appStore = new AppStore();
   }
-  toggleOfflineMode() {
-    this.offlineMode = !this.offlineMode;
-    this.notify();
-  }
-  updateSystemHealth(key, status, ok = true) {
-    if (this.systemHealth[key]) {
-      this.systemHealth[key].status = status;
-      this.systemHealth[key].ok = ok;
-      this.notify();
-    }
-  }
-};
-var appStore = new AppStore();
+});
 
 // src/core/auditLogger.js
-var AuditLogger = class {
-  static async log({ user, action, resource, details = "", prevState = null, newState = null }) {
-    const entry = {
-      id: "audit_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
-      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-      userName: user ? user.name : "System Operator",
-      userRole: user ? user.role : "System",
-      action,
-      resource,
-      details,
-      prevState,
-      newState
+var AuditLogger;
+var init_auditLogger = __esm({
+  "src/core/auditLogger.js"() {
+    init_db();
+    init_schema();
+    AuditLogger = class {
+      static async log({ user, action, resource, details = "", prevState = null, newState = null }) {
+        const entry = {
+          id: "audit_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
+          timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+          userName: user ? user.name : "System Operator",
+          userRole: user ? user.role : "System",
+          action,
+          resource,
+          details,
+          prevState,
+          newState
+        };
+        console.log(`[KERYX AUDIT] [${entry.timestamp}] ${entry.userName} (${entry.userRole}): ${entry.action} -> ${entry.resource}`);
+        try {
+          await db.set(TABLE_NAMES.AUDIT_LOGS, entry);
+        } catch (err) {
+          console.warn("[KERYX AUDIT] Failed to persist audit log:", err);
+        }
+        return entry;
+      }
+      static async getRecent(limit = 50) {
+        const logs = await db.getAll(TABLE_NAMES.AUDIT_LOGS);
+        return logs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, limit);
+      }
     };
-    console.log(`[KERYX AUDIT] [${entry.timestamp}] ${entry.userName} (${entry.userRole}): ${entry.action} -> ${entry.resource}`);
-    try {
-      await db.set(TABLE_NAMES.AUDIT_LOGS, entry);
-    } catch (err) {
-      console.warn("[KERYX AUDIT] Failed to persist audit log:", err);
-    }
-    return entry;
   }
-  static async getRecent(limit = 50) {
-    const logs = await db.getAll(TABLE_NAMES.AUDIT_LOGS);
-    return logs.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, limit);
-  }
-};
+});
 
 // src/core/permissions.js
-var PermissionsEngine = class {
-  static hasPermission(user, permissionId) {
-    if (!user) return false;
-    const roleId = user.role || "role_volunteer";
-    const role = DEFAULT_ROLES.find((r) => r.id === roleId);
-    if (!role) return false;
-    if (role.permissions.includes("*")) return true;
-    return role.permissions.includes(permissionId);
-  }
-  static getRoleDefinition(roleId) {
-    return DEFAULT_ROLES.find((r) => r.id === roleId) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
-  }
-};
 function requirePermission(permissionId, actionLabel) {
   const user = appStore.getState().currentUser;
   if (PermissionsEngine.hasPermission(user, permissionId)) return true;
@@ -13936,810 +13973,1209 @@ function requirePermission(permissionId, actionLabel) {
   });
   return false;
 }
+var PermissionsEngine;
+var init_permissions = __esm({
+  "src/core/permissions.js"() {
+    init_schema();
+    init_appStore();
+    init_auditLogger();
+    init_eventBus();
+    PermissionsEngine = class {
+      static hasPermission(user, permissionId) {
+        if (!user) return false;
+        const roleId = user.role || "role_volunteer";
+        const role = DEFAULT_ROLES.find((r) => r.id === roleId);
+        if (!role) return false;
+        if (role.permissions.includes("*")) return true;
+        return role.permissions.includes(permissionId);
+      }
+      static getRoleDefinition(roleId) {
+        return DEFAULT_ROLES.find((r) => r.id === roleId) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
+      }
+    };
+  }
+});
 
 // src/stores/liveStore.js
-var LiveStore = class {
-  constructor() {
-    this.currentPreview = {
-      type: "scripture",
-      title: "Romans 8:28 (WEB)",
-      reference: "Romans 8:28",
-      text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
-      speakerNotes: "Anchor verse for congregation in testing times.",
-      subtitle: "World English Bible"
-    };
-    this.currentLive = {
-      type: "title",
-      title: "Walking By Faith In Difficult Seasons",
-      subtitle: "Pastor Godswill Johnson \xB7 Sunday Main Service",
-      text: "Walking By Faith In Difficult Seasons",
-      speakerNotes: "Welcome the church and online congregation.",
-      theme: "dark-broadcast"
-    };
-    this.queuedItems = [];
-    this.isBlackout = false;
-    this.isClear = false;
-    this.isFrozen = false;
-    this.isLogo = false;
-    this.isEmergency = false;
-    this.activeLowerThird = null;
-    this.activeCountdown = null;
-    this.emergencySlide = {
-      type: "emergency",
-      title: "Service Will Resume Shortly",
-      text: "Please remain seated and join us in prayer.",
-      subtitle: "KERYX Emergency Override Active"
-    };
-    this.listeners = /* @__PURE__ */ new Set();
-  }
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  notify() {
-    const state = this.getState();
-    this.listeners.forEach((listener) => listener(state));
-    eventBus.emit("live:changed", state);
-    if (typeof BroadcastChannel !== "undefined") {
-      try {
-        if (!this.displayChannel) this.displayChannel = new BroadcastChannel("keryx_display_bus");
-        this.displayChannel.postMessage({ type: "LIVE_STATE", payload: state });
-      } catch (e) {
+var LiveStore, liveStore2;
+var init_liveStore = __esm({
+  "src/stores/liveStore.js"() {
+    init_eventBus();
+    init_auditLogger();
+    init_permissions();
+    LiveStore = class {
+      constructor() {
+        this.currentPreview = {
+          type: "scripture",
+          title: "Romans 8:28 (WEB)",
+          reference: "Romans 8:28",
+          text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
+          speakerNotes: "Anchor verse for congregation in testing times.",
+          subtitle: "World English Bible"
+        };
+        this.currentLive = {
+          type: "title",
+          title: "Walking By Faith In Difficult Seasons",
+          subtitle: "Pastor Godswill Johnson \xB7 Sunday Main Service",
+          text: "Walking By Faith In Difficult Seasons",
+          speakerNotes: "Welcome the church and online congregation.",
+          theme: "dark-broadcast"
+        };
+        this.queuedItems = [];
+        this.isBlackout = false;
+        this.isClear = false;
+        this.isFrozen = false;
+        this.isLogo = false;
+        this.isEmergency = false;
+        this.activeLowerThird = null;
+        this.activeCountdown = null;
+        this.emergencySlide = {
+          type: "emergency",
+          title: "Service Will Resume Shortly",
+          text: "Please remain seated and join us in prayer.",
+          subtitle: "KERYX Emergency Override Active"
+        };
+        this.listeners = /* @__PURE__ */ new Set();
       }
-    }
-  }
-  getState() {
-    return {
-      currentPreview: this.currentPreview,
-      currentLive: this.currentLive,
-      queuedItems: this.queuedItems,
-      isBlackout: this.isBlackout,
-      isClear: this.isClear,
-      isFrozen: this.isFrozen,
-      isLogo: this.isLogo,
-      isEmergency: this.isEmergency,
-      activeLowerThird: this.activeLowerThird,
-      activeCountdown: this.activeCountdown
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      }
+      notify() {
+        const state = this.getState();
+        this.listeners.forEach((listener) => listener(state));
+        eventBus.emit("live:changed", state);
+        if (typeof BroadcastChannel !== "undefined") {
+          try {
+            if (!this.displayChannel) this.displayChannel = new BroadcastChannel("keryx_display_bus");
+            this.displayChannel.postMessage({ type: "LIVE_STATE", payload: state });
+          } catch (e) {
+          }
+        }
+      }
+      getState() {
+        return {
+          currentPreview: this.currentPreview,
+          currentLive: this.currentLive,
+          queuedItems: this.queuedItems,
+          isBlackout: this.isBlackout,
+          isClear: this.isClear,
+          isFrozen: this.isFrozen,
+          isLogo: this.isLogo,
+          isEmergency: this.isEmergency,
+          activeLowerThird: this.activeLowerThird,
+          activeCountdown: this.activeCountdown
+        };
+      }
+      setPreview(item, source = "Operator") {
+        this.currentPreview = item;
+        AuditLogger.log({
+          action: "PREVIEW_SET",
+          resource: item.title || item.reference || "Slide",
+          details: `Preview updated via ${source}`
+        });
+        this.notify();
+      }
+      goLive(item = null, source = "Operator") {
+        if (!requirePermission("can_control_live", "send content to the live screen")) return;
+        if (this.isEmergency) {
+          console.warn("[KERYX Live] Cannot transition live while Emergency mode is active.");
+          return;
+        }
+        const nextLive = item || this.currentPreview;
+        if (!nextLive) return;
+        this.currentLive = nextLive;
+        this.isBlackout = false;
+        this.isClear = false;
+        AuditLogger.log({
+          action: "GO_LIVE",
+          resource: nextLive.title || nextLive.reference || "Live Slide",
+          details: `Sent live via ${source}`
+        });
+        eventBus.emit("toast:notify", {
+          type: "success",
+          title: "Output Updated",
+          message: `Sent to Live: ${nextLive.title || nextLive.reference || "Item"}`
+        });
+        this.notify();
+      }
+      toggleBlackout() {
+        this.isBlackout = !this.isBlackout;
+        AuditLogger.log({
+          action: this.isBlackout ? "BLACKOUT_ENABLED" : "BLACKOUT_DISABLED",
+          resource: "Live Output"
+        });
+        this.notify();
+      }
+      toggleClear() {
+        this.isClear = !this.isClear;
+        AuditLogger.log({
+          action: this.isClear ? "CLEAR_ENABLED" : "CLEAR_DISABLED",
+          resource: "Live Output"
+        });
+        this.notify();
+      }
+      toggleFreeze() {
+        this.isFrozen = !this.isFrozen;
+        AuditLogger.log({
+          action: this.isFrozen ? "FREEZE_ENABLED" : "FREEZE_DISABLED",
+          resource: "Live Output"
+        });
+        this.notify();
+      }
+      toggleLogo() {
+        if (!requirePermission("can_control_live", "toggle the logo screen")) return;
+        this.isLogo = !this.isLogo;
+        AuditLogger.log({
+          action: this.isLogo ? "LOGO_SCREEN_ENABLED" : "LOGO_SCREEN_DISABLED",
+          resource: "Live Output"
+        });
+        this.notify();
+      }
+      triggerEmergency() {
+        this.isEmergency = true;
+        this.isBlackout = false;
+        this.isClear = false;
+        this.isFrozen = false;
+        this.currentLive = this.emergencySlide;
+        AuditLogger.log({
+          action: "EMERGENCY_TRIGGERED",
+          resource: "Live Output",
+          details: "All AI automation stopped. Manual backup slide engaged."
+        });
+        eventBus.emit("toast:notify", {
+          type: "danger",
+          title: "EMERGENCY OVERRIDE ENGAGED",
+          message: "AI automation stopped. Backup slide is live. Manual controls restored."
+        });
+        this.notify();
+      }
+      clearEmergency() {
+        this.isEmergency = false;
+        AuditLogger.log({
+          action: "EMERGENCY_CLEARED",
+          resource: "Live Output",
+          details: "Emergency mode cleared by operator."
+        });
+        this.notify();
+      }
+      // V2: Lower Third Overlay Controls
+      setLowerThird(overlay) {
+        if (overlay && !requirePermission("can_control_live", "show a lower-third overlay")) return;
+        this.activeLowerThird = overlay;
+        AuditLogger.log({
+          action: overlay ? "LOWER_THIRD_ENABLED" : "LOWER_THIRD_DISABLED",
+          resource: overlay ? overlay.title : "Overlay Clear"
+        });
+        this.notify();
+      }
+      clearLowerThird() {
+        this.activeLowerThird = null;
+        this.notify();
+      }
+      // V2: Countdown Timer Controls
+      setCountdown(countdownData) {
+        this.activeCountdown = countdownData;
+        this.notify();
+      }
+      clearCountdown() {
+        this.activeCountdown = null;
+        this.notify();
+      }
     };
+    liveStore2 = new LiveStore();
   }
-  setPreview(item, source = "Operator") {
-    this.currentPreview = item;
-    AuditLogger.log({
-      action: "PREVIEW_SET",
-      resource: item.title || item.reference || "Slide",
-      details: `Preview updated via ${source}`
-    });
-    this.notify();
-  }
-  goLive(item = null, source = "Operator") {
-    if (!requirePermission("can_control_live", "send content to the live screen")) return;
-    if (this.isEmergency) {
-      console.warn("[KERYX Live] Cannot transition live while Emergency mode is active.");
-      return;
-    }
-    const nextLive = item || this.currentPreview;
-    if (!nextLive) return;
-    this.currentLive = nextLive;
-    this.isBlackout = false;
-    this.isClear = false;
-    AuditLogger.log({
-      action: "GO_LIVE",
-      resource: nextLive.title || nextLive.reference || "Live Slide",
-      details: `Sent live via ${source}`
-    });
-    eventBus.emit("toast:notify", {
-      type: "success",
-      title: "Output Updated",
-      message: `Sent to Live: ${nextLive.title || nextLive.reference || "Item"}`
-    });
-    this.notify();
-  }
-  toggleBlackout() {
-    this.isBlackout = !this.isBlackout;
-    AuditLogger.log({
-      action: this.isBlackout ? "BLACKOUT_ENABLED" : "BLACKOUT_DISABLED",
-      resource: "Live Output"
-    });
-    this.notify();
-  }
-  toggleClear() {
-    this.isClear = !this.isClear;
-    AuditLogger.log({
-      action: this.isClear ? "CLEAR_ENABLED" : "CLEAR_DISABLED",
-      resource: "Live Output"
-    });
-    this.notify();
-  }
-  toggleFreeze() {
-    this.isFrozen = !this.isFrozen;
-    AuditLogger.log({
-      action: this.isFrozen ? "FREEZE_ENABLED" : "FREEZE_DISABLED",
-      resource: "Live Output"
-    });
-    this.notify();
-  }
-  toggleLogo() {
-    if (!requirePermission("can_control_live", "toggle the logo screen")) return;
-    this.isLogo = !this.isLogo;
-    AuditLogger.log({
-      action: this.isLogo ? "LOGO_SCREEN_ENABLED" : "LOGO_SCREEN_DISABLED",
-      resource: "Live Output"
-    });
-    this.notify();
-  }
-  triggerEmergency() {
-    this.isEmergency = true;
-    this.isBlackout = false;
-    this.isClear = false;
-    this.isFrozen = false;
-    this.currentLive = this.emergencySlide;
-    AuditLogger.log({
-      action: "EMERGENCY_TRIGGERED",
-      resource: "Live Output",
-      details: "All AI automation stopped. Manual backup slide engaged."
-    });
-    eventBus.emit("toast:notify", {
-      type: "danger",
-      title: "EMERGENCY OVERRIDE ENGAGED",
-      message: "AI automation stopped. Backup slide is live. Manual controls restored."
-    });
-    this.notify();
-  }
-  clearEmergency() {
-    this.isEmergency = false;
-    AuditLogger.log({
-      action: "EMERGENCY_CLEARED",
-      resource: "Live Output",
-      details: "Emergency mode cleared by operator."
-    });
-    this.notify();
-  }
-  // V2: Lower Third Overlay Controls
-  setLowerThird(overlay) {
-    if (overlay && !requirePermission("can_control_live", "show a lower-third overlay")) return;
-    this.activeLowerThird = overlay;
-    AuditLogger.log({
-      action: overlay ? "LOWER_THIRD_ENABLED" : "LOWER_THIRD_DISABLED",
-      resource: overlay ? overlay.title : "Overlay Clear"
-    });
-    this.notify();
-  }
-  clearLowerThird() {
-    this.activeLowerThird = null;
-    this.notify();
-  }
-  // V2: Countdown Timer Controls
-  setCountdown(countdownData) {
-    this.activeCountdown = countdownData;
-    this.notify();
-  }
-  clearCountdown() {
-    this.activeCountdown = null;
-    this.notify();
-  }
-};
-var liveStore2 = new LiveStore();
+});
 
 // src/features/ai/latencyTelemetry.js
-var LatencyTelemetry = class {
-  constructor(bufferSize = 1e3) {
-    this.bufferSize = bufferSize;
-    this.history = [];
-    this.droppedEventsCount = 0;
-    this.queueDepth = 0;
-    this.slaTargetMs = 300;
-    this.warningThresholdMs = 200;
-    this.stats = {
-      p50: 0,
-      p90: 0,
-      p95: 0,
-      p99: 0,
-      max: 0,
-      min: 0,
-      avg: 0,
-      current: 0,
-      count: 0,
-      slaBreached: false,
-      bottleneck: "None",
-      breakdown: {
-        asrArrival: 0,
-        parser: 0,
-        context: 0,
-        lookup: 0,
-        confidence: 0,
-        event: 0,
-        ui: 0
-      }
-    };
-  }
-  /**
-   * Start a timing session for an incoming streaming token/event.
-   * @param {string} sourceEventId
-   * @param {number} [asrTimestamp] When ASR emitted the token (if available)
-   * @returns {Object} Active tracker instance
-   */
-  startMeasurement(sourceEventId, asrTimestamp = null) {
-    const startMs = performance.now();
-    const asrDeliveryMs = asrTimestamp ? Math.max(0, startMs - asrTimestamp) : 0;
-    const tracker = {
-      id: sourceEventId || "evt_" + Math.random().toString(36).slice(2, 9),
-      startMs,
-      asrDeliveryMs,
-      splits: {},
-      lastSplitMs: startMs,
-      /**
-       * Mark completion of a sub-pipeline phase
-       * @param {string} phase e.g. 'parser', 'context', 'lookup', 'confidence', 'event', 'ui'
-       */
-      split(phase) {
-        const now = performance.now();
-        const duration = Math.max(0.01, now - this.lastSplitMs);
-        this.splits[phase] = parseFloat(duration.toFixed(2));
-        this.lastSplitMs = now;
-        return duration;
-      },
-      /**
-       * Conclude measurement and record to telemetry buffer
-       * @param {Object} [metadata] e.g. reference, action, method
-       * @returns {Object} Metric record with SLA calculation
-       */
-      finish: (metadata = {}) => {
-        const endMs = performance.now();
-        const totalProcessingMs = parseFloat((endMs - startMs).toFixed(2));
-        const record = {
-          id: tracker.id,
-          timestamp: Date.now(),
-          asrDeliveryMs: parseFloat(asrDeliveryMs.toFixed(2)),
-          parserLatencyMs: tracker.splits.parser || 0,
-          contextLatencyMs: tracker.splits.context || 0,
-          lookupLatencyMs: tracker.splits.lookup || 0,
-          confidenceLatencyMs: tracker.splits.confidence || 0,
-          eventLatencyMs: tracker.splits.event || 0,
-          uiLatencyMs: tracker.splits.ui || 0,
-          totalProcessingMs,
-          totalEndToEndMs: parseFloat((asrDeliveryMs + totalProcessingMs).toFixed(2)),
-          metadata
+var LatencyTelemetry, latencyTelemetry;
+var init_latencyTelemetry = __esm({
+  "src/features/ai/latencyTelemetry.js"() {
+    init_eventBus();
+    LatencyTelemetry = class {
+      constructor(bufferSize = 1e3) {
+        this.bufferSize = bufferSize;
+        this.history = [];
+        this.droppedEventsCount = 0;
+        this.queueDepth = 0;
+        this.slaTargetMs = 300;
+        this.warningThresholdMs = 200;
+        this.stats = {
+          p50: 0,
+          p90: 0,
+          p95: 0,
+          p99: 0,
+          max: 0,
+          min: 0,
+          avg: 0,
+          current: 0,
+          count: 0,
+          slaBreached: false,
+          bottleneck: "None",
+          breakdown: {
+            asrArrival: 0,
+            parser: 0,
+            context: 0,
+            lookup: 0,
+            confidence: 0,
+            event: 0,
+            ui: 0
+          }
         };
-        this.recordMetric(record);
-        return record;
+      }
+      /**
+       * Start a timing session for an incoming streaming token/event.
+       * @param {string} sourceEventId
+       * @param {number} [asrTimestamp] When ASR emitted the token (if available)
+       * @returns {Object} Active tracker instance
+       */
+      startMeasurement(sourceEventId, asrTimestamp = null) {
+        const startMs = performance.now();
+        const asrDeliveryMs = asrTimestamp ? Math.max(0, startMs - asrTimestamp) : 0;
+        const tracker = {
+          id: sourceEventId || "evt_" + Math.random().toString(36).slice(2, 9),
+          startMs,
+          asrDeliveryMs,
+          splits: {},
+          lastSplitMs: startMs,
+          /**
+           * Mark completion of a sub-pipeline phase
+           * @param {string} phase e.g. 'parser', 'context', 'lookup', 'confidence', 'event', 'ui'
+           */
+          split(phase) {
+            const now = performance.now();
+            const duration = Math.max(0.01, now - this.lastSplitMs);
+            this.splits[phase] = parseFloat(duration.toFixed(2));
+            this.lastSplitMs = now;
+            return duration;
+          },
+          /**
+           * Conclude measurement and record to telemetry buffer
+           * @param {Object} [metadata] e.g. reference, action, method
+           * @returns {Object} Metric record with SLA calculation
+           */
+          finish: (metadata = {}) => {
+            const endMs = performance.now();
+            const totalProcessingMs = parseFloat((endMs - startMs).toFixed(2));
+            const record = {
+              id: tracker.id,
+              timestamp: Date.now(),
+              asrDeliveryMs: parseFloat(asrDeliveryMs.toFixed(2)),
+              parserLatencyMs: tracker.splits.parser || 0,
+              contextLatencyMs: tracker.splits.context || 0,
+              lookupLatencyMs: tracker.splits.lookup || 0,
+              confidenceLatencyMs: tracker.splits.confidence || 0,
+              eventLatencyMs: tracker.splits.event || 0,
+              uiLatencyMs: tracker.splits.ui || 0,
+              totalProcessingMs,
+              totalEndToEndMs: parseFloat((asrDeliveryMs + totalProcessingMs).toFixed(2)),
+              metadata
+            };
+            this.recordMetric(record);
+            return record;
+          }
+        };
+        return tracker;
+      }
+      /**
+       * Records a completed metric into the rolling buffer and updates stats.
+       * @param {Object} record
+       */
+      recordMetric(record) {
+        this.history.push(record);
+        if (this.history.length > this.bufferSize) {
+          this.history.shift();
+        }
+        this.recalculateStats();
+        eventBus.emit("telemetry:updated", this.stats);
+      }
+      recordDroppedEvent() {
+        this.droppedEventsCount++;
+        eventBus.emit("telemetry:dropped", this.droppedEventsCount);
+      }
+      setQueueDepth(depth) {
+        this.queueDepth = depth;
+      }
+      recalculateStats() {
+        if (this.history.length === 0) return;
+        const latencies = this.history.map((r) => r.totalProcessingMs).sort((a, b) => a - b);
+        const count = latencies.length;
+        const getPercentile = (p) => {
+          const idx = Math.min(count - 1, Math.floor(p / 100 * count));
+          return latencies[idx];
+        };
+        const sum = latencies.reduce((acc, v) => acc + v, 0);
+        const avg = parseFloat((sum / count).toFixed(2));
+        const p50 = parseFloat(getPercentile(50).toFixed(2));
+        const p90 = parseFloat(getPercentile(90).toFixed(2));
+        const p95 = parseFloat(getPercentile(95).toFixed(2));
+        const p99 = parseFloat(getPercentile(99).toFixed(2));
+        const max = parseFloat(latencies[count - 1].toFixed(2));
+        const min = parseFloat(latencies[0].toFixed(2));
+        const current = latencies[latencies.length - 1];
+        const breakdown = {
+          asrArrival: 0,
+          parser: 0,
+          context: 0,
+          lookup: 0,
+          confidence: 0,
+          event: 0,
+          ui: 0
+        };
+        for (const r of this.history) {
+          breakdown.asrArrival += r.asrDeliveryMs;
+          breakdown.parser += r.parserLatencyMs;
+          breakdown.context += r.contextLatencyMs;
+          breakdown.lookup += r.lookupLatencyMs;
+          breakdown.confidence += r.confidenceLatencyMs;
+          breakdown.event += r.eventLatencyMs;
+          breakdown.ui += r.uiLatencyMs;
+        }
+        Object.keys(breakdown).forEach((k) => {
+          breakdown[k] = parseFloat((breakdown[k] / count).toFixed(2));
+        });
+        const slaBreached = p95 > this.slaTargetMs;
+        let bottleneck = "None";
+        let maxCompVal = 0;
+        for (const [k, v] of Object.entries(breakdown)) {
+          if (v > maxCompVal) {
+            maxCompVal = v;
+            bottleneck = k;
+          }
+        }
+        if (breakdown.asrArrival > 150) {
+          bottleneck = "ASR Speech Delivery (Audio Jitter)";
+        } else if (bottleneck === "parser") {
+          bottleneck = "Token Parser";
+        } else if (bottleneck === "lookup") {
+          bottleneck = "Bible Index Lookup";
+        } else if (bottleneck === "ui") {
+          bottleneck = "DOM / UI Rendering";
+        } else if (bottleneck === "context") {
+          bottleneck = "Context Resolution";
+        }
+        this.stats = {
+          p50,
+          p90,
+          p95,
+          p99,
+          max,
+          min,
+          avg,
+          current,
+          count,
+          slaBreached,
+          bottleneck,
+          queueDepth: this.queueDepth,
+          droppedEvents: this.droppedEventsCount,
+          breakdown
+        };
+        if (slaBreached) {
+          eventBus.emit("telemetry:sla_breached", {
+            p95,
+            target: this.slaTargetMs,
+            bottleneck
+          });
+        }
+      }
+      getStats() {
+        return this.stats;
+      }
+      getHistory() {
+        return this.history;
+      }
+      reset() {
+        this.history = [];
+        this.droppedEventsCount = 0;
+        this.queueDepth = 0;
+        this.recalculateStats();
       }
     };
-    return tracker;
+    latencyTelemetry = new LatencyTelemetry();
   }
-  /**
-   * Records a completed metric into the rolling buffer and updates stats.
-   * @param {Object} record
-   */
-  recordMetric(record) {
-    this.history.push(record);
-    if (this.history.length > this.bufferSize) {
-      this.history.shift();
-    }
-    this.recalculateStats();
-    eventBus.emit("telemetry:updated", this.stats);
-  }
-  recordDroppedEvent() {
-    this.droppedEventsCount++;
-    eventBus.emit("telemetry:dropped", this.droppedEventsCount);
-  }
-  setQueueDepth(depth) {
-    this.queueDepth = depth;
-  }
-  recalculateStats() {
-    if (this.history.length === 0) return;
-    const latencies = this.history.map((r) => r.totalProcessingMs).sort((a, b) => a - b);
-    const count = latencies.length;
-    const getPercentile = (p) => {
-      const idx = Math.min(count - 1, Math.floor(p / 100 * count));
-      return latencies[idx];
-    };
-    const sum = latencies.reduce((acc, v) => acc + v, 0);
-    const avg = parseFloat((sum / count).toFixed(2));
-    const p50 = parseFloat(getPercentile(50).toFixed(2));
-    const p90 = parseFloat(getPercentile(90).toFixed(2));
-    const p95 = parseFloat(getPercentile(95).toFixed(2));
-    const p99 = parseFloat(getPercentile(99).toFixed(2));
-    const max = parseFloat(latencies[count - 1].toFixed(2));
-    const min = parseFloat(latencies[0].toFixed(2));
-    const current = latencies[latencies.length - 1];
-    const breakdown = {
-      asrArrival: 0,
-      parser: 0,
-      context: 0,
-      lookup: 0,
-      confidence: 0,
-      event: 0,
-      ui: 0
-    };
-    for (const r of this.history) {
-      breakdown.asrArrival += r.asrDeliveryMs;
-      breakdown.parser += r.parserLatencyMs;
-      breakdown.context += r.contextLatencyMs;
-      breakdown.lookup += r.lookupLatencyMs;
-      breakdown.confidence += r.confidenceLatencyMs;
-      breakdown.event += r.eventLatencyMs;
-      breakdown.ui += r.uiLatencyMs;
-    }
-    Object.keys(breakdown).forEach((k) => {
-      breakdown[k] = parseFloat((breakdown[k] / count).toFixed(2));
-    });
-    const slaBreached = p95 > this.slaTargetMs;
-    let bottleneck = "None";
-    let maxCompVal = 0;
-    for (const [k, v] of Object.entries(breakdown)) {
-      if (v > maxCompVal) {
-        maxCompVal = v;
-        bottleneck = k;
-      }
-    }
-    if (breakdown.asrArrival > 150) {
-      bottleneck = "ASR Speech Delivery (Audio Jitter)";
-    } else if (bottleneck === "parser") {
-      bottleneck = "Token Parser";
-    } else if (bottleneck === "lookup") {
-      bottleneck = "Bible Index Lookup";
-    } else if (bottleneck === "ui") {
-      bottleneck = "DOM / UI Rendering";
-    } else if (bottleneck === "context") {
-      bottleneck = "Context Resolution";
-    }
-    this.stats = {
-      p50,
-      p90,
-      p95,
-      p99,
-      max,
-      min,
-      avg,
-      current,
-      count,
-      slaBreached,
-      bottleneck,
-      queueDepth: this.queueDepth,
-      droppedEvents: this.droppedEventsCount,
-      breakdown
-    };
-    if (slaBreached) {
-      eventBus.emit("telemetry:sla_breached", {
-        p95,
-        target: this.slaTargetMs,
-        bottleneck
-      });
-    }
-  }
-  getStats() {
-    return this.stats;
-  }
-  getHistory() {
-    return this.history;
-  }
-  reset() {
-    this.history = [];
-    this.droppedEventsCount = 0;
-    this.queueDepth = 0;
-    this.recalculateStats();
-  }
-};
-var latencyTelemetry = new LatencyTelemetry();
+});
 
 // src/stores/aiStore.js
-var AIStore = class {
-  constructor() {
-    this.isListening = false;
-    this.interimTranscript = "";
-    this.autopilotMode = "Assisted";
-    this.autoApproveThreshold = 95;
-    this.reviewThreshold = 85;
-    this.maxTranscriptSegments = 200;
-    this.maxDetectedScriptures = 50;
-    this.maxMicroNotes = 50;
-    this.transcriptSegments = [
-      {
-        id: "seg_1",
-        text: "Good morning saints. Turn with your Bibles this morning to the book of Romans chapter eight.",
-        timestamp: "10:14:02",
-        speaker: "Senior Pastor",
-        confidence: 0.98
-      },
-      {
-        id: "seg_2",
-        text: "We are reminded in verse twenty eight that all things work together for good to them that love God.",
-        timestamp: "10:14:18",
-        speaker: "Senior Pastor",
-        confidence: 0.99
-      },
-      {
-        id: "seg_3",
-        text: "No matter what difficulty you faced this past week, the Lord is your shepherd; you shall not lack.",
-        timestamp: "10:15:05",
-        speaker: "Senior Pastor",
-        confidence: 0.96
+var AIStore, aiStore;
+var init_aiStore = __esm({
+  "src/stores/aiStore.js"() {
+    init_eventBus();
+    init_liveStore();
+    init_auditLogger();
+    init_permissions();
+    init_latencyTelemetry();
+    AIStore = class {
+      constructor() {
+        this.isListening = false;
+        this.interimTranscript = "";
+        this.autopilotMode = "Assisted";
+        this.autoApproveThreshold = 95;
+        this.reviewThreshold = 85;
+        this.maxTranscriptSegments = 200;
+        this.maxDetectedScriptures = 50;
+        this.maxMicroNotes = 50;
+        this.transcriptSegments = [
+          {
+            id: "seg_1",
+            text: "Good morning saints. Turn with your Bibles this morning to the book of Romans chapter eight.",
+            timestamp: "10:14:02",
+            speaker: "Senior Pastor",
+            confidence: 0.98
+          },
+          {
+            id: "seg_2",
+            text: "We are reminded in verse twenty eight that all things work together for good to them that love God.",
+            timestamp: "10:14:18",
+            speaker: "Senior Pastor",
+            confidence: 0.99
+          },
+          {
+            id: "seg_3",
+            text: "No matter what difficulty you faced this past week, the Lord is your shepherd; you shall not lack.",
+            timestamp: "10:15:05",
+            speaker: "Senior Pastor",
+            confidence: 0.96
+          }
+        ];
+        this.detectedScriptures = [
+          {
+            id: "det_1",
+            reference: "Romans 8:28",
+            book: "Romans",
+            chapter: 8,
+            verse: 28,
+            translation: "WEB",
+            text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
+            confidence: 99.8,
+            method: "EXPLICIT_REFERENCE",
+            type: "Explicit Reference",
+            status: "confirmed",
+            timestamp: "10:14:20"
+          },
+          {
+            id: "det_2",
+            reference: "Psalms 23:1",
+            book: "Psalms",
+            chapter: 23,
+            verse: 1,
+            translation: "WEB",
+            text: "The Lord is my shepherd; I shall lack nothing.",
+            confidence: 97.4,
+            method: "QUOTATION_EXACT",
+            type: "Quoted Scripture",
+            status: "confirmed",
+            timestamp: "10:15:07"
+          }
+        ];
+        this.microNoteEvents = [
+          {
+            id: "note_evt_1",
+            type: "KEY_IDEA",
+            category: "Core Insight",
+            text: "Crisis reveals what secretly anchors your soul; sovereign purpose outweighs temporary pain.",
+            status: "CONFIRMED",
+            timestamp: "10:14:25"
+          },
+          {
+            id: "note_evt_2",
+            type: "POINT",
+            category: "Sermon Outline Point",
+            text: "Faith requires believers to trust God\u2019s sovereign purpose even when circumstances appear contrary.",
+            status: "CONFIRMED",
+            timestamp: "10:15:10"
+          }
+        ];
+        this.notes = [
+          { id: "note_1", category: "Key Point", content: "Faith re-anchors our perspective during crisis; difficulty reveals where our foundation is built." },
+          { id: "note_2", category: "Scripture Anchor", content: "Romans 8:28 confirms that sovereign purpose outweighs temporary pain." },
+          { id: "note_3", category: "Action Item", content: "Commit this week to praise before answers appear." }
+        ];
+        this.summary = {
+          title: "Walking By Faith In Difficult Seasons",
+          oneLiner: "A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him.",
+          detailed: "In this powerful service, the church explored the resilience of biblical faith. Addressing seasons of uncertainty and difficulty, the sermon unpacked Romans 8:28, Hebrews 11:1, and Psalm 23:1. Believers were encouraged to look beyond temporary affliction into eternal purpose.",
+          keyPoints: [
+            "Crisis does not negate God's sovereign goodness.",
+            "Faith requires active obedience prior to visible resolution.",
+            "The shepherd's presence dispels every fear of the valley."
+          ]
+        };
+        this.detectedSongs = [
+          {
+            id: "det_song_1",
+            title: "Way Maker",
+            artist: "Sinach",
+            confidence: 98.4,
+            matchedPhrase: "Way maker, miracle worker, promise keeper",
+            sectionLabel: "Chorus"
+          }
+        ];
+        this.targetLanguage = "French";
+        this.supportedLanguages = [
+          "English",
+          "French",
+          "Portuguese",
+          "Spanish",
+          "Arabic",
+          "Yoruba",
+          "Igbo",
+          "Hausa",
+          "Nigerian Pidgin",
+          "Swahili"
+        ];
+        this.listeners = /* @__PURE__ */ new Set();
+        this.initPresentationListener();
       }
-    ];
-    this.detectedScriptures = [
-      {
-        id: "det_1",
-        reference: "Romans 8:28",
-        book: "Romans",
-        chapter: 8,
-        verse: 28,
-        translation: "WEB",
-        text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
-        confidence: 99.8,
-        method: "EXPLICIT_REFERENCE",
-        type: "Explicit Reference",
-        status: "confirmed",
-        timestamp: "10:14:20"
-      },
-      {
-        id: "det_2",
-        reference: "Psalms 23:1",
-        book: "Psalms",
-        chapter: 23,
-        verse: 1,
-        translation: "WEB",
-        text: "The Lord is my shepherd; I shall lack nothing.",
-        confidence: 97.4,
-        method: "QUOTATION_EXACT",
-        type: "Quoted Scripture",
-        status: "confirmed",
-        timestamp: "10:15:07"
+      initPresentationListener() {
+        eventBus.on("scripture:ready", (payload) => {
+          if (!payload || !payload.reference) return;
+          if (payload.action === "LIVE") {
+            liveStore2.goLive({
+              type: "scripture",
+              title: `${payload.reference} (${payload.translation || "WEB"})`,
+              reference: payload.reference,
+              text: payload.text,
+              subtitle: `AI Autopilot Live (${(payload.confidence * 100).toFixed(1)}%)`,
+              speakerNotes: `AI Live trigger. Latency: ${payload.latencyMs || 0}ms`
+            }, "AI Autopilot");
+          } else if (payload.action === "PREVIEW") {
+            liveStore2.setPreview({
+              type: "scripture",
+              title: `${payload.reference} (${payload.translation || "WEB"})`,
+              reference: payload.reference,
+              text: payload.text,
+              subtitle: `AI Recommended (${(payload.confidence * 100).toFixed(1)}%)`,
+              speakerNotes: `AI Staged recommendation. Latency: ${payload.latencyMs || 0}ms`
+            }, "AI Recommendation");
+          }
+        });
       }
-    ];
-    this.microNoteEvents = [
-      {
-        id: "note_evt_1",
-        type: "KEY_IDEA",
-        category: "Core Insight",
-        text: "Crisis reveals what secretly anchors your soul; sovereign purpose outweighs temporary pain.",
-        status: "CONFIRMED",
-        timestamp: "10:14:25"
-      },
-      {
-        id: "note_evt_2",
-        type: "POINT",
-        category: "Sermon Outline Point",
-        text: "Faith requires believers to trust God\u2019s sovereign purpose even when circumstances appear contrary.",
-        status: "CONFIRMED",
-        timestamp: "10:15:10"
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
       }
-    ];
-    this.notes = [
-      { id: "note_1", category: "Key Point", content: "Faith re-anchors our perspective during crisis; difficulty reveals where our foundation is built." },
-      { id: "note_2", category: "Scripture Anchor", content: "Romans 8:28 confirms that sovereign purpose outweighs temporary pain." },
-      { id: "note_3", category: "Action Item", content: "Commit this week to praise before answers appear." }
-    ];
-    this.summary = {
-      title: "Walking By Faith In Difficult Seasons",
-      oneLiner: "A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him.",
-      detailed: "In this powerful service, the church explored the resilience of biblical faith. Addressing seasons of uncertainty and difficulty, the sermon unpacked Romans 8:28, Hebrews 11:1, and Psalm 23:1. Believers were encouraged to look beyond temporary affliction into eternal purpose.",
-      keyPoints: [
-        "Crisis does not negate God's sovereign goodness.",
-        "Faith requires active obedience prior to visible resolution.",
-        "The shepherd's presence dispels every fear of the valley."
-      ]
-    };
-    this.detectedSongs = [
-      {
-        id: "det_song_1",
-        title: "Way Maker",
-        artist: "Sinach",
-        confidence: 98.4,
-        matchedPhrase: "Way maker, miracle worker, promise keeper",
-        sectionLabel: "Chorus"
+      notify() {
+        const state = this.getState();
+        this.listeners.forEach((listener) => {
+          try {
+            listener(state);
+          } catch (e) {
+            console.error("[KERYX AIStore] Listener notification error:", e);
+          }
+        });
+        eventBus.emit("ai:changed", state);
       }
-    ];
-    this.targetLanguage = "French";
-    this.supportedLanguages = [
-      "English",
-      "French",
-      "Portuguese",
-      "Spanish",
-      "Arabic",
-      "Yoruba",
-      "Igbo",
-      "Hausa",
-      "Nigerian Pidgin",
-      "Swahili"
-    ];
-    this.listeners = /* @__PURE__ */ new Set();
-    this.initPresentationListener();
-  }
-  initPresentationListener() {
-    eventBus.on("scripture:ready", (payload) => {
-      if (!payload || !payload.reference) return;
-      if (payload.action === "LIVE") {
-        liveStore2.goLive({
-          type: "scripture",
-          title: `${payload.reference} (${payload.translation || "WEB"})`,
-          reference: payload.reference,
-          text: payload.text,
-          subtitle: `AI Autopilot Live (${(payload.confidence * 100).toFixed(1)}%)`,
-          speakerNotes: `AI Live trigger. Latency: ${payload.latencyMs || 0}ms`
-        }, "AI Autopilot");
-      } else if (payload.action === "PREVIEW") {
+      getState() {
+        return {
+          isListening: this.isListening,
+          interimTranscript: this.interimTranscript || "",
+          autopilotMode: this.autopilotMode,
+          transcriptSegments: this.transcriptSegments,
+          detectedScriptures: this.detectedScriptures,
+          microNoteEvents: this.microNoteEvents,
+          detectedSongs: this.detectedSongs,
+          notes: this.notes,
+          summary: this.summary,
+          targetLanguage: this.targetLanguage,
+          supportedLanguages: this.supportedLanguages,
+          telemetry: latencyTelemetry.getStats()
+        };
+      }
+      setListening(val) {
+        const newState = !!val;
+        if (this.isListening === newState) return;
+        this.isListening = newState;
+        if (!this.isListening) {
+          this.interimTranscript = "";
+        }
+        setTimeout(() => {
+          AuditLogger.log({
+            action: this.isListening ? "AI_LISTENING_STARTED" : "AI_LISTENING_PAUSED",
+            resource: "Speech-to-Text Pipeline"
+          }).catch(() => {
+          });
+        }, 0);
+        this.notify();
+      }
+      setInterimTranscript(text) {
+        this.interimTranscript = text || "";
+        eventBus.emit("ai:interim", {
+          text: this.interimTranscript,
+          speaker: "Senior Pastor",
+          timestamp: (/* @__PURE__ */ new Date()).toLocaleTimeString()
+        });
+      }
+      addTranscriptSegment(segment) {
+        this.interimTranscript = "";
+        this.transcriptSegments.push(segment);
+        if (this.transcriptSegments.length > this.maxTranscriptSegments) {
+          this.transcriptSegments.shift();
+        }
+        eventBus.emit("ai:transcript_added", segment);
+        this.notify();
+      }
+      addDetectedScripture(detection) {
+        if (!detection || !detection.reference) return;
+        if (detection.isCorrection && detection.supersededRef) {
+          this.detectedScriptures.forEach((item) => {
+            if (item.reference.toLowerCase() === detection.supersededRef.toLowerCase()) {
+              item.status = "superseded";
+            }
+          });
+        }
+        const exists = this.detectedScriptures.find(
+          (d) => d.reference.toLowerCase() === detection.reference.toLowerCase() && d.status !== "superseded"
+        );
+        if (exists) {
+          exists.confidence = Math.max(exists.confidence, detection.confidence);
+          exists.timestamp = detection.timestamp;
+          this.notify();
+          return;
+        }
+        this.detectedScriptures.unshift(detection);
+        if (this.detectedScriptures.length > this.maxDetectedScriptures) {
+          this.detectedScriptures.pop();
+        }
+        eventBus.emit("ai:scripture_detected", detection);
+        const action = this.autopilotMode === "Automatic" && detection.confidence >= this.autoApproveThreshold ? "LIVE" : this.autopilotMode === "Assisted" || this.autopilotMode === "Automatic" ? "PREVIEW" : "NONE";
+        eventBus.emit("scripture:ready", {
+          event: "SCRIPTURE_READY",
+          reference: detection.reference,
+          translation: detection.translation || "WEB",
+          text: detection.text,
+          confidence: detection.confidence / 100,
+          action,
+          latencyMs: detection.telemetry?.totalProcessingMs || 0
+        });
+        if (action === "LIVE") {
+          detection.status = "live";
+          setTimeout(() => {
+            AuditLogger.log({
+              action: "AI_SCRIPTURE_SENT_LIVE",
+              resource: detection.reference,
+              details: `Confidence: ${detection.confidence}%, Mode: ${this.autopilotMode}`
+            }).catch(() => {
+            });
+          }, 0);
+        } else {
+          eventBus.emit("toast:notify", {
+            type: "info",
+            title: "Scripture Detected",
+            message: `${detection.reference} (${detection.confidence.toFixed(1)}% confidence)`
+          });
+        }
+        this.notify();
+      }
+      addMicroNoteEvent(event) {
+        if (!event) return;
+        this.microNoteEvents.unshift(event);
+        if (this.microNoteEvents.length > this.maxMicroNotes) {
+          this.microNoteEvents.pop();
+        }
+        eventBus.emit("ai:micro_note", event);
+        this.notify();
+      }
+      setNotes(newNotes) {
+        if (Array.isArray(newNotes) && newNotes.length > 0) {
+          this.notes = newNotes;
+          eventBus.emit("ai:notes_updated", this.notes);
+          this.notify();
+        }
+      }
+      setSummary(newSummary) {
+        if (newSummary && typeof newSummary === "object") {
+          this.summary = { ...this.summary, ...newSummary };
+          eventBus.emit("ai:summary_updated", this.summary);
+          this.notify();
+        }
+      }
+      setTargetLanguage(lang) {
+        if (lang && this.supportedLanguages.includes(lang)) {
+          this.targetLanguage = lang;
+          this.notify();
+        }
+      }
+      clearTranscript() {
+        this.transcriptSegments = [];
+        this.interimTranscript = "";
+        this.notify();
+      }
+      clearDetections() {
+        this.detectedScriptures = [];
+        this.notify();
+      }
+      toggleListening() {
+        this.setListening(!this.isListening);
+        eventBus.emit("toast:notify", {
+          type: this.isListening ? "success" : "info",
+          title: this.isListening ? "AI Listening Active" : "AI Listening Paused",
+          message: this.isListening ? "Real-time audio processing active (<=300ms SLA)." : "AI audio capture paused."
+        });
+      }
+      setAutopilotMode(mode) {
+        if (!requirePermission("can_manage_ai", "change the AI autopilot mode")) return;
+        this.autopilotMode = mode;
+        if (mode === "Emergency") {
+          liveStore2.triggerEmergency();
+        }
+        setTimeout(() => {
+          AuditLogger.log({
+            action: "AUTOPILOT_MODE_CHANGED",
+            resource: mode
+          }).catch(() => {
+          });
+        }, 0);
+        this.notify();
+      }
+      previewScripture(detectionId) {
+        const item = this.detectedScriptures.find((d) => d.id === detectionId);
+        if (!item) return;
         liveStore2.setPreview({
           type: "scripture",
-          title: `${payload.reference} (${payload.translation || "WEB"})`,
-          reference: payload.reference,
-          text: payload.text,
-          subtitle: `AI Recommended (${(payload.confidence * 100).toFixed(1)}%)`,
-          speakerNotes: `AI Staged recommendation. Latency: ${payload.latencyMs || 0}ms`
-        }, "AI Recommendation");
+          title: `${item.reference} (${item.translation || "WEB"})`,
+          reference: item.reference,
+          text: item.text,
+          subtitle: `AI Detected (${item.confidence}% \xB7 ${item.type || item.method})`,
+          speakerNotes: `Detected from speech at ${item.timestamp}. Match strategy: ${item.type || item.method}`
+        }, "AI Detection Queue");
       }
-    });
-  }
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  notify() {
-    const state = this.getState();
-    this.listeners.forEach((listener) => {
-      try {
-        listener(state);
-      } catch (e) {
-        console.error("[KERYX AIStore] Listener notification error:", e);
+      sendScriptureLive(detectionId, source = "Operator Approval") {
+        const item = this.detectedScriptures.find((d) => d.id === detectionId);
+        if (!item) return;
+        item.status = "live";
+        liveStore2.goLive({
+          type: "scripture",
+          title: `${item.reference} (${item.translation || "WEB"})`,
+          reference: item.reference,
+          text: item.text,
+          subtitle: `AI Detected (${item.confidence}% \xB7 ${item.type || item.method})`,
+          speakerNotes: `Detected from speech at ${item.timestamp}. Approved by ${source}`
+        }, "AI Detection Queue");
+        setTimeout(() => {
+          AuditLogger.log({
+            action: "AI_SCRIPTURE_SENT_LIVE",
+            resource: item.reference,
+            details: `Confidence: ${item.confidence}%, Mode: ${this.autopilotMode}`
+          }).catch(() => {
+          });
+        }, 0);
+        this.notify();
       }
-    });
-    eventBus.emit("ai:changed", state);
-  }
-  getState() {
-    return {
-      isListening: this.isListening,
-      interimTranscript: this.interimTranscript || "",
-      autopilotMode: this.autopilotMode,
-      transcriptSegments: this.transcriptSegments,
-      detectedScriptures: this.detectedScriptures,
-      microNoteEvents: this.microNoteEvents,
-      detectedSongs: this.detectedSongs,
-      notes: this.notes,
-      summary: this.summary,
-      targetLanguage: this.targetLanguage,
-      supportedLanguages: this.supportedLanguages,
-      telemetry: latencyTelemetry.getStats()
-    };
-  }
-  setListening(val) {
-    const newState = !!val;
-    if (this.isListening === newState) return;
-    this.isListening = newState;
-    if (!this.isListening) {
-      this.interimTranscript = "";
-    }
-    setTimeout(() => {
-      AuditLogger.log({
-        action: this.isListening ? "AI_LISTENING_STARTED" : "AI_LISTENING_PAUSED",
-        resource: "Speech-to-Text Pipeline"
-      }).catch(() => {
-      });
-    }, 0);
-    this.notify();
-  }
-  setInterimTranscript(text) {
-    this.interimTranscript = text || "";
-    eventBus.emit("ai:interim", {
-      text: this.interimTranscript,
-      speaker: "Senior Pastor",
-      timestamp: (/* @__PURE__ */ new Date()).toLocaleTimeString()
-    });
-  }
-  addTranscriptSegment(segment) {
-    this.interimTranscript = "";
-    this.transcriptSegments.push(segment);
-    if (this.transcriptSegments.length > this.maxTranscriptSegments) {
-      this.transcriptSegments.shift();
-    }
-    eventBus.emit("ai:transcript_added", segment);
-    this.notify();
-  }
-  addDetectedScripture(detection) {
-    if (!detection || !detection.reference) return;
-    if (detection.isCorrection && detection.supersededRef) {
-      this.detectedScriptures.forEach((item) => {
-        if (item.reference.toLowerCase() === detection.supersededRef.toLowerCase()) {
-          item.status = "superseded";
+      rejectScripture(detectionId) {
+        const index = this.detectedScriptures.findIndex((d) => d.id === detectionId);
+        if (index >= 0) {
+          const [rejected] = this.detectedScriptures.splice(index, 1);
+          setTimeout(() => {
+            AuditLogger.log({
+              action: "AI_SCRIPTURE_REJECTED",
+              resource: rejected.reference
+            }).catch(() => {
+            });
+          }, 0);
+          this.notify();
         }
-      });
+      }
+      addDetectedSong(songMatch) {
+        if (!songMatch) return;
+        const exists = this.detectedSongs.some((s) => s.title.toLowerCase() === songMatch.song.title.toLowerCase());
+        if (!exists) {
+          this.detectedSongs.unshift({
+            id: "det_song_" + Date.now(),
+            title: songMatch.song.title,
+            artist: songMatch.song.artist,
+            confidence: songMatch.confidence,
+            matchedPhrase: songMatch.matchedPhrase,
+            sectionLabel: songMatch.matchedSection?.label || "Lyrics",
+            rawMatch: songMatch
+          });
+          eventBus.emit("toast:notify", {
+            type: "info",
+            title: "Worship Song Detected",
+            message: `Matched "${songMatch.song.title}" (${songMatch.confidence.toFixed(1)}% confidence)`
+          });
+          this.notify();
+        }
+      }
+      cueDetectedSong(songId) {
+        const item = this.detectedSongs.find((s) => s.id === songId);
+        if (!item) return;
+        liveStore2.setPreview({
+          type: "song",
+          title: item.title,
+          subtitle: `${item.artist || "Worship"} \xB7 ${item.sectionLabel}`,
+          content: `[${item.sectionLabel}]
+${item.matchedPhrase}`,
+          reference: `${item.title} (${item.sectionLabel})`
+        });
+        eventBus.emit("toast:notify", {
+          type: "success",
+          title: "Song Staged",
+          message: `Cued "${item.title}" into Preview Stage.`
+        });
+      }
+      dismissDetectedSong(songId) {
+        this.detectedSongs = this.detectedSongs.filter((s) => s.id !== songId);
+        this.notify();
+      }
+    };
+    aiStore = new AIStore();
+  }
+});
+
+// src/stores/bibleStore.js
+var BibleStore, bibleStore;
+var init_bibleStore = __esm({
+  "src/stores/bibleStore.js"() {
+    init_db();
+    init_schema();
+    init_liveStore();
+    init_eventBus();
+    init_auditLogger();
+    BibleStore = class {
+      constructor() {
+        this.currentTranslation = "WEB";
+        this.selectedBook = "Romans";
+        this.selectedChapter = 8;
+        this.selectedVerse = 28;
+        this.searchQuery = "";
+        this.searchResults = [];
+        this.localQueue = [
+          { id: "q_1", reference: "Romans 8:28", translation: "WEB", text: "We know that all things work together for good for those who love God, to those who are called according to his purpose." },
+          { id: "q_2", reference: "Psalm 23:1", translation: "WEB", text: "The Lord is my shepherd; I shall lack nothing." },
+          { id: "q_3", reference: "John 3:16", translation: "WEB", text: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life." },
+          { id: "q_4", reference: "Hebrews 11:1", translation: "WEB", text: "Now faith is the assurance of things hoped for, proof of things not seen." },
+          { id: "q_5", reference: "Philippians 4:13", translation: "WEB", text: "I can do all things through Christ, who strengthens me." }
+        ];
+        this.favorites = ["Romans 8:28", "Psalm 23:1", "John 3:16", "Hebrews 11:1"];
+        this.listeners = /* @__PURE__ */ new Set();
+      }
+      subscribe(listener) {
+        this.listeners.add(listener);
+        return () => this.listeners.delete(listener);
+      }
+      notify() {
+        this.listeners.forEach((listener) => listener(this.getState()));
+        eventBus.emit("bible:changed", this.getState());
+      }
+      getState() {
+        return {
+          currentTranslation: this.currentTranslation,
+          selectedBook: this.selectedBook,
+          selectedChapter: this.selectedChapter,
+          selectedVerse: this.selectedVerse,
+          searchQuery: this.searchQuery,
+          searchResults: this.searchResults,
+          localQueue: this.localQueue,
+          favorites: this.favorites
+        };
+      }
+      async search(query) {
+        this.searchQuery = query.trim();
+        if (!this.searchQuery) {
+          this.searchResults = [];
+          this.notify();
+          return [];
+        }
+        const lower = this.searchQuery.toLowerCase();
+        const allVerses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+        const custom = await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES);
+        const matches = [];
+        for (const v of allVerses) {
+          if (v.reference.toLowerCase().includes(lower) || v.text.toLowerCase().includes(lower) || v.book.toLowerCase().includes(lower)) {
+            matches.push({
+              id: v.id,
+              reference: v.reference,
+              translation: v.translation || "WEB",
+              text: v.text,
+              isCustom: false
+            });
+          }
+        }
+        for (const c of custom) {
+          if (c.reference.toLowerCase().includes(lower) || c.text.toLowerCase().includes(lower) || c.tags && c.tags.some((t) => t.toLowerCase().includes(lower))) {
+            matches.push({
+              id: c.id,
+              reference: c.reference,
+              translation: c.translation,
+              text: c.text,
+              notes: c.notes,
+              isCustom: true
+            });
+          }
+        }
+        this.searchResults = matches;
+        this.notify();
+        return matches;
+      }
+      previewVerse(verseItem) {
+        liveStore2.setPreview({
+          type: "scripture",
+          title: `${verseItem.reference} (${verseItem.translation})`,
+          reference: verseItem.reference,
+          text: verseItem.text,
+          subtitle: `${verseItem.translation} \xB7 Scripture`,
+          speakerNotes: verseItem.notes || `Reference: ${verseItem.reference}`
+        }, "Bible Engine");
+      }
+      sendVerseLive(verseItem) {
+        liveStore2.goLive({
+          type: "scripture",
+          title: `${verseItem.reference} (${verseItem.translation})`,
+          reference: verseItem.reference,
+          text: verseItem.text,
+          subtitle: `${verseItem.translation} \xB7 Scripture`,
+          speakerNotes: verseItem.notes || `Reference: ${verseItem.reference}`
+        }, "Bible Engine");
+      }
+      addToQueue(verseItem) {
+        const exists = this.localQueue.find((q) => q.reference === verseItem.reference && q.translation === verseItem.translation);
+        if (!exists) {
+          this.localQueue.push({
+            id: "q_" + Date.now(),
+            reference: verseItem.reference,
+            translation: verseItem.translation || "WEB",
+            text: verseItem.text,
+            notes: verseItem.notes
+          });
+          eventBus.emit("toast:notify", {
+            type: "info",
+            title: "Added to Scripture Queue",
+            message: `${verseItem.reference} is ready in the local queue.`
+          });
+          AuditLogger.log({
+            action: "SCRIPTURE_QUEUED",
+            resource: verseItem.reference
+          });
+          this.notify();
+        }
+      }
+      removeFromQueue(index) {
+        this.localQueue.splice(index, 1);
+        this.notify();
+      }
+      reorderQueue(fromIndex, toIndex) {
+        const [moved] = this.localQueue.splice(fromIndex, 1);
+        this.localQueue.splice(toIndex, 0, moved);
+        this.notify();
+      }
+    };
+    bibleStore = new BibleStore();
+  }
+});
+
+// src/features/remote/controlClient.js
+var controlClient_exports = {};
+__export(controlClient_exports, {
+  initControlClient: () => initControlClient
+});
+function post(path, body) {
+  fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  }).catch(() => {
+  });
+}
+function liveSummary() {
+  const s = liveStore2.getState();
+  return {
+    title: s.currentLive?.title || s.currentLive?.reference || null,
+    type: s.currentLive?.type || null,
+    blackout: s.isBlackout,
+    clear: s.isClear,
+    frozen: s.isFrozen,
+    logo: s.isLogo,
+    emergency: s.isEmergency,
+    preview: s.currentPreview?.title || s.currentPreview?.reference || null
+  };
+}
+async function resolveVerse(params) {
+  if (params.verse && params.verse.text) return params.verse;
+  if (params.id) {
+    const verses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+    const hit = verses.find((v) => v.id === params.id);
+    if (hit) return { id: hit.id, reference: hit.reference, translation: hit.translation || "WEB", text: hit.text };
+    const customs = await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES);
+    const custom = customs.find((c) => c.id === params.id);
+    if (custom) return { id: custom.id, reference: custom.reference, translation: custom.translation, text: custom.text, notes: custom.notes };
+    return null;
+  }
+  if (params.reference) {
+    const results = await bibleStore.search(params.reference);
+    if (!results.length) return null;
+    return results.find((r) => r.reference.toLowerCase() === params.reference.toLowerCase()) || results[0];
+  }
+  return null;
+}
+async function execute(action, params) {
+  switch (action) {
+    case "live.transition":
+      liveStore2.goLive(null, "Control API");
+      return liveSummary();
+    case "live.black":
+      liveStore2.toggleBlackout();
+      return liveSummary();
+    case "live.clear":
+      liveStore2.toggleClear();
+      return liveSummary();
+    case "live.freeze":
+      liveStore2.toggleFreeze();
+      return liveSummary();
+    case "live.emergency":
+      liveStore2.triggerEmergency();
+      return liveSummary();
+    case "bible.search": {
+      const results = await bibleStore.search(params.query || "");
+      return results.slice(0, 25);
     }
-    const exists = this.detectedScriptures.find(
-      (d) => d.reference.toLowerCase() === detection.reference.toLowerCase() && d.status !== "superseded"
-    );
-    if (exists) {
-      exists.confidence = Math.max(exists.confidence, detection.confidence);
-      exists.timestamp = detection.timestamp;
-      this.notify();
+    case "bible.preview": {
+      const verse = await resolveVerse(params);
+      if (!verse) throw new Error("verse_not_found");
+      bibleStore.previewVerse(verse);
+      return { preview: verse.reference };
+    }
+    case "bible.live": {
+      const verse = await resolveVerse(params);
+      if (!verse) throw new Error("verse_not_found");
+      bibleStore.sendVerseLive(verse);
+      return liveSummary();
+    }
+    case "ai.listening.toggle": {
+      const target = typeof params.listening === "boolean" ? params.listening : !aiStore.getState().isListening;
+      aiStore.setListening(target);
+      return { listening: aiStore.getState().isListening };
+    }
+    case "ai.detections":
+      return aiStore.getState().detectedScriptures.map((d) => ({
+        id: d.id,
+        reference: d.reference,
+        text: d.text,
+        confidence: d.confidence,
+        status: d.status
+      }));
+    case "ai.detections.approve":
+      aiStore.sendScriptureLive(params.id, "Control API");
+      return liveSummary();
+    case "ai.transcript": {
+      const state = aiStore.getState();
+      const segments = state.transcriptSegments.slice(-50);
+      return {
+        listening: state.isListening,
+        segments,
+        text: segments.map((s) => s.text || "").join(" ")
+      };
+    }
+    default:
+      throw new Error("unknown_action");
+  }
+}
+function pushState() {
+  const ai = aiStore.getState();
+  post("/api/v1/console/state", {
+    live: liveSummary(),
+    ai: {
+      listening: ai.isListening,
+      autopilot_mode: ai.autopilotMode,
+      detections_pending: ai.detectedScriptures.filter((d) => d.status !== "live").length
+    }
+  });
+}
+function forwardEvents() {
+  const s = liveStore2.getState();
+  const title = s.currentLive?.title || s.currentLive?.reference || null;
+  if (title && title !== lastLiveTitle) {
+    post("/api/v1/console/event", { name: "presentation.live", payload: { title } });
+  }
+  if (s.isEmergency && !lastEmergency) {
+    post("/api/v1/console/event", { name: "emergency.triggered", payload: {} });
+  }
+  lastLiveTitle = title;
+  lastEmergency = s.isEmergency;
+  const detections = aiStore.getState().detectedScriptures;
+  if (detections.length > lastDetectionCount) {
+    const newest = detections[detections.length - 1];
+    post("/api/v1/console/event", {
+      name: "scripture.detected",
+      payload: { reference: newest.reference, confidence: newest.confidence }
+    });
+  }
+  lastDetectionCount = detections.length;
+}
+function scheduleSync() {
+  if (pushTimer) return;
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    pushState();
+    forwardEvents();
+  }, 800);
+}
+async function initControlClient() {
+  if (started) return;
+  started = true;
+  try {
+    const probe = await fetch("/api/v1/health");
+    if (!probe.ok) return;
+    const health = await probe.json();
+    if (health.service !== "keryx" || health.api !== "v1") return;
+  } catch (e) {
+    return;
+  }
+  const stream = new EventSource("/api/v1/console/stream");
+  stream.addEventListener("request", async (event) => {
+    let message;
+    try {
+      message = JSON.parse(event.data);
+    } catch (e) {
       return;
     }
-    this.detectedScriptures.unshift(detection);
-    if (this.detectedScriptures.length > this.maxDetectedScriptures) {
-      this.detectedScriptures.pop();
+    try {
+      const data = await execute(message.action, message.params || {});
+      post("/api/v1/console/respond", { id: message.id, ok: true, data });
+    } catch (err) {
+      post("/api/v1/console/respond", { id: message.id, ok: false, error: err.message || "execution_failed" });
     }
-    eventBus.emit("ai:scripture_detected", detection);
-    const action = this.autopilotMode === "Automatic" && detection.confidence >= this.autoApproveThreshold ? "LIVE" : this.autopilotMode === "Assisted" || this.autopilotMode === "Automatic" ? "PREVIEW" : "NONE";
-    eventBus.emit("scripture:ready", {
-      event: "SCRIPTURE_READY",
-      reference: detection.reference,
-      translation: detection.translation || "WEB",
-      text: detection.text,
-      confidence: detection.confidence / 100,
-      action,
-      latencyMs: detection.telemetry?.totalProcessingMs || 0
-    });
-    if (action === "LIVE") {
-      detection.status = "live";
-      setTimeout(() => {
-        AuditLogger.log({
-          action: "AI_SCRIPTURE_SENT_LIVE",
-          resource: detection.reference,
-          details: `Confidence: ${detection.confidence}%, Mode: ${this.autopilotMode}`
-        }).catch(() => {
-        });
-      }, 0);
-    } else {
-      eventBus.emit("toast:notify", {
-        type: "info",
-        title: "Scripture Detected",
-        message: `${detection.reference} (${detection.confidence.toFixed(1)}% confidence)`
-      });
-    }
-    this.notify();
+    scheduleSync();
+  });
+  liveStore2.subscribe(scheduleSync);
+  aiStore.subscribe(scheduleSync);
+  pushState();
+  forwardEvents();
+  post("/api/v1/console/event", { name: "service.started", payload: {} });
+  console.log("[KERYX API] Control API console connected \u2014 external control is live.");
+}
+var started, lastLiveTitle, lastEmergency, lastDetectionCount, pushTimer;
+var init_controlClient = __esm({
+  "src/features/remote/controlClient.js"() {
+    init_liveStore();
+    init_bibleStore();
+    init_aiStore();
+    init_db();
+    init_schema();
+    started = false;
+    lastLiveTitle = null;
+    lastEmergency = false;
+    lastDetectionCount = 0;
+    pushTimer = null;
   }
-  addMicroNoteEvent(event) {
-    if (!event) return;
-    this.microNoteEvents.unshift(event);
-    if (this.microNoteEvents.length > this.maxMicroNotes) {
-      this.microNoteEvents.pop();
-    }
-    eventBus.emit("ai:micro_note", event);
-    this.notify();
-  }
-  setNotes(newNotes) {
-    if (Array.isArray(newNotes) && newNotes.length > 0) {
-      this.notes = newNotes;
-      eventBus.emit("ai:notes_updated", this.notes);
-      this.notify();
-    }
-  }
-  setSummary(newSummary) {
-    if (newSummary && typeof newSummary === "object") {
-      this.summary = { ...this.summary, ...newSummary };
-      eventBus.emit("ai:summary_updated", this.summary);
-      this.notify();
-    }
-  }
-  setTargetLanguage(lang) {
-    if (lang && this.supportedLanguages.includes(lang)) {
-      this.targetLanguage = lang;
-      this.notify();
-    }
-  }
-  clearTranscript() {
-    this.transcriptSegments = [];
-    this.interimTranscript = "";
-    this.notify();
-  }
-  clearDetections() {
-    this.detectedScriptures = [];
-    this.notify();
-  }
-  toggleListening() {
-    this.setListening(!this.isListening);
-    eventBus.emit("toast:notify", {
-      type: this.isListening ? "success" : "info",
-      title: this.isListening ? "AI Listening Active" : "AI Listening Paused",
-      message: this.isListening ? "Real-time audio processing active (<=300ms SLA)." : "AI audio capture paused."
-    });
-  }
-  setAutopilotMode(mode) {
-    if (!requirePermission("can_manage_ai", "change the AI autopilot mode")) return;
-    this.autopilotMode = mode;
-    if (mode === "Emergency") {
-      liveStore2.triggerEmergency();
-    }
-    setTimeout(() => {
-      AuditLogger.log({
-        action: "AUTOPILOT_MODE_CHANGED",
-        resource: mode
-      }).catch(() => {
-      });
-    }, 0);
-    this.notify();
-  }
-  previewScripture(detectionId) {
-    const item = this.detectedScriptures.find((d) => d.id === detectionId);
-    if (!item) return;
-    liveStore2.setPreview({
-      type: "scripture",
-      title: `${item.reference} (${item.translation || "WEB"})`,
-      reference: item.reference,
-      text: item.text,
-      subtitle: `AI Detected (${item.confidence}% \xB7 ${item.type || item.method})`,
-      speakerNotes: `Detected from speech at ${item.timestamp}. Match strategy: ${item.type || item.method}`
-    }, "AI Detection Queue");
-  }
-  sendScriptureLive(detectionId, source = "Operator Approval") {
-    const item = this.detectedScriptures.find((d) => d.id === detectionId);
-    if (!item) return;
-    item.status = "live";
-    liveStore2.goLive({
-      type: "scripture",
-      title: `${item.reference} (${item.translation || "WEB"})`,
-      reference: item.reference,
-      text: item.text,
-      subtitle: `AI Detected (${item.confidence}% \xB7 ${item.type || item.method})`,
-      speakerNotes: `Detected from speech at ${item.timestamp}. Approved by ${source}`
-    }, "AI Detection Queue");
-    setTimeout(() => {
-      AuditLogger.log({
-        action: "AI_SCRIPTURE_SENT_LIVE",
-        resource: item.reference,
-        details: `Confidence: ${item.confidence}%, Mode: ${this.autopilotMode}`
-      }).catch(() => {
-      });
-    }, 0);
-    this.notify();
-  }
-  rejectScripture(detectionId) {
-    const index = this.detectedScriptures.findIndex((d) => d.id === detectionId);
-    if (index >= 0) {
-      const [rejected] = this.detectedScriptures.splice(index, 1);
-      setTimeout(() => {
-        AuditLogger.log({
-          action: "AI_SCRIPTURE_REJECTED",
-          resource: rejected.reference
-        }).catch(() => {
-        });
-      }, 0);
-      this.notify();
-    }
-  }
-  addDetectedSong(songMatch) {
-    if (!songMatch) return;
-    const exists = this.detectedSongs.some((s) => s.title.toLowerCase() === songMatch.song.title.toLowerCase());
-    if (!exists) {
-      this.detectedSongs.unshift({
-        id: "det_song_" + Date.now(),
-        title: songMatch.song.title,
-        artist: songMatch.song.artist,
-        confidence: songMatch.confidence,
-        matchedPhrase: songMatch.matchedPhrase,
-        sectionLabel: songMatch.matchedSection?.label || "Lyrics",
-        rawMatch: songMatch
-      });
-      eventBus.emit("toast:notify", {
-        type: "info",
-        title: "Worship Song Detected",
-        message: `Matched "${songMatch.song.title}" (${songMatch.confidence.toFixed(1)}% confidence)`
-      });
-      this.notify();
-    }
-  }
-  cueDetectedSong(songId) {
-    const item = this.detectedSongs.find((s) => s.id === songId);
-    if (!item) return;
-    liveStore2.setPreview({
-      type: "song",
-      title: item.title,
-      subtitle: `${item.artist || "Worship"} \xB7 ${item.sectionLabel}`,
-      content: `[${item.sectionLabel}]
-${item.matchedPhrase}`,
-      reference: `${item.title} (${item.sectionLabel})`
-    });
-    eventBus.emit("toast:notify", {
-      type: "success",
-      title: "Song Staged",
-      message: `Cued "${item.title}" into Preview Stage.`
-    });
-  }
-  dismissDetectedSong(songId) {
-    this.detectedSongs = this.detectedSongs.filter((s) => s.id !== songId);
-    this.notify();
-  }
-};
-var aiStore = new AIStore();
+});
+
+// src/app/main.js
+init_db();
+
+// src/app/router.js
+init_appStore();
+init_liveStore();
+init_aiStore();
+init_eventBus();
+
+// src/app/megaMenu.js
+init_appStore();
+init_liveStore();
 
 // src/stores/presentationStore.js
+init_seedData();
+init_liveStore();
+init_eventBus();
 var PresentationStore = class {
   constructor() {
     this.currentPresentation = SEED_PRESENTATION;
@@ -14868,6 +15304,10 @@ var PresentationStore = class {
   }
 };
 var presentationStore = new PresentationStore();
+
+// src/app/megaMenu.js
+init_aiStore();
+init_eventBus();
 
 // src/components/modal.js
 var Modal = class {
@@ -15141,136 +15581,12 @@ var MegaMenuController = class {
   }
 };
 
-// src/stores/bibleStore.js
-var BibleStore = class {
-  constructor() {
-    this.currentTranslation = "WEB";
-    this.selectedBook = "Romans";
-    this.selectedChapter = 8;
-    this.selectedVerse = 28;
-    this.searchQuery = "";
-    this.searchResults = [];
-    this.localQueue = [
-      { id: "q_1", reference: "Romans 8:28", translation: "WEB", text: "We know that all things work together for good for those who love God, to those who are called according to his purpose." },
-      { id: "q_2", reference: "Psalm 23:1", translation: "WEB", text: "The Lord is my shepherd; I shall lack nothing." },
-      { id: "q_3", reference: "John 3:16", translation: "WEB", text: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life." },
-      { id: "q_4", reference: "Hebrews 11:1", translation: "WEB", text: "Now faith is the assurance of things hoped for, proof of things not seen." },
-      { id: "q_5", reference: "Philippians 4:13", translation: "WEB", text: "I can do all things through Christ, who strengthens me." }
-    ];
-    this.favorites = ["Romans 8:28", "Psalm 23:1", "John 3:16", "Hebrews 11:1"];
-    this.listeners = /* @__PURE__ */ new Set();
-  }
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  notify() {
-    this.listeners.forEach((listener) => listener(this.getState()));
-    eventBus.emit("bible:changed", this.getState());
-  }
-  getState() {
-    return {
-      currentTranslation: this.currentTranslation,
-      selectedBook: this.selectedBook,
-      selectedChapter: this.selectedChapter,
-      selectedVerse: this.selectedVerse,
-      searchQuery: this.searchQuery,
-      searchResults: this.searchResults,
-      localQueue: this.localQueue,
-      favorites: this.favorites
-    };
-  }
-  async search(query) {
-    this.searchQuery = query.trim();
-    if (!this.searchQuery) {
-      this.searchResults = [];
-      this.notify();
-      return [];
-    }
-    const lower = this.searchQuery.toLowerCase();
-    const allVerses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
-    const custom = await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES);
-    const matches = [];
-    for (const v of allVerses) {
-      if (v.reference.toLowerCase().includes(lower) || v.text.toLowerCase().includes(lower) || v.book.toLowerCase().includes(lower)) {
-        matches.push({
-          id: v.id,
-          reference: v.reference,
-          translation: v.translation || "WEB",
-          text: v.text,
-          isCustom: false
-        });
-      }
-    }
-    for (const c of custom) {
-      if (c.reference.toLowerCase().includes(lower) || c.text.toLowerCase().includes(lower) || c.tags && c.tags.some((t) => t.toLowerCase().includes(lower))) {
-        matches.push({
-          id: c.id,
-          reference: c.reference,
-          translation: c.translation,
-          text: c.text,
-          notes: c.notes,
-          isCustom: true
-        });
-      }
-    }
-    this.searchResults = matches;
-    this.notify();
-    return matches;
-  }
-  previewVerse(verseItem) {
-    liveStore2.setPreview({
-      type: "scripture",
-      title: `${verseItem.reference} (${verseItem.translation})`,
-      reference: verseItem.reference,
-      text: verseItem.text,
-      subtitle: `${verseItem.translation} \xB7 Scripture`,
-      speakerNotes: verseItem.notes || `Reference: ${verseItem.reference}`
-    }, "Bible Engine");
-  }
-  sendVerseLive(verseItem) {
-    liveStore2.goLive({
-      type: "scripture",
-      title: `${verseItem.reference} (${verseItem.translation})`,
-      reference: verseItem.reference,
-      text: verseItem.text,
-      subtitle: `${verseItem.translation} \xB7 Scripture`,
-      speakerNotes: verseItem.notes || `Reference: ${verseItem.reference}`
-    }, "Bible Engine");
-  }
-  addToQueue(verseItem) {
-    const exists = this.localQueue.find((q) => q.reference === verseItem.reference && q.translation === verseItem.translation);
-    if (!exists) {
-      this.localQueue.push({
-        id: "q_" + Date.now(),
-        reference: verseItem.reference,
-        translation: verseItem.translation || "WEB",
-        text: verseItem.text,
-        notes: verseItem.notes
-      });
-      eventBus.emit("toast:notify", {
-        type: "info",
-        title: "Added to Scripture Queue",
-        message: `${verseItem.reference} is ready in the local queue.`
-      });
-      AuditLogger.log({
-        action: "SCRIPTURE_QUEUED",
-        resource: verseItem.reference
-      });
-      this.notify();
-    }
-  }
-  removeFromQueue(index) {
-    this.localQueue.splice(index, 1);
-    this.notify();
-  }
-  reorderQueue(fromIndex, toIndex) {
-    const [moved] = this.localQueue.splice(fromIndex, 1);
-    this.localQueue.splice(toIndex, 0, moved);
-    this.notify();
-  }
-};
-var bibleStore = new BibleStore();
+// src/app/commandPalette.js
+init_appStore();
+init_liveStore();
+init_bibleStore();
+init_aiStore();
+init_eventBus();
 
 // src/core/html.js
 function esc(value) {
@@ -15413,6 +15729,8 @@ var CommandPalette = class {
 };
 
 // src/app/keyboardShortcuts.js
+init_liveStore();
+init_eventBus();
 var KeyboardShortcuts = class {
   static init() {
     window.addEventListener("keydown", (e) => {
@@ -15490,6 +15808,8 @@ var KeyboardShortcuts = class {
 };
 
 // src/app/preflight.js
+init_appStore();
+init_eventBus();
 var PreflightDiagnostics = class {
   static init() {
     eventBus.on("preflight:open", () => this.run());
@@ -15538,6 +15858,9 @@ var PreflightDiagnostics = class {
 };
 
 // src/features/preview-live/previewLiveBar.js
+init_liveStore();
+init_appStore();
+init_eventBus();
 var PreviewLiveBar = class {
   static render() {
     const state = liveStore2.getState();
@@ -15648,6 +15971,7 @@ var PreviewLiveBar = class {
 };
 
 // src/components/toast.js
+init_eventBus();
 var ToastManager = class {
   constructor() {
     this.container = null;
@@ -15689,7 +16013,19 @@ var ToastManager = class {
 };
 var toastManager = new ToastManager();
 
+// src/app/router.js
+init_schema();
+
+// src/features/ai/aiCopilot.js
+init_bibleStore();
+init_liveStore();
+init_appStore();
+
 // src/features/ai/aiPresentationBuilder.js
+init_appStore();
+init_db();
+init_schema();
+init_eventBus();
 var AIPresentationBuilder = class {
   static open() {
     const { church } = appStore.getState();
@@ -15887,6 +16223,8 @@ var AIPresentationBuilder = class {
 };
 
 // src/features/ai/geminiClient.js
+init_appStore();
+init_eventBus();
 var GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 var GeminiClient = class {
   static getApiKey() {
@@ -16152,6 +16490,7 @@ ${text}`;
 };
 
 // src/features/ai/aiCopilot.js
+init_eventBus();
 var AICopilot = class _AICopilot {
   static open() {
     const existing = document.getElementById("keryx-copilot-backdrop");
@@ -16355,6 +16694,8 @@ Keep your answer concise (2-4 paragraphs max), inspiring, practical, and formatt
 };
 
 // src/features/tools/timerWidget.js
+init_liveStore();
+init_eventBus();
 var TimerWidget = class {
   constructor() {
     this.remainingSeconds = 300;
@@ -16453,6 +16794,10 @@ var TimerWidget = class {
 var timerWidget = new TimerWidget();
 
 // src/features/dashboard/dashboardView.js
+init_appStore();
+init_liveStore();
+init_aiStore();
+init_eventBus();
 var DashboardView = class {
   static render() {
     const { church, currentUser } = appStore.getState();
@@ -16753,6 +17098,10 @@ var DashboardView = class {
 };
 
 // src/features/service/serviceView.js
+init_db();
+init_schema();
+init_eventBus();
+init_liveStore();
 var ServiceView = class {
   static render() {
     return `
@@ -17031,6 +17380,8 @@ ${item.notes || ""}`,
 };
 
 // src/features/presentation/presentationView.js
+init_liveStore();
+init_eventBus();
 var PresentationView = class {
   static render() {
     const { currentPresentation, activeSlideIndex, activeSlide, aspectRatio } = presentationStore.getState();
@@ -17273,6 +17624,14 @@ var PresentationView = class {
     };
   }
 };
+
+// src/features/bible/bibleView.js
+init_bibleStore();
+init_liveStore();
+init_appStore();
+init_db();
+init_schema();
+init_eventBus();
 
 // src/features/bible/scriptureEngine.js
 var BIBLE_BOOKS = [
@@ -19254,6 +19613,11 @@ var BibleView = class {
 };
 
 // src/features/custom-scripture/customScriptureView.js
+init_db();
+init_schema();
+init_bibleStore();
+init_liveStore();
+init_eventBus();
 var CustomScriptureView = class {
   static render() {
     const queue = bibleStore.localQueue;
@@ -19511,6 +19875,10 @@ var CustomScriptureView = class {
 };
 
 // src/features/songs/songsView.js
+init_db();
+init_schema();
+init_liveStore();
+init_eventBus();
 var SongsView = class {
   static render() {
     return `
@@ -19757,6 +20125,10 @@ var SongsView = class {
 };
 
 // src/features/media/mediaView.js
+init_db();
+init_schema();
+init_liveStore();
+init_eventBus();
 var SEED_MEDIA = [
   { id: "med_1", name: "Deep Nebula Motion Background", type: "video", category: "Backgrounds", resolution: "3840x2160 (4K)", size: "42 MB", url: "", color: "#16222f" },
   { id: "med_2", name: "Golden Warm Particles Loop", type: "video", category: "Motion Graphics", resolution: "1920x1080 (HD)", size: "18 MB", url: "", color: "#2b2118" },
@@ -19902,7 +20274,14 @@ var MediaView = class {
   }
 };
 
+// src/features/sermons/sermonsView.js
+init_appStore();
+init_aiStore();
+
 // src/features/ai/sermonIntelligence.js
+init_aiStore();
+init_appStore();
+init_eventBus();
 var SermonIntelligence = class {
   static generateNotes(transcriptSegments) {
     const texts = (transcriptSegments || []).map((s) => (s.text || "").trim()).filter(Boolean);
@@ -20222,6 +20601,9 @@ ${n.content}
 };
 
 // src/features/sermons/churchBrain.js
+init_appStore();
+init_db();
+init_schema();
 var HISTORICAL_SERMONS = [
   {
     id: "sermon_1",
@@ -20356,6 +20738,7 @@ var ChurchBrain = class {
 };
 
 // src/features/sermons/sermonsView.js
+init_permissions();
 var SermonsView = class {
   static selectedSermonIndex = 0;
   static currentSearchResult = null;
@@ -20547,6 +20930,12 @@ var SermonsView = class {
     });
   }
 };
+
+// src/features/ai/aiCenterView.js
+init_aiStore();
+
+// src/features/ai/speechEngine.js
+init_aiStore();
 
 // src/features/ai/localBibleIndex.js
 var BASE_CANONICAL_VERSES = [
@@ -21341,6 +21730,7 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
 var streamingScriptureParser = new StreamingScriptureParser();
 
 // src/features/ai/realtimeContextResolver.js
+init_eventBus();
 var RealtimeContextResolver = class {
   constructor() {
     this.context = {
@@ -21449,6 +21839,7 @@ var RealtimeContextResolver = class {
 var realtimeContextResolver = new RealtimeContextResolver();
 
 // src/features/ai/scriptureDetector.js
+init_latencyTelemetry();
 var TOPICAL_TRIGGERS = [
   {
     patterns: ["wars of canaan", "war of canaan", "teach them war", "witness the wars", "witness the war", "kept them in canaan", "kept them in canada"],
@@ -21691,6 +22082,10 @@ var ScriptureDetector = class {
 };
 
 // src/features/ai/songDetector.js
+init_db();
+init_schema();
+init_liveStore();
+init_eventBus();
 var SongDetector = class {
   /**
    * Scans a text snippet against the song library.
@@ -21888,6 +22283,8 @@ var MicroNoteEngine = class {
 };
 
 // src/features/ai/speechEngine.js
+init_latencyTelemetry();
+init_eventBus();
 var SpeechEngine = class {
   constructor() {
     this.recognition = null;
@@ -22203,7 +22600,15 @@ var SpeechEngine = class {
 };
 var speechEngine = new SpeechEngine();
 
+// src/features/ai/aiCenterView.js
+init_appStore();
+init_eventBus();
+init_latencyTelemetry();
+
 // src/features/ai/benchmarkSuite.js
+init_latencyTelemetry();
+init_aiStore();
+init_eventBus();
 var BenchmarkSuite = class {
   /**
    * Helper to compute percentile stats for any array of numbers
@@ -22459,6 +22864,7 @@ if (typeof window !== "undefined") {
 }
 
 // src/features/ai/aiCenterView.js
+init_permissions();
 var AICenterView = class {
   static render() {
     const {
@@ -23058,14 +23464,14 @@ var AICenterView = class {
     const demoStreamBtn = container.querySelector("#ai-btn-stream-sample-sermon");
     if (demoStreamBtn) {
       demoStreamBtn.addEventListener("click", () => {
-        const started = speechEngine.streamDemoSermon((phrase, idx, total) => {
+        const started2 = speechEngine.streamDemoSermon((phrase, idx, total) => {
           eventBus.emit("toast:notify", {
             type: "info",
             title: `Sermon Stream (${idx}/${total})`,
             message: phrase.slice(0, 50) + "..."
           });
         });
-        if (started) {
+        if (started2) {
           demoStreamBtn.innerHTML = "<span>\u23F9</span> Stop Sample Sermon";
           demoStreamBtn.classList.add("listening-active-btn");
         } else {
@@ -23178,6 +23584,10 @@ ${err.stack || err.message}`;
 };
 
 // src/features/outputs/outputsView.js
+init_db();
+init_schema();
+init_liveStore();
+init_eventBus();
 var OutputsView = class {
   static render() {
     return `
@@ -23457,6 +23867,9 @@ var OutputsView = class {
 };
 
 // src/features/streaming/streamView.js
+init_liveStore();
+init_appStore();
+init_eventBus();
 var StreamView = class {
   static render() {
     const { church } = appStore.getState();
@@ -23676,6 +24089,7 @@ var StreamView = class {
 };
 
 // src/features/analytics/analyticsView.js
+init_appStore();
 var AnalyticsView = class {
   static render() {
     const { church } = appStore.getState();
@@ -23821,6 +24235,7 @@ var AnalyticsView = class {
 };
 
 // src/features/marketplace/marketplaceView.js
+init_eventBus();
 var MARKETPLACE_PACKS = [
   {
     id: "pack_1",
@@ -23930,6 +24345,8 @@ var MarketplaceView = class {
 };
 
 // src/features/church/churchView.js
+init_appStore();
+init_eventBus();
 var ChurchView = class {
   static render() {
     const { church } = appStore.getState();
@@ -24139,6 +24556,10 @@ var ChurchView = class {
 };
 
 // src/features/settings/settingsView.js
+init_appStore();
+init_aiStore();
+init_db();
+init_eventBus();
 var SettingsView = class {
   static render() {
     const { church, currentUser, offlineMode } = appStore.getState();
@@ -24960,6 +25381,9 @@ var SettingsView = class {
 };
 
 // src/features/remote/remoteView.js
+init_liveStore();
+init_appStore();
+init_eventBus();
 var RemoteView = class {
   static render() {
     const liveState = liveStore2.getState();
@@ -25125,6 +25549,12 @@ var RemoteView = class {
 };
 
 // src/features/studio/studioView.js
+init_liveStore();
+init_bibleStore();
+init_appStore();
+init_aiStore();
+init_eventBus();
+init_latencyTelemetry();
 var StudioView = class _StudioView {
   static activeCategory = "all";
   // 'all' | 'cameras' | 'scriptures' | 'worship' | 'slides' | 'media' | 'titles' | 'ai'
@@ -31227,6 +31657,9 @@ Error: ${err.message}`;
 };
 
 // src/features/auth/authView.js
+init_appStore();
+init_schema();
+init_eventBus();
 var AuthView = class {
   static renderOnboarding() {
     return `
@@ -31771,6 +32204,7 @@ var AppRouter = class _AppRouter {
 };
 
 // src/core/errors.js
+init_eventBus();
 var SafeBoundary = class {
   static runSafe(operationName, fn, fallback = null) {
     try {
@@ -31814,6 +32248,12 @@ async function bootstrap() {
     console.log("[KERYX DB] Relational storage ready (Bibles, Songs, Outputs, Services).");
   } catch (err) {
     console.warn("[KERYX DB] Storage initialized with warnings:", err);
+  }
+  try {
+    const { initControlClient: initControlClient2 } = await Promise.resolve().then(() => (init_controlClient(), controlClient_exports));
+    await initControlClient2();
+  } catch (err) {
+    console.warn("[KERYX API] Control API console unavailable:", err);
   }
   console.log("[KERYX] System operational. Control room online.");
 }

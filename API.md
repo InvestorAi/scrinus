@@ -1,6 +1,6 @@
 # KERYX API & Automation Specification
 
-> **Implementation status (2026-12-03):** this document is the **design specification** for KERYX's automation interface. The shipped local server (`server.js`) currently serves the application and media files only — **the HTTP endpoints below are not yet implemented**, so Stream Deck / OBS / companion-app control over HTTP does not work in the current release. In-app automation today runs on KERYX's internal event bus. This specification is the contract the implementation will be built against.
+> **Implementation status (implemented 2026-12-03):** the HTTP API below is **live** in the broadcast server. Architecture: the application state lives in the operator's browser, so the server acts as a relay — the running KERYX app (the "console") holds a server-sent-events channel to the server, API calls are forwarded to it, and its answers return to the caller. Every response therefore reflects the console's real live state. When no console is connected, control calls fail honestly with `503 console_offline` instead of pretending to succeed, and `GET /api/v1/live/status` serves the console's latest pushed state. The events in section 2 are delivered over `GET /api/v1/events` (SSE).
 
 KERYX exposes an event-driven automation interface for external hardware, companion mobile apps, stream switchers (Stream Deck, Companion, OBS), and church management systems.
 
