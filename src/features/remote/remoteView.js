@@ -12,6 +12,7 @@ import { qrSvg } from '../../core/qrcode.js';
 import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { esc } from '../../core/html.js';
+import { MeetingSettings } from './meetingSettings.js';
 
 export class RemoteView {
   static render() {
@@ -146,8 +147,19 @@ export class RemoteView {
                 </div>
               </div>
               <div class="qr-instructions">
-                <strong>Meetings — small-group video on your church network</strong>
-                <p id="mt-status">Create a meeting and people on the church Wi-Fi can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
+                <strong>Meetings — small-group video, on this network or over the internet</strong>
+                <p id="mt-status">Create a meeting and people can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
+                <div id="mt-location" style="margin:8px 0">
+                  <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
+                    <input type="radio" name="mt-loc" id="mt-loc-local" checked />
+                    This network (local) — guests on the church Wi-Fi
+                  </label>
+                  <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
+                    <input type="radio" name="mt-loc" id="mt-loc-internet" />
+                    Internet (public server) — guests join from anywhere
+                  </label>
+                  <p id="mt-loc-hint" style="margin:4px 0"><small></small></p>
+                </div>
                 <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px">
                   <input type="checkbox" id="mt-lobby" />
                   Waiting room — guests wait until you admit them
@@ -178,7 +190,7 @@ export class RemoteView {
                   <strong>Meeting chat</strong> <small>(live here; people reply from the meeting page)</small>
                   <div id="mt-chat-log" style="max-height:180px;overflow-y:auto;margin-top:8px;font-size:13.5px;line-height:1.55"></div>
                 </div>
-                <p style="margin-top:10px"><small>Meetings run through your local KERYX server on the church network — small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
+                <p style="margin-top:10px"><small>Meetings run through a KERYX server — this computer's, for people on the church network, or your public server (set in Settings → Streaming), for guests joining from anywhere with the link or QR. Small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
               </div>
             </div>
 
@@ -368,13 +380,18 @@ export class RemoteView {
       }
     });
 
-    // --- Meetings (2026-12-03; v2 the same day) ---
-    // Rooms are created by the local broadcast server (server.js) and live
-    // on the church LAN. On any other host the create request fails and
-    // the panel says so plainly, exactly like Phone Companion above. v2:
-    // waiting room with admit/deny, lock, mute-all, remove, polls and a
-    // live (read-only) chat feed — all enforced by the server; the host
-    // token this panel holds IS the host authority.
+    // --- Meetings (2026-12-03; v2 the same day; internet meetings later) ---
+    // Rooms are created by a KERYX server (server.js). In local mode that
+    // is the broadcast server serving this console, and room events arrive
+    // over its console channel. In internet mode the room lives on the
+    // operator's PUBLIC server (Settings → Streaming → Public Meetings
+    // Server URL): every call goes to that base URL and events arrive on
+    // the room's host stream, because this console has no console channel
+    // there. On a host with no KERYX server at all the create request
+    // fails and the panel says so plainly, exactly like Phone Companion
+    // above. v2: waiting room with admit/deny, lock, mute-all, remove,
+    // polls and a live (read-only) chat feed — all enforced by the
+    // server; the host token this panel holds IS the host authority.
     const { church: mtChurch } = appStore.getState();
     const mtStatus = container.querySelector('#mt-status');
     const mtQrBox = container.querySelector('#mt-qr-box');
@@ -383,9 +400,38 @@ export class RemoteView {
     let mtSession = null;
     let mtLocked = false;
     let mtPoll = null;
+    let mtBase = '';          // '' = the server serving this console; otherwise the public base URL
+    let mtHostStream = null;  // EventSource for internet-mode room events
+
+    const mtApi = (path) => `${mtBase}${path}`;
+
+    const closeMeetingHostStream = () => {
+      if (mtHostStream) {
+        try { mtHostStream.close(); } catch (e) { /* already closed */ }
+        mtHostStream = null;
+      }
+    };
+
+    const openMeetingHostStream = () => {
+      closeMeetingHostStream();
+      if (!mtSession || !mtBase) return; // local mode hears events via the console channel
+      const stream = new EventSource(mtApi(`/api/v1/meetings/host-stream?code=${encodeURIComponent(mtSession.code)}&host_token=${encodeURIComponent(mtSession.host_token)}`));
+      mtHostStream = stream;
+      stream.addEventListener('meeting', (event) => {
+        try {
+          handleMeetingEvent(JSON.parse(event.data));
+        } catch (e) {
+          /* malformed meeting event — ignore */
+        }
+      });
+      stream.addEventListener('ready', () => refreshMeetingParticipants());
+      // No error handler: EventSource retries on its own, and the
+      // participants refresh (on events and after every action) keeps the
+      // panel honest if the stream drops for good.
+    };
 
     const mtHostPost = async (path, extra = {}) => {
-      const res = await fetch(path, {
+      const res = await fetch(mtApi(path), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: mtSession.code, host_token: mtSession.host_token, ...extra })
@@ -394,6 +440,18 @@ export class RemoteView {
       if (!res.ok) throw new Error(data.message || data.error || 'request_failed');
       return data;
     };
+
+    // Meeting location choice: internet stays disabled until a public
+    // meetings server is saved in Settings.
+    const mtLocInternet = container.querySelector('#mt-loc-internet');
+    const mtLocHint = container.querySelector('#mt-loc-hint');
+    const mtPublicUrl = MeetingSettings.getPublicUrl();
+    if (mtLocInternet && !mtPublicUrl) {
+      mtLocInternet.disabled = true;
+      if (mtLocHint) mtLocHint.innerHTML = '<small>Internet meetings need a public meetings server — set one in Settings → Streaming → Meetings over the Internet.</small>';
+    } else if (mtLocHint && mtPublicUrl) {
+      mtLocHint.innerHTML = `<small>Internet meetings will run on <strong>${esc(mtPublicUrl)}</strong> — the join link and QR point there.</small>`;
+    }
 
     const renderMeetingParticipants = (participants) => {
       if (!mtList) return;
@@ -518,7 +576,8 @@ export class RemoteView {
       const line = document.createElement('div');
       const time = new Date(message.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       if (message.kind === 'file' && message.file) {
-        line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> — shared a file: <a href="${esc(message.file.url)}" target="_blank" rel="noopener">${esc(message.file.name)}</a>`;
+        const fileUrl = message.file.url && message.file.url.startsWith('/') ? mtApi(message.file.url) : message.file.url;
+        line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> — shared a file: <a href="${esc(fileUrl)}" target="_blank" rel="noopener">${esc(message.file.name)}</a>`;
       } else {
         line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> — ${esc(message.text || '')}`;
       }
@@ -527,7 +586,9 @@ export class RemoteView {
     };
 
     const resetMeetingPanel = (statusText) => {
+      closeMeetingHostStream();
       mtSession = null;
+      mtBase = '';
       mtLocked = false;
       mtPoll = null;
       const endBtn = container.querySelector('#mt-end');
@@ -548,7 +609,7 @@ export class RemoteView {
     const refreshMeetingParticipants = async () => {
       if (!mtSession) return;
       try {
-        const res = await fetch(`/api/v1/meetings/participants?code=${mtSession.code}&host_token=${mtSession.host_token}`);
+        const res = await fetch(mtApi(`/api/v1/meetings/participants?code=${mtSession.code}&host_token=${mtSession.host_token}`));
         if (!res.ok) throw new Error('gone');
         const data = await res.json();
         renderMeetingParticipants(data.participants || []);
@@ -565,10 +626,16 @@ export class RemoteView {
     };
 
     container.querySelector('#mt-create')?.addEventListener('click', async () => {
+      const internet = !!container.querySelector('#mt-loc-internet')?.checked;
+      mtBase = internet ? MeetingSettings.getPublicUrl() : '';
+      if (internet && !mtBase) {
+        if (mtStatus) mtStatus.textContent = 'Internet meetings need a public meetings server — set one in Settings → Streaming → Meetings over the Internet first.';
+        return;
+      }
       if (mtStatus) mtStatus.textContent = 'Creating the meeting room…';
       try {
         const lobby = !!container.querySelector('#mt-lobby')?.checked;
-        const res = await fetch('/api/v1/meetings/create', {
+        const res = await fetch(mtApi('/api/v1/meetings/create'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name: `${mtChurch.name} Meeting`, lobby })
@@ -578,7 +645,10 @@ export class RemoteView {
         mtLocked = false;
         mtPoll = null;
         renderMeetingPoll();
-        const joinUrl = `${location.origin}${mtSession.meeting_path}`;
+        // The join link + QR are built from the base the room was created
+        // on — the public server for internet meetings, never from this
+        // console's own address.
+        const joinUrl = `${mtBase || location.origin}${mtSession.meeting_path}`;
         if (mtQrBox) {
           mtQrBox.innerHTML = qrSvg(joinUrl, { moduleSize: 5 });
           mtQrBox.style.background = '#fff';
@@ -607,13 +677,17 @@ export class RemoteView {
         const chatLog = container.querySelector('#mt-chat-log');
         if (chatLog) chatLog.innerHTML = '';
         if (mtStatus) mtStatus.textContent = mtSession.lobby
-          ? 'Meeting is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves.'
-          : 'Meeting is open. People join by scanning the QR code or opening the link and typing the code. The room closes 2 hours after creation, or when the last person leaves.';
+          ? `${internet ? 'Internet meeting' : 'Meeting'} is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves.`
+          : `${internet ? 'Internet meeting' : 'Meeting'} is open. People join by scanning the QR code or opening the link${internet ? ' from anywhere, on their own connection' : ''}. The room closes 2 hours after creation, or when the last person leaves.`;
         renderMeetingParticipants([]);
         renderMeetingWaiting([]);
+        openMeetingHostStream();
         eventBus.emit('toast:notify', { type: 'success', title: 'Meeting Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
       } catch (err) {
-        if (mtStatus) mtStatus.textContent = 'Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address — meetings do not run on the public website demo.';
+        if (mtStatus) mtStatus.textContent = internet
+          ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the KERYX server there is running and reachable from the internet.`
+          : 'Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address — meetings do not run on the public website demo.';
+        mtBase = '';
       }
     });
 
@@ -679,7 +753,10 @@ export class RemoteView {
       }
     });
 
-    eventBus.on('meeting:companion', (message) => {
+    // One handler for room events, fed by the console channel in local
+    // mode (controlClient re-publishes as meeting:companion) and by the
+    // room's host stream in internet mode — same { event, payload } shape.
+    const handleMeetingEvent = (message) => {
       if (!message || !mtSession) return;
       const payload = message.payload || {};
       if (payload.code && payload.code !== mtSession.code) return;
@@ -723,7 +800,8 @@ export class RemoteView {
       if (message.event === 'meeting.ended') {
         resetMeetingPanel('This meeting has ended. Create a new one when you are ready.');
       }
-    });
+    };
+    eventBus.on('meeting:companion', handleMeetingEvent);
   }
 
   static refreshStatus(container) {

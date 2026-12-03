@@ -25028,6 +25028,58 @@ init_appStore();
 init_aiStore();
 init_db();
 init_eventBus();
+
+// src/features/remote/meetingSettings.js
+var PUBLIC_URL_KEY = "keryx.meetings.publicUrl";
+var TURN_URL_KEY = "keryx.turn.url";
+var TURN_USERNAME_KEY = "keryx.turn.username";
+var TURN_CREDENTIAL_KEY = "keryx.turn.credential";
+function read(key) {
+  try {
+    return (localStorage.getItem(key) || "").trim();
+  } catch (e) {
+    return "";
+  }
+}
+function write(key, value) {
+  try {
+    localStorage.setItem(key, (value || "").trim());
+  } catch (e) {
+  }
+}
+function normaliseBaseUrl(url) {
+  return (url || "").trim().replace(/\/+$/, "");
+}
+var MeetingSettings = class {
+  /** @returns {string} the public meetings server base URL ('' = unset) */
+  static getPublicUrl() {
+    return normaliseBaseUrl(read(PUBLIC_URL_KEY));
+  }
+  static setPublicUrl(url) {
+    write(PUBLIC_URL_KEY, normaliseBaseUrl(url));
+  }
+  static hasPublicUrl() {
+    return this.getPublicUrl().length > 0;
+  }
+  /** @returns {{url: string, username: string, credential: string}} */
+  static getTurn() {
+    return {
+      url: read(TURN_URL_KEY),
+      username: read(TURN_USERNAME_KEY),
+      credential: read(TURN_CREDENTIAL_KEY)
+    };
+  }
+  static setTurn({ url, username, credential } = {}) {
+    write(TURN_URL_KEY, url);
+    write(TURN_USERNAME_KEY, username);
+    write(TURN_CREDENTIAL_KEY, credential);
+  }
+  static hasTurn() {
+    return this.getTurn().url.length > 0;
+  }
+};
+
+// src/features/settings/settingsView.js
 var SettingsView = class {
   static render() {
     const { church, currentUser, offlineMode } = appStore.getState();
@@ -25542,6 +25594,49 @@ var SettingsView = class {
                 </div>
                 <button class="toggle-switch on"><i></i></button>
               </div>
+
+              <!-- Meetings over the Internet -->
+              <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
+                      <span>\u{1F30D}</span> Meetings over the Internet
+                    </strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
+                      Meetings normally run on this computer's KERYX server, for people on the church network. To let guests join from anywhere, run a KERYX server at a public internet address (for example on a free-tier host) and put its address here \u2014 the Meetings panel can then hold the meeting on that server instead, and anyone with the link or QR code can join from their own connection.
+                    </small>
+                  </div>
+                  <span id="meetings-net-status-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? "online" : "standby"}">
+                    ${MeetingSettings.hasPublicUrl() ? "\u25CF Internet Meetings On" : "\u25CB Local Meetings Only"}
+                  </span>
+                </div>
+
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">Public Meetings Server URL
+                    <input type="text" id="set-meetings-public-url" value="${MeetingSettings.getPublicUrl()}" placeholder="e.g. https://meet.yourchurch.org \u2014 leave empty to disable internet meetings" style="margin-top:6px;" />
+                  </label>
+                  <label style="grid-column: span 2;">TURN Server URL (optional)
+                    <input type="text" id="set-turn-url" value="${MeetingSettings.getTurn().url}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
+                  </label>
+                  <label>TURN Username (optional)
+                    <input type="text" id="set-turn-username" value="${MeetingSettings.getTurn().username}" placeholder="TURN account username" style="margin-top:6px;" />
+                  </label>
+                  <label>TURN Credential (optional)
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="set-turn-credential" value="${MeetingSettings.getTurn().credential}" placeholder="TURN account credential" style="flex:1;" />
+                      <button class="secondary-button" id="btn-toggle-turn-cred-vis" type="button">Show</button>
+                    </div>
+                  </label>
+                </div>
+
+                <div style="margin-top:14px;">
+                  <button class="primary-button" id="btn-save-meeting-net" type="button">Save Meeting Network Settings</button>
+                </div>
+
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
+                  How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks \u2014 some offices, hotels and mobile carriers \u2014 no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by KERYX, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not \u2014 that is the honest limit of a free setup. The public server address and TURN details are saved in this browser only; the TURN details apply to meetings joined from this device.
+                </p>
+              </div>
             </div>
 
             <!-- 10. USERS & RBAC TAB -->
@@ -25762,6 +25857,15 @@ var SettingsView = class {
       if (groqKey !== void 0) {
         TranscriptionSettings.setApiKey(groqKey);
       }
+      const meetingsPublicUrl = container.querySelector("#set-meetings-public-url")?.value;
+      if (meetingsPublicUrl !== void 0) {
+        MeetingSettings.setPublicUrl(meetingsPublicUrl);
+        MeetingSettings.setTurn({
+          url: container.querySelector("#set-turn-url")?.value || "",
+          username: container.querySelector("#set-turn-username")?.value || "",
+          credential: container.querySelector("#set-turn-credential")?.value || ""
+        });
+      }
       const current = appStore.getState().church;
       const updatedChurch = {
         ...current,
@@ -25844,6 +25948,37 @@ var SettingsView = class {
         type: key ? "success" : "info",
         title: key ? "Groq Key Saved \u2713" : "Groq Key Cleared",
         message: key ? "Groq Whisper will be used whenever it is selected as the transcription provider." : "No Groq key is saved. Groq transcription will ask for a key before it can start."
+      });
+    });
+    const turnCredInput = container.querySelector("#set-turn-credential");
+    const turnCredVisBtn = container.querySelector("#btn-toggle-turn-cred-vis");
+    const meetingNetSaveBtn = container.querySelector("#btn-save-meeting-net");
+    const meetingNetPill = container.querySelector("#meetings-net-status-pill");
+    turnCredVisBtn?.addEventListener("click", () => {
+      if (turnCredInput.type === "password") {
+        turnCredInput.type = "text";
+        turnCredVisBtn.textContent = "Hide";
+      } else {
+        turnCredInput.type = "password";
+        turnCredVisBtn.textContent = "Show";
+      }
+    });
+    meetingNetSaveBtn?.addEventListener("click", () => {
+      MeetingSettings.setPublicUrl(container.querySelector("#set-meetings-public-url")?.value || "");
+      MeetingSettings.setTurn({
+        url: container.querySelector("#set-turn-url")?.value || "",
+        username: container.querySelector("#set-turn-username")?.value || "",
+        credential: turnCredInput?.value || ""
+      });
+      const on = MeetingSettings.hasPublicUrl();
+      if (meetingNetPill) {
+        meetingNetPill.className = `status-pill ${on ? "online" : "standby"}`;
+        meetingNetPill.textContent = on ? "\u25CF Internet Meetings On" : "\u25CB Local Meetings Only";
+      }
+      eventBus.emit("toast:notify", {
+        type: "success",
+        title: "Meeting Network Settings Saved \u2713",
+        message: on ? "The Meetings panel can now hold meetings on your public server, so guests can join from anywhere." : "Internet meetings are off. Meetings run on this network only."
       });
     });
     container.querySelector("#set-btn-export-backup")?.addEventListener("click", async () => {
@@ -26399,8 +26534,19 @@ var RemoteView = class {
                 </div>
               </div>
               <div class="qr-instructions">
-                <strong>Meetings \u2014 small-group video on your church network</strong>
-                <p id="mt-status">Create a meeting and people on the church Wi-Fi can join from any phone or laptop with the code or QR \u2014 no app install and no account. They appear here as they join.</p>
+                <strong>Meetings \u2014 small-group video, on this network or over the internet</strong>
+                <p id="mt-status">Create a meeting and people can join from any phone or laptop with the code or QR \u2014 no app install and no account. They appear here as they join.</p>
+                <div id="mt-location" style="margin:8px 0">
+                  <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
+                    <input type="radio" name="mt-loc" id="mt-loc-local" checked />
+                    This network (local) \u2014 guests on the church Wi-Fi
+                  </label>
+                  <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
+                    <input type="radio" name="mt-loc" id="mt-loc-internet" />
+                    Internet (public server) \u2014 guests join from anywhere
+                  </label>
+                  <p id="mt-loc-hint" style="margin:4px 0"><small></small></p>
+                </div>
                 <label style="display:flex;gap:8px;align-items:center;margin:8px 0;font-size:14px">
                   <input type="checkbox" id="mt-lobby" />
                   Waiting room \u2014 guests wait until you admit them
@@ -26431,7 +26577,7 @@ var RemoteView = class {
                   <strong>Meeting chat</strong> <small>(live here; people reply from the meeting page)</small>
                   <div id="mt-chat-log" style="max-height:180px;overflow-y:auto;margin-top:8px;font-size:13.5px;line-height:1.55"></div>
                 </div>
-                <p style="margin-top:10px"><small>Meetings run through your local KERYX server on the church network \u2014 small groups (about 2\u20136 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
+                <p style="margin-top:10px"><small>Meetings run through a KERYX server \u2014 this computer's, for people on the church network, or your public server (set in Settings \u2192 Streaming), for guests joining from anywhere with the link or QR. Small groups (about 2\u20136 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
               </div>
             </div>
 
@@ -26601,8 +26747,33 @@ var RemoteView = class {
     let mtSession = null;
     let mtLocked = false;
     let mtPoll = null;
+    let mtBase = "";
+    let mtHostStream = null;
+    const mtApi = (path) => `${mtBase}${path}`;
+    const closeMeetingHostStream = () => {
+      if (mtHostStream) {
+        try {
+          mtHostStream.close();
+        } catch (e) {
+        }
+        mtHostStream = null;
+      }
+    };
+    const openMeetingHostStream = () => {
+      closeMeetingHostStream();
+      if (!mtSession || !mtBase) return;
+      const stream = new EventSource(mtApi(`/api/v1/meetings/host-stream?code=${encodeURIComponent(mtSession.code)}&host_token=${encodeURIComponent(mtSession.host_token)}`));
+      mtHostStream = stream;
+      stream.addEventListener("meeting", (event) => {
+        try {
+          handleMeetingEvent(JSON.parse(event.data));
+        } catch (e) {
+        }
+      });
+      stream.addEventListener("ready", () => refreshMeetingParticipants());
+    };
     const mtHostPost = async (path, extra = {}) => {
-      const res = await fetch(path, {
+      const res = await fetch(mtApi(path), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: mtSession.code, host_token: mtSession.host_token, ...extra })
@@ -26611,6 +26782,15 @@ var RemoteView = class {
       if (!res.ok) throw new Error(data.message || data.error || "request_failed");
       return data;
     };
+    const mtLocInternet = container.querySelector("#mt-loc-internet");
+    const mtLocHint = container.querySelector("#mt-loc-hint");
+    const mtPublicUrl = MeetingSettings.getPublicUrl();
+    if (mtLocInternet && !mtPublicUrl) {
+      mtLocInternet.disabled = true;
+      if (mtLocHint) mtLocHint.innerHTML = "<small>Internet meetings need a public meetings server \u2014 set one in Settings \u2192 Streaming \u2192 Meetings over the Internet.</small>";
+    } else if (mtLocHint && mtPublicUrl) {
+      mtLocHint.innerHTML = `<small>Internet meetings will run on <strong>${esc(mtPublicUrl)}</strong> \u2014 the join link and QR point there.</small>`;
+    }
     const renderMeetingParticipants = (participants) => {
       if (!mtList) return;
       mtList.innerHTML = "";
@@ -26731,7 +26911,8 @@ var RemoteView = class {
       const line = document.createElement("div");
       const time = new Date(message.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       if (message.kind === "file" && message.file) {
-        line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> \u2014 shared a file: <a href="${esc(message.file.url)}" target="_blank" rel="noopener">${esc(message.file.name)}</a>`;
+        const fileUrl = message.file.url && message.file.url.startsWith("/") ? mtApi(message.file.url) : message.file.url;
+        line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> \u2014 shared a file: <a href="${esc(fileUrl)}" target="_blank" rel="noopener">${esc(message.file.name)}</a>`;
       } else {
         line.innerHTML = `<strong>${esc(message.name)}</strong> <small>${time}</small> \u2014 ${esc(message.text || "")}`;
       }
@@ -26739,7 +26920,9 @@ var RemoteView = class {
       log.scrollTop = log.scrollHeight;
     };
     const resetMeetingPanel = (statusText) => {
+      closeMeetingHostStream();
       mtSession = null;
+      mtBase = "";
       mtLocked = false;
       mtPoll = null;
       const endBtn = container.querySelector("#mt-end");
@@ -26759,7 +26942,7 @@ var RemoteView = class {
     const refreshMeetingParticipants = async () => {
       if (!mtSession) return;
       try {
-        const res = await fetch(`/api/v1/meetings/participants?code=${mtSession.code}&host_token=${mtSession.host_token}`);
+        const res = await fetch(mtApi(`/api/v1/meetings/participants?code=${mtSession.code}&host_token=${mtSession.host_token}`));
         if (!res.ok) throw new Error("gone");
         const data = await res.json();
         renderMeetingParticipants(data.participants || []);
@@ -26778,10 +26961,16 @@ var RemoteView = class {
       }
     };
     container.querySelector("#mt-create")?.addEventListener("click", async () => {
+      const internet = !!container.querySelector("#mt-loc-internet")?.checked;
+      mtBase = internet ? MeetingSettings.getPublicUrl() : "";
+      if (internet && !mtBase) {
+        if (mtStatus) mtStatus.textContent = "Internet meetings need a public meetings server \u2014 set one in Settings \u2192 Streaming \u2192 Meetings over the Internet first.";
+        return;
+      }
       if (mtStatus) mtStatus.textContent = "Creating the meeting room\u2026";
       try {
         const lobby = !!container.querySelector("#mt-lobby")?.checked;
-        const res = await fetch("/api/v1/meetings/create", {
+        const res = await fetch(mtApi("/api/v1/meetings/create"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ name: `${mtChurch.name} Meeting`, lobby })
@@ -26791,7 +26980,7 @@ var RemoteView = class {
         mtLocked = false;
         mtPoll = null;
         renderMeetingPoll();
-        const joinUrl = `${location.origin}${mtSession.meeting_path}`;
+        const joinUrl = `${mtBase || location.origin}${mtSession.meeting_path}`;
         if (mtQrBox) {
           mtQrBox.innerHTML = qrSvg(joinUrl, { moduleSize: 5 });
           mtQrBox.style.background = "#fff";
@@ -26819,12 +27008,14 @@ var RemoteView = class {
         if (chatBox) chatBox.style.display = "block";
         const chatLog = container.querySelector("#mt-chat-log");
         if (chatLog) chatLog.innerHTML = "";
-        if (mtStatus) mtStatus.textContent = mtSession.lobby ? "Meeting is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves." : "Meeting is open. People join by scanning the QR code or opening the link and typing the code. The room closes 2 hours after creation, or when the last person leaves.";
+        if (mtStatus) mtStatus.textContent = mtSession.lobby ? `${internet ? "Internet meeting" : "Meeting"} is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves.` : `${internet ? "Internet meeting" : "Meeting"} is open. People join by scanning the QR code or opening the link${internet ? " from anywhere, on their own connection" : ""}. The room closes 2 hours after creation, or when the last person leaves.`;
         renderMeetingParticipants([]);
         renderMeetingWaiting([]);
+        openMeetingHostStream();
         eventBus.emit("toast:notify", { type: "success", title: "Meeting Created", message: `Meeting code ${mtSession.code} is open for people to join.` });
       } catch (err) {
-        if (mtStatus) mtStatus.textContent = "Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address \u2014 meetings do not run on the public website demo.";
+        if (mtStatus) mtStatus.textContent = internet ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings \u2192 Streaming, and that the KERYX server there is running and reachable from the internet.` : "Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address \u2014 meetings do not run on the public website demo.";
+        mtBase = "";
       }
     });
     container.querySelector("#mt-end")?.addEventListener("click", async () => {
@@ -26885,7 +27076,7 @@ var RemoteView = class {
         eventBus.emit("toast:notify", { type: "danger", title: "Close Poll Failed", message: err.message });
       }
     });
-    eventBus.on("meeting:companion", (message) => {
+    const handleMeetingEvent = (message) => {
       if (!message || !mtSession) return;
       const payload = message.payload || {};
       if (payload.code && payload.code !== mtSession.code) return;
@@ -26929,7 +27120,8 @@ var RemoteView = class {
       if (message.event === "meeting.ended") {
         resetMeetingPanel("This meeting has ended. Create a new one when you are ready.");
       }
-    });
+    };
+    eventBus.on("meeting:companion", handleMeetingEvent);
   }
   static refreshStatus(container) {
     const liveState = liveStore2.getState();

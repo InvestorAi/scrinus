@@ -10,6 +10,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { GeminiClient } from '../ai/geminiClient.js';
 import { TranscriptionSettings } from '../ai/groqTranscriber.js';
+import { MeetingSettings } from '../remote/meetingSettings.js';
 
 export class SettingsView {
   static render() {
@@ -526,6 +527,49 @@ export class SettingsView {
                 </div>
                 <button class="toggle-switch on"><i></i></button>
               </div>
+
+              <!-- Meetings over the Internet -->
+              <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
+                      <span>🌍</span> Meetings over the Internet
+                    </strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
+                      Meetings normally run on this computer's KERYX server, for people on the church network. To let guests join from anywhere, run a KERYX server at a public internet address (for example on a free-tier host) and put its address here — the Meetings panel can then hold the meeting on that server instead, and anyone with the link or QR code can join from their own connection.
+                    </small>
+                  </div>
+                  <span id="meetings-net-status-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? 'online' : 'standby'}">
+                    ${MeetingSettings.hasPublicUrl() ? '● Internet Meetings On' : '○ Local Meetings Only'}
+                  </span>
+                </div>
+
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">Public Meetings Server URL
+                    <input type="text" id="set-meetings-public-url" value="${MeetingSettings.getPublicUrl()}" placeholder="e.g. https://meet.yourchurch.org — leave empty to disable internet meetings" style="margin-top:6px;" />
+                  </label>
+                  <label style="grid-column: span 2;">TURN Server URL (optional)
+                    <input type="text" id="set-turn-url" value="${MeetingSettings.getTurn().url}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
+                  </label>
+                  <label>TURN Username (optional)
+                    <input type="text" id="set-turn-username" value="${MeetingSettings.getTurn().username}" placeholder="TURN account username" style="margin-top:6px;" />
+                  </label>
+                  <label>TURN Credential (optional)
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="set-turn-credential" value="${MeetingSettings.getTurn().credential}" placeholder="TURN account credential" style="flex:1;" />
+                      <button class="secondary-button" id="btn-toggle-turn-cred-vis" type="button">Show</button>
+                    </div>
+                  </label>
+                </div>
+
+                <div style="margin-top:14px;">
+                  <button class="primary-button" id="btn-save-meeting-net" type="button">Save Meeting Network Settings</button>
+                </div>
+
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
+                  How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by KERYX, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not — that is the honest limit of a free setup. The public server address and TURN details are saved in this browser only; the TURN details apply to meetings joined from this device.
+                </p>
+              </div>
             </div>
 
             <!-- 10. USERS & RBAC TAB -->
@@ -762,6 +806,17 @@ export class SettingsView {
         TranscriptionSettings.setApiKey(groqKey);
       }
 
+      // Meeting network settings (public meetings server + optional TURN)
+      const meetingsPublicUrl = container.querySelector('#set-meetings-public-url')?.value;
+      if (meetingsPublicUrl !== undefined) {
+        MeetingSettings.setPublicUrl(meetingsPublicUrl);
+        MeetingSettings.setTurn({
+          url: container.querySelector('#set-turn-url')?.value || '',
+          username: container.querySelector('#set-turn-username')?.value || '',
+          credential: container.querySelector('#set-turn-credential')?.value || ''
+        });
+      }
+
       const current = appStore.getState().church;
       const updatedChurch = {
         ...current,
@@ -855,6 +910,43 @@ export class SettingsView {
         message: key
           ? 'Groq Whisper will be used whenever it is selected as the transcription provider.'
           : 'No Groq key is saved. Groq transcription will ask for a key before it can start.'
+      });
+    });
+
+    // Meeting network settings: dedicated save + TURN credential visibility
+    const turnCredInput = container.querySelector('#set-turn-credential');
+    const turnCredVisBtn = container.querySelector('#btn-toggle-turn-cred-vis');
+    const meetingNetSaveBtn = container.querySelector('#btn-save-meeting-net');
+    const meetingNetPill = container.querySelector('#meetings-net-status-pill');
+
+    turnCredVisBtn?.addEventListener('click', () => {
+      if (turnCredInput.type === 'password') {
+        turnCredInput.type = 'text';
+        turnCredVisBtn.textContent = 'Hide';
+      } else {
+        turnCredInput.type = 'password';
+        turnCredVisBtn.textContent = 'Show';
+      }
+    });
+
+    meetingNetSaveBtn?.addEventListener('click', () => {
+      MeetingSettings.setPublicUrl(container.querySelector('#set-meetings-public-url')?.value || '');
+      MeetingSettings.setTurn({
+        url: container.querySelector('#set-turn-url')?.value || '',
+        username: container.querySelector('#set-turn-username')?.value || '',
+        credential: turnCredInput?.value || ''
+      });
+      const on = MeetingSettings.hasPublicUrl();
+      if (meetingNetPill) {
+        meetingNetPill.className = `status-pill ${on ? 'online' : 'standby'}`;
+        meetingNetPill.textContent = on ? '● Internet Meetings On' : '○ Local Meetings Only';
+      }
+      eventBus.emit('toast:notify', {
+        type: 'success',
+        title: 'Meeting Network Settings Saved ✓',
+        message: on
+          ? 'The Meetings panel can now hold meetings on your public server, so guests can join from anywhere.'
+          : 'Internet meetings are off. Meetings run on this network only.'
       });
     });
 
