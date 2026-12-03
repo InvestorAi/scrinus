@@ -58,6 +58,55 @@ function postH(pathname, body, headers = {}) {
   });
 }
 
+// Minimal SSE consumer for the meeting signaling protocol test: collects
+// parsed events and lets a check wait for one matching a predicate.
+function openSse(pathname) {
+  const events = [];
+  const waiters = [];
+  let buffer = '';
+  const req = http.get({ host: '127.0.0.1', port: PORT, path: pathname, setHost: true }, (res) => {
+    res.setEncoding('utf8');
+    res.on('data', (chunk) => {
+      buffer += chunk;
+      let idx;
+      while ((idx = buffer.indexOf('\n\n')) >= 0) {
+        const raw = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+        if (raw.startsWith(':')) continue; // heartbeat comment
+        let event = 'message';
+        let data = '';
+        for (const line of raw.split('\n')) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          else if (line.startsWith('data:')) data += line.slice(5).trim();
+        }
+        let parsed = null;
+        try { parsed = JSON.parse(data); } catch { /* keep null */ }
+        const entry = { event, data: parsed };
+        events.push(entry);
+        for (let i = waiters.length - 1; i >= 0; i--) {
+          if (waiters[i].pred(entry)) {
+            const w = waiters.splice(i, 1)[0];
+            w.resolve(entry);
+          }
+        }
+      }
+    });
+  });
+  req.on('error', () => {});
+  return {
+    events,
+    waitFor(pred, ms = 4000) {
+      const hit = events.find(pred);
+      if (hit) return Promise.resolve(hit);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('sse waitFor timeout')), ms);
+        waiters.push({ pred, resolve: (e) => { clearTimeout(timer); resolve(e); } });
+      });
+    },
+    close() { req.destroy(); },
+  };
+}
+
 const checks = [];
 function check(name, ok, detail = '') {
   checks.push({ name, ok, detail });
@@ -166,6 +215,100 @@ try {
 
   const frameLive = await post('/api/v1/phone/frame-live', JSON.stringify({ code: pairJson.code, token: pairJson.token }));
   check('current frame can be saved as media', frameLive.status === 201, `got ${frameLive.status}`);
+
+  // --- Meetings (two fake peers over HTTP/SSE) ---
+  const mtCreate = await post('/api/v1/meetings/create', JSON.stringify({ name: 'Smoke Meeting' }));
+  let mt = {};
+  try { mt = JSON.parse(mtCreate.body); } catch (e) { /* handled below */ }
+  check('meeting create issues a code + host token', mtCreate.status === 201 && /^[A-Z0-9]{6}$/.test(mt.code || '') && !!mt.host_token, `got ${mtCreate.status}`);
+
+  const mtPage = await get(`/meeting/${mt.code}`);
+  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('KERYX Meeting'), `got ${mtPage.status}`);
+
+  const mtJoinUnknown = await post('/api/v1/meetings/join', JSON.stringify({ code: 'ZZZZZZ', peer_name: 'Nobody' }));
+  check('joining an unknown meeting is a 404', mtJoinUnknown.status === 404, `got ${mtJoinUnknown.status}`);
+
+  const mtBadHost = await get(`/api/v1/meetings/participants?code=${mt.code}&host_token=wrong`);
+  check('participant list with a bad host token is a 401', mtBadHost.status === 401, `got ${mtBadHost.status}`);
+
+  const joinA = await post('/api/v1/meetings/join', JSON.stringify({ code: mt.code, peer_name: 'Peer A' }));
+  let a = {};
+  try { a = JSON.parse(joinA.body); } catch (e) { /* handled below */ }
+  check('peer A joins and gets an id + token', joinA.status === 200 && !!a.peer_id && !!a.token && Array.isArray(a.peers) && a.peers.length === 0, `got ${joinA.status}`);
+
+  // A's signaling stream opens BEFORE B joins, so A must see B arrive.
+  const sseA = openSse(`/api/v1/meetings/stream?code=${mt.code}&peer_id=${a.peer_id}&token=${a.token}`);
+  await sseA.waitFor((e) => e.event === 'ready');
+
+  const joinB = await post('/api/v1/meetings/join', JSON.stringify({ code: mt.code, peer_name: 'Peer B' }));
+  let b = {};
+  try { b = JSON.parse(joinB.body); } catch (e) { /* handled below */ }
+  check('peer B joins and is told about A', joinB.status === 200 && Array.isArray(b.peers) && b.peers.some((p) => p.peer_id === a.peer_id), `got ${joinB.status}`);
+
+  try {
+    const joined = await sseA.waitFor((e) => e.event === 'peer-joined' && e.data && e.data.peer_id === b.peer_id);
+    check('A is notified when B joins', joined.data.name === 'Peer B');
+  } catch (e) {
+    check('A is notified when B joins', false, e.message);
+  }
+
+  const sseB = openSse(`/api/v1/meetings/stream?code=${mt.code}&peer_id=${b.peer_id}&token=${b.token}`);
+  await sseB.waitFor((e) => e.event === 'ready');
+
+  const mtList = await get(`/api/v1/meetings/participants?code=${mt.code}&host_token=${mt.host_token}`);
+  let mtListJson = {};
+  try { mtListJson = JSON.parse(mtList.body); } catch (e) { /* handled below */ }
+  check('host can list both participants', mtList.status === 200 && Array.isArray(mtListJson.participants) && mtListJson.participants.length === 2, `got ${mtList.status}`);
+
+  // Signaling relay: A's offer must land at B addressed from A, intact.
+  const offer = { type: 'description', description: { type: 'offer', sdp: 'v=0 fake-offer-sdp' } };
+  const sigAB = await post('/api/v1/meetings/signal', JSON.stringify({ code: mt.code, peer_id: a.peer_id, token: a.token, to: b.peer_id, data: offer }));
+  check('A can signal B', sigAB.status === 200, `got ${sigAB.status}`);
+  try {
+    const got = await sseB.waitFor((e) => e.event === 'signal' && e.data && e.data.from === a.peer_id);
+    check('B receives A\'s offer, addressed from A', got.data.data.description.sdp === 'v=0 fake-offer-sdp');
+  } catch (e) {
+    check('B receives A\'s offer, addressed from A', false, e.message);
+  }
+
+  const answer = { type: 'description', description: { type: 'answer', sdp: 'v=0 fake-answer-sdp' } };
+  const sigBA = await post('/api/v1/meetings/signal', JSON.stringify({ code: mt.code, peer_id: b.peer_id, token: b.token, to: a.peer_id, data: answer }));
+  check('B can signal A back', sigBA.status === 200, `got ${sigBA.status}`);
+  try {
+    const got = await sseA.waitFor((e) => e.event === 'signal' && e.data && e.data.from === b.peer_id);
+    check('A receives B\'s answer, addressed from B', got.data.data.description.type === 'answer');
+  } catch (e) {
+    check('A receives B\'s answer, addressed from B', false, e.message);
+  }
+
+  const sigBadToken = await post('/api/v1/meetings/signal', JSON.stringify({ code: mt.code, peer_id: a.peer_id, token: 'wrong', to: b.peer_id, data: offer }));
+  check('signaling with a bad token is a 401', sigBadToken.status === 401, `got ${sigBadToken.status}`);
+
+  const sigGhost = await post('/api/v1/meetings/signal', JSON.stringify({ code: mt.code, peer_id: a.peer_id, token: a.token, to: 'peer_ghost', data: offer }));
+  check('signaling an unknown peer is a 404', sigGhost.status === 404, `got ${sigGhost.status}`);
+
+  const sigUnknownRoom = await post('/api/v1/meetings/signal', JSON.stringify({ code: 'ZZZZZZ', peer_id: a.peer_id, token: a.token, to: b.peer_id, data: offer }));
+  check('signaling in an unknown room is a 404', sigUnknownRoom.status === 404, `got ${sigUnknownRoom.status}`);
+
+  // B leaves explicitly: A must be told, and B's seat must be gone.
+  const leaveB = await post('/api/v1/meetings/leave', JSON.stringify({ code: mt.code, peer_id: b.peer_id, token: b.token }));
+  check('B can leave', leaveB.status === 200, `got ${leaveB.status}`);
+  try {
+    const left = await sseA.waitFor((e) => e.event === 'peer-left' && e.data && e.data.peer_id === b.peer_id);
+    check('A is notified when B leaves', left.data.name === 'Peer B');
+  } catch (e) {
+    check('A is notified when B leaves', false, e.message);
+  }
+  const sigAfterLeave = await post('/api/v1/meetings/signal', JSON.stringify({ code: mt.code, peer_id: a.peer_id, token: a.token, to: b.peer_id, data: offer }));
+  check('signaling a departed peer is a 404', sigAfterLeave.status === 404, `got ${sigAfterLeave.status}`);
+
+  const mtListAfter = await get(`/api/v1/meetings/participants?code=${mt.code}&host_token=${mt.host_token}`);
+  let mtListAfterJson = {};
+  try { mtListAfterJson = JSON.parse(mtListAfter.body); } catch (e) { /* handled below */ }
+  check('participant list shrinks after B leaves', mtListAfter.status === 200 && mtListAfterJson.participants.length === 1, `got ${mtListAfter.status}`);
+
+  sseB.close();
+  sseA.close();
 } finally {
   server.kill('SIGTERM');
 }
