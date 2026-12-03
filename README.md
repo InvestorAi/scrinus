@@ -36,6 +36,7 @@
 - **AI Church Brain & Semantic Knowledge Search (PRD §37 & §38)**: Private knowledge base answering natural questions (*"What did we teach about prayer?"*) with grounded answers and direct citations back to historical sermons and scriptures.
 - **AI Worship Song Detection (PRD §33)**: Scans live audio transcript and matches sung or spoken lyrics against the church song library with one-click staging.
 - **Mobile & Stage Web Remote Controller (PRD §72 & §16)**: High-contrast touch keypad for pastors on stage or roaming operators on iPhone, Android, or iPad over local Wi-Fi.
+- **Meetings (local server)**: Small-group video meetings on the church network — the operator creates a room in the Remote view, guests join from any phone or laptop with a code or QR scan, and video flows peer-to-peer (WebRTC mesh relayed by the local broadcast server). Built for small groups of about 2–6; not a cloud meeting service.
 - **Church Marketplace & Plugins**: Pre-installed and downloadable broadcast themes, 4K motion graphics, hymnals, and overlay bundles.
 
 ---
