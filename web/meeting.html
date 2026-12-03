@@ -92,7 +92,8 @@
 </head>
 <body>
   <div class="brand"><div class="brand-mark">K</div><h1>KERYX Meeting</h1></div>
-  <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span> on the church network. Video and voice travel directly between the people in the meeting — small groups (about 2–6) work best.</p>
+  <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span>. Video and voice travel directly between the people in the meeting where possible — small groups (about 2–6) work best.</p>
+  <p class="sub" id="netNote" style="margin-top:-10px"></p>
 
   <div class="rec-badge hidden" id="recBadge"><span class="rec-dot"></span><span id="recText">Recording</span></div>
   <div id="toast" class="hidden"></div>
@@ -220,6 +221,47 @@
 
   // The console can hand the host a "join as host" link: /meeting/<CODE>#h=<host token>.
   const HOST_TOKEN = (location.hash.match(/h=([a-f0-9]{16,})/) || [])[1] || null;
+
+  // Where did this page come from? A private/LAN address means the guest
+  // is on the same network as the host; anything else means they arrived
+  // over the internet. Say which, plainly, before they join.
+  (function noteNetwork() {
+    const host = location.hostname || '';
+    const isLocal = host === 'localhost' || host.endsWith('.local') ||
+      /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^\[?::1\]?$/.test(host);
+    $('netNote').textContent = isLocal
+      ? 'You are on the same network as the meeting host.'
+      : 'You are joining over the internet — your video travels directly between participants where possible.';
+  })();
+
+  // ICE servers: public STUN is built in, so connections work across the
+  // internet — STUN helps each side find a direct path to the other. The
+  // operator may also save their own TURN server in KERYX Settings
+  // (keryx.turn.* in this browser's local storage): TURN relays the media
+  // for strict networks where no direct path exists. Guests on their own
+  // devices use the STUN defaults.
+  const DEFAULT_STUN_SERVERS = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ];
+  function buildIceServers() {
+    const servers = [...DEFAULT_STUN_SERVERS];
+    try {
+      const turnUrl = (localStorage.getItem('keryx.turn.url') || '').trim();
+      if (turnUrl) {
+        const turn = { urls: turnUrl };
+        const turnUser = (localStorage.getItem('keryx.turn.username') || '').trim();
+        const turnCred = localStorage.getItem('keryx.turn.credential') || '';
+        if (turnUser) turn.username = turnUser;
+        if (turnCred) turn.credential = turnCred;
+        servers.push(turn);
+      }
+    } catch (e) { /* storage unavailable — STUN only */ }
+    return servers;
+  }
+  const ICE_SERVERS = buildIceServers();
 
   let myId = null;
   let myToken = null;
@@ -420,10 +462,11 @@
       }
       return entry;
     }
-    // No STUN/TURN servers: everyone is on the same church LAN, so WebRTC
-    // host candidates are enough and nothing media-related leaves the
-    // building. This is also why meetings are a local-network feature.
-    const pc = new RTCPeerConnection({ iceServers: [] });
+    // Public STUN servers by default (+ the operator's own TURN server
+    // when one is saved in Settings): on the church LAN the direct host
+    // candidates win; over the internet STUN finds a direct path for
+    // most home networks, and TURN relays the rest.
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const entry = {
       id: peerId,
       name: name || 'Guest',
