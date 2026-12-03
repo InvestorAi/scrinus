@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>KERYX Meeting</title>
+<style>
+  :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:18px 16px 40px; }
+  .brand { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .brand-mark { width:38px; height:38px; border-radius:11px; background:linear-gradient(135deg,var(--accent),var(--accent2)); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px; }
+  h1 { font-size:20px; letter-spacing:.02em; }
+  .sub { color:var(--muted); font-size:13.5px; line-height:1.5; margin:6px 0 18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+  .code-chip { display:inline-block; background:#1c1832; border:1px dashed #453a75; color:#cdbffa; border-radius:8px; padding:3px 10px; font-family:ui-monospace,monospace; letter-spacing:.14em; }
+  label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
+  input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; }
+  button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; width:100%; }
+  .btn-ghost { background:#1c1832; color:var(--text); border:1px solid var(--line); }
+  .btn-danger { background:#3a1420; color:#ffb4b4; border:1px solid #66202f; }
+  .btn-ghost.off { background:#3a1420; color:#ffb4b4; border-color:#66202f; }
+  button:disabled { opacity:.45; }
+  .status { font-size:13.5px; line-height:1.55; color:var(--muted); }
+  .status .ok { color:var(--ok); } .status .warn { color:var(--warn); } .status .err { color:var(--err); }
+  .hidden { display:none !important; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:14px; }
+  .tile { position:relative; background:#000; border:1px solid var(--line); border-radius:14px; overflow:hidden; aspect-ratio:4/3; }
+  .tile video { width:100%; height:100%; object-fit:cover; display:block; }
+  .tile .tag { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:linear-gradient(transparent,rgba(0,0,0,.82)); font-size:12.5px; }
+  .tile .tag .who { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .tag .state { flex:none; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  .tile .tag .state.connected { color:var(--ok); }
+  .tile .tag .state.connecting, .tile .tag .state.reconnecting { color:var(--warn); }
+  .tile .tag .state.failed { color:var(--err); }
+  .controls { display:flex; gap:10px; flex-wrap:wrap; }
+  .controls button { flex:1 1 140px; }
+  ul.log { list-style:none; font-size:13px; color:var(--muted); line-height:1.7; }
+  @media (max-width:560px) { .grid { grid-template-columns:1fr 1fr; } .tile { aspect-ratio:3/4; } }
+</style>
+</head>
+<body>
+  <div class="brand"><div class="brand-mark">K</div><h1>KERYX Meeting</h1></div>
+  <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span> on the church network. Video and voice travel directly between the people in the meeting — small groups (about 2–6) work best.</p>
+
+  <div class="card" id="joinCard">
+    <label for="peerName">Your name</label>
+    <input type="text" id="peerName" value="" placeholder="e.g. Pastor John" maxlength="60" />
+    <div style="height:12px"></div>
+    <button class="btn-primary" id="joinBtn">Join Meeting</button>
+    <p class="status" id="joinStatus" style="margin-top:10px"></p>
+  </div>
+
+  <div id="meetingArea" class="hidden">
+    <div class="grid" id="grid"></div>
+    <div class="card">
+      <div class="controls">
+        <button class="btn-ghost" id="muteBtn" type="button">🎙 Mute</button>
+        <button class="btn-ghost" id="camBtn" type="button">📷 Camera Off</button>
+        <button class="btn-danger" id="leaveBtn" type="button">Leave Meeting</button>
+      </div>
+      <p class="status" id="connStatus" style="margin-top:10px">Connecting…</p>
+    </div>
+  </div>
+
+  <div class="card hidden" id="leftCard">
+    <p class="status" id="leftMessage">You left the meeting.</p>
+    <div style="height:12px"></div>
+    <button class="btn-primary" id="rejoinBtn" type="button">Rejoin Meeting</button>
+  </div>
+
+  <div class="card">
+    <label>Activity</label>
+    <ul class="log" id="log"><li>Waiting to join…</li></ul>
+  </div>
+
+<script>
+  const MEETING_CODE = "__MEETING_CODE__";
+  document.getElementById('codeChip').textContent = MEETING_CODE;
+  const logEl = document.getElementById('log');
+  function log(msg) {
+    const li = document.createElement('li');
+    li.textContent = msg;
+    logEl.prepend(li);
+  }
+  function setConn(html) { document.getElementById('connStatus').innerHTML = html; }
+
+  let myId = null;
+  let myToken = null;
+  let myName = '';
+  let localStream = null;
+  let events = null;           // EventSource for signaling
+  let leftOnPurpose = false;
+  const peers = new Map();     // peerId -> entry
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  function sendSignal(to, data) {
+    return api('/api/v1/meetings/signal', {
+      method: 'POST',
+      body: JSON.stringify({ code: MEETING_CODE, peer_id: myId, token: myToken, to, data })
+    }).catch((err) => { /* a failed candidate is not fatal; a failed SDP will surface in the tile state */ });
+  }
+
+  function makeTile(peerId, name, isLocal) {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    tile.innerHTML = `
+      <video autoplay playsinline ${isLocal ? 'muted' : ''}></video>
+      <div class="tag"><span class="who"></span><span class="state connecting">connecting</span></div>`;
+    tile.querySelector('.who').textContent = isLocal ? `${name} (you)` : name;
+    document.getElementById('grid').appendChild(tile);
+    return tile;
+  }
+
+  function setTileState(entry, state, label) {
+    if (!entry.tile) return;
+    const el = entry.tile.querySelector('.state');
+    el.className = `state ${state}`;
+    el.textContent = label || state;
+  }
+
+  function ensurePeer(peerId, name) {
+    if (peers.has(peerId)) {
+      const entry = peers.get(peerId);
+      if (name && entry.name === 'Guest') { entry.name = name; const who = entry.tile?.querySelector('.who'); if (who) who.textContent = name; }
+      return entry;
+    }
+    // No STUN/TURN servers: everyone is on the same church LAN, so WebRTC
+    // host candidates are enough and nothing media-related leaves the
+    // building. This is also why meetings are a local-network feature.
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    const entry = {
+      id: peerId,
+      name: name || 'Guest',
+      pc,
+      tile: makeTile(peerId, name || 'Guest', false),
+      makingOffer: false,
+      ignoreOffer: false,
+      pendingCandidates: []
+    };
+    entry.polite = myId < peerId; // deterministic per pair — resolves offer collisions
+    const video = entry.tile.querySelector('video');
+
+    if (localStream) {
+      for (const track of localStream.getTracks()) pc.addTrack(track, localStream);
+    }
+
+    pc.ontrack = (event) => {
+      if (event.streams && event.streams[0]) video.srcObject = event.streams[0];
+    };
+    pc.onicecandidate = (event) => {
+      if (event.candidate) sendSignal(peerId, { type: 'candidate', candidate: event.candidate.toJSON() });
+    };
+    pc.onnegotiationneeded = async () => {
+      try {
+        entry.makingOffer = true;
+        await pc.setLocalDescription();
+        sendSignal(peerId, { type: 'description', description: pc.localDescription });
+      } catch (err) {
+        /* negotiation errors surface through the connection state */
+      } finally {
+        entry.makingOffer = false;
+      }
+    };
+    pc.onconnectionstatechange = () => {
+      const s = pc.connectionState;
+      if (s === 'connected') setTileState(entry, 'connected');
+      else if (s === 'connecting' || s === 'new') setTileState(entry, 'connecting');
+      else if (s === 'disconnected') setTileState(entry, 'reconnecting');
+      else if (s === 'failed') {
+        setTileState(entry, 'failed');
+        try { pc.restartIce(); } catch (e) { /* older browsers */ }
+      } else if (s === 'closed') setTileState(entry, 'failed', 'left');
+      updateConnStatus();
+    };
+    peers.set(peerId, entry);
+    return entry;
+  }
+
+  async function handleSignal(from, data) {
+    if (!data) return;
+    const entry = ensurePeer(from);
+    const pc = entry.pc;
+    try {
+      if (data.type === 'description') {
+        const description = data.description;
+        const readyForOffer = !entry.makingOffer && (pc.signalingState === 'stable' || entry.ignoreOffer);
+        const collision = description.type === 'offer' && !readyForOffer;
+        entry.ignoreOffer = !entry.polite && collision;
+        if (entry.ignoreOffer) return;
+        if (collision) await pc.setLocalDescription({ type: 'rollback' });
+        await pc.setRemoteDescription(description);
+        for (const c of entry.pendingCandidates.splice(0)) {
+          try { await pc.addIceCandidate(c); } catch (e) { /* stale candidate */ }
+        }
+        if (description.type === 'offer') {
+          await pc.setLocalDescription();
+          sendSignal(from, { type: 'description', description: pc.localDescription });
+        }
+      } else if (data.type === 'candidate') {
+        if (pc.remoteDescription) {
+          try { await pc.addIceCandidate(data.candidate); } catch (e) { /* stale candidate */ }
+        } else {
+          entry.pendingCandidates.push(data.candidate);
+        }
+      }
+    } catch (err) {
+      /* a broken negotiation shows up honestly in the tile's state badge */
+    }
+  }
+
+  function removePeer(peerId, reason) {
+    const entry = peers.get(peerId);
+    if (!entry) return;
+    try { entry.pc.close(); } catch (e) { /* already closed */ }
+    entry.tile?.remove();
+    peers.delete(peerId);
+    log(`${entry.name} ${reason || 'left the meeting'}.`);
+    updateConnStatus();
+  }
+
+  function participantCount() { return peers.size + 1; }
+  function updateConnStatus() {
+    if (!myId) return;
+    const connected = [...peers.values()].filter((p) => p.pc.connectionState === 'connected').length;
+    setConn(`<span class="ok">In the meeting</span> · ${participantCount()} participant${participantCount() === 1 ? '' : 's'} · ${connected} video link${connected === 1 ? '' : 's'} connected.`);
+  }
+
+  function openSignaling() {
+    events = new EventSource(`/api/v1/meetings/stream?code=${encodeURIComponent(MEETING_CODE)}&peer_id=${encodeURIComponent(myId)}&token=${encodeURIComponent(myToken)}`);
+    events.addEventListener('signal', (e) => {
+      try { const m = JSON.parse(e.data); handleSignal(m.from, m.data); } catch (err) { /* malformed signal */ }
+    });
+    events.addEventListener('peer-joined', (e) => {
+      try {
+        const m = JSON.parse(e.data);
+        log(`${m.name} joined the meeting.`);
+        ensurePeer(m.peer_id, m.name); // the joiner sends the offer; we answer
+        updateConnStatus();
+      } catch (err) { /* malformed event */ }
+    });
+    events.addEventListener('peer-left', (e) => {
+      try { const m = JSON.parse(e.data); removePeer(m.peer_id); } catch (err) { /* malformed event */ }
+    });
+    events.addEventListener('meeting-ended', () => {
+      endLocally('The host ended this meeting.');
+    });
+    events.onerror = () => {
+      if (leftOnPurpose) return;
+      if (events.readyState === EventSource.CONNECTING) {
+        setConn('<span class="warn">Connection to the meeting server dropped — reconnecting…</span>');
+      } else if (events.readyState === EventSource.CLOSED) {
+        setConn('<span class="err">Connection to the meeting server was lost. Rejoin the meeting to continue.</span>');
+      }
+    };
+  }
+
+  async function startCamera() {
+    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    // Anyone whose connection was created while the camera prompt was up
+    // (a participant who joined in the meantime) gets our tracks now.
+    for (const entry of peers.values()) {
+      const senders = entry.pc.getSenders();
+      for (const track of localStream.getTracks()) {
+        if (!senders.some((s) => s.track === track)) entry.pc.addTrack(track, localStream);
+      }
+    }
+    const tile = makeTile('local', myName, true);
+    tile.querySelector('video').srcObject = localStream;
+    const stateEl = tile.querySelector('.state');
+    stateEl.className = 'state connected';
+    stateEl.textContent = 'you';
+    log('Camera and microphone ready.');
+  }
+
+  document.getElementById('joinBtn').addEventListener('click', async () => {
+    const status = document.getElementById('joinStatus');
+    myName = document.getElementById('peerName').value.trim() || 'Guest';
+    status.textContent = 'Joining…';
+    try {
+      const data = await api('/api/v1/meetings/join', { method: 'POST', body: JSON.stringify({ code: MEETING_CODE, peer_name: myName }) });
+      myId = data.peer_id;
+      myToken = data.token;
+      document.getElementById('roomName').textContent = data.room?.name ? `— ${data.room.name}` : '';
+      document.getElementById('joinCard').classList.add('hidden');
+      document.getElementById('meetingArea').classList.remove('hidden');
+      log(`You joined as “${myName}”.`);
+      openSignaling();
+      try {
+        await startCamera();
+      } catch (err) {
+        setConn('<span class="err">Camera and microphone could not be started. Allow access in the browser — on some browsers this only works from localhost or an HTTPS address, so ask the operator if it keeps failing. You are in the meeting without video for now.</span>');
+        log('Camera/microphone unavailable — joined without video.');
+      }
+      // The new joiner offers to everyone already here (adds tracks above
+      // triggers negotiation automatically once the PC exists).
+      for (const p of data.peers || []) {
+        ensurePeer(p.peer_id, p.name);
+      }
+      if (localStream) {
+        // Tracks were added in ensurePeer only if the camera was ready;
+        // anyone met before the camera started gets the tracks now.
+        for (const entry of peers.values()) {
+          const senders = entry.pc.getSenders();
+          for (const track of localStream.getTracks()) {
+            if (!senders.some((s) => s.track === track)) entry.pc.addTrack(track, localStream);
+          }
+        }
+      }
+      updateConnStatus();
+    } catch (err) {
+      status.innerHTML = `<span class="err">${err.message}</span>`;
+    }
+  });
+
+  const muteBtn = document.getElementById('muteBtn');
+  muteBtn.addEventListener('click', () => {
+    if (!localStream) return;
+    const tracks = localStream.getAudioTracks();
+    if (!tracks.length) return;
+    const next = !tracks[0].enabled;
+    tracks.forEach((t) => { t.enabled = next; });
+    muteBtn.textContent = next ? '🎙 Mute' : '🔇 Unmute';
+    muteBtn.classList.toggle('off', !next);
+  });
+
+  const camBtn = document.getElementById('camBtn');
+  camBtn.addEventListener('click', () => {
+    if (!localStream) return;
+    const tracks = localStream.getVideoTracks();
+    if (!tracks.length) return;
+    const next = !tracks[0].enabled;
+    tracks.forEach((t) => { t.enabled = next; });
+    camBtn.textContent = next ? '📷 Camera Off' : '📷 Camera On';
+    camBtn.classList.toggle('off', !next);
+  });
+
+  function endLocally(message) {
+    leftOnPurpose = true;
+    if (events) { try { events.close(); } catch (e) { /* already closed */ } events = null; }
+    for (const peerId of [...peers.keys()]) {
+      const entry = peers.get(peerId);
+      try { entry.pc.close(); } catch (e) { /* already closed */ }
+      entry.tile?.remove();
+      peers.delete(peerId);
+    }
+    if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+    document.getElementById('grid').innerHTML = '';
+    document.getElementById('meetingArea').classList.add('hidden');
+    document.getElementById('leftMessage').textContent = message;
+    document.getElementById('leftCard').classList.remove('hidden');
+    myId = null; myToken = null;
+  }
+
+  document.getElementById('leaveBtn').addEventListener('click', async () => {
+    try {
+      await api('/api/v1/meetings/leave', { method: 'POST', body: JSON.stringify({ code: MEETING_CODE, peer_id: myId, token: myToken }) });
+    } catch (err) { /* leaving anyway — the server expires the seat after the stream grace window */ }
+    log('You left the meeting.');
+    endLocally('You left the meeting.');
+  });
+
+  document.getElementById('rejoinBtn').addEventListener('click', () => location.reload());
+</script>
+</body>
+</html>
