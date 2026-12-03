@@ -1,16 +1,8 @@
 # Vercel deployment upload exclusions (2026-12-03).
-# The production host was running server.js as a Node app (Framework Preset:
-# Node), which broke static serving — the landing page, bundle.js and
-# styles.css were missing from the runtime while server.js answered with
-# its SPA fallback. Excluding the server and build sources makes Vercel
-# serve the committed static site (index.html landing + app.html app).
-# server.js stays in the repo: it is the LAN installation's server.
-server.js
-start-server.bat
+# Only true non-deployables are excluded. The build sources (src/, scripts/)
+# MUST be uploaded: Vercel runs `npm run build` and serves the dist/ output
+# (see vercel.json). server.js is uploaded but never served — it is not in
+# dist/ — it stays in the repo as the LAN installation's server.
 node_modules
-src
-scripts
-web
 phone-media
 .git
-*.md
