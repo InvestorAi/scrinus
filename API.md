@@ -1,5 +1,7 @@
 # KERYX API & Automation Specification
 
+> **Implementation status (2026-12-03):** this document is the **design specification** for KERYX's automation interface. The shipped local server (`server.js`) currently serves the application and media files only — **the HTTP endpoints below are not yet implemented**, so Stream Deck / OBS / companion-app control over HTTP does not work in the current release. In-app automation today runs on KERYX's internal event bus. This specification is the contract the implementation will be built against.
+
 KERYX exposes an event-driven automation interface for external hardware, companion mobile apps, stream switchers (Stream Deck, Companion, OBS), and church management systems.
 
 ## 1. Local Control API Endpoints
@@ -24,7 +26,7 @@ KERYX exposes an event-driven automation interface for external hardware, compan
 - `GET /api/v1/ai/transcript`: Retrieves real-time pulpit speech transcript.
 
 ## 2. Webhook Events
-KERYX emits real-time events over WebSocket and local event bus:
+KERYX emits real-time events on its local event bus (WebSocket emission is part of the specification above and is not yet implemented):
 - `service.started`, `service.ended`
 - `scripture.detected`, `scripture.live`
 - `sermon.started`, `sermon.ended`
