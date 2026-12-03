@@ -307,6 +307,220 @@ try {
   try { mtListAfterJson = JSON.parse(mtListAfter.body); } catch (e) { /* handled below */ }
   check('participant list shrinks after B leaves', mtListAfter.status === 200 && mtListAfterJson.participants.length === 1, `got ${mtListAfter.status}`);
 
+  // --- Meetings v2: chat, room events, polls (room mt; A still present) ---
+  const jp = async (pathname, obj) => {
+    const r = await post(pathname, JSON.stringify(obj));
+    let j = {};
+    try { j = JSON.parse(r.body); } catch (e) { /* the checks below report it */ }
+    return { status: r.status, json: j };
+  };
+
+  const joinC = await jp('/api/v1/meetings/join', { code: mt.code, peer_name: 'Peer C' });
+  const c = joinC.json;
+  check('peer C joins for the v2 checks', joinC.status === 200 && !!c.peer_id && !!c.token, `got ${joinC.status}`);
+  const sseC = openSse(`/api/v1/meetings/stream?code=${mt.code}&peer_id=${c.peer_id}&token=${c.token}`);
+  await sseC.waitFor((e) => e.event === 'ready');
+
+  const chatA = await jp('/api/v1/meetings/chat', { code: mt.code, peer_id: a.peer_id, token: a.token, text: 'Hello from A' });
+  check('A can post a chat message', chatA.status === 201 && chatA.json.message?.text === 'Hello from A', `got ${chatA.status}`);
+  try {
+    const ev = await sseC.waitFor((e) => e.event === 'chat' && e.data?.message?.text === 'Hello from A');
+    check('C receives A\'s chat message over the stream', ev.data.message.peer_id === a.peer_id);
+  } catch (e) {
+    check('C receives A\'s chat message over the stream', false, e.message);
+  }
+
+  const joinD = await jp('/api/v1/meetings/join', { code: mt.code, peer_name: 'Peer D' });
+  const d = joinD.json;
+  check('a late joiner receives the chat history', joinD.status === 200 && Array.isArray(d.chat) && d.chat.some((m) => m.text === 'Hello from A'), `got ${joinD.status}`);
+
+  const fileUp = await jp('/api/v1/meetings/chat-file', { code: mt.code, peer_id: a.peer_id, token: a.token, file_name: 'note.txt', data_url: 'data:text/plain;base64,aGVsbG8gd29ybGQ=' });
+  check('A can share a file in chat', fileUp.status === 201 && fileUp.json.message?.kind === 'file' && !!fileUp.json.message?.file?.url, `got ${fileUp.status}`);
+  const fileGet = fileUp.json.message?.file?.url ? await get(fileUp.json.message.file.url) : { status: 0, body: '' };
+  check('the shared chat file is served back', fileGet.status === 200 && fileGet.body === 'hello world', `got ${fileGet.status}`);
+  try {
+    await sseC.waitFor((e) => e.event === 'chat' && e.data?.message?.kind === 'file');
+    check('C is notified of the shared file', true);
+  } catch (e) {
+    check('C is notified of the shared file', false, e.message);
+  }
+
+  const hand = await jp('/api/v1/meetings/event', { code: mt.code, peer_id: a.peer_id, token: a.token, event: 'hand', data: { raised: true } });
+  check('A can raise a hand', hand.status === 200, `got ${hand.status}`);
+  try {
+    const ev = await sseC.waitFor((e) => e.event === 'hand' && e.data?.peer_id === a.peer_id);
+    check('C receives A\'s raised hand', ev.data.raised === true);
+  } catch (e) {
+    check('C receives A\'s raised hand', false, e.message);
+  }
+  const listHand = await get(`/api/v1/meetings/participants?code=${mt.code}&host_token=${mt.host_token}`);
+  let listHandJson = {};
+  try { listHandJson = JSON.parse(listHand.body); } catch (e) { /* handled below */ }
+  check('the participant list shows the raised hand', listHandJson.participants?.find((p) => p.peer_id === a.peer_id)?.hand_raised === true);
+
+  const shareStart = await jp('/api/v1/meetings/event', { code: mt.code, peer_id: a.peer_id, token: a.token, event: 'share-start', data: { stream_id: 'share-stream-1' } });
+  check('A can announce a screen share', shareStart.status === 200, `got ${shareStart.status}`);
+  try {
+    const ev = await sseC.waitFor((e) => e.event === 'share-start' && e.data?.peer_id === a.peer_id);
+    check('C receives the share announcement', ev.data.stream_id === 'share-stream-1');
+  } catch (e) {
+    check('C receives the share announcement', false, e.message);
+  }
+  const shareStop = await jp('/api/v1/meetings/event', { code: mt.code, peer_id: a.peer_id, token: a.token, event: 'share-stop', data: { stream_id: 'share-stream-1' } });
+  try {
+    await sseC.waitFor((e) => e.event === 'share-stop' && e.data?.peer_id === a.peer_id);
+    check('C receives the share-stop announcement', shareStop.status === 200);
+  } catch (e) {
+    check('C receives the share-stop announcement', false, e.message);
+  }
+
+  const recOn = await jp('/api/v1/meetings/event', { code: mt.code, peer_id: a.peer_id, token: a.token, event: 'recording', data: { recording: true } });
+  try {
+    const ev = await sseC.waitFor((e) => e.event === 'recording' && e.data?.recording === true);
+    check('C sees the recording-state event, naming the recorder', recOn.status === 200 && ev.data.by_name === 'Peer A');
+  } catch (e) {
+    check('C sees the recording-state event, naming the recorder', false, e.message);
+  }
+  await jp('/api/v1/meetings/event', { code: mt.code, peer_id: a.peer_id, token: a.token, event: 'recording', data: { recording: false } });
+
+  const stroke = await jp('/api/v1/meetings/event', { code: mt.code, peer_id: a.peer_id, token: a.token, event: 'whiteboard-stroke', data: { stroke: { color: '#ffffff', width: 3, points: [[0.1, 0.1], [0.5, 0.5]] } } });
+  try {
+    const ev = await sseC.waitFor((e) => e.event === 'whiteboard' && e.data?.action === 'stroke');
+    check('C receives A\'s whiteboard stroke', stroke.status === 200 && ev.data.stroke.points.length === 2);
+  } catch (e) {
+    check('C receives A\'s whiteboard stroke', false, e.message);
+  }
+
+  const pollCreate = await jp('/api/v1/meetings/poll/create', { code: mt.code, host_token: mt.host_token, question: 'Ready to start?', options: ['Yes', 'No'] });
+  check('the host can create a poll', pollCreate.status === 201 && pollCreate.json.poll?.counts?.join() === '0,0', `got ${pollCreate.status}`);
+  const voteA = await jp('/api/v1/meetings/poll/vote', { code: mt.code, peer_id: a.peer_id, token: a.token, option: 0 });
+  check('A can vote in the poll', voteA.status === 200 && voteA.json.poll?.counts?.join() === '1,0', `got ${voteA.status}`);
+  const voteC = await jp('/api/v1/meetings/poll/vote', { code: mt.code, peer_id: c.peer_id, token: c.token, option: 0 });
+  check('C can vote in the poll', voteC.status === 200 && voteC.json.poll?.counts?.join() === '2,0', `got ${voteC.status}`);
+  try {
+    const ev = await sseA.waitFor((e) => e.event === 'poll' && e.data?.poll?.total === 2);
+    check('A sees the live tally after C votes', ev.data.poll.counts.join() === '2,0');
+  } catch (e) {
+    check('A sees the live tally after C votes', false, e.message);
+  }
+  const voteAgain = await jp('/api/v1/meetings/poll/vote', { code: mt.code, peer_id: a.peer_id, token: a.token, option: 1 });
+  check('a second vote from the same peer is rejected (409)', voteAgain.status === 409, `got ${voteAgain.status}`);
+  const pollClose = await jp('/api/v1/meetings/poll/close', { code: mt.code, host_token: mt.host_token });
+  check('the host can close the poll', pollClose.status === 200 && pollClose.json.poll?.open === false, `got ${pollClose.status}`);
+  const voteLate = await jp('/api/v1/meetings/poll/vote', { code: mt.code, peer_id: d.peer_id, token: d.token, option: 1 });
+  check('voting after the poll closed is rejected (409)', voteLate.status === 409, `got ${voteLate.status}`);
+
+  await jp('/api/v1/meetings/leave', { code: mt.code, peer_id: d.peer_id, token: d.token });
+  sseC.close();
+
+  // --- Meetings v2: waiting room (lobby) ---
+  const lobCreate = await jp('/api/v1/meetings/create', { name: 'Lobby Meeting', lobby: true });
+  const lob = lobCreate.json;
+  check('a meeting can be created with the waiting room on', lobCreate.status === 201 && lob.lobby === true, `got ${lobCreate.status}`);
+
+  const joinH = await jp('/api/v1/meetings/join', { code: lob.code, peer_name: 'Host Peer', host_token: lob.host_token });
+  const h = joinH.json;
+  check('the host joins a lobby meeting straight in', joinH.status === 200 && h.state === 'admitted' && h.is_host === true, `got ${joinH.status}`);
+  const sseH = openSse(`/api/v1/meetings/stream?code=${lob.code}&peer_id=${h.peer_id}&token=${h.token}`);
+  await sseH.waitFor((e) => e.event === 'ready');
+
+  const joinW = await jp('/api/v1/meetings/join', { code: lob.code, peer_name: 'Waiting Peer' });
+  const w = joinW.json;
+  check('a guest joins into the waiting room', joinW.status === 200 && w.state === 'waiting', `got ${joinW.status}`);
+  const sseW = openSse(`/api/v1/meetings/stream?code=${lob.code}&peer_id=${w.peer_id}&token=${w.token}`);
+  await sseW.waitFor((e) => e.event === 'ready');
+
+  const sigWaiting = await jp('/api/v1/meetings/signal', { code: lob.code, peer_id: w.peer_id, token: w.token, to: h.peer_id, data: offer });
+  check('a waiting peer cannot signal (403)', sigWaiting.status === 403, `got ${sigWaiting.status}`);
+  const chatWaiting = await jp('/api/v1/meetings/chat', { code: lob.code, peer_id: w.peer_id, token: w.token, text: 'let me in' });
+  check('a waiting peer cannot chat (403)', chatWaiting.status === 403, `got ${chatWaiting.status}`);
+  try {
+    await sseH.waitFor((e) => e.event === 'waiting' && Array.isArray(e.data?.waiting) && e.data.waiting.some((p) => p.peer_id === w.peer_id));
+    check('the host is told who is waiting', true);
+  } catch (e) {
+    check('the host is told who is waiting', false, e.message);
+  }
+  const admitBad = await jp('/api/v1/meetings/admit', { code: lob.code, host_token: 'wrong', target_id: w.peer_id });
+  check('admitting without host authority is a 401', admitBad.status === 401, `got ${admitBad.status}`);
+  const admit = await jp('/api/v1/meetings/admit', { code: lob.code, host_token: lob.host_token, target_id: w.peer_id });
+  check('the host can admit the waiting peer', admit.status === 200, `got ${admit.status}`);
+  try {
+    const ev = await sseW.waitFor((e) => e.event === 'admitted');
+    check('the admitted peer is told, with the room state', Array.isArray(ev.data.peers) && Array.isArray(ev.data.chat));
+  } catch (e) {
+    check('the admitted peer is told, with the room state', false, e.message);
+  }
+  const sigAdmitted = await jp('/api/v1/meetings/signal', { code: lob.code, peer_id: w.peer_id, token: w.token, to: h.peer_id, data: offer });
+  check('an admitted peer can signal', sigAdmitted.status === 200, `got ${sigAdmitted.status}`);
+  try {
+    await sseH.waitFor((e) => e.event === 'signal' && e.data?.from === w.peer_id);
+    check('the host receives the admitted peer\'s signal', true);
+  } catch (e) {
+    check('the host receives the admitted peer\'s signal', false, e.message);
+  }
+
+  const joinW2 = await jp('/api/v1/meetings/join', { code: lob.code, peer_name: 'Denied Peer' });
+  const w2 = joinW2.json;
+  check('a second guest also lands in the waiting room', joinW2.status === 200 && w2.state === 'waiting', `got ${joinW2.status}`);
+  const sseW2 = openSse(`/api/v1/meetings/stream?code=${lob.code}&peer_id=${w2.peer_id}&token=${w2.token}`);
+  await sseW2.waitFor((e) => e.event === 'ready');
+  const deny = await jp('/api/v1/meetings/deny', { code: lob.code, host_token: lob.host_token, target_id: w2.peer_id });
+  check('the host can deny a waiting peer', deny.status === 200, `got ${deny.status}`);
+  try {
+    await sseW2.waitFor((e) => e.event === 'denied');
+    check('the denied peer is told', true);
+  } catch (e) {
+    check('the denied peer is told', false, e.message);
+  }
+  const sigDenied = await jp('/api/v1/meetings/signal', { code: lob.code, peer_id: w2.peer_id, token: w2.token, to: h.peer_id, data: offer });
+  check('a denied peer is gone — its token no longer works (401)', sigDenied.status === 401, `got ${sigDenied.status}`);
+  sseW2.close();
+  sseW.close();
+  sseH.close();
+
+  // --- Meetings v2: lock + mute-all + removal ---
+  const lockCreate = await jp('/api/v1/meetings/create', { name: 'Lock Meeting' });
+  const lk = lockCreate.json;
+  check('lock-test room created', lockCreate.status === 201 && !!lk.code, `got ${lockCreate.status}`);
+  const joinL1 = await jp('/api/v1/meetings/join', { code: lk.code, peer_name: 'First In' });
+  const l1 = joinL1.json;
+  check('first participant joins the lock-test room', joinL1.status === 200 && !!l1.peer_id, `got ${joinL1.status}`);
+  const sseL1 = openSse(`/api/v1/meetings/stream?code=${lk.code}&peer_id=${l1.peer_id}&token=${l1.token}`);
+  await sseL1.waitFor((e) => e.event === 'ready');
+
+  const muteAll = await jp('/api/v1/meetings/mute-all', { code: lk.code, host_token: lk.host_token });
+  check('the host can send a mute-all request', muteAll.status === 200, `got ${muteAll.status}`);
+  try {
+    await sseL1.waitFor((e) => e.event === 'mute-request');
+    check('participants receive the mute request', true);
+  } catch (e) {
+    check('participants receive the mute request', false, e.message);
+  }
+
+  const lockOn = await jp('/api/v1/meetings/lock', { code: lk.code, host_token: lk.host_token, locked: true });
+  check('the host can lock the meeting', lockOn.status === 200 && lockOn.json.locked === true, `got ${lockOn.status}`);
+  const joinLocked = await jp('/api/v1/meetings/join', { code: lk.code, peer_name: 'Too Late' });
+  check('joining a locked meeting is refused (403)', joinLocked.status === 403 && joinLocked.json.error === 'meeting_locked', `got ${joinLocked.status}`);
+  const lockOff = await jp('/api/v1/meetings/lock', { code: lk.code, host_token: lk.host_token, locked: false });
+  const joinL2 = await jp('/api/v1/meetings/join', { code: lk.code, peer_name: 'Second In' });
+  const l2 = joinL2.json;
+  check('joining works again after unlock', lockOff.status === 200 && joinL2.status === 200 && !!l2.peer_id, `got ${joinL2.status}`);
+  const sseL2 = openSse(`/api/v1/meetings/stream?code=${lk.code}&peer_id=${l2.peer_id}&token=${l2.token}`);
+  await sseL2.waitFor((e) => e.event === 'ready');
+
+  const remove = await jp('/api/v1/meetings/remove', { code: lk.code, host_token: lk.host_token, target_id: l2.peer_id });
+  check('the host can remove a participant', remove.status === 200, `got ${remove.status}`);
+  try {
+    await sseL2.waitFor((e) => e.event === 'removed');
+    check('the removed participant is told', true);
+  } catch (e) {
+    check('the removed participant is told', false, e.message);
+  }
+  const sigRemoved = await jp('/api/v1/meetings/signal', { code: lk.code, peer_id: l2.peer_id, token: l2.token, to: l1.peer_id, data: offer });
+  check('a removed participant\'s token is dead (401)', sigRemoved.status === 401, `got ${sigRemoved.status}`);
+  sseL2.close();
+  sseL1.close();
+
   sseB.close();
   sseA.close();
 } finally {
