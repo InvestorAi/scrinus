@@ -15217,6 +15217,13 @@ async function initControlClient() {
     } catch (e) {
     }
   });
+  stream.addEventListener("meeting", (event) => {
+    try {
+      const message = JSON.parse(event.data);
+      eventBus.emit("meeting:companion", message);
+    } catch (e) {
+    }
+  });
   liveStore2.subscribe(scheduleSync);
   aiStore.subscribe(scheduleSync);
   pushState();
@@ -26382,6 +26389,26 @@ var RemoteView = class {
               </div>
             </div>
 
+            <div class="qr-connection-mock" id="mt-panel" style="margin-top:16px">
+              <div class="qr-box" id="mt-qr-box">
+                <div class="qr-matrix-sim">
+                  <div class="qr-corner top-left"></div>
+                  <div class="qr-corner top-right"></div>
+                  <div class="qr-corner bottom-left"></div>
+                  <span class="qr-brand-mark">K</span>
+                </div>
+              </div>
+              <div class="qr-instructions">
+                <strong>Meetings \u2014 small-group video on your church network</strong>
+                <p id="mt-status">Create a meeting and people on the church Wi-Fi can join from any phone or laptop with the code or QR \u2014 no app install and no account. They appear here as they join.</p>
+                <button class="remote-btn primary-next" id="mt-create" type="button">Create Meeting</button>
+                <button class="remote-btn nav-btn" id="mt-end" type="button" style="display:none">End Meeting</button>
+                <p id="mt-code-line" style="display:none;margin-top:10px">Meeting code: <code id="mt-code"></code><br /><small id="mt-join-url"></small></p>
+                <div id="mt-participants" style="margin-top:12px"></div>
+                <p style="margin-top:10px"><small>Meetings run through your local KERYX server on the church network \u2014 small groups (about 2\u20136 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
+              </div>
+            </div>
+
             <div class="pairing-security-notes">
               <h4>Security & Operator Guardrails</h4>
               <ul>
@@ -26538,6 +26565,129 @@ var RemoteView = class {
         addPhoneMediaCard(data.media);
       } catch (err) {
         eventBus.emit("toast:notify", { type: "info", title: "No Frame Yet", message: "Start the live feed on the phone first, then save a frame." });
+      }
+    });
+    const { church: mtChurch } = appStore.getState();
+    const mtStatus = container.querySelector("#mt-status");
+    const mtQrBox = container.querySelector("#mt-qr-box");
+    const mtList = container.querySelector("#mt-participants");
+    let mtSession = null;
+    const renderMeetingParticipants = (participants) => {
+      if (!mtList) return;
+      mtList.innerHTML = "";
+      if (!participants.length) {
+        const empty = document.createElement("p");
+        empty.innerHTML = "<small>No one has joined yet \u2014 share the code or QR above.</small>";
+        mtList.appendChild(empty);
+        return;
+      }
+      for (const p of participants) {
+        const row = document.createElement("div");
+        row.style.cssText = "border:1px solid var(--border-color,#2a2440);border-radius:12px;padding:10px;margin-top:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap";
+        const label = document.createElement("small");
+        label.textContent = `\u{1F464} ${p.name} \xB7 joined ${new Date(p.joined_at).toLocaleTimeString()}`;
+        const btn = document.createElement("button");
+        btn.className = "remote-btn nav-btn";
+        btn.type = "button";
+        btn.textContent = "Send Name Card Live";
+        btn.addEventListener("click", () => {
+          liveStore2.goLive({
+            type: "service_moment",
+            title: p.name,
+            subtitle: `Meeting Guest \xB7 ${mtSession?.name || "KERYX Meeting"}`,
+            text: p.name,
+            bgColor: "#8b5cf6"
+          }, "Meetings");
+          eventBus.emit("toast:notify", { type: "success", title: "Name Card Live", message: `${p.name}'s name card is on the live output.` });
+        });
+        row.appendChild(label);
+        row.appendChild(btn);
+        mtList.appendChild(row);
+      }
+    };
+    const refreshMeetingParticipants = async () => {
+      if (!mtSession) return;
+      try {
+        const res = await fetch(`/api/v1/meetings/participants?code=${mtSession.code}&host_token=${mtSession.host_token}`);
+        if (!res.ok) throw new Error("gone");
+        const data = await res.json();
+        renderMeetingParticipants(data.participants || []);
+      } catch (err) {
+        if (mtStatus) mtStatus.textContent = "This meeting has ended. Create a new one when you are ready.";
+        mtSession = null;
+        const endBtn = container.querySelector("#mt-end");
+        if (endBtn) endBtn.style.display = "none";
+        if (mtList) mtList.innerHTML = "";
+      }
+    };
+    container.querySelector("#mt-create")?.addEventListener("click", async () => {
+      if (mtStatus) mtStatus.textContent = "Creating the meeting room\u2026";
+      try {
+        const res = await fetch("/api/v1/meetings/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: `${mtChurch.name} Meeting` })
+        });
+        if (!res.ok) throw new Error("server_unavailable");
+        mtSession = await res.json();
+        const joinUrl = `${location.origin}${mtSession.meeting_path}`;
+        if (mtQrBox) {
+          mtQrBox.innerHTML = qrSvg(joinUrl, { moduleSize: 5 });
+          mtQrBox.style.background = "#fff";
+          mtQrBox.style.borderRadius = "12px";
+          mtQrBox.style.padding = "8px";
+        }
+        const codeEl = container.querySelector("#mt-code");
+        const urlEl = container.querySelector("#mt-join-url");
+        if (codeEl) codeEl.textContent = mtSession.code;
+        if (urlEl) urlEl.textContent = joinUrl;
+        const line = container.querySelector("#mt-code-line");
+        if (line) line.style.display = "block";
+        const endBtn = container.querySelector("#mt-end");
+        if (endBtn) endBtn.style.display = "";
+        if (mtStatus) mtStatus.textContent = "Meeting is open. People join by scanning the QR code or opening the link and typing the code. The room closes 2 hours after creation, or when the last person leaves.";
+        renderMeetingParticipants([]);
+        eventBus.emit("toast:notify", { type: "success", title: "Meeting Created", message: `Meeting code ${mtSession.code} is open for people to join.` });
+      } catch (err) {
+        if (mtStatus) mtStatus.textContent = "Meetings need the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address \u2014 meetings do not run on the public website demo.";
+      }
+    });
+    container.querySelector("#mt-end")?.addEventListener("click", async () => {
+      if (!mtSession) return;
+      try {
+        await fetch("/api/v1/meetings/end", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: mtSession.code, host_token: mtSession.host_token })
+        });
+      } catch (err) {
+      }
+      mtSession = null;
+      const endBtn = container.querySelector("#mt-end");
+      if (endBtn) endBtn.style.display = "none";
+      const line = container.querySelector("#mt-code-line");
+      if (line) line.style.display = "none";
+      if (mtList) mtList.innerHTML = "";
+      if (mtStatus) mtStatus.textContent = "Meeting ended. Create a new one whenever you are ready.";
+      eventBus.emit("toast:notify", { type: "info", title: "Meeting Ended", message: "The meeting room has been closed." });
+    });
+    eventBus.on("meeting:companion", (message) => {
+      if (!message || !mtSession) return;
+      const payload = message.payload || {};
+      if (payload.code && payload.code !== mtSession.code) return;
+      if (message.event === "meeting.peer-joined") {
+        eventBus.emit("toast:notify", { type: "success", title: "Meeting Guest Joined", message: `${payload.name || "Someone"} joined the meeting.` });
+        if (Array.isArray(payload.participants)) renderMeetingParticipants(payload.participants);
+        else refreshMeetingParticipants();
+      }
+      if (message.event === "meeting.peer-left") {
+        if (Array.isArray(payload.participants)) renderMeetingParticipants(payload.participants);
+        else refreshMeetingParticipants();
+      }
+      if (message.event === "meeting.ended") {
+        mtSession = null;
+        if (mtStatus) mtStatus.textContent = "This meeting has ended. Create a new one when you are ready.";
+        if (mtList) mtList.innerHTML = "";
       }
     });
   }

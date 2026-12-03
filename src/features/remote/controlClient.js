@@ -213,6 +213,17 @@ export async function initControlClient() {
     }
   });
 
+  // Meeting events (participants joining/leaving, meeting ended) are
+  // re-published the same way for the Remote view's Meetings panel.
+  stream.addEventListener('meeting', (event) => {
+    try {
+      const message = JSON.parse(event.data);
+      eventBus.emit('meeting:companion', message);
+    } catch (e) {
+      /* malformed meeting event — ignore */
+    }
+  });
+
   liveStore.subscribe(scheduleSync);
   aiStore.subscribe(scheduleSync);
   pushState();
