@@ -9,11 +9,13 @@ import { db } from '../../database/db.js';
 import { eventBus } from '../../core/eventBus.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { GeminiClient } from '../ai/geminiClient.js';
+import { TranscriptionSettings } from '../ai/groqTranscriber.js';
 
 export class SettingsView {
   static render() {
     const { church, currentUser, offlineMode } = appStore.getState();
     const { autopilotMode, autoApproveThreshold, reviewThreshold } = aiStore.getState();
+    const transcriptionProvider = TranscriptionSettings.getProvider();
 
     return `
       <section class="page settings-page">
@@ -384,10 +386,10 @@ export class SettingsView {
                     <option value="Manual" ${autopilotMode === 'Manual' ? 'selected' : ''}>Manual (AI suggestions disabled)</option>
                   </select>
                 </label>
-                <label>Speech Recognition Engine
+                <label>Speech Transcription Provider
                   <select id="set-ai-engine">
-                    <option selected>WebSpeech API + Local Keyword Heuristics (Zero-Latency)</option>
-                    <option>Offline Local Whisper-Tiny Model</option>
+                    <option value="browser" ${transcriptionProvider === 'browser' ? 'selected' : ''}>Browser built-in (Web Speech API)</option>
+                    <option value="groq" ${transcriptionProvider === 'groq' ? 'selected' : ''}>Groq Whisper (cloud — your own free Groq key)</option>
                   </select>
                 </label>
                 <label>Live Translation Language Pair
@@ -443,6 +445,40 @@ export class SettingsView {
                     </select>
                   </label>
                 </div>
+              </div>
+
+              <!-- Groq Whisper Transcription Settings -->
+              <div class="settings-groq-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
+                      <span>🎙</span> Groq Whisper Transcription
+                    </strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
+                      Optional speech-to-text provider. Select "Groq Whisper" as the Speech Transcription Provider above, add your own free Groq API key, and sermon audio is transcribed by Groq's Whisper model in short chunks — in any browser, not just Chrome.
+                    </small>
+                  </div>
+                  <span id="groq-status-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? 'online' : 'standby'}">
+                    ${TranscriptionSettings.hasApiKey() ? '● Groq Key Saved' : '○ No Groq Key'}
+                  </span>
+                </div>
+
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">Groq API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="set-groq-api-key" value="${TranscriptionSettings.getApiKey()}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
+                      <button class="secondary-button" id="btn-toggle-groq-key-vis" type="button">Show</button>
+                      <button class="primary-button" id="btn-save-groq-key" type="button">Save Key</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">
+                      Get a free API key at <a href="https://console.groq.com/" target="_blank" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in local storage on this machine only.
+                    </small>
+                  </label>
+                </div>
+
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
+                  With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.
+                </p>
               </div>
 
               <div class="setting-toggle-row" style="margin-top:20px;">
@@ -716,6 +752,16 @@ export class SettingsView {
         GeminiClient.setModel(geminiModel);
       }
 
+      // Transcription provider + Groq key
+      const transcriptionProviderValue = container.querySelector('#set-ai-engine')?.value;
+      if (transcriptionProviderValue) {
+        TranscriptionSettings.setProvider(transcriptionProviderValue);
+      }
+      const groqKey = container.querySelector('#set-groq-api-key')?.value;
+      if (groqKey !== undefined) {
+        TranscriptionSettings.setApiKey(groqKey);
+      }
+
       const current = appStore.getState().church;
       const updatedChurch = {
         ...current,
@@ -777,6 +823,39 @@ export class SettingsView {
       } else {
         eventBus.emit('toast:notify', { type: 'danger', title: 'Connection Failed', message: result.message });
       }
+    });
+
+    // Groq API key save / visibility
+    const groqKeyInput = container.querySelector('#set-groq-api-key');
+    const groqVisBtn = container.querySelector('#btn-toggle-groq-key-vis');
+    const groqSaveBtn = container.querySelector('#btn-save-groq-key');
+    const groqStatusPill = container.querySelector('#groq-status-pill');
+
+    groqVisBtn?.addEventListener('click', () => {
+      if (groqKeyInput.type === 'password') {
+        groqKeyInput.type = 'text';
+        groqVisBtn.textContent = 'Hide';
+      } else {
+        groqKeyInput.type = 'password';
+        groqVisBtn.textContent = 'Show';
+      }
+    });
+
+    groqSaveBtn?.addEventListener('click', () => {
+      const key = groqKeyInput?.value?.trim() || '';
+      TranscriptionSettings.setApiKey(key);
+      if (groqStatusPill) {
+        const saved = TranscriptionSettings.hasApiKey();
+        groqStatusPill.className = `status-pill ${saved ? 'online' : 'standby'}`;
+        groqStatusPill.textContent = saved ? '● Groq Key Saved' : '○ No Groq Key';
+      }
+      eventBus.emit('toast:notify', {
+        type: key ? 'success' : 'info',
+        title: key ? 'Groq Key Saved ✓' : 'Groq Key Cleared',
+        message: key
+          ? 'Groq Whisper will be used whenever it is selected as the transcription provider.'
+          : 'No Groq key is saved. Groq transcription will ask for a key before it can start.'
+      });
     });
 
     // 3. Export backup
