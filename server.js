@@ -542,7 +542,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         return apiJson(res, 200, { ok: true, peer_id: peer.id, token: peer.token, state: 'waiting', is_host: false, room: meetingRoomInfo(room) });
       }
       for (const other of meetingAdmitted(room)) {
-        if (other.id !== peer.id) sendToPeer(other, 'peer-joined', { peer_id: peer.id, name: peer.name });
+        if (other.id !== peer.id) sendToPeer(other, 'peer-joined', { peer_id: peer.id, name: peer.name, is_host: peer.isHost });
       }
       notifyMeetingConsoles('meeting.peer-joined', { code: room.code, peer_id: peer.id, name: peer.name, participants: meetingAdmittedList(room) });
       return apiJson(res, 200, {
@@ -646,7 +646,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         recording: room.recording
       });
       for (const other of meetingAdmitted(room)) {
-        if (other.id !== target.id) sendToPeer(other, 'peer-joined', { peer_id: target.id, name: target.name });
+        if (other.id !== target.id) sendToPeer(other, 'peer-joined', { peer_id: target.id, name: target.name, is_host: target.isHost });
       }
       notifyMeetingConsoles('meeting.peer-joined', { code: room.code, peer_id: target.id, name: target.name, participants: meetingAdmittedList(room) });
       notifyMeetingWaiting(room);

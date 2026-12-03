@@ -15,34 +15,87 @@
   .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
   .code-chip { display:inline-block; background:#1c1832; border:1px dashed #453a75; color:#cdbffa; border-radius:8px; padding:3px 10px; font-family:ui-monospace,monospace; letter-spacing:.14em; }
   label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
-  input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; }
+  input[type="text"], textarea { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; font-family:inherit; }
   button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; }
   .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; width:100%; }
   .btn-ghost { background:#1c1832; color:var(--text); border:1px solid var(--line); }
   .btn-danger { background:#3a1420; color:#ffb4b4; border:1px solid #66202f; }
   .btn-ghost.off { background:#3a1420; color:#ffb4b4; border-color:#66202f; }
-  button:disabled { opacity:.45; }
+  .btn-ghost.active { background:#2c2154; border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.45; cursor:default; }
   .status { font-size:13.5px; line-height:1.55; color:var(--muted); }
   .status .ok { color:var(--ok); } .status .warn { color:var(--warn); } .status .err { color:var(--err); }
   .hidden { display:none !important; }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:14px; }
+  body.speaker .grid { display:flex; overflow-x:auto; padding-bottom:6px; }
+  body.speaker .grid .tile { flex:0 0 200px; }
+  #stageArea { margin-bottom:12px; }
+  #stageArea .tile { aspect-ratio:16/9; }
   .tile { position:relative; background:#000; border:1px solid var(--line); border-radius:14px; overflow:hidden; aspect-ratio:4/3; }
+  .tile.pinned { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
+  .tile.speaking { border-color:var(--ok); }
   .tile video { width:100%; height:100%; object-fit:cover; display:block; }
+  .tile.share video { object-fit:contain; background:#05050c; }
   .tile .tag { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; background:linear-gradient(transparent,rgba(0,0,0,.82)); font-size:12.5px; }
   .tile .tag .who { font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tile .tag .state { flex:none; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
   .tile .tag .state.connected { color:var(--ok); }
   .tile .tag .state.connecting, .tile .tag .state.reconnecting { color:var(--warn); }
   .tile .tag .state.failed { color:var(--err); }
+  .tile .hand-badge { position:absolute; top:8px; left:8px; font-size:20px; background:rgba(0,0,0,.55); border-radius:10px; padding:2px 7px; }
+  .tile .pin-btn { position:absolute; top:8px; right:8px; background:rgba(0,0,0,.55); color:#fff; border-radius:10px; padding:4px 8px; font-size:13px; }
+  .tile .reaction-float { position:absolute; right:14px; bottom:44px; font-size:34px; pointer-events:none; animation:floatUp 2.6s ease-out forwards; }
+  @keyframes floatUp { 0% { transform:translateY(6px); opacity:0; } 15% { opacity:1; } 100% { transform:translateY(-72px); opacity:0; } }
   .controls { display:flex; gap:10px; flex-wrap:wrap; }
-  .controls button { flex:1 1 140px; }
+  .controls button { flex:1 1 130px; }
+  .viewbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .viewbar button { padding:10px 14px; font-size:14px; position:relative; }
+  .badge { position:absolute; top:-6px; right:-6px; background:var(--err); color:#fff; font-size:11px; font-weight:800; border-radius:999px; padding:2px 7px; }
+  .reactions { display:flex; gap:8px; margin-top:10px; }
+  .reactions button { flex:0 0 auto; font-size:20px; padding:8px 13px; background:#1c1832; border:1px solid var(--line); border-radius:999px; }
+  .rec-badge { display:flex; align-items:center; gap:8px; background:#3a1420; border:1px solid #66202f; color:#ffb4b4; border-radius:12px; padding:10px 14px; font-size:14px; font-weight:700; margin-bottom:14px; }
+  .rec-dot { width:11px; height:11px; border-radius:50%; background:var(--err); animation:blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity:.25; } }
+  #toast { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#221d3d; border:1px solid var(--accent); color:var(--text); border-radius:12px; padding:12px 18px; font-size:14.5px; font-weight:600; z-index:60; max-width:92vw; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.5); }
   ul.log { list-style:none; font-size:13px; color:var(--muted); line-height:1.7; }
-  @media (max-width:560px) { .grid { grid-template-columns:1fr 1fr; } .tile { aspect-ratio:3/4; } }
+  .roster-row, .waiting-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 4px; border-bottom:1px solid var(--line); font-size:14.5px; flex-wrap:wrap; }
+  .roster-row:last-child, .waiting-row:last-child { border-bottom:0; }
+  .roster-row .who { display:flex; gap:8px; align-items:center; }
+  .mini-btn { padding:7px 12px; font-size:13px; border-radius:9px; }
+  .host-grid { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .host-grid button { flex:1 1 150px; }
+  /* Chat drawer */
+  #chatPanel { position:fixed; top:0; right:0; bottom:0; width:min(360px,94vw); background:var(--panel); border-left:1px solid var(--line); z-index:50; display:flex; flex-direction:column; transform:translateX(105%); transition:transform .22s ease; }
+  #chatPanel.open { transform:translateX(0); }
+  #chatPanel header { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-bottom:1px solid var(--line); }
+  #chatMsgs { flex:1; overflow-y:auto; padding:14px 16px; display:flex; flex-direction:column; gap:10px; }
+  .msg { background:#1a1730; border:1px solid var(--line); border-radius:12px; padding:9px 12px; font-size:14px; line-height:1.45; max-width:92%; }
+  .msg.own { align-self:flex-end; background:#2c2154; }
+  .msg .meta { font-size:11.5px; color:var(--muted); margin-bottom:3px; }
+  .msg img { max-width:100%; border-radius:8px; display:block; margin-top:4px; }
+  .msg a { color:#cdbffa; }
+  #chatForm { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
+  #chatInput { flex:1; }
+  #chatForm button { flex:none; padding:12px 14px; }
+  /* Poll */
+  .poll-opt { width:100%; text-align:left; margin-top:8px; background:#1c1832; border:1px solid var(--line); color:var(--text); position:relative; overflow:hidden; }
+  .poll-opt .bar { position:absolute; inset:0; background:rgba(139,92,246,.28); width:0; }
+  .poll-opt .lbl { position:relative; display:flex; justify-content:space-between; gap:8px; }
+  .poll-opt.mine { border-color:var(--accent); }
+  /* Whiteboard */
+  #boardPanel canvas { width:100%; border-radius:12px; background:#101018; touch-action:none; display:block; }
+  .swatches { display:flex; gap:8px; margin:10px 0; }
+  .swatches button { width:34px; height:34px; border-radius:50%; padding:0; border:2px solid transparent; }
+  .swatches button.sel { border-color:#fff; }
+  @media (max-width:560px) { .grid { grid-template-columns:1fr 1fr; } .tile { aspect-ratio:3/4; } #stageArea .tile { aspect-ratio:16/10; } body.speaker .grid .tile { flex-basis:150px; } }
 </style>
 </head>
 <body>
   <div class="brand"><div class="brand-mark">K</div><h1>KERYX Meeting</h1></div>
   <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span> on the church network. Video and voice travel directly between the people in the meeting — small groups (about 2–6) work best.</p>
+
+  <div class="rec-badge hidden" id="recBadge"><span class="rec-dot"></span><span id="recText">Recording</span></div>
+  <div id="toast" class="hidden"></div>
 
   <div class="card" id="joinCard">
     <label for="peerName">Your name</label>
@@ -52,17 +105,87 @@
     <p class="status" id="joinStatus" style="margin-top:10px"></p>
   </div>
 
+  <div class="card hidden" id="waitingCard">
+    <p class="status" style="font-size:16px;color:var(--text)"><strong>⏳ Waiting for the host to let you in…</strong></p>
+    <p class="status" style="margin-top:8px">This meeting has a waiting room. Stay on this page — you will join automatically as soon as the host admits you. Your camera and microphone start only after you are in.</p>
+    <div style="height:12px"></div>
+    <button class="btn-ghost" id="waitingLeaveBtn" type="button">Cancel</button>
+  </div>
+
   <div id="meetingArea" class="hidden">
+    <div class="viewbar">
+      <button class="btn-ghost active" id="viewGalleryBtn" type="button">▦ Gallery</button>
+      <button class="btn-ghost" id="viewSpeakerBtn" type="button">🎤 Speaker</button>
+      <button class="btn-ghost" id="rosterBtn" type="button">👥 People <span id="rosterCount"></span></button>
+      <button class="btn-ghost" id="chatBtn" type="button">💬 Chat<span class="badge hidden" id="chatBadge">0</span></button>
+      <button class="btn-ghost" id="boardBtn" type="button">🖊 Whiteboard</button>
+    </div>
+
+    <div id="stageArea" class="hidden"></div>
     <div class="grid" id="grid"></div>
+
+    <div class="card hidden" id="pollCard"></div>
+
+    <div class="card hidden" id="rosterPanel">
+      <label>People in this meeting</label>
+      <div id="rosterList"></div>
+    </div>
+
+    <div class="card hidden" id="boardPanel">
+      <label>Shared whiteboard — everyone sees your drawing</label>
+      <canvas id="boardCanvas" width="960" height="600"></canvas>
+      <div class="swatches" id="boardSwatches"></div>
+      <div class="controls">
+        <button class="btn-ghost" id="boardClearBtn" type="button">Clear Board</button>
+        <button class="btn-ghost" id="boardCloseBtn" type="button">Close</button>
+      </div>
+    </div>
+
+    <div class="card hidden" id="hostBar">
+      <label>Host controls</label>
+      <div id="waitingSection" class="hidden">
+        <p class="status" style="margin-bottom:4px"><strong style="color:var(--text)">Waiting room</strong> — these people are waiting to join:</p>
+        <div id="waitingList"></div>
+      </div>
+      <div class="host-grid">
+        <button class="btn-ghost" id="lockBtn" type="button">🔓 Lock Meeting</button>
+        <button class="btn-ghost" id="muteAllBtn" type="button">🔇 Ask All to Mute</button>
+        <button class="btn-danger" id="endBtn" type="button">End Meeting for All</button>
+      </div>
+      <div style="height:14px"></div>
+      <label for="pollQuestion">New poll</label>
+      <input type="text" id="pollQuestion" placeholder="Question" maxlength="200" />
+      <div style="height:8px"></div>
+      <textarea id="pollOptions" rows="3" placeholder="One option per line (2–5 options)"></textarea>
+      <div style="height:8px"></div>
+      <button class="btn-ghost" id="pollCreateBtn" type="button" style="width:100%">Start Poll</button>
+    </div>
+
     <div class="card">
       <div class="controls">
         <button class="btn-ghost" id="muteBtn" type="button">🎙 Mute</button>
         <button class="btn-ghost" id="camBtn" type="button">📷 Camera Off</button>
+        <button class="btn-ghost" id="shareBtn" type="button">🖥 Share Screen</button>
+        <button class="btn-ghost" id="handBtn" type="button">✋ Raise Hand</button>
+        <button class="btn-ghost" id="recordBtn" type="button">⏺ Record</button>
         <button class="btn-danger" id="leaveBtn" type="button">Leave Meeting</button>
       </div>
+      <div class="reactions" id="reactions"></div>
       <p class="status" id="connStatus" style="margin-top:10px">Connecting…</p>
     </div>
   </div>
+
+  <aside id="chatPanel" aria-label="Meeting chat">
+    <header><strong>Meeting Chat</strong><button class="btn-ghost mini-btn" id="chatCloseBtn" type="button">Close</button></header>
+    <div id="chatMsgs"></div>
+    <form id="chatForm">
+      <input type="text" id="chatInput" placeholder="Type a message…" maxlength="1000" autocomplete="off" />
+      <label for="chatFile" class="btn-ghost" style="padding:12px 14px;border-radius:12px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:15px;margin:0">📎</label>
+      <input type="file" id="chatFile" class="hidden" />
+      <button class="btn-primary" type="submit" style="width:auto">Send</button>
+    </form>
+    <p class="status" style="padding:0 12px 10px">Files up to 10 MB. Chat is kept for this meeting only, on this computer.</p>
+  </aside>
 
   <div class="card hidden" id="leftCard">
     <p class="status" id="leftMessage">You left the meeting.</p>
@@ -78,58 +201,223 @@
 <script>
   const MEETING_CODE = "__MEETING_CODE__";
   document.getElementById('codeChip').textContent = MEETING_CODE;
-  const logEl = document.getElementById('log');
+  const $ = (id) => document.getElementById(id);
+  const logEl = $('log');
   function log(msg) {
     const li = document.createElement('li');
     li.textContent = msg;
     logEl.prepend(li);
   }
-  function setConn(html) { document.getElementById('connStatus').innerHTML = html; }
+  function setConn(html) { $('connStatus').innerHTML = html; }
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.add('hidden'), 4200);
+  }
+
+  // The console can hand the host a "join as host" link: /meeting/<CODE>#h=<host token>.
+  const HOST_TOKEN = (location.hash.match(/h=([a-f0-9]{16,})/) || [])[1] || null;
 
   let myId = null;
   let myToken = null;
   let myName = '';
+  let isHost = false;
+  let inMeeting = false;
+  let roomLocked = false;
   let localStream = null;
-  let events = null;           // EventSource for signaling
+  let shareStream = null;
+  let events = null;           // EventSource for signaling + room events
   let leftOnPurpose = false;
-  const peers = new Map();     // peerId -> entry
+  let myHand = false;
+  let viewMode = 'gallery';
+  let pinnedKey = null;
+  let activeSpeakerKey = null;
+  let currentPoll = null;
+  let myVote = null;           // option index, -1 = voted (choice unknown after a 409), null = not voted
+  let unreadChat = 0;
+  const peers = new Map();     // peerId -> RTC entry
+  const tiles = new Map();     // tileKey -> { key, el, video, kind, peerId, name }
+  const roster = new Map();    // peerId (incl. self) -> { name, isHost, handRaised }
+  const renderedChat = new Set();
+  const analysers = new Map(); // audioKey (peerId | 'self') -> { node, buf }
+  let audioCtx = null;
 
   async function api(path, options = {}) {
     const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || data.error || `Request failed (${res.status})`);
+    if (!res.ok) {
+      const err = new Error(data.message || data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      err.code = data.error;
+      throw err;
+    }
     return data;
   }
-
+  const creds = () => ({ code: MEETING_CODE, peer_id: myId, token: myToken });
   function sendSignal(to, data) {
-    return api('/api/v1/meetings/signal', {
-      method: 'POST',
-      body: JSON.stringify({ code: MEETING_CODE, peer_id: myId, token: myToken, to, data })
-    }).catch((err) => { /* a failed candidate is not fatal; a failed SDP will surface in the tile state */ });
+    return api('/api/v1/meetings/signal', { method: 'POST', body: JSON.stringify({ ...creds(), to, data }) })
+      .catch(() => { /* a failed candidate is not fatal; a failed SDP surfaces in the tile state */ });
+  }
+  function postEvent(event, data) {
+    return api('/api/v1/meetings/event', { method: 'POST', body: JSON.stringify({ ...creds(), event, data }) })
+      .catch((err) => { log(`Could not send “${event}”: ${err.message}`); });
+  }
+  function hostAction(path, extra = {}) {
+    return api(path, { method: 'POST', body: JSON.stringify({ ...creds(), ...extra }) });
   }
 
-  function makeTile(peerId, name, isLocal) {
-    const tile = document.createElement('div');
-    tile.className = 'tile';
-    tile.innerHTML = `
-      <video autoplay playsinline ${isLocal ? 'muted' : ''}></video>
+  // ------------------------------------------------------------------ tiles
+  function makeTile(key, kind, peerId, name) {
+    if (tiles.has(key)) return tiles.get(key);
+    const el = document.createElement('div');
+    el.className = `tile ${kind === 'share' ? 'share' : ''}`;
+    el.innerHTML = `
+      <video autoplay playsinline ${peerId === 'local' ? 'muted' : ''}></video>
+      <span class="hand-badge hidden">✋</span>
+      <button class="pin-btn" type="button" title="Pin / spotlight">📌</button>
       <div class="tag"><span class="who"></span><span class="state connecting">connecting</span></div>`;
-    tile.querySelector('.who').textContent = isLocal ? `${name} (you)` : name;
-    document.getElementById('grid').appendChild(tile);
+    el.querySelector('.who').textContent = name;
+    const tile = { key, el, video: el.querySelector('video'), kind, peerId, name };
+    if (kind === 'camera') {
+      const known = peerId === 'local' ? myHand : !!roster.get(peerId)?.handRaised;
+      if (known) el.querySelector('.hand-badge').classList.remove('hidden');
+    }
+    el.querySelector('.pin-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      pinnedKey = pinnedKey === key ? null : key;
+      if (pinnedKey) setView('speaker');
+      layout();
+    });
+    if (kind === 'share') {
+      el.title = 'Click to spotlight this share';
+      el.addEventListener('click', () => { pinnedKey = key; setView('speaker'); layout(); });
+    }
+    tiles.set(key, tile);
+    $('grid').appendChild(el);
+    layout();
     return tile;
   }
-
-  function setTileState(entry, state, label) {
-    if (!entry.tile) return;
-    const el = entry.tile.querySelector('.state');
+  function setTileState(tile, state, label) {
+    if (!tile) return;
+    const el = tile.el.querySelector('.state');
     el.className = `state ${state}`;
     el.textContent = label || state;
   }
+  function removeTile(key) {
+    const tile = tiles.get(key);
+    if (!tile) return;
+    tile.el.remove();
+    tiles.delete(key);
+    if (pinnedKey === key) pinnedKey = null;
+    if (activeSpeakerKey === key) activeSpeakerKey = null;
+    layout();
+  }
+  function tileHand(key, raised) {
+    const tile = tiles.get(key);
+    if (tile) tile.el.querySelector('.hand-badge').classList.toggle('hidden', !raised);
+  }
+  function floatReaction(key, emoji) {
+    const tile = tiles.get(key);
+    if (!tile) return;
+    const span = document.createElement('span');
+    span.className = 'reaction-float';
+    span.textContent = emoji;
+    tile.el.appendChild(span);
+    setTimeout(() => span.remove(), 2700);
+  }
 
+  // ------------------------------------------------------------------ views
+  function setView(mode) {
+    viewMode = mode;
+    document.body.classList.toggle('speaker', mode === 'speaker');
+    $('viewGalleryBtn').classList.toggle('active', mode === 'gallery');
+    $('viewSpeakerBtn').classList.toggle('active', mode === 'speaker');
+    layout();
+  }
+  function stageKey() {
+    if (pinnedKey && tiles.has(pinnedKey)) return pinnedKey;
+    if (activeSpeakerKey && tiles.has(activeSpeakerKey)) return activeSpeakerKey;
+    const share = [...tiles.values()].find((t) => t.kind === 'share');
+    if (share) return share.key;
+    const remote = [...tiles.values()].find((t) => t.kind === 'camera' && t.peerId !== 'local');
+    if (remote) return remote.key;
+    const first = tiles.values().next().value;
+    return first ? first.key : null;
+  }
+  function layout() {
+    const grid = $('grid');
+    const stage = $('stageArea');
+    if (!inMeeting) return;
+    if (viewMode === 'gallery') {
+      stage.classList.add('hidden');
+      for (const tile of tiles.values()) grid.appendChild(tile.el);
+    } else {
+      const key = stageKey();
+      stage.classList.toggle('hidden', !key);
+      for (const tile of tiles.values()) {
+        (tile.key === key ? stage : grid).appendChild(tile.el);
+      }
+    }
+    for (const tile of tiles.values()) tile.el.classList.toggle('pinned', tile.key === pinnedKey);
+  }
+  $('viewGalleryBtn').addEventListener('click', () => setView('gallery'));
+  $('viewSpeakerBtn').addEventListener('click', () => setView('speaker'));
+
+  // ------------------------------------------------------- active speaker
+  function attachAnalyser(audioKey, stream) {
+    try {
+      if (!stream || !stream.getAudioTracks().length || analysers.has(audioKey)) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const node = audioCtx.createAnalyser();
+      node.fftSize = 256;
+      audioCtx.createMediaStreamSource(stream).connect(node);
+      analysers.set(audioKey, { node, buf: new Uint8Array(node.frequencyBinCount) });
+    } catch (e) { /* speaker view falls back to share/last-joined order */ }
+  }
+  let lastCandidate = null;
+  let candidateStreak = 0;
+  setInterval(() => {
+    if (!inMeeting || !analysers.size) return;
+    let best = null;
+    let bestLevel = 10; // noise floor — below this nobody is "speaking"
+    for (const [audioKey, a] of analysers) {
+      a.node.getByteFrequencyData(a.buf);
+      let sum = 0;
+      for (let i = 0; i < a.buf.length; i++) sum += a.buf[i];
+      const level = sum / a.buf.length;
+      if (level > bestLevel) { bestLevel = level; best = audioKey; }
+    }
+    const tileKey = best ? (best === 'self' ? 'cam:local' : `cam:${best}`) : null;
+    if (tileKey && tileKey !== activeSpeakerKey) {
+      if (tileKey === lastCandidate) candidateStreak++;
+      else { lastCandidate = tileKey; candidateStreak = 1; }
+      if (candidateStreak >= 2) {
+        activeSpeakerKey = tileKey;
+        candidateStreak = 0;
+        if (viewMode === 'speaker' && !pinnedKey) layout();
+      }
+    } else if (!tileKey) {
+      lastCandidate = null;
+      candidateStreak = 0;
+    }
+    for (const tile of tiles.values()) {
+      tile.el.classList.toggle('speaking', viewMode === 'speaker' && tile.key === activeSpeakerKey);
+    }
+  }, 350);
+
+  // ------------------------------------------------------------------ peers
   function ensurePeer(peerId, name) {
     if (peers.has(peerId)) {
       const entry = peers.get(peerId);
-      if (name && entry.name === 'Guest') { entry.name = name; const who = entry.tile?.querySelector('.who'); if (who) who.textContent = name; }
+      if (name && entry.name === 'Guest') {
+        entry.name = name;
+        const tile = tiles.get(`cam:${peerId}`);
+        if (tile) { tile.name = name; tile.el.querySelector('.who').textContent = name; }
+      }
       return entry;
     }
     // No STUN/TURN servers: everyone is on the same church LAN, so WebRTC
@@ -140,20 +428,45 @@
       id: peerId,
       name: name || 'Guest',
       pc,
-      tile: makeTile(peerId, name || 'Guest', false),
       makingOffer: false,
       ignoreOffer: false,
-      pendingCandidates: []
+      pendingCandidates: [],
+      camStreamId: null,
+      streams: new Set()
     };
     entry.polite = myId < peerId; // deterministic per pair — resolves offer collisions
-    const video = entry.tile.querySelector('video');
+    makeTile(`cam:${peerId}`, 'camera', peerId, entry.name);
 
     if (localStream) {
       for (const track of localStream.getTracks()) pc.addTrack(track, localStream);
     }
+    if (shareStream) {
+      for (const track of shareStream.getTracks()) pc.addTrack(track, shareStream);
+    }
 
     pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) video.srcObject = event.streams[0];
+      const stream = event.streams && event.streams[0];
+      if (!stream) return;
+      entry.streams.add(stream);
+      if (!entry.camStreamId) {
+        entry.camStreamId = stream.id;
+        const tile = tiles.get(`cam:${peerId}`);
+        if (tile) tile.video.srcObject = stream;
+        attachAnalyser(peerId, stream);
+      } else if (stream.id !== entry.camStreamId) {
+        // Any further stream from this peer is a screen share.
+        const key = `share:${peerId}:${stream.id}`;
+        if (!tiles.has(key)) {
+          const tile = makeTile(key, 'share', peerId, `${entry.name}'s screen`);
+          tile.video.srcObject = stream;
+          setTileState(tile, 'connected', 'screen');
+          log(`${entry.name} is sharing their screen.`);
+          layout();
+        }
+      }
+      event.track.addEventListener('ended', () => {
+        if (stream.id !== entry.camStreamId) removeTile(`share:${peerId}:${stream.id}`);
+      });
     };
     pc.onicecandidate = (event) => {
       if (event.candidate) sendSignal(peerId, { type: 'candidate', candidate: event.candidate.toJSON() });
@@ -170,14 +483,15 @@
       }
     };
     pc.onconnectionstatechange = () => {
+      const tile = tiles.get(`cam:${peerId}`);
       const s = pc.connectionState;
-      if (s === 'connected') setTileState(entry, 'connected');
-      else if (s === 'connecting' || s === 'new') setTileState(entry, 'connecting');
-      else if (s === 'disconnected') setTileState(entry, 'reconnecting');
+      if (s === 'connected') setTileState(tile, 'connected');
+      else if (s === 'connecting' || s === 'new') setTileState(tile, 'connecting');
+      else if (s === 'disconnected') setTileState(tile, 'reconnecting');
       else if (s === 'failed') {
-        setTileState(entry, 'failed');
+        setTileState(tile, 'failed');
         try { pc.restartIce(); } catch (e) { /* older browsers */ }
-      } else if (s === 'closed') setTileState(entry, 'failed', 'left');
+      } else if (s === 'closed') setTileState(tile, 'failed', 'left');
       updateConnStatus();
     };
     peers.set(peerId, entry);
@@ -218,95 +532,702 @@
 
   function removePeer(peerId, reason) {
     const entry = peers.get(peerId);
+    roster.delete(peerId);
+    renderRoster();
     if (!entry) return;
     try { entry.pc.close(); } catch (e) { /* already closed */ }
-    entry.tile?.remove();
+    for (const key of [...tiles.keys()]) {
+      if (tiles.get(key).peerId === peerId) removeTile(key);
+    }
+    analysers.delete(peerId);
     peers.delete(peerId);
-    log(`${entry.name} ${reason || 'left the meeting'}.`);
+    log(`${entry.name} ${reason === 'removed' ? 'was removed by the host' : 'left the meeting'}.`);
     updateConnStatus();
   }
 
   function participantCount() { return peers.size + 1; }
   function updateConnStatus() {
-    if (!myId) return;
+    if (!myId || !inMeeting) return;
     const connected = [...peers.values()].filter((p) => p.pc.connectionState === 'connected').length;
     setConn(`<span class="ok">In the meeting</span> · ${participantCount()} participant${participantCount() === 1 ? '' : 's'} · ${connected} video link${connected === 1 ? '' : 's'} connected.`);
   }
 
+  // ------------------------------------------------------------------ roster
+  function renderRoster() {
+    const list = $('rosterList');
+    if (!list) return;
+    list.innerHTML = '';
+    const rows = [...roster.entries()].map(([id, p]) => ({ id, ...p }));
+    rows.sort((a, b) => (Number(b.handRaised) - Number(a.handRaised)) || (Number(b.isHost) - Number(a.isHost)) || a.name.localeCompare(b.name));
+    $('rosterCount').textContent = rows.length ? `(${rows.length})` : '';
+    for (const p of rows) {
+      const row = document.createElement('div');
+      row.className = 'roster-row';
+      const who = document.createElement('span');
+      who.className = 'who';
+      who.textContent = `${p.handRaised ? '✋ ' : ''}${p.name}${p.id === myId ? ' (you)' : ''}${p.isHost ? ' · host' : ''}`;
+      row.appendChild(who);
+      if (isHost && p.id !== myId) {
+        const btn = document.createElement('button');
+        btn.className = 'btn-danger mini-btn';
+        btn.type = 'button';
+        btn.textContent = 'Remove';
+        btn.addEventListener('click', async () => {
+          try {
+            await hostAction('/api/v1/meetings/remove', { target_id: p.id });
+            log(`You removed ${p.name} from the meeting.`);
+          } catch (err) {
+            toast(`Could not remove ${p.name}: ${err.message}`);
+          }
+        });
+        row.appendChild(btn);
+      }
+      list.appendChild(row);
+    }
+  }
+  $('rosterBtn').addEventListener('click', () => $('rosterPanel').classList.toggle('hidden'));
+
+  // ------------------------------------------------------------------ chat
+  function fmtSize(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  function renderChat(m) {
+    if (!m || renderedChat.has(m.id)) return;
+    renderedChat.add(m.id);
+    const box = $('chatMsgs');
+    const div = document.createElement('div');
+    div.className = `msg${m.peer_id === myId ? ' own' : ''}`;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = `${m.peer_id === myId ? 'You' : m.name} · ${new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    div.appendChild(meta);
+    if (m.kind === 'file' && m.file) {
+      if (m.file.mime && m.file.mime.startsWith('image/')) {
+        const a = document.createElement('a');
+        a.href = m.file.url;
+        a.target = '_blank';
+        const img = document.createElement('img');
+        img.src = m.file.url;
+        img.alt = m.file.name;
+        a.appendChild(img);
+        div.appendChild(a);
+      }
+      const link = document.createElement('a');
+      link.href = m.file.url;
+      link.target = '_blank';
+      link.download = m.file.name;
+      link.textContent = `📎 ${m.file.name} (${fmtSize(m.file.size)})`;
+      div.appendChild(link);
+    } else {
+      const text = document.createElement('div');
+      text.textContent = m.text || '';
+      div.appendChild(text);
+    }
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+    if (m.peer_id !== myId && !$('chatPanel').classList.contains('open')) {
+      unreadChat++;
+      const badge = $('chatBadge');
+      badge.textContent = unreadChat;
+      badge.classList.remove('hidden');
+    }
+  }
+  function openChat() {
+    $('chatPanel').classList.add('open');
+    unreadChat = 0;
+    $('chatBadge').classList.add('hidden');
+    $('chatMsgs').scrollTop = $('chatMsgs').scrollHeight;
+  }
+  $('chatBtn').addEventListener('click', () => {
+    $('chatPanel').classList.contains('open') ? $('chatPanel').classList.remove('open') : openChat();
+  });
+  $('chatCloseBtn').addEventListener('click', () => $('chatPanel').classList.remove('open'));
+  $('chatForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('chatInput');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    try {
+      const data = await api('/api/v1/meetings/chat', { method: 'POST', body: JSON.stringify({ ...creds(), text }) });
+      renderChat(data.message); // the SSE echo dedupes by message id
+    } catch (err) {
+      toast(`Message not sent: ${err.message}`);
+    }
+  });
+  $('chatFile').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      toast('That file is over the 10 MB chat limit.');
+      return;
+    }
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const data = await api('/api/v1/meetings/chat-file', { method: 'POST', body: JSON.stringify({ ...creds(), file_name: file.name, data_url: dataUrl }) });
+      renderChat(data.message);
+      log(`You shared ${file.name} in the chat.`);
+    } catch (err) {
+      toast(`File not sent: ${err.message}`);
+    }
+  });
+
+  // ------------------------------------------------------------------ polls
+  function renderPoll() {
+    const card = $('pollCard');
+    if (!currentPoll) { card.classList.add('hidden'); card.innerHTML = ''; return; }
+    card.classList.remove('hidden');
+    card.innerHTML = '';
+    const title = document.createElement('label');
+    title.textContent = currentPoll.open ? '📊 Poll — vote now' : '📊 Poll — closed';
+    card.appendChild(title);
+    const q = document.createElement('p');
+    q.style.cssText = 'font-size:16.5px;font-weight:700;margin-bottom:4px';
+    q.textContent = currentPoll.question;
+    card.appendChild(q);
+    currentPoll.options.forEach((option, idx) => {
+      const count = currentPoll.counts[idx] || 0;
+      const pct = currentPoll.total ? Math.round((count / currentPoll.total) * 100) : 0;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `poll-opt${myVote === idx ? ' mine' : ''}`;
+      btn.disabled = !currentPoll.open || myVote !== null;
+      btn.innerHTML = `<span class="bar" style="width:${pct}%"></span><span class="lbl"><span></span><span>${count} · ${pct}%</span></span>`;
+      btn.querySelector('.lbl span').textContent = `${option}${myVote === idx ? ' ✓' : ''}`;
+      btn.addEventListener('click', async () => {
+        try {
+          const data = await api('/api/v1/meetings/poll/vote', { method: 'POST', body: JSON.stringify({ ...creds(), option: idx }) });
+          myVote = idx;
+          currentPoll = data.poll;
+          renderPoll();
+        } catch (err) {
+          if (err.code === 'already_voted') { myVote = -1; renderPoll(); }
+          toast(`Vote not counted: ${err.message}`);
+        }
+      });
+      card.appendChild(btn);
+    });
+    const total = document.createElement('p');
+    total.className = 'status';
+    total.style.marginTop = '8px';
+    total.textContent = `${currentPoll.total} vote${currentPoll.total === 1 ? '' : 's'}${currentPoll.open ? '' : ' · final result'}`;
+    card.appendChild(total);
+    if (isHost && currentPoll.open) {
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'btn-ghost';
+      close.style.cssText = 'width:100%;margin-top:10px';
+      close.textContent = 'Close Poll';
+      close.addEventListener('click', async () => {
+        try {
+          const data = await hostAction('/api/v1/meetings/poll/close', {});
+          currentPoll = data.poll;
+          renderPoll();
+        } catch (err) { toast(`Could not close the poll: ${err.message}`); }
+      });
+      card.appendChild(close);
+    }
+  }
+
+  // ------------------------------------------------------------------ recording
+  let rec = null;
+  function showRecBadge(name, mine) {
+    $('recText').textContent = mine ? 'You are recording this meeting — the file saves on this device when you stop' : `${name} is recording this meeting`;
+    $('recBadge').classList.remove('hidden');
+  }
+  function hideRecBadge() { $('recBadge').classList.add('hidden'); }
+  function drawRecordingFrame() {
+    if (!rec) return;
+    const ctx = rec.ctx;
+    const W = 1280, H = 720;
+    ctx.fillStyle = '#0a0918';
+    ctx.fillRect(0, 0, W, H);
+    const ready = (t) => t.video.readyState >= 2 && t.video.videoWidth > 0;
+    const drawCover = (video, x, y, w, h) => {
+      const s = Math.max(w / video.videoWidth, h / video.videoHeight);
+      const dw = video.videoWidth * s;
+      const dh = video.videoHeight * s;
+      ctx.drawImage(video, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    };
+    const drawLabel = (tile, x, y) => {
+      ctx.font = '600 20px system-ui, sans-serif';
+      const w = ctx.measureText(tile.name).width + 18;
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillRect(x, y - 30, w, 30);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(tile.name, x + 9, y - 8);
+    };
+    const all = [...tiles.values()];
+    const shares = all.filter((t) => t.kind === 'share' && ready(t));
+    const cams = all.filter((t) => t.kind === 'camera');
+    if (shares.length) {
+      const mainH = cams.length ? 536 : H;
+      drawCover(shares[0].video, 0, 0, W, mainH);
+      drawLabel(shares[0], 12, mainH);
+      const liveCams = cams.filter(ready);
+      if (liveCams.length) {
+        const cw = W / liveCams.length;
+        liveCams.forEach((t, i) => { drawCover(t.video, i * cw, mainH, cw, H - mainH); drawLabel(t, i * cw + 12, H); });
+      }
+    } else {
+      const liveCams = cams.filter(ready);
+      if (!liveCams.length) {
+        ctx.fillStyle = '#a49ec4';
+        ctx.font = '700 34px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('KERYX Meeting', W / 2, H / 2);
+        ctx.textAlign = 'left';
+        return;
+      }
+      const cols = Math.ceil(Math.sqrt(liveCams.length));
+      const rows = Math.ceil(liveCams.length / cols);
+      const cw = W / cols;
+      const ch = H / rows;
+      liveCams.forEach((t, i) => {
+        const x = (i % cols) * cw;
+        const y = Math.floor(i / cols) * ch;
+        drawCover(t.video, x, y, cw, ch);
+        drawLabel(t, x + 12, y + ch);
+      });
+    }
+  }
+  async function startRecording() {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) {
+      toast('Recording is not supported in this browser.');
+      return;
+    }
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280;
+      canvas.height = 720;
+      const stream = canvas.captureStream(30);
+      // Mix every audible stream (own mic + each participant + shares) into
+      // the recording. The mix feeds ONLY the recorder — the tiles keep
+      // playing their own audio as before, so nothing doubles up live.
+      let actx = null;
+      let audioMixed = false;
+      try {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        const dest = actx.createMediaStreamDestination();
+        const addAudio = (s) => {
+          if (s && s.getAudioTracks().length) {
+            actx.createMediaStreamSource(s).connect(dest);
+            audioMixed = true;
+          }
+        };
+        addAudio(localStream);
+        for (const entry of peers.values()) for (const s of entry.streams) addAudio(s);
+        addAudio(shareStream);
+        for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
+      } catch (e) { /* fall through to video-only */ }
+      const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+        .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+      const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+      const chunks = [];
+      mr.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+      mr.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `keryx-meeting-${MEETING_CODE}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.webm`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+        log(`Recording saved on this device (${(blob.size / (1024 * 1024)).toFixed(1)} MB)${audioMixed ? '' : ' — video only, audio mixing was unavailable'}.`);
+      };
+      rec = { mr, ctx: canvas.getContext('2d'), actx, timer: setInterval(drawRecordingFrame, 1000 / 30) };
+      drawRecordingFrame();
+      mr.start(1000);
+      postEvent('recording', { recording: true });
+      showRecBadge(myName, true);
+      $('recordBtn').textContent = '⏹ Stop Recording';
+      $('recordBtn').classList.add('off');
+      log(`You started recording. The recording is made and kept on THIS device only${audioMixed ? '' : ' (video only — audio mixing unavailable in this browser)'}.`);
+    } catch (err) {
+      rec = null;
+      toast('Recording could not start on this device.');
+    }
+  }
+  function stopRecording() {
+    if (!rec) return;
+    postEvent('recording', { recording: false });
+    clearInterval(rec.timer);
+    try { rec.mr.stop(); } catch (e) { /* already stopped */ }
+    if (rec.actx) rec.actx.close().catch(() => {});
+    rec = null;
+    hideRecBadge();
+    $('recordBtn').textContent = '⏺ Record';
+    $('recordBtn').classList.remove('off');
+  }
+  $('recordBtn').addEventListener('click', () => { rec ? stopRecording() : startRecording(); });
+  $('recordBtn').title = 'Records the meeting on THIS device only and downloads the file when you stop. Everyone in the meeting sees a recording indicator.';
+
+  // ------------------------------------------------------------------ screen share
+  const shareBtn = $('shareBtn');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    shareBtn.disabled = true;
+    shareBtn.title = 'Screen sharing needs a browser that supports it (Chrome/Edge on desktop, from localhost or HTTPS).';
+  }
+  async function startShare() {
+    try {
+      shareStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    } catch (err) {
+      return; // the browser's own picker was cancelled or refused
+    }
+    const tile = makeTile('share:local', 'share', 'local', 'Your screen');
+    tile.video.srcObject = shareStream;
+    tile.video.muted = true;
+    setTileState(tile, 'connected', 'sharing');
+    for (const entry of peers.values()) {
+      for (const track of shareStream.getTracks()) entry.pc.addTrack(track, shareStream);
+    }
+    postEvent('share-start', { stream_id: shareStream.id });
+    shareBtn.textContent = '🖥 Stop Sharing';
+    shareBtn.classList.add('off');
+    log('You started sharing your screen.');
+    // The browser's own "Stop sharing" bar fires the track's ended event.
+    shareStream.getVideoTracks()[0].addEventListener('ended', stopShare);
+    layout();
+  }
+  function stopShare() {
+    if (!shareStream) return;
+    const stream = shareStream;
+    shareStream = null;
+    postEvent('share-stop', { stream_id: stream.id });
+    for (const entry of peers.values()) {
+      for (const sender of entry.pc.getSenders()) {
+        if (sender.track && stream.getTracks().includes(sender.track)) {
+          try { entry.pc.removeTrack(sender); } catch (e) { /* already gone */ }
+        }
+      }
+    }
+    stream.getTracks().forEach((t) => t.stop());
+    removeTile('share:local');
+    shareBtn.textContent = '🖥 Share Screen';
+    shareBtn.classList.remove('off');
+    log('You stopped sharing your screen.');
+  }
+  shareBtn.addEventListener('click', () => { shareStream ? stopShare() : startShare(); });
+
+  // ------------------------------------------------------------------ hand + reactions
+  $('handBtn').addEventListener('click', () => {
+    myHand = !myHand;
+    $('handBtn').textContent = myHand ? '✋ Lower Hand' : '✋ Raise Hand';
+    $('handBtn').classList.toggle('active', myHand);
+    tileHand('cam:local', myHand);
+    const self = roster.get(myId);
+    if (self) { self.handRaised = myHand; renderRoster(); }
+    postEvent('hand', { raised: myHand });
+  });
+  for (const emoji of ['👏', '❤️', '👍', '😮', '🙏']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = emoji;
+    btn.addEventListener('click', () => {
+      floatReaction('cam:local', emoji);
+      postEvent('reaction', { emoji });
+    });
+    $('reactions').appendChild(btn);
+  }
+
+  // ------------------------------------------------------------------ whiteboard
+  const boardCanvas = $('boardCanvas');
+  const boardCtx = boardCanvas.getContext('2d');
+  const boardState = { strokes: [], current: null, color: '#f4f2ff' };
+  function drawStroke(stroke) {
+    if (!stroke || !stroke.points || stroke.points.length < 2) return;
+    boardCtx.strokeStyle = stroke.color;
+    boardCtx.lineWidth = stroke.width;
+    boardCtx.lineCap = 'round';
+    boardCtx.lineJoin = 'round';
+    boardCtx.beginPath();
+    stroke.points.forEach(([x, y], i) => {
+      const px = x * boardCanvas.width;
+      const py = y * boardCanvas.height;
+      if (i === 0) boardCtx.moveTo(px, py);
+      else boardCtx.lineTo(px, py);
+    });
+    boardCtx.stroke();
+  }
+  function boardPos(e) {
+    const r = boardCanvas.getBoundingClientRect();
+    return [
+      Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
+      Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))
+    ];
+  }
+  boardCanvas.addEventListener('pointerdown', (e) => {
+    boardCanvas.setPointerCapture(e.pointerId);
+    boardState.current = { color: boardState.color, width: 3, points: [boardPos(e)] };
+  });
+  boardCanvas.addEventListener('pointermove', (e) => {
+    if (!boardState.current) return;
+    const p = boardPos(e);
+    const pts = boardState.current.points;
+    const last = pts[pts.length - 1];
+    if (Math.abs(p[0] - last[0]) < 0.002 && Math.abs(p[1] - last[1]) < 0.002) return;
+    pts.push(p);
+    drawStroke({ ...boardState.current, points: [last, p] });
+  });
+  boardCanvas.addEventListener('pointerup', () => {
+    if (!boardState.current) return;
+    const stroke = boardState.current;
+    boardState.current = null;
+    if (stroke.points.length >= 2) {
+      boardState.strokes.push(stroke);
+      postEvent('whiteboard-stroke', { stroke });
+    }
+  });
+  for (const color of ['#f4f2ff', '#f87171', '#fbbf24', '#34d399', '#53c8e8', '#8b5cf6']) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.style.background = color;
+    if (color === boardState.color) btn.classList.add('sel');
+    btn.addEventListener('click', () => {
+      boardState.color = color;
+      $('boardSwatches').querySelectorAll('button').forEach((b) => b.classList.remove('sel'));
+      btn.classList.add('sel');
+    });
+    $('boardSwatches').appendChild(btn);
+  }
+  $('boardClearBtn').addEventListener('click', () => {
+    boardState.strokes = [];
+    boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+    postEvent('whiteboard-clear', {});
+  });
+  $('boardBtn').addEventListener('click', () => $('boardPanel').classList.toggle('hidden'));
+  $('boardCloseBtn').addEventListener('click', () => $('boardPanel').classList.add('hidden'));
+
+  // ------------------------------------------------------------------ host controls (in-page host)
+  function renderWaiting(waiting) {
+    const section = $('waitingSection');
+    const list = $('waitingList');
+    if (!isHost) return;
+    list.innerHTML = '';
+    section.classList.toggle('hidden', !waiting.length);
+    for (const p of waiting) {
+      const row = document.createElement('div');
+      row.className = 'waiting-row';
+      const who = document.createElement('span');
+      who.textContent = `⏳ ${p.name}`;
+      const actions = document.createElement('span');
+      actions.style.cssText = 'display:flex;gap:6px';
+      const admit = document.createElement('button');
+      admit.className = 'btn-primary mini-btn';
+      admit.type = 'button';
+      admit.textContent = 'Admit';
+      admit.addEventListener('click', async () => {
+        try { await hostAction('/api/v1/meetings/admit', { target_id: p.peer_id }); }
+        catch (err) { toast(`Could not admit ${p.name}: ${err.message}`); }
+      });
+      const deny = document.createElement('button');
+      deny.className = 'btn-danger mini-btn';
+      deny.type = 'button';
+      deny.textContent = 'Deny';
+      deny.addEventListener('click', async () => {
+        try { await hostAction('/api/v1/meetings/deny', { target_id: p.peer_id }); }
+        catch (err) { toast(`Could not deny ${p.name}: ${err.message}`); }
+      });
+      actions.appendChild(admit);
+      actions.appendChild(deny);
+      row.appendChild(who);
+      row.appendChild(actions);
+      list.appendChild(row);
+    }
+  }
+  $('lockBtn').addEventListener('click', async () => {
+    try {
+      const data = await hostAction('/api/v1/meetings/lock', { locked: !roomLocked });
+      roomLocked = data.locked;
+      $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+      log(roomLocked ? 'You locked the meeting — no new participants can join.' : 'You unlocked the meeting.');
+    } catch (err) { toast(`Could not change the lock: ${err.message}`); }
+  });
+  $('muteAllBtn').addEventListener('click', async () => {
+    try {
+      await hostAction('/api/v1/meetings/mute-all', {});
+      toast('Everyone was asked to mute.');
+    } catch (err) { toast(`Mute request failed: ${err.message}`); }
+  });
+  $('endBtn').addEventListener('click', async () => {
+    try { await hostAction('/api/v1/meetings/end', {}); } catch (err) { /* the room also expires on its own */ }
+    endLocally('You ended the meeting for everyone.');
+  });
+  $('pollCreateBtn').addEventListener('click', async () => {
+    const question = $('pollQuestion').value.trim();
+    const options = $('pollOptions').value.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (!question || options.length < 2) {
+      toast('A poll needs a question and at least 2 options (one per line).');
+      return;
+    }
+    try {
+      const data = await hostAction('/api/v1/meetings/poll/create', { question, options });
+      currentPoll = data.poll;
+      myVote = null;
+      renderPoll();
+      $('pollQuestion').value = '';
+      $('pollOptions').value = '';
+      log('You started a poll.');
+    } catch (err) { toast(`Poll not started: ${err.message}`); }
+  });
+
+  // ------------------------------------------------------------------ signaling channel
   function openSignaling() {
     events = new EventSource(`/api/v1/meetings/stream?code=${encodeURIComponent(MEETING_CODE)}&peer_id=${encodeURIComponent(myId)}&token=${encodeURIComponent(myToken)}`);
-    events.addEventListener('signal', (e) => {
-      try { const m = JSON.parse(e.data); handleSignal(m.from, m.data); } catch (err) { /* malformed signal */ }
+    const on = (name, fn) => events.addEventListener(name, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { /* malformed event */ } });
+    on('signal', (m) => handleSignal(m.from, m.data));
+    on('peer-joined', (m) => {
+      log(`${m.name} joined the meeting.`);
+      roster.set(m.peer_id, { name: m.name, isHost: !!m.is_host, handRaised: !!m.hand_raised });
+      renderRoster();
+      ensurePeer(m.peer_id, m.name); // the joiner sends the offer; we answer
+      updateConnStatus();
     });
-    events.addEventListener('peer-joined', (e) => {
-      try {
-        const m = JSON.parse(e.data);
-        log(`${m.name} joined the meeting.`);
-        ensurePeer(m.peer_id, m.name); // the joiner sends the offer; we answer
-        updateConnStatus();
-      } catch (err) { /* malformed event */ }
+    on('peer-left', (m) => removePeer(m.peer_id, m.reason));
+    on('meeting-ended', () => endLocally('The host ended this meeting.'));
+    on('chat', (m) => renderChat(m.message));
+    on('hand', (m) => {
+      const p = roster.get(m.peer_id);
+      if (p) { p.handRaised = m.raised; renderRoster(); }
+      tileHand(`cam:${m.peer_id}`, m.raised);
+      log(m.raised ? `${m.name} raised their hand ✋` : `${m.name} lowered their hand.`);
     });
-    events.addEventListener('peer-left', (e) => {
-      try { const m = JSON.parse(e.data); removePeer(m.peer_id); } catch (err) { /* malformed event */ }
+    on('reaction', (m) => floatReaction(`cam:${m.peer_id}`, m.emoji));
+    on('share-start', (m) => log(`${m.name} started sharing their screen.`));
+    on('share-stop', (m) => {
+      const entry = peers.get(m.peer_id);
+      if (entry) {
+        for (const key of [...tiles.keys()]) {
+          const t = tiles.get(key);
+          if (t.kind === 'share' && t.peerId === m.peer_id) removeTile(key);
+        }
+      }
+      log(`${m.name} stopped sharing their screen.`);
     });
-    events.addEventListener('meeting-ended', () => {
-      endLocally('The host ended this meeting.');
+    on('recording', (m) => {
+      if (m.recording) {
+        if (!rec) showRecBadge(m.by_name || 'Someone', false);
+        log(`● ${m.by_name || 'Someone'} started recording this meeting.`);
+      } else {
+        if (!rec) hideRecBadge();
+        log('Recording stopped.');
+      }
+    });
+    on('mute-request', (m) => {
+      let changed = false;
+      if (localStream) {
+        for (const t of localStream.getAudioTracks()) {
+          if (t.enabled) { t.enabled = false; changed = true; }
+        }
+      }
+      if (changed) {
+        $('muteBtn').textContent = '🔇 Unmute';
+        $('muteBtn').classList.add('off');
+      }
+      toast(`${m.by_name || 'The host'} asked everyone to mute — your microphone is off.`);
+      log('The host asked everyone to mute.');
+    });
+    on('removed', () => endLocally('The host removed you from this meeting.'));
+    on('denied', () => endLocally('The host did not admit you to this meeting. You can rejoin and wait again, or ask the host.'));
+    on('admitted', (m) => {
+      log('The host admitted you to the meeting.');
+      $('waitingCard').classList.add('hidden');
+      enterMeeting(m);
+    });
+    on('waiting', (m) => renderWaiting(m.waiting || []));
+    on('lock', (m) => {
+      roomLocked = m.locked;
+      if (isHost) $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+      log(roomLocked ? 'The host locked the meeting — no new participants can join.' : 'The host unlocked the meeting.');
+    });
+    on('poll', (m) => {
+      if (!currentPoll || m.poll.id !== currentPoll.id) myVote = null;
+      currentPoll = m.poll;
+      renderPoll();
+    });
+    on('whiteboard', (m) => {
+      if (m.action === 'stroke') {
+        boardState.strokes.push(m.stroke);
+        drawStroke(m.stroke);
+      } else if (m.action === 'clear') {
+        boardState.strokes = [];
+        boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+      }
     });
     events.onerror = () => {
       if (leftOnPurpose) return;
       if (events.readyState === EventSource.CONNECTING) {
-        setConn('<span class="warn">Connection to the meeting server dropped — reconnecting…</span>');
+        if (inMeeting) setConn('<span class="warn">Connection to the meeting server dropped — reconnecting…</span>');
       } else if (events.readyState === EventSource.CLOSED) {
-        setConn('<span class="err">Connection to the meeting server was lost. Rejoin the meeting to continue.</span>');
+        if (inMeeting) setConn('<span class="err">Connection to the meeting server was lost. Rejoin the meeting to continue.</span>');
       }
     };
   }
 
+  // ------------------------------------------------------------------ join flow
   async function startCamera() {
     localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
     // Anyone whose connection was created while the camera prompt was up
-    // (a participant who joined in the meantime) gets our tracks now.
+    // gets our tracks now.
     for (const entry of peers.values()) {
       const senders = entry.pc.getSenders();
       for (const track of localStream.getTracks()) {
         if (!senders.some((s) => s.track === track)) entry.pc.addTrack(track, localStream);
       }
     }
-    const tile = makeTile('local', myName, true);
-    tile.querySelector('video').srcObject = localStream;
-    const stateEl = tile.querySelector('.state');
-    stateEl.className = 'state connected';
-    stateEl.textContent = 'you';
+    const tile = makeTile('cam:local', 'camera', 'local', `${myName} (you)`);
+    tile.video.srcObject = localStream;
+    tile.video.muted = true;
+    setTileState(tile, 'connected', 'you');
+    attachAnalyser('self', localStream);
     log('Camera and microphone ready.');
   }
 
-  document.getElementById('joinBtn').addEventListener('click', async () => {
-    const status = document.getElementById('joinStatus');
-    myName = document.getElementById('peerName').value.trim() || 'Guest';
-    status.textContent = 'Joining…';
-    try {
-      const data = await api('/api/v1/meetings/join', { method: 'POST', body: JSON.stringify({ code: MEETING_CODE, peer_name: myName }) });
-      myId = data.peer_id;
-      myToken = data.token;
-      document.getElementById('roomName').textContent = data.room?.name ? `— ${data.room.name}` : '';
-      document.getElementById('joinCard').classList.add('hidden');
-      document.getElementById('meetingArea').classList.remove('hidden');
-      log(`You joined as “${myName}”.`);
-      openSignaling();
+  function enterMeeting(payload) {
+    inMeeting = true;
+    roomLocked = !!(payload.room && payload.room.locked);
+    $('joinCard').classList.add('hidden');
+    $('waitingCard').classList.add('hidden');
+    $('meetingArea').classList.remove('hidden');
+    if (isHost) {
+      $('hostBar').classList.remove('hidden');
+      $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+    }
+    roster.set(myId, { name: myName, isHost, handRaised: false });
+    for (const p of payload.peers || []) {
+      roster.set(p.peer_id, { name: p.name, isHost: !!p.is_host, handRaised: !!p.hand_raised });
+      if (p.hand_raised) tileHand(`cam:${p.peer_id}`, true);
+    }
+    renderRoster();
+    for (const m of payload.chat || []) renderChat(m);
+    if (payload.poll) {
+      if (!currentPoll || payload.poll.id !== currentPoll.id) myVote = null;
+      currentPoll = payload.poll;
+      renderPoll();
+    }
+    for (const stroke of payload.whiteboard || []) {
+      boardState.strokes.push(stroke);
+      drawStroke(stroke);
+    }
+    if (payload.recording) showRecBadge(payload.recording.name, payload.recording.by === myId);
+    (async () => {
       try {
         await startCamera();
       } catch (err) {
         setConn('<span class="err">Camera and microphone could not be started. Allow access in the browser — on some browsers this only works from localhost or an HTTPS address, so ask the operator if it keeps failing. You are in the meeting without video for now.</span>');
         log('Camera/microphone unavailable — joined without video.');
       }
-      // The new joiner offers to everyone already here (adds tracks above
-      // triggers negotiation automatically once the PC exists).
-      for (const p of data.peers || []) {
-        ensurePeer(p.peer_id, p.name);
-      }
+      // The new joiner offers to everyone already here (adding tracks in
+      // ensurePeer / startCamera triggers negotiation automatically).
+      for (const p of payload.peers || []) ensurePeer(p.peer_id, p.name);
       if (localStream) {
-        // Tracks were added in ensurePeer only if the camera was ready;
-        // anyone met before the camera started gets the tracks now.
         for (const entry of peers.values()) {
           const senders = entry.pc.getSenders();
           for (const track of localStream.getTracks()) {
@@ -315,12 +1236,37 @@
         }
       }
       updateConnStatus();
+      layout();
+    })();
+  }
+
+  $('joinBtn').addEventListener('click', async () => {
+    const status = $('joinStatus');
+    myName = $('peerName').value.trim() || 'Guest';
+    status.textContent = 'Joining…';
+    try {
+      const body = { code: MEETING_CODE, peer_name: myName };
+      if (HOST_TOKEN) body.host_token = HOST_TOKEN;
+      const data = await api('/api/v1/meetings/join', { method: 'POST', body: JSON.stringify(body) });
+      myId = data.peer_id;
+      myToken = data.token;
+      isHost = !!data.is_host;
+      $('roomName').textContent = data.room?.name ? `— ${data.room.name}` : '';
+      log(`You joined as “${myName}”${isHost ? ' (host)' : ''}.`);
+      openSignaling();
+      if (data.state === 'waiting') {
+        $('joinCard').classList.add('hidden');
+        $('waitingCard').classList.remove('hidden');
+        log('This meeting has a waiting room — the host has been told you are here.');
+      } else {
+        enterMeeting(data);
+      }
     } catch (err) {
       status.innerHTML = `<span class="err">${err.message}</span>`;
     }
   });
 
-  const muteBtn = document.getElementById('muteBtn');
+  const muteBtn = $('muteBtn');
   muteBtn.addEventListener('click', () => {
     if (!localStream) return;
     const tracks = localStream.getAudioTracks();
@@ -331,7 +1277,7 @@
     muteBtn.classList.toggle('off', !next);
   });
 
-  const camBtn = document.getElementById('camBtn');
+  const camBtn = $('camBtn');
   camBtn.addEventListener('click', () => {
     if (!localStream) return;
     const tracks = localStream.getVideoTracks();
@@ -344,30 +1290,41 @@
 
   function endLocally(message) {
     leftOnPurpose = true;
+    inMeeting = false;
+    if (rec) stopRecording();
+    if (shareStream) {
+      shareStream.getTracks().forEach((t) => t.stop());
+      shareStream = null;
+    }
     if (events) { try { events.close(); } catch (e) { /* already closed */ } events = null; }
     for (const peerId of [...peers.keys()]) {
-      const entry = peers.get(peerId);
-      try { entry.pc.close(); } catch (e) { /* already closed */ }
-      entry.tile?.remove();
+      try { peers.get(peerId).pc.close(); } catch (e) { /* already closed */ }
       peers.delete(peerId);
     }
+    for (const key of [...tiles.keys()]) removeTile(key);
+    tiles.clear();
     if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
-    document.getElementById('grid').innerHTML = '';
-    document.getElementById('meetingArea').classList.add('hidden');
-    document.getElementById('leftMessage').textContent = message;
-    document.getElementById('leftCard').classList.remove('hidden');
+    $('grid').innerHTML = '';
+    $('stageArea').innerHTML = '';
+    $('meetingArea').classList.add('hidden');
+    $('waitingCard').classList.add('hidden');
+    $('joinCard').classList.add('hidden');
+    hideRecBadge();
+    $('leftMessage').textContent = message;
+    $('leftCard').classList.remove('hidden');
     myId = null; myToken = null;
   }
 
-  document.getElementById('leaveBtn').addEventListener('click', async () => {
+  async function leavePolitely(message) {
     try {
-      await api('/api/v1/meetings/leave', { method: 'POST', body: JSON.stringify({ code: MEETING_CODE, peer_id: myId, token: myToken }) });
+      await api('/api/v1/meetings/leave', { method: 'POST', body: JSON.stringify(creds()) });
     } catch (err) { /* leaving anyway — the server expires the seat after the stream grace window */ }
-    log('You left the meeting.');
-    endLocally('You left the meeting.');
-  });
-
-  document.getElementById('rejoinBtn').addEventListener('click', () => location.reload());
+    log(message);
+    endLocally(message);
+  }
+  $('leaveBtn').addEventListener('click', () => leavePolitely('You left the meeting.'));
+  $('waitingLeaveBtn').addEventListener('click', () => leavePolitely('You left the waiting room.'));
+  $('rejoinBtn').addEventListener('click', () => location.reload());
 </script>
 </body>
 </html>
