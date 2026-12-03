@@ -1,5 +1,13 @@
 /**
  * KERYX Real-Time Speech Recognition & Dual-Pipe Audio Pipeline
+ *
+ * Transcription provider is operator-selectable (Settings → AI & Intelligence,
+ * persisted via TranscriptionSettings):
+ * - 'browser' (default): the browser's built-in Web Speech recognition.
+ * - 'groq': GroqTranscriber records the microphone and sends rolling chunks
+ *   to Groq Whisper with the operator's own key; its final transcripts enter
+ *   through the same handleFinalTranscript pipeline as browser finals.
+ *
  * Ultra-low-latency dual-lane architecture:
  * Lane A (Fast Brain, <=300ms P95): Interim/partial streaming, incremental parsing,
  * deterministic context resolution, micro-notes, and fanout event bus.
@@ -7,6 +15,7 @@
  */
 
 import { aiStore } from '../../stores/aiStore.js';
+import { GroqTranscriber, TranscriptionSettings } from './groqTranscriber.js';
 import { ScriptureDetector } from './scriptureDetector.js';
 import { SongDetector } from './songDetector.js';
 import { SermonIntelligence } from './sermonIntelligence.js';
@@ -22,6 +31,9 @@ class SpeechEngine {
     this.vuLevel = 0;
     this.simulatedTimer = null;
     this.deepLaneDebounceTimer = null;
+    this.groq = null; // GroqTranscriber session while the Groq provider is live
+    this.micStream = null; // shared microphone stream (VU analyser + Groq capture)
+    this.usingGroq = false;
     this.lastInterimProcessed = '';
     this.isDemoStreaming = false;
     this.demoStreamInterval = null;
@@ -208,6 +220,15 @@ class SpeechEngine {
   }
 
   async start() {
+    // Operator-selectable transcription provider (Settings → AI & Intelligence).
+    // 'groq' captures via GroqTranscriber; anything else uses the browser path below.
+    if (TranscriptionSettings.getProvider() === 'groq') {
+      const groqStarted = await this.startGroq();
+      if (groqStarted) return;
+      // startGroq already explained the problem to the operator; fall through
+      // to the browser speech engine so listening still works this session.
+    }
+
     let hasNativeRecognition = false;
     if (this.recognition) {
       try {
@@ -223,6 +244,7 @@ class SpeechEngine {
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         const source = this.audioContext.createMediaStreamSource(stream);
         this.analyser = this.audioContext.createAnalyser();
@@ -249,7 +271,117 @@ class SpeechEngine {
     }
   }
 
+  /**
+   * Groq provider path: capture the microphone with MediaRecorder and send
+   * rolling ~5s chunks to Groq Whisper. Final transcript text enters the
+   * exact same pipeline as browser-engine finals (handleFinalTranscript).
+   * @returns {Promise<boolean>} true if Groq capture is running
+   */
+  async startGroq() {
+    const apiKey = TranscriptionSettings.getApiKey();
+    if (!apiKey) {
+      eventBus.emit('toast:notify', {
+        type: 'warning',
+        title: 'Groq API Key Needed',
+        message: 'Groq transcription is selected, but no Groq API key is saved. Add your free Groq API key in Settings → AI & Intelligence. Listening with the browser speech engine for now.'
+      });
+      return false;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      eventBus.emit('toast:notify', {
+        type: 'warning',
+        title: 'Groq Transcription Unavailable',
+        message: 'This browser cannot record microphone audio for Groq transcription. Listening with the browser speech engine for now.'
+      });
+      return false;
+    }
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      eventBus.emit('toast:notify', {
+        type: 'danger',
+        title: 'Microphone Access Denied',
+        message: 'Groq transcription needs microphone permission. Allow microphone access and try again.'
+      });
+      return false;
+    }
+    this.micStream = stream;
+
+    // Live VU visualizer on the same stream (same as the browser path).
+    try {
+      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = this.audioContext.createMediaStreamSource(stream);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 64;
+      source.connect(this.analyser);
+      this.startVUPolling();
+    } catch (e) {
+      console.warn('[KERYX Speech] VU analyser notice:', e.message);
+    }
+
+    this.groq = new GroqTranscriber({
+      apiKey,
+      onFinalText: (text) => {
+        // Same ingestion path as a browser-engine final result.
+        this.handleFinalTranscript(text, undefined, performance.now());
+      },
+      onError: (result) => this.handleGroqError(result)
+    });
+
+    const started = this.groq.start(stream);
+    this.usingGroq = started;
+    if (started) {
+      eventBus.emit('toast:notify', {
+        type: 'success',
+        title: 'Groq Whisper Listening',
+        message: 'Sermon audio is being transcribed by Groq Whisper in short chunks.'
+      });
+    }
+    return started;
+  }
+
+  /**
+   * A Groq session failed fatally (bad key, API error, network down).
+   * Tell the operator plainly and fall back to the browser speech engine
+   * so the service is never left without transcription in silence.
+   */
+  handleGroqError(result) {
+    const detail = (result && result.message) || 'Groq transcription stopped unexpectedly.';
+    this.groq = null;
+    this.usingGroq = false;
+
+    if (!aiStore.isListening) return; // operator already stopped; nothing to rescue
+
+    eventBus.emit('toast:notify', {
+      type: 'danger',
+      title: 'Groq Transcription Stopped',
+      message: `${detail} Switching to the browser speech engine.`
+    });
+
+    if (this.recognition) {
+      try {
+        this.recognition.start();
+      } catch (e) { /* recognition may already be running */ }
+    } else {
+      eventBus.emit('toast:notify', {
+        type: 'warning',
+        title: 'Microphone / Web Speech Notice',
+        message: 'Web Speech API is supported on Google Chrome, Edge, and Chromium browsers. Ensure microphone permissions are allowed.'
+      });
+    }
+  }
+
   stop() {
+    if (this.groq) {
+      try {
+        this.groq.stop();
+      } catch (e) {}
+      this.groq = null;
+    }
+    this.usingGroq = false;
     if (this.recognition) {
       try {
         this.recognition.stop();
@@ -260,6 +392,12 @@ class SpeechEngine {
         this.audioContext.close();
       } catch (e) {}
       this.audioContext = null;
+    }
+    if (this.micStream) {
+      try {
+        this.micStream.getTracks().forEach((track) => track.stop());
+      } catch (e) {}
+      this.micStream = null;
     }
     if (this.simulatedTimer) {
       clearInterval(this.simulatedTimer);
