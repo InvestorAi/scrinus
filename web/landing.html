@@ -40,7 +40,7 @@
     --header-bg:rgba(8,7,16,.82); --input-bg:#0b0a18;
     --shadow:0 24px 60px rgba(0,0,0,.45); --card-shadow:0 12px 30px rgba(0,0,0,.28);
     --glass:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
-    --beam-op:.55; --beam-blend:screen;
+    --aurora-op:.9; --dust-op:.55;
     --radius:16px; --maxw:1140px;
     --font-display:'Plus Jakarta Sans','Avenir Next','Segoe UI',system-ui,-apple-system,sans-serif;
     --font-body:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
@@ -52,7 +52,7 @@
     --header-bg:rgba(243,244,250,.86); --input-bg:#ffffff;
     --shadow:0 24px 50px rgba(35,30,90,.16); --card-shadow:0 12px 28px rgba(35,30,90,.09);
     --glass:linear-gradient(180deg,#ffffff,#fbfbfe);
-    --beam-op:.16; --beam-blend:normal;
+    --aurora-op:.35; --dust-op:.28;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html{scroll-behavior:smooth}
@@ -68,7 +68,14 @@
   .nav{display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
   .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
-  .logo-light{display:none}
+  /* Logo theme swap — exactly one lockup per theme. These selectors are
+     (0,3,0) on purpose: they must beat the (0,2,0) layout rules
+     (.wordmark .logo-lockup / .hero-mark .logo-lockup, both display:block).
+     A bare .logo-light{display:none} is only (0,1,0) and lost to them, so
+     both lockups rendered in dark mode. data-theme is always present on
+     <html> (hardcoded "dark"; the head script corrects it pre-paint), so
+     exactly one variant shows with or without JS. */
+  :root[data-theme="dark"] .logo-light{display:none}
   :root[data-theme="light"] .logo-light{display:block}
   :root[data-theme="light"] .logo-dark{display:none}
   .nav-links{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
@@ -104,20 +111,34 @@
     radial-gradient(560px 380px at 55% 115%, rgba(180,92,255,.10), transparent 65%), var(--bg)}
   .hero-inner{position:relative;z-index:2}
   .hero-grid{display:grid;grid-template-columns:1.04fr .96fr;gap:clamp(30px,4.5vw,58px);align-items:center}
-  /* Light beams — soft volumetric-style rays from above the screen side */
-  .beams{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;opacity:var(--beam-op);mix-blend-mode:var(--beam-blend)}
-  .beam{position:absolute;top:-32%;height:135%;width:300px;
-    background:linear-gradient(180deg,rgba(160,200,255,.34),rgba(139,92,246,.12) 52%,transparent 82%);
-    clip-path:polygon(43% 0,57% 0,100% 100%,0 100%);filter:blur(16px);transform-origin:50% 0;
-    transform:rotate(var(--r));animation:beamSway 15s ease-in-out infinite alternate}
-  .beam.b1{left:56%;--r:13deg}
-  .beam.b2{left:70%;--r:-9deg;width:210px;animation-duration:19s;animation-delay:-6s;opacity:.75}
-  .beam.b3{left:38%;--r:22deg;width:170px;animation-duration:22s;animation-delay:-11s;opacity:.55}
-  @keyframes beamSway{from{transform:rotate(calc(var(--r) - 2.6deg))}to{transform:rotate(calc(var(--r) + 2.6deg))}}
-  .orb{position:absolute;border-radius:50%;filter:blur(70px);pointer-events:none;z-index:0}
-  .orb.o1{width:340px;height:340px;left:-110px;top:32%;background:rgba(56,150,255,.20);animation:orbFloat 17s ease-in-out infinite alternate}
-  .orb.o2{width:300px;height:300px;right:-90px;top:-70px;background:rgba(168,85,247,.18);animation:orbFloat 21s ease-in-out infinite alternate-reverse}
-  @keyframes orbFloat{from{transform:translate3d(0,0,0)}to{transform:translate3d(26px,34px,0)}}
+  /* Aurora — large, heavily blurred colour fields in the logo's blue→purple
+     range that drift and breathe slowly behind the hero content */
+  .aurora{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;opacity:var(--aurora-op)}
+  .aurora i{position:absolute;border-radius:50%;filter:blur(90px);will-change:transform,opacity}
+  .aurora .a1{width:640px;height:640px;left:-160px;top:-200px;
+    background:radial-gradient(circle at 35% 35%,rgba(56,182,255,.34),rgba(56,150,255,.10) 62%,transparent 72%);
+    animation:auroraDrift1 26s ease-in-out infinite alternate}
+  .aurora .a2{width:720px;height:720px;right:-210px;top:-260px;
+    background:radial-gradient(circle at 60% 40%,rgba(168,85,247,.30),rgba(124,92,255,.10) 60%,transparent 72%);
+    animation:auroraDrift2 30s ease-in-out infinite alternate}
+  .aurora .a3{width:560px;height:560px;left:38%;bottom:-330px;
+    background:radial-gradient(circle at 50% 45%,rgba(124,92,255,.26),rgba(180,92,255,.08) 58%,transparent 72%);
+    animation:auroraDrift3 22s ease-in-out infinite alternate}
+  @keyframes auroraDrift1{from{transform:translate3d(0,0,0) scale(1)}to{transform:translate3d(72px,46px,0) scale(1.13)}}
+  @keyframes auroraDrift2{from{transform:translate3d(0,0,0) scale(1.08)}to{transform:translate3d(-66px,54px,0) scale(.96)}}
+  @keyframes auroraDrift3{from{transform:translate3d(0,0,0) scale(.97);opacity:.7}to{transform:translate3d(-54px,-40px,0) scale(1.1);opacity:1}}
+
+  /* Rising light dust — soft particles floating up through the hero light,
+     generated by the script at the end of the page (26 spans, randomised) */
+  .dust{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1;opacity:var(--dust-op)}
+  .dust i{position:absolute;bottom:-4vh;border-radius:50%;
+    background:radial-gradient(circle,rgba(232,242,255,.95),rgba(160,200,255,0) 68%);
+    animation-name:dustRise,dustTwinkle;animation-timing-function:linear,ease-in-out;
+    animation-iteration-count:infinite,infinite;
+    animation-duration:var(--p-dur,16s),var(--p-tw,3s);
+    animation-delay:var(--p-delay,0s),0s;will-change:transform,opacity}
+  @keyframes dustRise{0%{transform:translate3d(0,0,0);opacity:0}9%{opacity:var(--p-op,.8)}82%{opacity:var(--p-op,.8)}100%{transform:translate3d(var(--p-x,10px),-108vh,0);opacity:0}}
+  @keyframes dustTwinkle{from{filter:brightness(.7)}to{filter:brightness(1.35)}}
   .hero-mark{margin-bottom:24px}
   .hero-mark .logo-lockup{width:min(350px,76vw);height:auto;display:block;filter:drop-shadow(0 16px 38px rgba(56,130,246,.28))}
   /* Kinetic headline entrance — lines rise in sequence on load */
@@ -140,7 +161,12 @@
   .screen-wrap{position:relative}
   .screen{position:relative;border-radius:20px;padding:14px 14px 16px;
     background:linear-gradient(165deg,#1b1836,#0d0b1e 60%);border:1px solid rgba(167,139,250,.35);
-    box-shadow:0 34px 80px rgba(2,0,16,.55),0 0 0 1px rgba(0,0,0,.35),0 0 90px rgba(124,92,255,.22)}
+    box-shadow:0 34px 80px rgba(2,0,16,.55),0 0 0 1px rgba(0,0,0,.35),0 0 90px rgba(124,92,255,.22);
+    animation:screenGlow 5.2s ease-in-out infinite alternate}
+  /* The screen's halo breathes in the logo's gradient colours, so the hero feels lit */
+  @keyframes screenGlow{
+    from{box-shadow:0 34px 80px rgba(2,0,16,.55),0 0 0 1px rgba(0,0,0,.35),0 0 72px rgba(56,150,255,.16),0 0 112px rgba(124,92,255,.18)}
+    to{box-shadow:0 34px 80px rgba(2,0,16,.55),0 0 0 1px rgba(0,0,0,.35),0 0 98px rgba(56,182,255,.27),0 0 155px rgba(168,85,247,.32)}}
   .screen::after{content:"";position:absolute;inset:0;border-radius:20px;pointer-events:none;
     background:linear-gradient(115deg,rgba(255,255,255,.09),transparent 42%)}
   .screen-bar{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:11.5px;font-weight:700;letter-spacing:.16em;color:#cdc8ee;padding:2px 4px 12px}
@@ -264,7 +290,6 @@
   @media (max-width:640px){
     .hero-cta .btn,.premium-cta .btn{flex:1 1 100%}
     .nav-links a:not(.btn){display:none}
-    .beam.b3{display:none}
   }
 
   /* Reduced motion: everything settles to a calm, static page */
@@ -273,7 +298,7 @@
     *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
     .js .rv{opacity:1;transform:none}
     .marquee-track{animation:none}
-    .beams{display:none}
+    .dust{display:none}
     .slide{transition:none}
   }
 </style>
@@ -304,9 +329,8 @@
 <main>
   <!-- HERO -->
   <div class="hero">
-    <div class="beams" aria-hidden="true"><span class="beam b1"></span><span class="beam b2"></span><span class="beam b3"></span></div>
-    <div class="orb o1" aria-hidden="true"></div>
-    <div class="orb o2" aria-hidden="true"></div>
+    <div class="aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+    <div class="dust" id="dust" aria-hidden="true"></div>
     <div class="wrap hero-inner">
       <div class="hero-grid">
         <div>
@@ -609,6 +633,24 @@
       });
     });
     startCycle();
+
+    /* ---- Hero light dust: a modest field of rising particles ---- */
+    var dust = document.getElementById('dust');
+    if (dust && !RM) {
+      for (var di = 0; di < 26; di++) {
+        var p = document.createElement('i');
+        var size = 3 + Math.random() * 5;
+        p.style.left = (Math.random() * 100).toFixed(2) + '%';
+        p.style.width = size.toFixed(1) + 'px';
+        p.style.height = size.toFixed(1) + 'px';
+        p.style.setProperty('--p-dur', (13 + Math.random() * 15).toFixed(1) + 's');
+        p.style.setProperty('--p-delay', (-Math.random() * 24).toFixed(1) + 's');
+        p.style.setProperty('--p-x', Math.round(Math.random() * 56 - 28) + 'px');
+        p.style.setProperty('--p-op', (0.35 + Math.random() * 0.5).toFixed(2));
+        p.style.setProperty('--p-tw', (2.2 + Math.random() * 2.6).toFixed(1) + 's');
+        dust.appendChild(p);
+      }
+    }
 
     /* ---- Marquee: duplicate the track once for a seamless loop ---- */
     var track = document.getElementById('marqueeTrack');
