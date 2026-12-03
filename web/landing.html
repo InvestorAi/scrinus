@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#080710" />
+<title>KERYX — AI Church Presentation & Ministry OS</title>
+<meta name="description" content="KERYX is the presentation and ministry operating system for churches: live presentation, offline Bible, worship lyrics, sermon transcription with AI scripture detection, livestream studio and a searchable sermon archive — local-first, on your own hardware." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#080710; --bg2:#0d0b1e; --panel:#12101f; --panel2:#17142b;
+    --line:rgba(167,139,250,.18); --text:#f1f0fb; --muted:#a49fc4; --muted2:#7d789e;
+    --brand:#8b5cf6; --brand2:#6366f1; --accent:#a78bfa; --danger:#df654e;
+    --radius:16px; --maxw:1140px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:'Inter',system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+  h1,h2,h3,.brand-name{font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+  a{color:inherit}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+
+  /* Nav */
+  header{position:sticky;top:0;z-index:50;background:rgba(8,7,16,.82);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:28px;height:64px}
+  .brand{display:flex;align-items:center;gap:11px;text-decoration:none}
+  .brand-mark{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,var(--brand),var(--brand2));display:flex;align-items:center;justify-content:center;font-family:'Plus Jakarta Sans';font-weight:800;font-size:19px;color:#fff;box-shadow:0 0 22px rgba(139,92,246,.45)}
+  .brand-name{font-weight:800;font-size:19px;letter-spacing:.06em}
+  .brand-name small{display:block;font-family:'Inter';font-weight:500;font-size:10px;letter-spacing:.14em;color:var(--muted2);text-transform:uppercase}
+  .nav-links{display:flex;gap:24px;margin-left:auto}
+  .nav-links a{color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500}
+  .nav-links a:hover{color:var(--text)}
+  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:11px;padding:11px 20px;font-weight:600;font-size:15px;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .15s ease, box-shadow .15s ease}
+  .btn:hover{transform:translateY(-1px)}
+  .btn-primary{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;box-shadow:0 8px 26px rgba(99,102,241,.35)}
+  .btn-ghost{background:transparent;border-color:var(--line);color:var(--text)}
+  .nav .btn{margin-left:8px;padding:9px 17px;font-size:14px}
+
+  /* Hero */
+  .hero{padding:clamp(56px,9vw,110px) 0 clamp(48px,7vw,84px);background:
+    radial-gradient(720px 380px at 18% -60px, rgba(139,92,246,.28), transparent 65%),
+    radial-gradient(620px 340px at 88% 0, rgba(99,102,241,.20), transparent 60%), var(--bg)}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(28px,5vw,64px);align-items:center}
+  .eyebrow{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:6px 13px;margin-bottom:20px;background:rgba(139,92,246,.08)}
+  .hero h1{font-size:clamp(34px,5.2vw,58px);line-height:1.08;font-weight:800;letter-spacing:-.01em}
+  .hero h1 .grad{background:linear-gradient(92deg,var(--accent),#818cf8);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lede{margin:22px 0 30px;font-size:clamp(16px,1.6vw,18.5px);color:var(--muted);max-width:34rem}
+  .hero-cta{display:flex;gap:13px;flex-wrap:wrap}
+  .hero-note{margin-top:18px;font-size:13.5px;color:var(--muted2)}
+
+  /* Console mock */
+  .mock{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;box-shadow:0 34px 80px rgba(0,0,0,.5);overflow:hidden}
+  .mock-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02)}
+  .dot{width:10px;height:10px;border-radius:50%}
+  .mock-bar span.title{margin-left:8px;font-size:12px;color:var(--muted2);letter-spacing:.08em}
+  .mock-body{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px}
+  .screen{border-radius:11px;padding:14px;min-height:158px;display:flex;flex-direction:column;gap:7px;border:1px solid var(--line)}
+  .screen.preview{background:#0c1220}
+  .screen.live{background:linear-gradient(150deg,#1b1035,#0d0b1e);border-color:rgba(223,101,78,.45)}
+  .screen .tag{font-size:10.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+  .preview .tag{color:#7dd3fc}.live .tag{color:#fda4af}
+  .screen .verse{font-family:'Plus Jakarta Sans';font-weight:700;font-size:clamp(15px,1.5vw,18px);line-height:1.35}
+  .screen .ref{font-size:12.5px;color:var(--muted)}
+  .mock-strip{display:flex;gap:8px;padding:0 14px 14px}
+  .chip{flex:1;text-align:center;font-size:11.5px;font-weight:600;padding:8px 4px;border-radius:8px;border:1px solid var(--line);color:var(--muted)}
+  .chip.go{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;border:none}
+  .chip.stop{color:#fda4af;border-color:rgba(223,101,78,.4)}
+
+  /* Sections */
+  section{padding:clamp(52px,8vw,88px) 0}
+  .sec-head{max-width:44rem;margin-bottom:clamp(28px,4vw,44px)}
+  .sec-head h2{font-size:clamp(26px,3.4vw,38px);font-weight:800;line-height:1.15}
+  .sec-head p{margin-top:12px;color:var(--muted);font-size:16.5px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .card .ico{width:42px;height:42px;border-radius:11px;background:rgba(139,92,246,.13);display:flex;align-items:center;justify-content:center;font-size:20px;margin-bottom:14px}
+  .card h3{font-size:17px;font-weight:700;margin-bottom:7px}
+  .card p{color:var(--muted);font-size:14.5px}
+
+  .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:16px}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+  .step .num{font-family:'Plus Jakarta Sans';font-weight:800;font-size:14px;color:var(--accent);letter-spacing:.1em}
+  .step h3{margin:9px 0 7px;font-size:17px}
+  .step p{color:var(--muted);font-size:14.5px}
+  code{font-family:ui-monospace,'DM Mono',monospace;background:#0a0918;border:1px solid var(--line);border-radius:6px;padding:1px 7px;font-size:13px;color:#c4b5fd}
+
+  .band{background:linear-gradient(135deg,rgba(139,92,246,.16),rgba(99,102,241,.08));border:1px solid var(--line);border-radius:20px;padding:clamp(26px,4.5vw,44px);display:grid;grid-template-columns:1.2fr .8fr;gap:26px;align-items:center}
+  .band h2{font-size:clamp(23px,3vw,32px);font-weight:800;line-height:1.2}
+  .band p{color:var(--muted);margin-top:10px}
+  .band ul{list-style:none;display:grid;gap:10px}
+  .band li{font-size:15px;color:var(--text);padding-left:26px;position:relative}
+  .band li::before{content:"✓";position:absolute;left:0;color:var(--accent);font-weight:700}
+
+  .cta-final{text-align:center}
+  .cta-final h2{font-size:clamp(27px,4vw,42px);font-weight:800}
+  .cta-final p{color:var(--muted);margin:14px auto 28px;max-width:36rem}
+
+  footer{border-top:1px solid var(--line);padding:34px 0 44px;color:var(--muted2);font-size:14px}
+  .foot{display:flex;gap:18px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  footer a{color:var(--muted);text-decoration:none}
+  footer a:hover{color:var(--text)}
+
+  @media (max-width:900px){
+    .hero-grid{grid-template-columns:1fr}
+    .band{grid-template-columns:1fr}
+    .nav-links{display:none}
+  }
+  @media (max-width:560px){
+    .mock-body{grid-template-columns:1fr}
+    .hero-cta .btn{flex:1;justify-content:center}
+    .nav .btn{padding:8px 13px}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="/">
+      <span class="brand-mark">K</span>
+      <span class="brand-name">KERYX<small>Church Presentation &amp; Ministry OS</small></span>
+    </a>
+    <nav class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#how">How it works</a>
+      <a href="#control">Control &amp; API</a>
+      <a href="#start">Get started</a>
+    </nav>
+    <a class="btn btn-primary" href="/app">Launch App →</a>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <span class="eyebrow">AI Church Presentation &amp; Ministry OS</span>
+      <h1>Run the service.<br />Capture the message.<br /><span class="grad">Amplify the ministry.</span></h1>
+      <p class="lede">KERYX runs your church's presentations, Bible, lyrics, media and livestream from one console — while it listens to the sermon, detects scriptures as they are preached, and turns every message into notes your church can search forever.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="/app">Launch KERYX →</a>
+        <a class="btn btn-ghost" href="#features">See what it does</a>
+      </div>
+      <p class="hero-note">Runs in any modern browser · Works offline after first load · Your church's data stays on your own machine — no account, no subscription.</p>
+    </div>
+    <div class="mock" aria-hidden="true">
+      <div class="mock-bar">
+        <span class="dot" style="background:#df654e"></span>
+        <span class="dot" style="background:#e8b93e"></span>
+        <span class="dot" style="background:#3fae6a"></span>
+        <span class="title">KERYX CONSOLE — SUNDAY MAIN SERVICE</span>
+      </div>
+      <div class="mock-body">
+        <div class="screen preview">
+          <span class="tag">Preview</span>
+          <span class="verse">“We know that all things work together for good for those who love God…”</span>
+          <span class="ref">Romans 8:28 · WEB — detected from the pulpit, 99% confidence</span>
+        </div>
+        <div class="screen live">
+          <span class="tag">● Live</span>
+          <span class="verse">Walking By Faith In Difficult Seasons</span>
+          <span class="ref">Pastor on stage · Stage monitor showing notes &amp; clock</span>
+        </div>
+      </div>
+      <div class="mock-strip">
+        <span class="chip go">GO LIVE</span>
+        <span class="chip">BLACKOUT</span>
+        <span class="chip">FREEZE</span>
+        <span class="chip stop">EMERGENCY</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>Everything a service needs. One console.</h2>
+      <p>Built for the real Sunday flow — the operator drives the room, the pastor preaches, and KERYX quietly does the capturing, detecting and organising underneath.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="ico">🖥️</div><h3>Presentation engine that can't embarrass you</h3><p>Preview and Live are strictly separate — what you stage is never what the congregation sees until you press Go Live. Blackout, clear, freeze, logo screen and a big red emergency override are always one key away.</p></div>
+      <div class="card"><div class="ico">📖</div><h3>Offline Bible, instantly searchable</h3><p>The full Bible in public-domain translations (WEB, KJV) lives on your machine. Search by reference, phrase or topic — no internet needed in the middle of a service. Add your own custom translations and pre-stage scripture queues.</p></div>
+      <div class="card"><div class="ico">🎵</div><h3>Worship songs &amp; lyrics</h3><p>Songs structured by verse, chorus and bridge, advanced live by keyboard or click, with the stage monitor always showing the team what's next.</p></div>
+      <div class="card"><div class="ico">🎙️</div><h3>It listens, so scriptures appear as they're preached</h3><p>Live transcription watches the sermon and detects scripture references in real time, with confidence scores — the operator approves, or autopilot sends them straight to the screen. Bring your own Gemini key to switch on the AI features.</p></div>
+      <div class="card"><div class="ico">🧠</div><h3>Sermon intelligence &amp; Church Brain</h3><p>Every sermon becomes notes, a summary and ready-to-post social content. Months later, ask “What did we teach about prayer?” and get a grounded answer with citations to the actual messages.</p></div>
+      <div class="card"><div class="ico">📺</div><h3>Multi-screen outputs &amp; stage monitor</h3><p>Auditorium projector, stage confidence monitor with speaker notes and clock, lobby screens and the livestream feed — each showing exactly what it should, driven from the one console.</p></div>
+      <div class="card"><div class="ico">🎬</div><h3>Livestream studio &amp; lower-thirds</h3><p>Scene switching for the broadcast, with pastor ID, scripture, giving and announcement lower-thirds — plus countdowns and service timers synced to the stage.</p></div>
+      <div class="card"><div class="ico">📱</div><h3>Mobile remote control</h3><p>The pastor on stage, or an operator anywhere in the building, can advance and control the service from a phone or tablet over your local Wi-Fi.</p></div>
+      <div class="card"><div class="ico">🛡️</div><h3>Roles that protect the service</h3><p>Owner, Pastor, Media Director, Operator, Worship Leader, Volunteer — each role can only do its own job. A volunteer can advance slides but can't re-route your screens, and every critical action is written to the audit log.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="how" style="background:var(--bg2)">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>How it works</h2>
+      <p>Three ways to run KERYX — start with the first, grow into the rest.</p>
+    </div>
+    <div class="steps">
+      <div class="step"><span class="num">01</span><h3>Open it in a browser</h3><p>Launch the app on the media PC and you're running a service in minutes. Everything — Bible, songs, sermons, settings — is stored locally in the browser, so KERYX keeps working when the internet doesn't.</p></div>
+      <div class="step"><span class="num">02</span><h3>Run the broadcast server on your LAN</h3><p>For multi-screen and remote control, run <code>node server.js</code> on the media PC. Displays and phones on the church network connect to it — stage monitors, lobby TVs and the mobile remote all stay in sync.</p></div>
+      <div class="step"><span class="num">03</span><h3>Connect your tools</h3><p>Drive KERYX from Stream Deck, OBS companion tools or your own systems through its HTTP control API — transitions, blackout, Bible search and AI detections, all scriptable.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="control">
+  <div class="wrap">
+    <div class="band">
+      <div>
+        <h2>Local-first, on purpose.</h2>
+        <p>Church data is sacred data. KERYX was designed so the default answer to “where does our information live?” is “on our own computer, in our own building.”</p>
+      </div>
+      <ul>
+        <li>Sermons, notes and church records never leave your machine by default</li>
+        <li>Full presentation, Bible and lyrics work completely offline</li>
+        <li>AI features use <em>your</em> API key — your choice, your control</li>
+        <li>Every live decision is audit-logged with operator and timestamp</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="start" class="cta-final">
+  <div class="wrap">
+    <h2>Your next service could run on KERYX.</h2>
+    <p>Open the console, load your songs and scriptures, and run a rehearsal. It takes one browser and about ten minutes.</p>
+    <a class="btn btn-primary" href="/app" style="font-size:16.5px;padding:14px 28px">Launch KERYX →</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <span>© KERYX — AI Church Presentation &amp; Ministry OS</span>
+    <span style="display:flex;gap:20px">
+      <a href="/app">Launch App</a>
+      <a href="https://github.com/InvestorAi/scrinus">GitHub</a>
+      <a href="mailto:media@keryx.org">media@keryx.org</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>

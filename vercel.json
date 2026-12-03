@@ -1,11 +1,1 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "node scripts/build_standalone.js",
-  "outputDirectory": "dist",
-  "cleanUrls": false,
-  "trailingSlash": false,
-  "routes": [
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
-  ]
-}
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"node scripts/build_standalone.js","cleanUrls":false,"headers":[{"headers":[{"key":"Cache-Control","value":"public, max-age=86400"}],"source":"/bundle.js"},{"headers":[{"key":"Cache-Control","value":"public, max-age=86400"}],"source":"/styles.css"}],"outputDirectory":"dist","routes":[{"handle":"filesystem"},{"dest":"/app.html","src":"/app"},{"dest":"/app.html","src":"/app/(.*)"}],"trailingSlash":false}

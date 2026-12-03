@@ -6,6 +6,15 @@ const cssPath = path.join(rootDir, 'styles.css');
 const bundlePath = path.join(rootDir, 'bundle.js');
 const indexPath = path.join(rootDir, 'index.html');
 const distDir = path.join(rootDir, 'dist');
+const landingPath = path.join(rootDir, 'web', 'landing.html');
+
+// src/styles.css is the single source of truth for styles (2026-12-03):
+// sync it to the root copy the standalone template embeds, so editing the
+// source file is enough — the same fix the bundle pipeline got with esbuild.
+const srcCssPath = path.join(rootDir, 'src', 'styles.css');
+if (fs.existsSync(srcCssPath)) {
+  fs.copyFileSync(srcCssPath, cssPath);
+}
 
 const css = fs.readFileSync(cssPath, 'utf8');
 const bundle = fs.readFileSync(bundlePath, 'utf8');
@@ -76,8 +85,16 @@ if (!fs.existsSync(distDir)) {
   fs.mkdirSync(distDir, { recursive: true });
 }
 
-// Write to dist/index.html
-fs.writeFileSync(path.join(distDir, 'index.html'), standaloneHtml, 'utf8');
+// Site structure (2026-12-03): the public site gets a real front door.
+//   dist/index.html  -> the KERYX landing page (web/landing.html)
+//   dist/app.html    -> the standalone application (served at /app)
+// The repo-root index.html stays the application for the local broadcast
+// server, which is an operations tool, not a marketing surface.
+if (!fs.existsSync(landingPath)) {
+  throw new Error('web/landing.html is missing — the public site needs its landing page.');
+}
+fs.writeFileSync(path.join(distDir, 'index.html'), fs.readFileSync(landingPath, 'utf8'), 'utf8');
+fs.writeFileSync(path.join(distDir, 'app.html'), standaloneHtml, 'utf8');
 
 // Copy bundle.js and styles.css to dist/
 fs.copyFileSync(bundlePath, path.join(distDir, 'bundle.js'));
@@ -85,4 +102,4 @@ fs.copyFileSync(cssPath, path.join(distDir, 'styles.css'));
 
 console.log('Successfully generated standalone index.html and dist/ assets!');
 console.log('Root index.html size: ' + (Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(2) + ' KB');
-console.log('Dist assets populated: index.html, bundle.js, styles.css');
+console.log('Dist assets populated: index.html (landing), app.html (application), bundle.js, styles.css');

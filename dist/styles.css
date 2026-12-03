@@ -12471,3 +12471,123 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
 }
 
 
+
+/* ============================================================================
+   RESPONSIVE LAYER — all devices & screens (added 2026-12-03)
+   The console was designed desktop-first. This layer adapts it, in order:
+   large TV/projector control screens (>=1920px), small laptops and tablets
+   (<=1180px), portrait tablets (<=900px, sidebar becomes an icon rail) and
+   phones (<=640px, sidebar becomes a bottom bar, single column, touch-size
+   targets). It only overrides inside media queries, so the desktop design
+   at 1181–1919px is untouched.
+   ========================================================================== */
+
+/* Media never overflows its container, on any screen */
+img, video, canvas, svg, iframe { max-width: 100%; }
+
+/* --- Large screens: TV / projector control rooms ------------------------- */
+@media (min-width: 1920px) {
+  html { font-size: 18px; }
+  .keryx-bottom-broadcast-strip { max-width: 1680px; }
+}
+@media (min-width: 2560px) {
+  html { font-size: 20px; }
+}
+
+/* --- Small laptops & landscape tablets ----------------------------------- */
+@media (max-width: 1180px) {
+  .presentation-workspace-grid { grid-template-columns: 180px 1fr 240px; }
+  .songs-workspace-grid { grid-template-columns: 260px 1fr; }
+  .glass-dash-grid, .hero-grid, .lower-grid,
+  .ai-operations-grid, .custom-scrip-grid, .church-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* --- Portrait tablets: sidebar collapses to an icon rail ------------------ */
+@media (max-width: 900px) {
+  .sidebar, .aeux-sidebar {
+    width: 68px;
+    flex: 0 0 68px;
+    padding: 14px 8px;
+    align-items: center;
+  }
+  .sidebar .aeux-brand-text, .sidebar .ws-info, .sidebar .ws-chevron,
+  .sidebar .aeux-nav-section-title, .sidebar .nav-text,
+  .sidebar .aeux-nav-badge, .sidebar .sidebar-recent-section,
+  .sidebar .aeux-user-meta, .sidebar .aeux-more-btn,
+  .aeux-sidebar .aeux-brand-text, .aeux-sidebar .ws-info,
+  .aeux-sidebar .ws-chevron, .aeux-sidebar .aeux-nav-section-title,
+  .aeux-sidebar .nav-text, .aeux-sidebar .aeux-nav-badge,
+  .aeux-sidebar .sidebar-recent-section, .aeux-sidebar .aeux-user-meta,
+  .aeux-sidebar .aeux-more-btn { display: none; }
+  .glass-dash-grid, .hero-grid, .lower-grid, .ai-operations-grid,
+  .custom-scrip-grid, .church-grid, .bible-content-grid,
+  .songs-workspace-grid, .settings-layout-grid, .onboarding-container,
+  .presentation-workspace-grid { grid-template-columns: 1fr; }
+  .keryx-top-menu-strip { overflow-x: auto; scrollbar-width: none; }
+  .keryx-top-menu-strip::-webkit-scrollbar { display: none; }
+  .header-center-search-pill { display: none; }
+}
+
+/* --- Phones: bottom navigation bar, one column, touch targets ------------- */
+@media (max-width: 640px) {
+  .keryx-workspace-body { flex-direction: column; }
+  .main-content-viewport { order: 1; }
+  .sidebar, .aeux-sidebar {
+    order: 2;
+    width: 100%;
+    flex: 0 0 auto;
+    height: 58px;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-top: 1px solid rgba(167, 139, 250, 0.16);
+    padding: 6px 8px;
+    gap: 2px;
+  }
+  .sidebar .primary-nav, .aeux-sidebar .primary-nav {
+    flex-direction: row;
+    display: flex;
+    gap: 2px;
+  }
+  .sidebar .aeux-user-section, .aeux-sidebar .aeux-user-section { display: none; }
+  .nav-item { min-width: 52px; min-height: 44px; justify-content: center; }
+  .keryx-bottom-broadcast-strip {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding: 8px;
+    gap: 8px;
+  }
+  .broadcast-action-btn { min-height: 44px; white-space: nowrap; }
+  .keryx-palette-modal {
+    width: calc(100vw - 20px);
+    left: 10px;
+    right: 10px;
+    margin: 0 auto;
+  }
+  .keryx-modal-backdrop { padding: 10px; }
+  .keryx-modal-backdrop > * { max-width: 100%; max-height: calc(100dvh - 20px); overflow-y: auto; }
+  button, .nav-item, select, input[type="checkbox"], input[type="radio"] { min-height: 40px; }
+  input, select, textarea { font-size: 16px; } /* prevents iOS focus zoom */
+  .page { padding: 12px; }
+  table { display: block; overflow-x: auto; max-width: 100%; }
+  .outputs-grid, .stage-monitor-preview-section { grid-template-columns: 1fr; }
+}
+
+/* --- Short screens (landscape phones, small projectors) ------------------- */
+@media (max-height: 500px) {
+  .keryx-top-menu-strip { height: 40px; }
+  .keryx-bottom-broadcast-strip { padding-top: 6px; padding-bottom: 6px; }
+}
+
+/* --- Reduced motion: respect the operator's OS setting --------------------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
