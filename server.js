@@ -74,9 +74,34 @@ function handleRequest(req, res) {
     pathname = '/index.html';
   }
 
-  // Prevent directory traversal
+  // --- Access policy -------------------------------------------------------
+  // This server broadcasts the finished app on the church LAN. It must never
+  // serve the project's own internals: version-control data, sources, build
+  // scripts, server code, docs or config files. (Audit 2026-12-03, S1: the
+  // whole project directory — including .git — was previously web-readable.)
+  const segments = pathname.split('/').filter(Boolean);
+  const baseName = segments.length ? segments[segments.length - 1] : '';
+  const DENIED_DIRS = new Set(['src', 'scripts', 'node_modules']);
+  const DENIED_FILES = new Set([
+    'server.js', 'server.ps1', 'start-server.bat',
+    'package.json', 'package-lock.json',
+    'vercel.json', 'netlify.toml', '.gitignore'
+  ]);
+  const denied =
+    segments.some((s) => s.startsWith('.')) || // .git, .github, .env, any dotfile/dir
+    segments.some((s) => DENIED_DIRS.has(s)) ||
+    DENIED_FILES.has(baseName) ||
+    baseName.endsWith('.md');
+  if (denied) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Access denied');
+    return;
+  }
+
+  // Prevent directory traversal — separator-aware jail check, so a sibling
+  // directory whose name merely starts with this folder's name is not inside.
   const safePath = path.normalize(path.join(ROOT_DIR, pathname));
-  if (!safePath.startsWith(ROOT_DIR)) {
+  if (safePath !== ROOT_DIR && !safePath.startsWith(ROOT_DIR + path.sep)) {
     res.writeHead(403);
     res.end('Access denied');
     return;
@@ -85,7 +110,14 @@ function handleRequest(req, res) {
   fs.stat(safePath, (err, stats) => {
     let filePath = safePath;
     if (err || !stats.isFile()) {
-      // Fallback to index.html for client-side routing
+      // Fallback to index.html for client-side routing — but only for
+      // extension-less paths. A missing asset (e.g. .js/.json/.png) is an
+      // honest 404, never the app shell in disguise.
+      if (path.extname(pathname)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(`404 Not Found: ${pathname}`);
+        return;
+      }
       filePath = path.join(ROOT_DIR, 'index.html');
     }
 
@@ -106,11 +138,19 @@ function handleRequest(req, res) {
         const parts = range.replace(/bytes=/, '').split('-');
         const start = parseInt(parts[0], 10);
         const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
-        const chunksize = end - start + 1;
-        const fileStream = fs.createReadStream(filePath, { start, end });
+        // Validate the range — a malformed one previously produced negative
+        // or NaN chunk sizes and a broken stream.
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || start >= fileSize) {
+          res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+          res.end();
+          return;
+        }
+        const clampedEnd = Math.min(end, fileSize - 1);
+        const chunksize = clampedEnd - start + 1;
+        const fileStream = fs.createReadStream(filePath, { start, end: clampedEnd });
 
         res.writeHead(206, {
-          'Content-Range': `bytes ${start}-${end}/${fileSize}`,
+          'Content-Range': `bytes ${start}-${clampedEnd}/${fileSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': chunksize,
           'Content-Type': contentType
