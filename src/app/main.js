@@ -7,6 +7,8 @@ import { db } from '../database/db.js';
 import { AppRouter } from './router.js';
 import { toastManager } from '../components/toast.js';
 import { SafeBoundary } from '../core/errors.js';
+import { liveStore } from '../stores/liveStore.js';
+import { eventBus } from '../core/eventBus.js';
 
 async function bootstrap() {
   console.log('[KERYX] Bootstrapping Church Presentation & Ministry OS...');
@@ -36,6 +38,29 @@ async function bootstrap() {
   } catch (err) {
     console.warn('[KERYX API] Control API console unavailable:', err);
   }
+
+  // 4. Session recovery notice + live undo shortcut (2026-12-03).
+  // If the app reloaded mid-service, liveStore already restored the exact
+  // live output from its recovery snapshot — tell the operator it happened
+  // so the recovery is trusted, not surprising.
+  if (liveStore.recoveredSessionAt) {
+    eventBus.emit('toast:notify', {
+      type: 'info',
+      title: 'Session Recovered',
+      message: 'Your live output was restored exactly as it was before the interruption.'
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+      if (liveStore.canUndo()) {
+        e.preventDefault();
+        liveStore.undo();
+      }
+    }
+  });
 
   console.log('[KERYX] System operational. Control room online.');
 }

@@ -14036,12 +14036,78 @@ var init_liveStore = __esm({
           subtitle: "KERYX Emergency Override Active"
         };
         this.listeners = /* @__PURE__ */ new Set();
+        this.history = [];
+        this.recoveredSessionAt = null;
+        this._lastRecoveryWrite = 0;
+        this._restoreSession();
+      }
+      _snapshot() {
+        const snap = {
+          currentLive: this.currentLive,
+          currentPreview: this.currentPreview,
+          isBlackout: this.isBlackout,
+          isClear: this.isClear,
+          isFrozen: this.isFrozen,
+          isLogo: this.isLogo,
+          activeLowerThird: this.activeLowerThird
+        };
+        try {
+          return structuredClone(snap);
+        } catch (e) {
+          return JSON.parse(JSON.stringify(snap));
+        }
+      }
+      _pushHistory() {
+        this.history.unshift(this._snapshot());
+        if (this.history.length > 30) this.history.length = 30;
+      }
+      canUndo() {
+        return this.history.length > 0;
+      }
+      undo() {
+        const previous = this.history.shift();
+        if (!previous) return false;
+        Object.assign(this, previous);
+        AuditLogger.log({
+          action: "LIVE_UNDO",
+          resource: "Live Output",
+          details: "Operator undid the last live change."
+        });
+        eventBus.emit("toast:notify", {
+          type: "info",
+          title: "Undone",
+          message: "The live output went back to the previous state."
+        });
+        this.notify();
+        return true;
+      }
+      _restoreSession() {
+        try {
+          const raw = localStorage.getItem("keryx.sessionRecovery.v1");
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (!saved || !saved.state || !saved.state.currentLive) return;
+          if (Date.now() - saved.savedAt > 12 * 60 * 60 * 1e3) return;
+          Object.assign(this, saved.state);
+          this.recoveredSessionAt = saved.savedAt;
+        } catch (e) {
+        }
+      }
+      _persistSession() {
+        const now = Date.now();
+        if (now - this._lastRecoveryWrite < 1e3) return;
+        this._lastRecoveryWrite = now;
+        try {
+          localStorage.setItem("keryx.sessionRecovery.v1", JSON.stringify({ savedAt: now, state: this._snapshot() }));
+        } catch (e) {
+        }
       }
       subscribe(listener) {
         this.listeners.add(listener);
         return () => this.listeners.delete(listener);
       }
       notify() {
+        this._persistSession();
         const state = this.getState();
         this.listeners.forEach((listener) => listener(state));
         eventBus.emit("live:changed", state);
@@ -14068,6 +14134,7 @@ var init_liveStore = __esm({
         };
       }
       setPreview(item, source = "Operator") {
+        this._pushHistory();
         this.currentPreview = item;
         AuditLogger.log({
           action: "PREVIEW_SET",
@@ -14084,6 +14151,7 @@ var init_liveStore = __esm({
         }
         const nextLive = item || this.currentPreview;
         if (!nextLive) return;
+        this._pushHistory();
         this.currentLive = nextLive;
         this.isBlackout = false;
         this.isClear = false;
@@ -14100,6 +14168,7 @@ var init_liveStore = __esm({
         this.notify();
       }
       toggleBlackout() {
+        this._pushHistory();
         this.isBlackout = !this.isBlackout;
         AuditLogger.log({
           action: this.isBlackout ? "BLACKOUT_ENABLED" : "BLACKOUT_DISABLED",
@@ -14108,6 +14177,7 @@ var init_liveStore = __esm({
         this.notify();
       }
       toggleClear() {
+        this._pushHistory();
         this.isClear = !this.isClear;
         AuditLogger.log({
           action: this.isClear ? "CLEAR_ENABLED" : "CLEAR_DISABLED",
@@ -14116,6 +14186,7 @@ var init_liveStore = __esm({
         this.notify();
       }
       toggleFreeze() {
+        this._pushHistory();
         this.isFrozen = !this.isFrozen;
         AuditLogger.log({
           action: this.isFrozen ? "FREEZE_ENABLED" : "FREEZE_DISABLED",
@@ -14125,6 +14196,7 @@ var init_liveStore = __esm({
       }
       toggleLogo() {
         if (!requirePermission("can_control_live", "toggle the logo screen")) return;
+        this._pushHistory();
         this.isLogo = !this.isLogo;
         AuditLogger.log({
           action: this.isLogo ? "LOGO_SCREEN_ENABLED" : "LOGO_SCREEN_DISABLED",
@@ -14133,6 +14205,7 @@ var init_liveStore = __esm({
         this.notify();
       }
       triggerEmergency() {
+        this._pushHistory();
         this.isEmergency = true;
         this.isBlackout = false;
         this.isClear = false;
@@ -14162,6 +14235,7 @@ var init_liveStore = __esm({
       // V2: Lower Third Overlay Controls
       setLowerThird(overlay) {
         if (overlay && !requirePermission("can_control_live", "show a lower-third overlay")) return;
+        this._pushHistory();
         this.activeLowerThird = overlay;
         AuditLogger.log({
           action: overlay ? "LOWER_THIRD_ENABLED" : "LOWER_THIRD_DISABLED",
@@ -25787,6 +25861,10 @@ var RemoteView = class {
                 <span>\u21B5</span>
                 <strong>CUT LIVE</strong>
               </button>
+              <button class="remote-btn nav-btn" id="remote-btn-undo">
+                <span>\u21A9</span>
+                <strong>UNDO LIVE CHANGE</strong>
+              </button>
 
               <div class="remote-nav-row">
                 <button class="remote-btn nav-btn" id="remote-btn-prev">
@@ -25869,6 +25947,12 @@ var RemoteView = class {
     `;
   }
   static attachEvents(container) {
+    container.querySelector("#remote-btn-undo")?.addEventListener("click", () => {
+      if (!liveStore2.undo()) {
+        eventBus.emit("toast:notify", { type: "info", title: "Nothing to Undo", message: "No earlier live state to go back to." });
+      }
+      this.refreshStatus(container);
+    });
     container.querySelector("#remote-btn-cut")?.addEventListener("click", () => {
       liveStore2.sendPreviewToLive();
       this.refreshStatus(container);
@@ -32706,6 +32790,8 @@ var SafeBoundary = class {
 };
 
 // src/app/main.js
+init_liveStore();
+init_eventBus();
 async function bootstrap() {
   console.log("[KERYX] Bootstrapping Church Presentation & Ministry OS...");
   try {
@@ -32726,6 +32812,24 @@ async function bootstrap() {
   } catch (err) {
     console.warn("[KERYX API] Control API console unavailable:", err);
   }
+  if (liveStore2.recoveredSessionAt) {
+    eventBus.emit("toast:notify", {
+      type: "info",
+      title: "Session Recovered",
+      message: "Your live output was restored exactly as it was before the interruption."
+    });
+  }
+  document.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !e.shiftKey && (e.key === "z" || e.key === "Z")) {
+      const tag = e.target && e.target.tagName || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || e.target && e.target.isContentEditable) return;
+      if (liveStore2.canUndo()) {
+        e.preventDefault();
+        liveStore2.undo();
+      }
+    }
+  });
   console.log("[KERYX] System operational. Control room online.");
 }
 var init = () => {

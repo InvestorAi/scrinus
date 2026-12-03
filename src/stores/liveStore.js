@@ -48,6 +48,87 @@ class LiveStore {
     };
 
     this.listeners = new Set();
+
+    // --- Live undo + crash/session recovery (2026-12-03) ---
+    // Built from the competitor pain-point research: the loudest complaint
+    // across church presentation software is a crash or reload mid-service
+    // losing the live state, and operators ask for undo after a wrong cut.
+    // Every live mutation now snapshots the previous state (undo stack),
+    // and every state change is persisted so a reload restores the exact
+    // live output instead of the demo slide.
+    this.history = [];
+    this.recoveredSessionAt = null;
+    this._lastRecoveryWrite = 0;
+    this._restoreSession();
+  }
+
+  _snapshot() {
+    const snap = {
+      currentLive: this.currentLive,
+      currentPreview: this.currentPreview,
+      isBlackout: this.isBlackout,
+      isClear: this.isClear,
+      isFrozen: this.isFrozen,
+      isLogo: this.isLogo,
+      activeLowerThird: this.activeLowerThird
+    };
+    try {
+      return structuredClone(snap);
+    } catch (e) {
+      return JSON.parse(JSON.stringify(snap));
+    }
+  }
+
+  _pushHistory() {
+    this.history.unshift(this._snapshot());
+    if (this.history.length > 30) this.history.length = 30;
+  }
+
+  canUndo() {
+    return this.history.length > 0;
+  }
+
+  undo() {
+    const previous = this.history.shift();
+    if (!previous) return false;
+    Object.assign(this, previous);
+    AuditLogger.log({
+      action: 'LIVE_UNDO',
+      resource: 'Live Output',
+      details: 'Operator undid the last live change.'
+    });
+    eventBus.emit('toast:notify', {
+      type: 'info',
+      title: 'Undone',
+      message: 'The live output went back to the previous state.'
+    });
+    this.notify();
+    return true;
+  }
+
+  _restoreSession() {
+    try {
+      const raw = localStorage.getItem('keryx.sessionRecovery.v1');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (!saved || !saved.state || !saved.state.currentLive) return;
+      if (Date.now() - saved.savedAt > 12 * 60 * 60 * 1000) return; // stale: a previous day's service
+      Object.assign(this, saved.state);
+      this.recoveredSessionAt = saved.savedAt;
+    } catch (e) {
+      /* storage unavailable (private mode, Node) — recovery is best-effort */
+    }
+  }
+
+  _persistSession() {
+    const now = Date.now();
+    if (now - this._lastRecoveryWrite < 1000) return;
+    this._lastRecoveryWrite = now;
+    try {
+      localStorage.setItem('keryx.sessionRecovery.v1', JSON.stringify({ savedAt: now, state: this._snapshot() }));
+    } catch (e) {
+      /* best-effort */
+    }
   }
 
   subscribe(listener) {
@@ -56,6 +137,7 @@ class LiveStore {
   }
 
   notify() {
+    this._persistSession();
     const state = this.getState();
     this.listeners.forEach((listener) => listener(state));
     eventBus.emit('live:changed', state);
@@ -83,6 +165,7 @@ class LiveStore {
   }
 
   setPreview(item, source = 'Operator') {
+    this._pushHistory();
     this.currentPreview = item;
     AuditLogger.log({
       action: 'PREVIEW_SET',
@@ -106,6 +189,7 @@ class LiveStore {
     const nextLive = item || this.currentPreview;
     if (!nextLive) return;
 
+    this._pushHistory();
     this.currentLive = nextLive;
     this.isBlackout = false;
     this.isClear = false;
@@ -126,6 +210,7 @@ class LiveStore {
   }
 
   toggleBlackout() {
+    this._pushHistory();
     this.isBlackout = !this.isBlackout;
     AuditLogger.log({
       action: this.isBlackout ? 'BLACKOUT_ENABLED' : 'BLACKOUT_DISABLED',
@@ -135,6 +220,7 @@ class LiveStore {
   }
 
   toggleClear() {
+    this._pushHistory();
     this.isClear = !this.isClear;
     AuditLogger.log({
       action: this.isClear ? 'CLEAR_ENABLED' : 'CLEAR_DISABLED',
@@ -144,6 +230,7 @@ class LiveStore {
   }
 
   toggleFreeze() {
+    this._pushHistory();
     this.isFrozen = !this.isFrozen;
     AuditLogger.log({
       action: this.isFrozen ? 'FREEZE_ENABLED' : 'FREEZE_DISABLED',
@@ -154,6 +241,7 @@ class LiveStore {
 
   toggleLogo() {
     if (!requirePermission('can_control_live', 'toggle the logo screen')) return;
+    this._pushHistory();
     this.isLogo = !this.isLogo;
     AuditLogger.log({
       action: this.isLogo ? 'LOGO_SCREEN_ENABLED' : 'LOGO_SCREEN_DISABLED',
@@ -163,6 +251,7 @@ class LiveStore {
   }
 
   triggerEmergency() {
+    this._pushHistory();
     this.isEmergency = true;
     this.isBlackout = false;
     this.isClear = false;
@@ -197,6 +286,7 @@ class LiveStore {
   // V2: Lower Third Overlay Controls
   setLowerThird(overlay) {
     if (overlay && !requirePermission('can_control_live', 'show a lower-third overlay')) return;
+    this._pushHistory();
     this.activeLowerThird = overlay;
     AuditLogger.log({
       action: overlay ? 'LOWER_THIRD_ENABLED' : 'LOWER_THIRD_DISABLED',

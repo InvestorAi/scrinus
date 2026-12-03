@@ -64,6 +64,10 @@ export class RemoteView {
                 <span>↵</span>
                 <strong>CUT LIVE</strong>
               </button>
+              <button class="remote-btn nav-btn" id="remote-btn-undo">
+                <span>↩</span>
+                <strong>UNDO LIVE CHANGE</strong>
+              </button>
 
               <div class="remote-nav-row">
                 <button class="remote-btn nav-btn" id="remote-btn-prev">
@@ -147,6 +151,14 @@ export class RemoteView {
   }
 
   static attachEvents(container) {
+    // Undo last live change (also bound globally to Ctrl/Cmd+Z in main.js)
+    container.querySelector('#remote-btn-undo')?.addEventListener('click', () => {
+      if (!liveStore.undo()) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'Nothing to Undo', message: 'No earlier live state to go back to.' });
+      }
+      this.refreshStatus(container);
+    });
+
     // Cut Live
     container.querySelector('#remote-btn-cut')?.addEventListener('click', () => {
       liveStore.sendPreviewToLive();
