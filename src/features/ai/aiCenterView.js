@@ -11,6 +11,7 @@ import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
 import { BenchmarkSuite } from './benchmarkSuite.js';
+import { requirePermission } from '../../core/permissions.js';
 
 export class AICenterView {
   static render() {
@@ -735,16 +736,19 @@ export class AICenterView {
 
     // Exports
     container.querySelector('#ai-btn-export-txt')?.addEventListener('click', () => {
+      if (!requirePermission('can_export_sermons', 'export sermon notes')) return;
       const content = SermonIntelligence.exportAsPlainText();
       SermonIntelligence.downloadFile('sermon-notes-keryx.txt', content, 'text/plain');
     });
 
     container.querySelector('#ai-btn-export-md')?.addEventListener('click', () => {
+      if (!requirePermission('can_export_sermons', 'export sermon notes')) return;
       const content = SermonIntelligence.exportAsMarkdown();
       SermonIntelligence.downloadFile('sermon-notes-keryx.md', content, 'text/markdown');
     });
 
     container.querySelector('#ai-btn-print-pdf')?.addEventListener('click', () => {
+      if (!requirePermission('can_export_sermons', 'print the sermon report')) return;
       SermonIntelligence.printReport();
     });
 

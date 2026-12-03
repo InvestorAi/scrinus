@@ -9,6 +9,7 @@ import { aiStore } from '../../stores/aiStore.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ChurchBrain, HISTORICAL_SERMONS } from './churchBrain.js';
 import { esc } from '../../core/html.js';
+import { requirePermission } from '../../core/permissions.js';
 
 export class SermonsView {
   static selectedSermonIndex = 0;
@@ -220,6 +221,7 @@ export class SermonsView {
     });
 
     container.querySelector('#sermon-btn-export-all')?.addEventListener('click', () => {
+      if (!requirePermission('can_export_sermons', 'export sermon notes')) return;
       const md = SermonIntelligence.exportAsMarkdown();
       SermonIntelligence.downloadFile('sermon-full-archive.md', md, 'text/markdown');
     });

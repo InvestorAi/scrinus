@@ -9,7 +9,7 @@ Church teachings, prayers, confidential leadership notes, and altar moments are 
 
 ## 2. Granular Role-Based Access Control (RBAC)
 
-> **Implementation status (2026-12-03):** the capability model below is the design target. A `PermissionsEngine` exists in the source code but is **not yet wired into the shipped application** — role switching in the current release is presentational and does not yet enforce these tokens. Do not rely on it to prevent operator errors until enforcement ships.
+> **Implementation status (2026-12-03):** enforcement is **live**. The `PermissionsEngine` ships in the application bundle and guards: sending content to the live screen, the logo screen and lower-third overlays (`can_control_live`); AI autopilot changes (`can_manage_ai`); and sermon exports/printing (`can_export_sermons`). Denials are recorded in the operator audit log and explained to the operator on screen. One deliberate exception: the **safety controls — blackout, clear, freeze and the emergency override — are never gated**, because they can only hide or hold content, and a safety control that asks permission is not a safety control. `can_control_outputs` is defined for the remote/API layer; on-screen outputs follow the live feed, so `can_control_live` is the operative gate inside the app.
 
 KERYX prevents unauthorized volunteer or operator errors through granular capability tokens:
 - `can_control_live`: Ability to send content to the main auditorium screen.

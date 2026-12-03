@@ -6,6 +6,7 @@
 
 import { eventBus } from '../core/eventBus.js';
 import { AuditLogger } from '../core/auditLogger.js';
+import { requirePermission } from '../core/permissions.js';
 
 class LiveStore {
   constructor() {
@@ -92,6 +93,11 @@ class LiveStore {
   }
 
   goLive(item = null, source = 'Operator') {
+    // RBAC (S4): putting content on the auditorium screen requires
+    // can_control_live. Hiding controls (blackout/clear/freeze/emergency)
+    // are deliberately NOT gated — they can only ever hide or hold content,
+    // and a safety control that asks permission is not a safety control.
+    if (!requirePermission('can_control_live', 'send content to the live screen')) return;
     if (this.isEmergency) {
       console.warn('[KERYX Live] Cannot transition live while Emergency mode is active.');
       return;
@@ -147,6 +153,7 @@ class LiveStore {
   }
 
   toggleLogo() {
+    if (!requirePermission('can_control_live', 'toggle the logo screen')) return;
     this.isLogo = !this.isLogo;
     AuditLogger.log({
       action: this.isLogo ? 'LOGO_SCREEN_ENABLED' : 'LOGO_SCREEN_DISABLED',
@@ -189,6 +196,7 @@ class LiveStore {
 
   // V2: Lower Third Overlay Controls
   setLowerThird(overlay) {
+    if (overlay && !requirePermission('can_control_live', 'show a lower-third overlay')) return;
     this.activeLowerThird = overlay;
     AuditLogger.log({
       action: overlay ? 'LOWER_THIRD_ENABLED' : 'LOWER_THIRD_DISABLED',

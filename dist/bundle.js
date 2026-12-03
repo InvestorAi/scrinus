@@ -1257,6 +1257,42 @@ var AuditLogger = class {
   }
 };
 
+// src/core/permissions.js
+var PermissionsEngine = class {
+  static hasPermission(user, permissionId) {
+    if (!user) return false;
+    const roleId = user.role || "role_volunteer";
+    const role = DEFAULT_ROLES.find((r) => r.id === roleId);
+    if (!role) return false;
+    if (role.permissions.includes("*")) return true;
+    return role.permissions.includes(permissionId);
+  }
+  static getRoleDefinition(roleId) {
+    return DEFAULT_ROLES.find((r) => r.id === roleId) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
+  }
+};
+function requirePermission(permissionId, actionLabel) {
+  const user = appStore.getState().currentUser;
+  if (PermissionsEngine.hasPermission(user, permissionId)) return true;
+  const role = PermissionsEngine.getRoleDefinition(user?.role);
+  try {
+    const logged = AuditLogger.log({
+      action: "PERMISSION_DENIED",
+      resource: actionLabel,
+      details: `${user?.name || "Unknown operator"} (${role.name}) lacks ${permissionId}`
+    });
+    if (logged && typeof logged.catch === "function") logged.catch(() => {
+    });
+  } catch (e) {
+  }
+  eventBus.emit("toast:notify", {
+    type: "danger",
+    title: "Permission Required",
+    message: `The ${role.name} role cannot ${actionLabel}. Switch to a role with access, or ask your media director.`
+  });
+  return false;
+}
+
 // src/stores/liveStore.js
 var LiveStore = class {
   constructor() {
@@ -1332,6 +1368,7 @@ var LiveStore = class {
     this.notify();
   }
   goLive(item = null, source = "Operator") {
+    if (!requirePermission("can_control_live", "send content to the live screen")) return;
     if (this.isEmergency) {
       console.warn("[KERYX Live] Cannot transition live while Emergency mode is active.");
       return;
@@ -1378,6 +1415,7 @@ var LiveStore = class {
     this.notify();
   }
   toggleLogo() {
+    if (!requirePermission("can_control_live", "toggle the logo screen")) return;
     this.isLogo = !this.isLogo;
     AuditLogger.log({
       action: this.isLogo ? "LOGO_SCREEN_ENABLED" : "LOGO_SCREEN_DISABLED",
@@ -1414,6 +1452,7 @@ var LiveStore = class {
   }
   // V2: Lower Third Overlay Controls
   setLowerThird(overlay) {
+    if (overlay && !requirePermission("can_control_live", "show a lower-third overlay")) return;
     this.activeLowerThird = overlay;
     AuditLogger.log({
       action: overlay ? "LOWER_THIRD_ENABLED" : "LOWER_THIRD_DISABLED",
@@ -1949,6 +1988,7 @@ var AIStore = class {
     });
   }
   setAutopilotMode(mode) {
+    if (!requirePermission("can_manage_ai", "change the AI autopilot mode")) return;
     this.autopilotMode = mode;
     if (mode === "Emergency") {
       liveStore2.triggerEmergency();
@@ -7857,6 +7897,7 @@ var SermonsView = class {
       });
     });
     container.querySelector("#sermon-btn-export-all")?.addEventListener("click", () => {
+      if (!requirePermission("can_export_sermons", "export sermon notes")) return;
       const md = SermonIntelligence.exportAsMarkdown();
       SermonIntelligence.downloadFile("sermon-full-archive.md", md, "text/markdown");
     });
@@ -10422,14 +10463,17 @@ var AICenterView = class {
       });
     });
     container.querySelector("#ai-btn-export-txt")?.addEventListener("click", () => {
+      if (!requirePermission("can_export_sermons", "export sermon notes")) return;
       const content = SermonIntelligence.exportAsPlainText();
       SermonIntelligence.downloadFile("sermon-notes-keryx.txt", content, "text/plain");
     });
     container.querySelector("#ai-btn-export-md")?.addEventListener("click", () => {
+      if (!requirePermission("can_export_sermons", "export sermon notes")) return;
       const content = SermonIntelligence.exportAsMarkdown();
       SermonIntelligence.downloadFile("sermon-notes-keryx.md", content, "text/markdown");
     });
     container.querySelector("#ai-btn-print-pdf")?.addEventListener("click", () => {
+      if (!requirePermission("can_export_sermons", "print the sermon report")) return;
       SermonIntelligence.printReport();
     });
     container.querySelectorAll(".btn-copy-repurpose").forEach((btn) => {

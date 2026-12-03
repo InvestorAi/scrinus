@@ -7,6 +7,7 @@
 import { eventBus } from '../core/eventBus.js';
 import { liveStore } from './liveStore.js';
 import { AuditLogger } from '../core/auditLogger.js';
+import { requirePermission } from '../core/permissions.js';
 import { latencyTelemetry } from '../features/ai/latencyTelemetry.js';
 
 class AIStore {
@@ -359,6 +360,8 @@ class AIStore {
   }
 
   setAutopilotMode(mode) {
+    // RBAC (S4): configuring AI behaviour requires can_manage_ai.
+    if (!requirePermission('can_manage_ai', 'change the AI autopilot mode')) return;
     this.autopilotMode = mode;
     if (mode === 'Emergency') {
       liveStore.triggerEmergency();
