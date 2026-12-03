@@ -228,17 +228,25 @@ function pushMjpegFrame(code, buffer) {
   }
 }
 
-// --- Meetings (2026-12-03; v2 the same day) ----------------------------------
-// Small-group video meetings on the church LAN, Zoom-style: the console
-// creates a room and shows a code + QR; participants open /meeting/<CODE>
-// on any device, type their name and join with camera and microphone.
-// Media flows peer-to-peer (WebRTC mesh) — this server only relays the
-// signaling (SDP offers/answers and ICE candidates) over an SSE channel
-// per peer, mirroring the Control API relay above. A mesh is honest
-// small-group technology: about 2–6 participants work well; it is not a
-// cloud SFU and does not pretend to be one. Rooms live in memory only,
-// expire 2 hours after creation, and disappear once the last participant
-// has left (after at least one person joined).
+// --- Meetings (2026-12-03; v2 the same day; internet meetings later that day)
+// Small-group video meetings, Zoom-style: the console creates a room and
+// shows a code + QR; participants open /meeting/<CODE> on any device,
+// type their name and join with camera and microphone. Media flows
+// peer-to-peer (WebRTC mesh) — this server only relays the signaling
+// (SDP offers/answers and ICE candidates) over an SSE channel per peer,
+// mirroring the Control API relay above. A mesh is honest small-group
+// technology: about 2–6 participants work well; it is not a cloud SFU
+// and does not pretend to be one. Rooms live in memory only, expire 2
+// hours after creation, and disappear once the last participant has
+// left (after at least one person joined).
+//
+// Internet meetings: when this server is deployed at a public address,
+// guests anywhere can join from the link/QR on their own connection —
+// the meeting page builds its peer connections with public STUN servers
+// (plus the operator's own TURN server when one is configured), and a
+// console on any other origin can host the room over plain HTTPS calls
+// plus the host-stream SSE endpoint below (CORS is wide open for the
+// API; every route still demands its token).
 //
 // v2 adds the control plane the big platforms have, all of it enforced
 // here on the server: a waiting room (lobby) with host admission, host
@@ -275,7 +283,8 @@ function newMeetingRoom(name, lobby) {
     chat: [],         // message objects, oldest dropped past MEETING_CHAT_CAP
     poll: null,       // { id, question, options, votes: Map(peerId -> optionIndex), open, createdAt }
     recording: null,  // { by, name, at } while someone is recording locally
-    whiteboard: []    // stroke objects, oldest dropped past MEETING_WHITEBOARD_CAP
+    whiteboard: [],   // stroke objects, oldest dropped past MEETING_WHITEBOARD_CAP
+    hostStreams: new Set() // SSE responses of remote hosts (see /meetings/host-stream)
   };
   meetingRooms.set(code, room);
   return room;
@@ -320,6 +329,24 @@ function notifyMeetingConsoles(event, payload) {
       apiSse(consoleRes, 'meeting', { event, payload });
     } catch { /* dead console sockets are cleaned up on close */ }
   }
+  // A host running a meeting on a REMOTE (public) KERYX server is not
+  // connected to that server's console channel — their console holds an
+  // SSE connection to the room itself instead (/meetings/host-stream).
+  // Host streams receive exactly the same { event, payload } envelope.
+  const room = payload && payload.code ? meetingRooms.get(payload.code) : null;
+  if (room) {
+    for (const hostRes of room.hostStreams) {
+      try {
+        apiSse(hostRes, 'meeting', { event, payload });
+      } catch { /* dead host sockets are cleaned up on close */ }
+    }
+  }
+}
+function endMeetingHostStreams(room) {
+  for (const hostRes of room.hostStreams) {
+    try { hostRes.end(); } catch { /* already closed */ }
+  }
+  room.hostStreams.clear();
 }
 function sendToPeer(peer, event, payload) {
   if (!peer || !peer.res) return false;
@@ -364,7 +391,10 @@ function removeMeetingPeer(room, peer, reason = 'left') {
   } else {
     notifyMeetingWaiting(room);
   }
-  if (room.everHadPeers && room.peers.size === 0) meetingRooms.delete(room.code);
+  if (room.everHadPeers && room.peers.size === 0) {
+    endMeetingHostStreams(room);
+    meetingRooms.delete(room.code);
+  }
 }
 function closeMeetingRoom(room) {
   for (const peer of room.peers.values()) {
@@ -373,6 +403,7 @@ function closeMeetingRoom(room) {
     if (peer.res) { try { peer.res.end(); } catch { /* already closed */ } }
   }
   room.peers.clear();
+  endMeetingHostStreams(room);
   meetingRooms.delete(room.code);
 }
 function meetingAuthPeer(room, peerId, token) {
@@ -599,6 +630,43 @@ async function handleApi(req, res, pathname, parsedUrl) {
         // it a grace window; only then is the peer removed and the room
         // told. An explicit /leave never waits.
         peer.graceTimer = setTimeout(() => removeMeetingPeer(room, peer), MEETING_STREAM_GRACE_MS);
+      });
+      return;
+    }
+    // Host stream: a host who is NOT a participant (typically a console
+    // running the meeting on a remote/public server, where it has no
+    // console channel) subscribes to the room's events with the host
+    // token alone. Every event the consoles receive about this room is
+    // mirrored here (see notifyMeetingConsoles) in the same envelope.
+    if (req.method === 'GET' && pathname === '/api/v1/meetings/host-stream') {
+      const room = getMeetingRoom(parsedUrl.searchParams.get('code') || '');
+      if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
+      if (parsedUrl.searchParams.get('host_token') !== room.hostToken) {
+        return apiJson(res, 401, { error: 'unauthorized', message: 'A valid host token is required for the host stream.' });
+      }
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        Connection: 'keep-alive'
+      });
+      room.hostStreams.add(res);
+      apiSse(res, 'ready', {
+        service: 'keryx',
+        api: 'v1',
+        room: { ...meetingRoomInfo(room), created_at: new Date(room.createdAt).toISOString() },
+        participants: meetingAdmittedList(room),
+        waiting: meetingWaitingList(room),
+        recording: room.recording,
+        poll: meetingPollSummary(room)
+      });
+      const heartbeat = setInterval(() => {
+        try {
+          res.write(': heartbeat\n\n');
+        } catch { /* closed below */ }
+      }, 25000);
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        room.hostStreams.delete(res);
       });
       return;
     }
@@ -1007,10 +1075,17 @@ function getNetworkAddresses() {
 }
 
 function handleRequest(req, res) {
-  // CORS & Security headers for church network
+  // CORS & Security headers. Any origin may call the API: a console on
+  // one address legitimately runs meetings on a KERYX server deployed at
+  // a public address (cross-origin fetches, SSE streams and file
+  // uploads), and every route still demands its own token. Preflight
+  // must therefore allow POST and echo the requested headers — without
+  // that, a browser refuses every cross-origin JSON POST before it is
+  // even sent.
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || '*');
+  res.setHeader('Access-Control-Max-Age', '86400');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
