@@ -101,6 +101,20 @@ if (!fs.existsSync(distDir)) {
 fs.writeFileSync(path.join(distDir, 'index.html'), landingHtml, 'utf8');
 fs.writeFileSync(path.join(distDir, 'app.html'), standaloneHtml, 'utf8');
 
+// Legal pages (privacy / terms / cookies): static documents in web/, copied
+// to the root and dist/ alongside the landing page, so the footer links
+// resolve the same way on every host.
+const legalPages = ['privacy.html', 'terms.html', 'cookies.html'];
+for (const page of legalPages) {
+  const srcPath = path.join(rootDir, 'web', page);
+  if (!fs.existsSync(srcPath)) {
+    throw new Error(`web/${page} is missing — the site footer links to it.`);
+  }
+  const html = fs.readFileSync(srcPath, 'utf8');
+  fs.writeFileSync(path.join(rootDir, page), html, 'utf8');
+  fs.writeFileSync(path.join(distDir, page), html, 'utf8');
+}
+
 // Copy bundle.js and styles.css to dist/
 fs.copyFileSync(bundlePath, path.join(distDir, 'bundle.js'));
 fs.copyFileSync(cssPath, path.join(distDir, 'styles.css'));

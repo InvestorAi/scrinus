@@ -271,13 +271,25 @@
   .cta-final h2{font-size:clamp(27px,3.8vw,42px);font-weight:800;line-height:1.15}
   .cta-final p{color:var(--muted);margin:14px auto 28px;max-width:36rem;font-size:16.5px}
   .cta-final .hero-cta{justify-content:center;animation:none}
-  footer{border-top:1px solid var(--line);padding:34px 0 44px;color:var(--muted2);font-size:14px}
-  .foot{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-  .foot-brand{display:inline-flex;align-items:center;gap:9px}
-  .foot-brand .logo-mark{height:22px;width:auto;flex:none;display:block}
+  footer{border-top:1px solid var(--line);background:var(--bg2);padding:54px 0 0;color:var(--muted2);font-size:14.5px}
+  .foot-grid{display:grid;grid-template-columns:1.7fr 1fr 1fr 1.25fr;gap:38px;padding-bottom:42px}
+  .foot-brand .brand-row{display:flex;align-items:center;gap:11px}
+  .foot-brand .logo-mark{height:32px;width:auto;flex:none;display:block}
+  .foot-brand .brand-name{font-family:var(--font-display);font-weight:800;font-size:20px;letter-spacing:.05em;color:var(--text)}
+  .foot-brand .brand-tag{margin-top:12px;font-family:var(--font-display);font-weight:600;font-size:14px;letter-spacing:.08em;
+    background:linear-gradient(92deg,var(--g1),var(--g2),var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .foot-brand .brand-line{margin-top:9px;color:var(--muted);max-width:34ch;line-height:1.55}
+  .foot-col h4{font-family:var(--font-display);font-size:12.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text);margin-bottom:13px}
+  .foot-col a{display:block;width:fit-content;padding:4.5px 0;color:var(--muted);text-decoration:none}
+  .foot-col a:hover{color:var(--text)}
+  .foot-col p{color:var(--muted);line-height:1.55}
+  .foot-col p a{display:inline;padding:0;color:var(--accent);word-break:break-all}
   footer a{color:var(--muted);text-decoration:none}
   footer a:hover{color:var(--text)}
-  .foot-links{display:flex;gap:20px;flex-wrap:wrap}
+  .foot-bottom{border-top:1px solid var(--line);padding:20px 0 26px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13.5px}
+  .foot-legal{display:flex;gap:20px;flex-wrap:wrap}
+  @media (max-width:900px){.foot-grid{grid-template-columns:1fr 1fr}}
+  @media (max-width:540px){.foot-grid{grid-template-columns:1fr}}
 
   /* Scroll reveal — sections and cards rise in, staggered, as they arrive */
   .js .rv{opacity:0;transform:translateY(28px);transition:opacity .85s cubic-bezier(.19,.7,.22,1),transform .85s cubic-bezier(.19,.7,.22,1)}
@@ -534,15 +546,39 @@
 </main>
 
 <footer>
-  <div class="wrap foot">
-    <span class="foot-brand"><img class="logo-mark" src="/assets/scrinus-mark-transparent.png" alt="" aria-hidden="true" />&copy; SCRINUS — Present &bull; Meet &bull; Worship</span>
-    <span class="foot-links">
-      <a href="/app.html">Presenter</a>
-      <a href="#meet">Meetings</a>
-      <a href="#premium">Premium</a>
-      <a href="https://github.com/InvestorAi/scrinus">GitHub</a>
-      <a href="mailto:media@scrinus.org">media@scrinus.org</a>
-    </span>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <span class="brand-row"><img class="logo-mark" src="/assets/scrinus-mark-transparent.png" alt="" aria-hidden="true" /><span class="brand-name">SCRINUS</span></span>
+        <p class="brand-tag">Present &bull; Meet &bull; Worship</p>
+        <p class="brand-line">AI church presentation &amp; ministry software — a Brandavox Ltd product.</p>
+      </div>
+      <nav class="foot-col" aria-label="Product">
+        <h4>Product</h4>
+        <a href="/app.html">Presenter</a>
+        <a href="#joinPanel">Join a Meeting</a>
+        <a href="#premium">Premium</a>
+      </nav>
+      <nav class="foot-col" aria-label="Legal">
+        <h4>Legal</h4>
+        <a href="/privacy.html">Privacy Policy</a>
+        <a href="/terms.html">Terms of Use</a>
+        <a href="/cookies.html">Cookie Policy</a>
+      </nav>
+      <div class="foot-col">
+        <h4>Project</h4>
+        <p>SCRINUS is built in the open. Read the code, follow development, or report an issue on GitHub:</p>
+        <p style="margin-top:8px"><a href="https://github.com/InvestorAi/scrinus">github.com/InvestorAi/scrinus</a></p>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>&copy; 2026 SCRINUS — A Brandavox Ltd product.</span>
+      <span class="foot-legal">
+        <a href="/privacy.html">Privacy</a>
+        <a href="/terms.html">Terms</a>
+        <a href="/cookies.html">Cookies</a>
+      </span>
+    </div>
   </div>
 </footer>
 

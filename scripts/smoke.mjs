@@ -155,6 +155,16 @@ try {
   check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Go to Presenter') && landing.body.includes('Go to Meeting') && landing.body.includes('https://scrinus.onrender.com/meeting/') && landing.body.includes('/assets/scrinus-lockup-white.png') && landing.body.includes('/assets/scrinus-app-icon.png') && !landing.body.includes('F5C451'));
   const appPage = await get('/app.html');
   check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine') && appPage.body.includes('/assets/scrinus-lockup-white.png') && appPage.body.includes('/assets/scrinus-app-icon.png') && !appPage.body.includes('F5C451'));
+  check('landing footer links to the legal pages and carries the Brandavox line', landing.body.includes('/privacy.html') && landing.body.includes('/terms.html') && landing.body.includes('/cookies.html') && landing.body.includes('&copy; 2026 SCRINUS — A Brandavox Ltd product.') && !landing.body.includes('media@scrinus.org'));
+  const legalTitles = { 'privacy.html': 'Privacy Policy — SCRINUS', 'terms.html': 'Terms of Use — SCRINUS', 'cookies.html': 'Cookie & Local Storage Policy — SCRINUS' };
+  for (const [page, title] of Object.entries(legalTitles)) {
+    const r = await get(`/${page}`);
+    check(`GET /${page} serves the legal page`, r.status === 200 && r.body.includes(`<title>${title}</title>`) && r.body.includes('/assets/scrinus-lockup-white.png') && r.body.includes('/privacy.html') && r.body.includes('/terms.html') && r.body.includes('/cookies.html'), `got ${r.status}`);
+  }
+  const privacyPage = await get('/privacy.html');
+  check('privacy page states the local-storage facts and the no-sale line', privacyPage.body.includes('Last updated: 3 December 2026') && privacyPage.body.includes('We do not sell personal data.'));
+  const termsPage = await get('/terms.html');
+  check('terms page carries the recording-consent and as-is terms', termsPage.body.includes('Last updated: 3 December 2026') && termsPage.body.includes('consent of the people being recorded'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
   check('GET /styles.css', (await get('/styles.css')).status === 200);
   for (const asset of ['scrinus-lockup-white.png', 'scrinus-lockup-transparent.png', 'scrinus-mark-transparent.png', 'scrinus-app-icon.png']) {
