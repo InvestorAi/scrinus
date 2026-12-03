@@ -31,6 +31,7 @@ A phone pairs with an installation by scanning the QR code the console generates
 - `POST /api/v1/bible/live`: Sends scripture reference directly to Live output.
 
 ### AI & Speech Intelligence
+> Note: speech transcription itself is a client-side operator setting, not an API feature — the operator selects the browser's built-in recognition (default) or Groq Whisper with their own Groq API key in Settings → AI & Intelligence. The endpoints below only observe/control the resulting pipeline.
 - `POST /api/v1/ai/listening/toggle`: Starts or pauses audio capture.
 - `GET /api/v1/ai/detections`: Retrieves current detection queue with confidence scores.
 - `POST /api/v1/ai/detections/{id}/approve`: Sends detected scripture to Live screen.

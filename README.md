@@ -23,6 +23,7 @@
 
 ### 2. Live Speech & Audio Intelligence (V1 + V2)
 - **AI Speech-to-Text & VU Meter**: Real-time microphone listening, live VU level meter, continuous streaming transcript, and multi-strategy scripture detector with confidence indicators (🟢 99.8%, 🟢 97.4%, 🟡 88.2%).
+- **Selectable Transcription Provider**: Speech-to-text runs on the browser's built-in recognition by default, or on **Groq Whisper** (Settings → AI & Intelligence) using the operator's own free Groq API key — the operator chooses which service hears the sermon audio.
 - **Sermon Intelligence**: Automated real-time note taker, sermon summarizer, and social media content repurposer (Facebook post, Instagram caption, carousel slides, TikTok script, WhatsApp pastoral message) with one-click export to Markdown, Plain Text, and Print/PDF.
 - **AI Presentation Generator**: Automated deck architect creating an 8-slide sermon presentation with anchor scriptures, homiletic points, and stage notes from topic and preacher name.
 - **AI Copilot Tool-Calling Assistant**: "Ask KERYX Copilot" executing real software tools (`searchBible`, `sendLive`, `toggleBlackout`, `startCountdown`, `generatePresentation`, `translateSlide`).
