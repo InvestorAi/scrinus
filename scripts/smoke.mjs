@@ -43,6 +43,21 @@ function post(pathname, body = '{}') {
   });
 }
 
+function postH(pathname, body, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: PORT, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, setHost: true },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 const checks = [];
 function check(name, ok, detail = '') {
   checks.push({ name, ok, detail });
@@ -111,6 +126,44 @@ try {
 
   const apiBadSearch = await get('/api/v1/bible/search');
   check('Bible search without q is a 400', apiBadSearch.status === 400, `got ${apiBadSearch.status}`);
+
+  // --- Phone Companion ---
+  const TINY_JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==';
+  const pairStart = await post('/api/v1/pairing/start');
+  let pairJson = {};
+  try { pairJson = JSON.parse(pairStart.body); } catch (e) { /* handled below */ }
+  check('pairing start issues a code + token', pairStart.status === 201 && /^[A-Z0-9]{6}$/.test(pairJson.code || '') && !!pairJson.token, `got ${pairStart.status}`);
+
+  const pairPage = await get(`/pair/${pairJson.code}`);
+  check('pairing page serves with the code baked in', pairPage.status === 200 && pairPage.body.includes(pairJson.code) && pairPage.body.includes('Phone Companion'), `got ${pairPage.status}`);
+
+  const claim = await post('/api/v1/pairing/claim', JSON.stringify({ code: pairJson.code, phone_name: 'Smoke Phone' }));
+  let claimJson = {};
+  try { claimJson = JSON.parse(claim.body); } catch (e) { /* handled below */ }
+  check('phone can claim the pairing', claim.status === 200 && claimJson.token === pairJson.token, `got ${claim.status}`);
+
+  const badClaim = await post('/api/v1/pairing/claim', JSON.stringify({ code: 'ZZZZZZ', phone_name: 'Nope' }));
+  check('unknown pairing code is a 404', badClaim.status === 404, `got ${badClaim.status}`);
+
+  const unauthMedia = await post('/api/v1/phone/media', JSON.stringify({ kind: 'photo', data_url: TINY_JPEG }));
+  check('phone media without a token is a 401', unauthMedia.status === 401, `got ${unauthMedia.status}`);
+
+  const media = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'photo', data_url: TINY_JPEG }), { 'x-phone-token': pairJson.token });
+  let mediaJson = {};
+  try { mediaJson = JSON.parse(media.body); } catch (e) { /* handled below */ }
+  check('phone photo uploads and saves', media.status === 201 && !!mediaJson.url, `got ${media.status}`);
+  const savedPhoto = mediaJson.url ? await get(mediaJson.url) : { status: 0 };
+  check('saved phone photo is served back', savedPhoto.status === 200, `got ${savedPhoto.status}`);
+
+  const frame = await postH('/api/v1/phone/frame', JSON.stringify({ data_url: TINY_JPEG }), { 'x-phone-token': pairJson.token });
+  check('phone live frame is accepted', frame.status === 200, `got ${frame.status}`);
+  const feed = await get(`/api/v1/phone/feed.jpg?code=${pairJson.code}&token=${pairJson.token}`);
+  check('console can read the live feed frame', feed.status === 200 && feed.body.length > 50, `got ${feed.status}`);
+  const feedAnon = await get(`/api/v1/phone/feed.jpg?code=${pairJson.code}`);
+  check('live feed without the token is a 401', feedAnon.status === 401, `got ${feedAnon.status}`);
+
+  const frameLive = await post('/api/v1/phone/frame-live', JSON.stringify({ code: pairJson.code, token: pairJson.token }));
+  check('current frame can be saved as media', frameLive.status === 201, `got ${frameLive.status}`);
 } finally {
   server.kill('SIGTERM');
 }

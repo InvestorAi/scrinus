@@ -4,6 +4,17 @@
 
 KERYX exposes an event-driven automation interface for external hardware, companion mobile apps, stream switchers (Stream Deck, Companion, OBS), and church management systems.
 
+### Phone Companion (implemented 2026-12-03)
+A phone pairs with an installation by scanning the QR code the console generates (Remote → Phone Companion) — the pairing is per-installation, created by the local server, with no cloud account. Endpoints:
+- `POST /api/v1/pairing/start`: Creates a pairing `{ code, token, pair_path, expires_in_seconds }` (code expires in 10 minutes if unclaimed).
+- `GET /pair/{code}`: Serves the phone web app with the code baked in.
+- `POST /api/v1/pairing/claim` `{ code, phone_name }`: The phone claims the pairing and receives its token; consoles are notified (`phone.connected`).
+- `POST /api/v1/phone/media` (header `x-phone-token`) `{ kind: photo|video, data_url }`: Saves the capture under `phone-media/` and notifies consoles (`phone.media`); the operator can send it live or save it to the Media Library.
+- `POST /api/v1/phone/frame` (header `x-phone-token`) `{ data_url }`: Pushes a live camera frame.
+- `GET /api/v1/phone/feed.jpg?code=&token=`: Latest live frame. `GET /api/v1/phone/feed.mjpeg?code=&token=`: The same feed as an MJPEG stream for live output.
+- `GET /api/v1/phone/media-list?code=&token=`: Captures received under a pairing.
+- `POST /api/v1/phone/frame-live` `{ code, token }`: Saves the current live frame as media.
+
 ## 1. Local Control API Endpoints
 
 ### Presentation & Broadcast Control

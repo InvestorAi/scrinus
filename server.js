@@ -7,6 +7,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
@@ -86,6 +87,30 @@ function apiSse(res, event, payload) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
 }
 
+// Larger body reader for Phone Companion media uploads (photos/videos as
+// base64 data URLs). The standard apiReadBody cap (1 MB) stays in force
+// for every control-API route.
+function apiReadBodyLarge(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (chunk) => {
+      data += chunk;
+      if (data.length > maxBytes) {
+        reject(new Error('body_too_large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        reject(new Error('invalid_json'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
 function apiRelay(action, params) {
   return new Promise((resolve, reject) => {
     if (apiConsoles.size === 0) {
@@ -143,6 +168,66 @@ function apiOpenStream(req, res, registry, helloEvent) {
   });
 }
 
+// --- Phone Companion (2026-12-03) ------------------------------------------
+// A phone pairs with THIS installation by scanning the QR code the console
+// shows (Remote → Phone Companion). The code is generated per pairing —
+// KERYX has no cloud accounts, so there is nothing to "register" with a
+// central service; the pairing code + token ARE the credential, valid on
+// this local network only. The phone can then send photos and videos
+// (saved under phone-media/ and offered to the console's media library)
+// and stream its camera as a live feed the operator can preview and put
+// on the live output.
+const pairingSessions = new Map(); // code -> { token, createdAt, phoneName, claimedAt }
+const phoneMediaIndex = [];        // { id, code, kind, fileName, url, at, phoneName }
+const latestPhoneFrames = new Map(); // code -> { buffer, at }
+const mjpegClients = new Map();      // code -> Set<res>
+const PAIRING_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const PAIRING_TTL_MS = 10 * 60 * 1000;
+const phoneMediaDir = path.join(__dirname, 'phone-media');
+try { fs.mkdirSync(phoneMediaDir, { recursive: true }); } catch { /* read-only fs: media save will report honestly */ }
+
+function newPairingSession() {
+  let code = '';
+  do {
+    code = Array.from(crypto.randomBytes(6)).map((b) => PAIRING_ALPHABET[b % PAIRING_ALPHABET.length]).join('');
+  } while (pairingSessions.has(code));
+  const session = { code, token: crypto.randomBytes(16).toString('hex'), createdAt: Date.now(), phoneName: null, claimedAt: null };
+  pairingSessions.set(code, session);
+  return session;
+}
+function getPairingSession(code) {
+  const session = pairingSessions.get(code);
+  if (!session) return null;
+  if (!session.claimedAt && Date.now() - session.createdAt > PAIRING_TTL_MS) {
+    pairingSessions.delete(code);
+    return null;
+  }
+  return session;
+}
+function pairingByToken(token) {
+  if (!token) return null;
+  for (const session of pairingSessions.values()) if (session.token === token) return session;
+  return null;
+}
+function notifyPhoneEvent(event, payload) {
+  for (const consoleRes of apiConsoles) {
+    try {
+      apiSse(consoleRes, 'phone', { event, payload });
+    } catch { /* dead console sockets are cleaned up on close */ }
+  }
+}
+function pushMjpegFrame(code, buffer) {
+  const clients = mjpegClients.get(code);
+  if (!clients) return;
+  for (const res of clients) {
+    try {
+      res.write(`--keryxframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${buffer.length}\r\n\r\n`);
+      res.write(buffer);
+      res.write('\r\n');
+    } catch { /* client gone; cleaned up on close */ }
+  }
+}
+
 async function handleApi(req, res, pathname, parsedUrl) {
   try {
     if (req.method === 'GET' && pathname === '/api/v1/health') {
@@ -152,6 +237,99 @@ async function handleApi(req, res, pathname, parsedUrl) {
         console_connected: apiConsoles.size > 0,
         pending_requests: apiPending.size
       });
+    }
+
+    // --- Phone Companion ---
+    if (req.method === 'POST' && pathname === '/api/v1/pairing/start') {
+      const session = newPairingSession();
+      return apiJson(res, 201, {
+        code: session.code,
+        token: session.token,
+        pair_path: `/pair/${session.code}`,
+        expires_in_seconds: PAIRING_TTL_MS / 1000
+      });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/pairing/claim') {
+      const body = await apiReadBody(req).catch(() => ({}));
+      const session = getPairingSession(String(body.code || ''));
+      if (!session) return apiJson(res, 404, { error: 'pairing_not_found', message: 'This pairing code is unknown or expired. Generate a new QR code in KERYX (Remote → Phone Companion).' });
+      session.phoneName = String(body.phone_name || 'Phone').slice(0, 60);
+      session.claimedAt = Date.now();
+      notifyPhoneEvent('phone.connected', { code: session.code, phone_name: session.phoneName });
+      return apiJson(res, 200, { ok: true, token: session.token, code: session.code });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/phone/media') {
+      const session = pairingByToken(req.headers['x-phone-token']);
+      if (!session) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown phone token. Re-pair from the QR code.' });
+      const body = await apiReadBodyLarge(req, 40 * 1024 * 1024).catch(() => ({}));
+      const match = typeof body.data_url === 'string' && body.data_url.match(/^data:([\w/+.-]+);base64,(.+)$/);
+      if (!match) return apiJson(res, 400, { error: 'bad_media', message: 'Expected { kind, data_url } with a base64 data URL.' });
+      const kind = body.kind === 'video' ? 'video' : 'photo';
+      const ext = match[1].includes('mp4') ? 'mp4' : match[1].includes('webm') ? 'webm' : match[1].includes('png') ? 'png' : 'jpg';
+      const id = `ph_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+      const fileName = `${session.code}-${id}.${ext}`;
+      try {
+        fs.writeFileSync(path.join(phoneMediaDir, fileName), Buffer.from(match[2], 'base64'));
+      } catch {
+        return apiJson(res, 500, { error: 'save_failed', message: 'The computer could not save this file (disk unavailable).' });
+      }
+      const item = { id, code: session.code, kind, fileName, url: `/phone-media/${fileName}`, at: new Date().toISOString(), phoneName: session.phoneName };
+      phoneMediaIndex.push(item);
+      notifyPhoneEvent('phone.media', item);
+      return apiJson(res, 201, { ok: true, id, url: item.url });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/phone/frame') {
+      const session = pairingByToken(req.headers['x-phone-token']);
+      if (!session) return apiJson(res, 401, { error: 'unauthorized' });
+      const body = await apiReadBodyLarge(req, 2 * 1024 * 1024).catch(() => ({}));
+      const match = typeof body.data_url === 'string' && body.data_url.match(/^data:image\/jpeg;base64,(.+)$/);
+      if (!match) return apiJson(res, 400, { error: 'bad_frame' });
+      const buffer = Buffer.from(match[1], 'base64');
+      latestPhoneFrames.set(session.code, { buffer, at: Date.now() });
+      pushMjpegFrame(session.code, buffer);
+      return apiJson(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && pathname === '/api/v1/phone/feed.jpg') {
+      const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
+      if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      const frame = latestPhoneFrames.get(session.code);
+      if (!frame) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('No frame yet'); }
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
+      return res.end(frame.buffer);
+    }
+    if (req.method === 'GET' && pathname === '/api/v1/phone/feed.mjpeg') {
+      const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
+      if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=keryxframe', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+      if (!mjpegClients.has(session.code)) mjpegClients.set(session.code, new Set());
+      mjpegClients.get(session.code).add(res);
+      req.on('close', () => mjpegClients.get(session.code)?.delete(res));
+      const frame = latestPhoneFrames.get(session.code);
+      if (frame) pushMjpegFrame(session.code, frame.buffer);
+      return;
+    }
+    if (req.method === 'GET' && pathname === '/api/v1/phone/media-list') {
+      const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
+      if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      return apiJson(res, 200, { media: phoneMediaIndex.filter((m) => m.code === session.code) });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/phone/frame-live') {
+      const body = await apiReadBody(req).catch(() => ({}));
+      const session = getPairingSession(String(body.code || ''));
+      if (!session || body.token !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      const frame = latestPhoneFrames.get(session.code);
+      if (!frame) return apiJson(res, 404, { error: 'no_frame', message: 'No live frame received from the phone yet.' });
+      const id = `ph_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+      const fileName = `${session.code}-${id}.jpg`;
+      try {
+        fs.writeFileSync(path.join(phoneMediaDir, fileName), frame.buffer);
+      } catch {
+        return apiJson(res, 500, { error: 'save_failed' });
+      }
+      const item = { id, code: session.code, kind: 'photo', fileName, url: `/phone-media/${fileName}`, at: new Date().toISOString(), phoneName: session.phoneName };
+      phoneMediaIndex.push(item);
+      notifyPhoneEvent('phone.media', item);
+      return apiJson(res, 201, { ok: true, media: item });
     }
 
     // --- Console channel (the running KERYX app) ---
@@ -290,6 +468,23 @@ function handleRequest(req, res) {
   // Control API (v1) — handled before any file logic.
   if (pathname.startsWith('/api/')) {
     handleApi(req, res, pathname, parsedUrl);
+    return;
+  }
+
+  // Phone Companion pairing page: /pair/<CODE> serves the phone web app
+  // with the pairing code baked in (the phone arrives here by scanning
+  // the QR code the console displays).
+  const pairMatch = pathname.match(/^\/pair\/([A-Za-z0-9]{4,10})$/);
+  if (pairMatch && req.method === 'GET') {
+    fs.readFile(path.join(__dirname, 'web', 'phone.html'), 'utf8', (err, html) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Phone Companion page is not available in this installation.');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(html.replaceAll('__PAIR_CODE__', pairMatch[1].toUpperCase()));
+    });
     return;
   }
 

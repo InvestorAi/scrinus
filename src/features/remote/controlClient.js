@@ -10,6 +10,7 @@
  * this module stays completely inert — zero effect on the app.
  */
 
+import { eventBus } from '../../core/eventBus.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { bibleStore } from '../../stores/bibleStore.js';
 import { aiStore } from '../../stores/aiStore.js';
@@ -199,6 +200,17 @@ export async function initControlClient() {
       post('/api/v1/console/respond', { id: message.id, ok: false, error: err.message || 'execution_failed' });
     }
     scheduleSync();
+  });
+
+  // Phone Companion events (pairing claims, incoming phone media) are
+  // re-published on the app event bus for the Remote view's panel.
+  stream.addEventListener('phone', (event) => {
+    try {
+      const message = JSON.parse(event.data);
+      eventBus.emit('phone:companion', message);
+    } catch (e) {
+      /* malformed phone event — ignore */
+    }
   });
 
   liveStore.subscribe(scheduleSync);

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>KERYX Phone Companion</title>
+<style>
+  :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --err:#f87171; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:18px 16px 40px; }
+  .brand { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .brand-mark { width:38px; height:38px; border-radius:11px; background:linear-gradient(135deg,var(--accent),var(--accent2)); display:flex; align-items:center; justify-content:center; font-weight:800; font-size:20px; }
+  h1 { font-size:20px; letter-spacing:.02em; }
+  .sub { color:var(--muted); font-size:13.5px; line-height:1.5; margin:6px 0 18px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+  .code-chip { display:inline-block; background:#1c1832; border:1px dashed #453a75; color:#cdbffa; border-radius:8px; padding:3px 10px; font-family:ui-monospace,monospace; letter-spacing:.14em; }
+  label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
+  input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; }
+  button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; width:100%; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+  .btn-ghost { background:#1c1832; color:var(--text); border:1px solid var(--line); }
+  .btn-danger { background:#3a1420; color:#ffb4b4; border:1px solid #66202f; }
+  button:disabled { opacity:.45; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  video { width:100%; border-radius:12px; background:#000; aspect-ratio:4/3; object-fit:cover; }
+  .status { font-size:13.5px; line-height:1.55; color:var(--muted); }
+  .status .ok { color:var(--ok); } .status .err { color:var(--err); }
+  .hidden { display:none; }
+  .live-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--err); margin-right:6px; animation:pulse 1.1s infinite; }
+  @keyframes pulse { 50% { opacity:.35; } }
+  ul.log { list-style:none; font-size:13px; color:var(--muted); line-height:1.7; }
+</style>
+</head>
+<body>
+  <div class="brand"><div class="brand-mark">K</div><h1>KERYX Phone Companion</h1></div>
+  <p class="sub">This phone is pairing with the KERYX software on the media computer using code <span class="code-chip" id="codeChip">······</span>. Photos, videos and your live camera are saved straight into KERYX on that computer.</p>
+
+  <div class="card" id="connectCard">
+    <label for="phoneName">This phone's name</label>
+    <input type="text" id="phoneName" value="My Phone" maxlength="60" />
+    <div style="height:12px"></div>
+    <button class="btn-primary" id="connectBtn">Connect to KERYX</button>
+    <p class="status" id="connectStatus" style="margin-top:10px"></p>
+  </div>
+
+  <div class="card hidden" id="cameraCard">
+    <video id="preview" autoplay playsinline muted></video>
+    <div style="height:12px"></div>
+    <div class="row">
+      <button class="btn-primary" id="photoBtn">📸 Take Photo</button>
+      <button class="btn-ghost" id="recordBtn">⏺ Record Video</button>
+    </div>
+    <div style="height:10px"></div>
+    <button class="btn-ghost" id="liveBtn">▶ Start Live Camera Feed</button>
+    <p class="status" style="margin-top:10px">Photos and videos save into KERYX immediately — the operator can add them to the media library and put them on the big screen. The live feed appears on the operator's console, ready to preview and send live.</p>
+  </div>
+
+  <div class="card">
+    <label>Activity</label>
+    <ul class="log" id="log"><li>Waiting to connect…</li></ul>
+  </div>
+
+<script>
+  const PAIR_CODE = "__PAIR_CODE__";
+  document.getElementById('codeChip').textContent = PAIR_CODE;
+  const logEl = document.getElementById('log');
+  function log(msg) {
+    const li = document.createElement('li');
+    li.textContent = msg;
+    logEl.prepend(li);
+  }
+  let token = null;
+  let stream = null;
+  let recorder = null;
+  let recordedChunks = [];
+  let liveTimer = null;
+  let frameBusy = false;
+
+  async function api(path, options = {}) {
+    const res = await fetch(path, { headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Phone-Token': token } : {}) }, ...options });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || data.error || `Request failed (${res.status})`);
+    return data;
+  }
+
+  document.getElementById('connectBtn').addEventListener('click', async () => {
+    const status = document.getElementById('connectStatus');
+    const name = document.getElementById('phoneName').value.trim() || 'Phone';
+    status.textContent = 'Connecting…';
+    try {
+      const data = await api('/api/v1/pairing/claim', { method: 'POST', body: JSON.stringify({ code: PAIR_CODE, phone_name: name }) });
+      token = data.token;
+      log(`Connected as “${name}”.`);
+      document.getElementById('connectCard').classList.add('hidden');
+      document.getElementById('cameraCard').classList.remove('hidden');
+      await startCamera();
+    } catch (err) {
+      status.innerHTML = `<span class="err">${err.message}</span>`;
+    }
+  });
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      document.getElementById('preview').srcObject = stream;
+      log('Camera ready.');
+    } catch (err) {
+      log('Camera permission was not granted — allow camera access in the browser to use the companion.');
+    }
+  }
+
+  function snapshotDataUrl(maxWidth = 1280) {
+    const video = document.getElementById('preview');
+    if (!video.videoWidth) return null;
+    const scale = Math.min(1, maxWidth / video.videoWidth);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(video.videoWidth * scale);
+    canvas.height = Math.round(video.videoHeight * scale);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+
+  document.getElementById('photoBtn').addEventListener('click', async () => {
+    const dataUrl = snapshotDataUrl();
+    if (!dataUrl) { log('Camera is not ready yet.'); return; }
+    try {
+      await api('/api/v1/phone/media', { method: 'POST', body: JSON.stringify({ kind: 'photo', data_url: dataUrl }) });
+      log('Photo saved into KERYX ✓');
+    } catch (err) { log(`Photo failed: ${err.message}`); }
+  });
+
+  const recordBtn = document.getElementById('recordBtn');
+  recordBtn.addEventListener('click', () => {
+    if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+    if (!stream) { log('Camera is not ready yet.'); return; }
+    recordedChunks = [];
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+    recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    recorder.ondataavailable = (e) => { if (e.data.size) recordedChunks.push(e.data); };
+    recorder.onstop = async () => {
+      recordBtn.textContent = '⏺ Record Video';
+      const blob = new Blob(recordedChunks, { type: recorder.mimeType || 'video/webm' });
+      const dataUrl = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
+      try {
+        await api('/api/v1/phone/media', { method: 'POST', body: JSON.stringify({ kind: 'video', data_url: dataUrl }) });
+        log(`Video saved into KERYX ✓ (${(blob.size / 1024 / 1024).toFixed(1)} MB)`);
+      } catch (err) { log(`Video failed: ${err.message}`); }
+    };
+    recorder.start(1000);
+    recordBtn.innerHTML = '<span class="live-dot"></span>Stop Recording';
+    log('Recording… tap again to stop and save.');
+  });
+
+  const liveBtn = document.getElementById('liveBtn');
+  liveBtn.addEventListener('click', () => {
+    if (liveTimer) {
+      clearInterval(liveTimer); liveTimer = null;
+      liveBtn.textContent = '▶ Start Live Camera Feed';
+      log('Live feed stopped.');
+      return;
+    }
+    liveBtn.innerHTML = '<span class="live-dot"></span>Stop Live Feed';
+    log('Live feed running — the operator can see this camera now.');
+    liveTimer = setInterval(async () => {
+      if (frameBusy) return;
+      const dataUrl = snapshotDataUrl(640);
+      if (!dataUrl) return;
+      frameBusy = true;
+      try { await api('/api/v1/phone/frame', { method: 'POST', body: JSON.stringify({ data_url: dataUrl }) }); }
+      catch { /* transient frame failures are fine to skip */ }
+      frameBusy = false;
+    }, 350);
+  });
+</script>
+</body>
+</html>

@@ -8,6 +8,10 @@ import { liveStore } from '../../stores/liveStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { timerWidget } from '../tools/timerWidget.js';
 import { eventBus } from '../../core/eventBus.js';
+import { qrSvg } from '../../core/qrcode.js';
+import { db } from '../../database/db.js';
+import { TABLE_NAMES } from '../../database/schema.js';
+import { esc } from '../../core/html.js';
 
 export class RemoteView {
   static render() {
@@ -103,8 +107,8 @@ export class RemoteView {
               <span class="offline-label"><i></i> Local LAN (No Internet Needed)</span>
             </div>
 
-            <div class="qr-connection-mock">
-              <div class="qr-box">
+            <div class="qr-connection-mock" id="pc-panel">
+              <div class="qr-box" id="pc-qr-box">
                 <div class="qr-matrix-sim">
                   <div class="qr-corner top-left"></div>
                   <div class="qr-corner top-right"></div>
@@ -113,10 +117,18 @@ export class RemoteView {
                 </div>
               </div>
               <div class="qr-instructions">
-                <strong>Scan With iPhone / Android / iPad</strong>
-                <p>Connect your mobile device to the church Wi-Fi and open:</p>
-                <code>http://192.168.1.100:8080/remote</code>
-                <small>No native app install required. Operates as an offline Progressive Web App (PWA).</small>
+                <strong>Phone Companion — your phone becomes a camera</strong>
+                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video and stream its camera — everything saves into KERYX on this computer, ready to preview and send live.</p>
+                <button class="remote-btn primary-next" id="pc-generate" type="button">Generate Pairing QR</button>
+                <p id="pc-code-line" style="display:none;margin-top:10px">Pairing code: <code id="pc-code"></code><br /><small id="pc-pair-url"></small></p>
+                <div id="pc-feed-wrap" style="display:none;margin-top:12px">
+                  <img id="pc-feed" alt="Phone camera live feed" style="width:100%;border-radius:12px;background:#000" />
+                  <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+                    <button class="remote-btn nav-btn" id="pc-feed-live" type="button">Send Feed Live</button>
+                    <button class="remote-btn nav-btn" id="pc-frame-live" type="button">Save Current Frame</button>
+                  </div>
+                </div>
+                <div id="pc-media-list" style="margin-top:12px"></div>
               </div>
             </div>
 
@@ -174,6 +186,128 @@ export class RemoteView {
     container.querySelector('#remote-btn-emergency')?.addEventListener('click', () => {
       liveStore.triggerEmergency();
       eventBus.emit('toast:notify', { type: 'danger', title: 'Emergency Override', message: 'Triggered emergency backup display.' });
+    });
+
+    // --- Phone Companion (2026-12-03) ---
+    // Pairing runs through the local broadcast server (server.js). On any
+    // other host the pairing request fails and the panel says so plainly.
+    const pcStatus = container.querySelector('#pc-status');
+    const pcQrBox = container.querySelector('#pc-qr-box');
+    const pcMediaList = container.querySelector('#pc-media-list');
+    const shownPhoneMedia = new Set();
+    let pcSession = null;
+
+    const addPhoneMediaCard = (item) => {
+      if (!pcMediaList || shownPhoneMedia.has(item.id)) return;
+      shownPhoneMedia.add(item.id);
+      const card = document.createElement('div');
+      card.className = 'pc-media-card';
+      card.style.cssText = 'border:1px solid var(--border-color,#2a2440);border-radius:12px;padding:10px;margin-top:8px';
+      const thumb = item.kind === 'photo'
+        ? `<img src="${esc(item.url)}" alt="" style="width:100%;border-radius:8px;background:#000" />`
+        : `<video src="${esc(item.url)}" controls style="width:100%;border-radius:8px;background:#000"></video>`;
+      card.innerHTML = `
+        ${thumb}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap">
+          <small>${item.kind === 'video' ? '🎬 Video' : '📸 Photo'} · ${esc(item.phoneName || 'Phone')} · ${esc(new Date(item.at).toLocaleTimeString())}</small>
+          <span style="display:flex;gap:6px">
+            <button class="remote-btn nav-btn" type="button" data-pc-live>Send Live</button>
+            <button class="remote-btn nav-btn" type="button" data-pc-save>Save to Library</button>
+          </span>
+        </div>`;
+      card.querySelector('[data-pc-live]')?.addEventListener('click', () => {
+        liveStore.goLive({
+          type: 'media',
+          title: item.kind === 'video' ? 'Phone Video' : 'Phone Photo',
+          subtitle: `Phone Companion · ${item.phoneName || 'Phone'}`,
+          text: item.url,
+          bgColor: '#8b5cf6'
+        }, 'Phone Companion');
+        eventBus.emit('toast:notify', { type: 'success', title: 'Phone Media Live', message: 'Sent the phone capture to the live output.' });
+      });
+      card.querySelector('[data-pc-save]')?.addEventListener('click', async (e) => {
+        await db.set(TABLE_NAMES.MEDIA_ASSETS, {
+          id: item.id,
+          name: `Phone ${item.kind === 'video' ? 'Video' : 'Photo'} — ${item.phoneName || 'Phone'}`,
+          type: item.kind === 'video' ? 'video' : 'image',
+          category: 'Phone Companion',
+          size: '—',
+          resolution: 'Phone camera',
+          color: '#8b5cf6',
+          url: item.url
+        });
+        e.target.textContent = 'Saved ✓';
+        e.target.disabled = true;
+        eventBus.emit('toast:notify', { type: 'success', title: 'Saved to Library', message: 'The phone capture is now in the Media Library.' });
+      });
+      pcMediaList.prepend(card);
+    };
+
+    container.querySelector('#pc-generate')?.addEventListener('click', async () => {
+      if (pcStatus) pcStatus.textContent = 'Generating a fresh pairing code…';
+      try {
+        const res = await fetch('/api/v1/pairing/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        if (!res.ok) throw new Error('server_unavailable');
+        pcSession = await res.json();
+        const pairUrl = `${location.origin}${pcSession.pair_path}`;
+        if (pcQrBox) {
+          pcQrBox.innerHTML = qrSvg(pairUrl, { moduleSize: 5 });
+          pcQrBox.style.background = '#fff';
+          pcQrBox.style.borderRadius = '12px';
+          pcQrBox.style.padding = '8px';
+        }
+        const codeEl = container.querySelector('#pc-code');
+        const urlEl = container.querySelector('#pc-pair-url');
+        if (codeEl) codeEl.textContent = pcSession.code;
+        if (urlEl) urlEl.textContent = pairUrl;
+        const line = container.querySelector('#pc-code-line');
+        if (line) line.style.display = 'block';
+        if (pcStatus) pcStatus.textContent = 'Scan the code with the phone camera. The code expires in 10 minutes if unused. Waiting for the phone…';
+        // Restore anything this pairing already received (e.g. after a view switch).
+        const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
+        if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
+      } catch (err) {
+        if (pcStatus) pcStatus.textContent = 'Phone Companion needs the KERYX local server. Start KERYX with start-server.bat on the media computer and open it from that address — pairing does not run on the public website demo.';
+      }
+    });
+
+    eventBus.on('phone:companion', (message) => {
+      if (!message) return;
+      if (message.event === 'phone.connected') {
+        if (pcStatus) pcStatus.textContent = `✓ ${message.payload.phone_name || 'Phone'} connected. Its photos, videos and live feed will appear here.`;
+        if (pcSession && message.payload.code === pcSession.code) {
+          const wrap = container.querySelector('#pc-feed-wrap');
+          const feed = container.querySelector('#pc-feed');
+          if (wrap) wrap.style.display = 'block';
+          if (feed) feed.src = `/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`;
+        }
+        eventBus.emit('toast:notify', { type: 'success', title: 'Phone Connected', message: `${message.payload.phone_name || 'A phone'} paired with KERYX.` });
+      }
+      if (message.event === 'phone.media') addPhoneMediaCard(message.payload);
+    });
+
+    container.querySelector('#pc-feed-live')?.addEventListener('click', () => {
+      if (!pcSession) return;
+      liveStore.goLive({
+        type: 'media',
+        title: 'Phone Camera — Live',
+        subtitle: 'Phone Companion · Live Feed',
+        text: `/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`,
+        bgColor: '#8b5cf6'
+      }, 'Phone Companion');
+      eventBus.emit('toast:notify', { type: 'success', title: 'Phone Feed Live', message: 'The phone camera feed is on the live output.' });
+    });
+
+    container.querySelector('#pc-frame-live')?.addEventListener('click', async () => {
+      if (!pcSession) return;
+      try {
+        const res = await fetch('/api/v1/phone/frame-live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pcSession.code, token: pcSession.token }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'No frame yet');
+        addPhoneMediaCard(data.media);
+      } catch (err) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'No Frame Yet', message: 'Start the live feed on the phone first, then save a frame.' });
+      }
     });
   }
 

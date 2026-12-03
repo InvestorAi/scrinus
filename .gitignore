@@ -18,3 +18,6 @@ Thumbs.db
 .vscode/
 .idea/
 
+
+# Phone Companion captures saved by the local server
+phone-media/
