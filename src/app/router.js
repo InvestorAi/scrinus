@@ -148,7 +148,7 @@ export class AppRouter {
             <!-- Top Application Mega Menu Bar -->
             <header class="scrinus-top-menu-strip">
               <div class="brand-badge-mini">
-                <svg class="brand-mark-mini" viewBox="0 0 240 240" role="img" aria-label="SCRINUS logo" focusable="false"><defs><linearGradient id="lg-top-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#4C1D95"/></linearGradient><linearGradient id="lg-top-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="0.55" stop-color="#F5C451"/><stop offset="1" stop-color="#D97706"/></linearGradient></defs><rect x="16" y="16" width="208" height="208" rx="52" fill="url(#lg-top-tile)"/><path d="M 152 82 C 128 58, 82 66, 83 99 C 84 127, 157 119, 156 147 C 155 179, 110 188, 88 160" fill="none" stroke="url(#lg-top-gold)" stroke-width="21" stroke-linecap="round"/><circle cx="160" cy="76" r="13.5" fill="none" stroke="url(#lg-top-gold)" stroke-width="10"/><circle cx="80" cy="166" r="13.5" fill="none" stroke="url(#lg-top-gold)" stroke-width="10"/></svg>
+                <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
               </div>
               ${MegaMenuController.renderBar()}

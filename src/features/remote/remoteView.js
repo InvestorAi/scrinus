@@ -118,7 +118,7 @@ export class RemoteView {
                   <div class="qr-corner top-left"></div>
                   <div class="qr-corner top-right"></div>
                   <div class="qr-corner bottom-left"></div>
-                  <span class="qr-brand-mark"><svg class="logo-mark" width="36" height="36" viewBox="0 0 240 240" aria-hidden="true" focusable="false"><defs><linearGradient id="lg-qr1-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#4C1D95"/></linearGradient><linearGradient id="lg-qr1-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="0.55" stop-color="#F5C451"/><stop offset="1" stop-color="#D97706"/></linearGradient></defs><rect x="16" y="16" width="208" height="208" rx="52" fill="url(#lg-qr1-tile)"/><path d="M 152 82 C 128 58, 82 66, 83 99 C 84 127, 157 119, 156 147 C 155 179, 110 188, 88 160" fill="none" stroke="url(#lg-qr1-gold)" stroke-width="21" stroke-linecap="round"/><circle cx="160" cy="76" r="13.5" fill="none" stroke="url(#lg-qr1-gold)" stroke-width="10"/><circle cx="80" cy="166" r="13.5" fill="none" stroke="url(#lg-qr1-gold)" stroke-width="10"/></svg></span>
+                  <span class="qr-brand-mark"><img src="/assets/scrinus-app-icon.png" width="36" height="36" alt="" style="display:block;border-radius:9px" /></span>
                 </div>
               </div>
               <div class="qr-instructions">
@@ -143,7 +143,7 @@ export class RemoteView {
                   <div class="qr-corner top-left"></div>
                   <div class="qr-corner top-right"></div>
                   <div class="qr-corner bottom-left"></div>
-                  <span class="qr-brand-mark"><svg class="logo-mark" width="36" height="36" viewBox="0 0 240 240" aria-hidden="true" focusable="false"><defs><linearGradient id="lg-qr2-tile" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#4C1D95"/></linearGradient><linearGradient id="lg-qr2-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset="0.55" stop-color="#F5C451"/><stop offset="1" stop-color="#D97706"/></linearGradient></defs><rect x="16" y="16" width="208" height="208" rx="52" fill="url(#lg-qr2-tile)"/><path d="M 152 82 C 128 58, 82 66, 83 99 C 84 127, 157 119, 156 147 C 155 179, 110 188, 88 160" fill="none" stroke="url(#lg-qr2-gold)" stroke-width="21" stroke-linecap="round"/><circle cx="160" cy="76" r="13.5" fill="none" stroke="url(#lg-qr2-gold)" stroke-width="10"/><circle cx="80" cy="166" r="13.5" fill="none" stroke="url(#lg-qr2-gold)" stroke-width="10"/></svg></span>
+                  <span class="qr-brand-mark"><img src="/assets/scrinus-app-icon.png" width="36" height="36" alt="" style="display:block;border-radius:9px" /></span>
                 </div>
               </div>
               <div class="qr-instructions">

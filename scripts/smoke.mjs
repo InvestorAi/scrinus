@@ -152,11 +152,15 @@ try {
   const home = await get('/');
   check('GET / serves the app', home.status === 200 && home.body.includes('SCRINUS'));
   const landing = await get('/index.html');
-  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Go to Presenter') && landing.body.includes('Go to Meeting') && landing.body.includes('https://scrinus.onrender.com/meeting/') && landing.body.includes('logo-mark') && landing.body.includes('data:image/svg+xml'));
+  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Go to Presenter') && landing.body.includes('Go to Meeting') && landing.body.includes('https://scrinus.onrender.com/meeting/') && landing.body.includes('/assets/scrinus-lockup-white.png') && landing.body.includes('/assets/scrinus-app-icon.png') && !landing.body.includes('F5C451'));
   const appPage = await get('/app.html');
-  check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine') && appPage.body.includes('data:image/svg+xml') && appPage.body.includes('logo-mark'));
+  check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine') && appPage.body.includes('/assets/scrinus-lockup-white.png') && appPage.body.includes('/assets/scrinus-app-icon.png') && !appPage.body.includes('F5C451'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
   check('GET /styles.css', (await get('/styles.css')).status === 200);
+  for (const asset of ['scrinus-lockup-white.png', 'scrinus-lockup-transparent.png', 'scrinus-mark-transparent.png', 'scrinus-app-icon.png']) {
+    check(`GET /assets/${asset} serves the brand asset`, (await get(`/assets/${asset}`)).status === 200);
+  }
+  check('app bundle ships the new logo (no Scroll S remnants)', appPage.body.includes('/assets/scrinus-mark-transparent.png') && !appPage.body.includes('F5C451'));
   check('app ships the Groq transcription provider', appPage.body.includes('api.groq.com') && appPage.body.includes('whisper-large-v3-turbo'));
   check('app ships the transcription provider settings', appPage.body.includes('scrinus.groq.apiKey') && appPage.body.includes('scrinus.transcription.provider'));
 
@@ -203,7 +207,7 @@ try {
   check('pairing start issues a code + token', pairStart.status === 201 && /^[A-Z0-9]{6}$/.test(pairJson.code || '') && !!pairJson.token, `got ${pairStart.status}`);
 
   const pairPage = await get(`/pair/${pairJson.code}`);
-  check('pairing page serves with the code baked in', pairPage.status === 200 && pairPage.body.includes(pairJson.code) && pairPage.body.includes('Phone Companion') && pairPage.body.includes('logo-mark'), `got ${pairPage.status}`);
+  check('pairing page serves with the code baked in', pairPage.status === 200 && pairPage.body.includes(pairJson.code) && pairPage.body.includes('Phone Companion') && pairPage.body.includes('/assets/scrinus-app-icon.png') && !pairPage.body.includes('F5C451'), `got ${pairPage.status}`);
 
   const claim = await post('/api/v1/pairing/claim', JSON.stringify({ code: pairJson.code, phone_name: 'Smoke Phone' }));
   let claimJson = {};
@@ -240,7 +244,7 @@ try {
   check('meeting create issues a code + host token', mtCreate.status === 201 && /^[A-Z0-9]{6}$/.test(mt.code || '') && !!mt.host_token, `got ${mtCreate.status}`);
 
   const mtPage = await get(`/meeting/${mt.code}`);
-  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS Meeting') && mtPage.body.includes('logo-mark'), `got ${mtPage.status}`);
+  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS Meeting') && mtPage.body.includes('/assets/scrinus-app-icon.png') && !mtPage.body.includes('F5C451'), `got ${mtPage.status}`);
 
   const mtJoinUnknown = await post('/api/v1/meetings/join', JSON.stringify({ code: 'ZZZZZZ', peer_name: 'Nobody' }));
   check('joining an unknown meeting is a 404', mtJoinUnknown.status === 404, `got ${mtJoinUnknown.status}`);
