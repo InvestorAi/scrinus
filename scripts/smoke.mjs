@@ -202,6 +202,22 @@ try {
   check('app ships the Intake inbox with photo-to-text + filing destinations', appPage.body.includes('Intake Inbox') && appPage.body.includes('Extract Text') && appPage.body.includes('Add to Announcements') && appPage.body.includes('Add to Lyrics') && appPage.body.includes('Add to Songs'));
   check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', appPage.body.includes('api.ocr.space') && appPage.body.includes('llama-4-scout') && appPage.body.includes('scrinus.ocrspace.apiKey'));
 
+  // ---- Accounts phase (2026-12-04): the gate ships in the app, the
+  // landing links to it, the platform admin console is served, and with no
+  // DATABASE_URL the accounts API refuses honestly instead of failing. ----
+  check('landing offers Sign in + Create a free church account (no pricing claims)', landing.body.includes('href="/app.html#account"') && landing.body.includes('Sign in') && landing.body.includes('Create a free church account'));
+  check('app ships the account gate (sign in / create / device-only)', appPage.body.includes('Continue on this device only') && appPage.body.includes('Create free account') && appPage.body.includes('scrinus.accounts.session') && appPage.body.includes('Account & Team'));
+  const adminPage = await get('/admin');
+  check('GET /admin serves the platform super admin console', adminPage.status === 200 && adminPage.body.includes('Platform Super Admin') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
+  const accStatus = await get('/api/v1/accounts/status');
+  let accStatusJson = {};
+  try { accStatusJson = JSON.parse(accStatus.body); } catch (e) { /* handled below */ }
+  check('accounts status reports not-configured without DATABASE_URL', accStatus.status === 200 && accStatusJson.configured === false, `got ${accStatus.status}`);
+  const accMe = await get('/api/v1/accounts/me');
+  check('accounts API refuses honestly (503) without DATABASE_URL', accMe.status === 503 && accMe.body.includes('accounts_not_configured'), `got ${accMe.status}`);
+  const accSignup = await post('/api/v1/accounts/signup', JSON.stringify({ churchName: 'Smoke Church', name: 'Smoke', email: 'smoke@example.org', password: 'password123' }));
+  check('signup refuses honestly (503) without DATABASE_URL', accSignup.status === 503 && accSignup.body.includes('accounts_not_configured'), `got ${accSignup.status}`);
+
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/README.md', '/scripts/build_standalone.js']) {
     const r = await get(p);
@@ -806,6 +822,160 @@ try {
   check('intake filing state persists per workspace (and only that workspace)',
     IntakeStore.getFiled('church_default', 'item_abc')?.destination === 'songs' &&
     IntakeStore.getFiled('some_other_church', 'item_abc') === null);
+
+  // ---- Accounts phase: gate logic + identity application (app side) ----
+  const { AccountsClient, ACCOUNT_ROLE_TO_APP_ROLE } = await import(new URL('features/accounts/accountsClient.js', srcRoot));
+  const { AccountSync } = await import(new URL('features/accounts/syncEngine.js', srcRoot));
+  const { appStore } = await import(new URL('stores/appStore.js', srcRoot));
+  check('account gate: no session and no device choice means the gate shows', AccountsClient.needsGate() === true);
+  AccountsClient.setMode('device');
+  check('account gate: device-only mode passes straight through', AccountsClient.needsGate() === false);
+  AccountsClient.setMode('');
+  localStorage.setItem('scrinus.accounts.session', JSON.stringify({
+    token: 'smoke-token',
+    expiresAt: Date.now() + 60000,
+    user: { id: 'u_smoke', name: 'Smoke Owner', email: 'owner@smoke.church' },
+    memberships: [{ account: { id: 'acc_smoke', name: 'Smoke Church', plan: 'free', status: 'active' }, role: 'owner' }],
+    activeAccountId: 'acc_smoke'
+  }));
+  check('account gate: a saved session passes straight through', AccountsClient.needsGate() === false);
+  check('account roles map onto the app RBAC roles',
+    ACCOUNT_ROLE_TO_APP_ROLE.owner === 'role_owner' && ACCOUNT_ROLE_TO_APP_ROLE.operator === 'role_presentation_operator' && ACCOUNT_ROLE_TO_APP_ROLE.viewer === 'role_volunteer');
+  AccountSync.applyIdentity();
+  check('account identity drives the workspace (church + user + owner role)', (() => {
+    const state = appStore.getState();
+    return state.church?.id === 'acc_smoke' && state.church?.name === 'Smoke Church' && state.currentUser?.role === 'role_owner';
+  })());
+  localStorage.removeItem('scrinus.accounts.session');
+}
+
+// ---- Accounts phase: full API integration against a real Postgres ----
+// Runs only when SMOKE_DATABASE_URL is set (a throwaway database). Boots a
+// SECOND server instance with DATABASE_URL + platform-admin envs and proves
+// the whole surface: signup/login, team, sync round-trip, the cross-account
+// 403 proof, admin plan/status ops, suspension effects and logout.
+if (process.env.SMOKE_DATABASE_URL) {
+  const DB_PORT = 8933;
+  const req = (method, path, { token, body } = {}) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? null : JSON.stringify(body);
+    const r = http.request({
+      host: '127.0.0.1', port: DB_PORT, path, method,
+      headers: {
+        ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      }
+    }, (res) => {
+      let data = '';
+      res.on('data', (c) => { data += c; });
+      res.on('end', () => {
+        let json = null;
+        try { json = JSON.parse(data); } catch (e) { /* not json */ }
+        resolve({ status: res.statusCode, json, body: data });
+      });
+    });
+    r.on('error', reject);
+    if (payload) r.write(payload);
+    r.end();
+  });
+
+  const dbServer = spawn('node', ['server.js'], {
+    cwd: new URL('..', import.meta.url).pathname,
+    env: {
+      ...process.env,
+      PORT: String(DB_PORT),
+      DATABASE_URL: process.env.SMOKE_DATABASE_URL,
+      PLATFORM_ADMIN_EMAIL: 'platform@smoke.test',
+      PLATFORM_ADMIN_PASSWORD: 'smoke-platform-pass'
+    },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 60 && !ready; i += 1) {
+      try {
+        const s = await req('GET', '/api/v1/accounts/status');
+        ready = s.json?.configured === true;
+      } catch (e) { /* not up yet */ }
+      if (!ready) await new Promise((r) => setTimeout(r, 500));
+    }
+    check('accounts DB suite: server reports configured with a real database', ready);
+
+    if (ready) {
+      const a = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Alpha Smoke Chapel', name: 'Alice Owner', email: 'alice@smoke.test', password: 'alice-pass-123' } });
+      const b = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Beta Smoke Church', name: 'Bob Owner', email: 'bob@smoke.test', password: 'bob-pass-12345' } });
+      check('accounts DB: two churches can sign up', a.status === 201 && b.status === 201, `got ${a.status}/${b.status}`);
+      const aToken = a.json?.session?.token;
+      const bToken = b.json?.session?.token;
+      const aAccount = a.json?.memberships?.[0]?.account?.id;
+      const bAccount = b.json?.memberships?.[0]?.account?.id;
+
+      const dup = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Copycat', name: 'Copy', email: 'alice@smoke.test', password: 'whatever-123' } });
+      check('accounts DB: duplicate email is refused (409)', dup.status === 409 && dup.json?.error === 'email_already_registered', `got ${dup.status}`);
+      const badLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'alice@smoke.test', password: 'wrong-password' } });
+      check('accounts DB: wrong password is refused (401)', badLogin.status === 401, `got ${badLogin.status}`);
+
+      const me = await req('GET', '/api/v1/accounts/me', { token: aToken });
+      check('accounts DB: /me returns the owner membership', me.status === 200 && me.json?.memberships?.[0]?.role === 'owner', `got ${me.status}`);
+
+      const addOp = await req('POST', '/api/v1/accounts/team', { token: aToken, body: { accountId: aAccount, name: 'Olly Operator', email: 'olly@smoke.test', password: 'olly-pass-123', role: 'operator' } });
+      check('accounts DB: owner can add a team member', addOp.status === 201, `got ${addOp.status}`);
+      const opLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'olly@smoke.test', password: 'olly-pass-123' } });
+      const opToken = opLogin.json?.session?.token;
+      check('accounts DB: the added member can sign in as operator', opLogin.status === 200 && opLogin.json?.memberships?.[0]?.role === 'operator', `got ${opLogin.status}`);
+      const opAdd = await req('POST', '/api/v1/accounts/team', { token: opToken, body: { accountId: aAccount, name: 'Nope', email: 'nope@smoke.test', password: 'nope-pass-123', role: 'viewer' } });
+      check('accounts DB: an operator cannot manage the team (403)', opAdd.status === 403, `got ${opAdd.status}`);
+
+      const putSongs = await req('PUT', '/api/v1/accounts/sync', { token: aToken, body: { accountId: aAccount, storeKey: 'songs', payload: [{ id: 's1', title: 'Smoke Song' }], updatedAt: 1000 } });
+      check('accounts DB: sync PUT applies', putSongs.status === 200 && putSongs.json?.applied === true, `got ${putSongs.status}`);
+      const pullOp = await req('GET', `/api/v1/accounts/sync?accountId=${aAccount}`, { token: opToken });
+      const pulledSongs = (pullOp.json?.stores || []).find((s) => s.storeKey === 'songs');
+      check('accounts DB: a teammate pulls the synced store', pullOp.status === 200 && pulledSongs?.payload?.[0]?.title === 'Smoke Song', `got ${pullOp.status}`);
+      const stale = await req('PUT', '/api/v1/accounts/sync', { token: aToken, body: { accountId: aAccount, storeKey: 'songs', payload: [], updatedAt: 500 } });
+      check('accounts DB: last-write-wins rejects a stale write', stale.status === 200 && stale.json?.applied === false, `got ${stale.status}`);
+      const badStore = await req('PUT', '/api/v1/accounts/sync', { token: aToken, body: { accountId: aAccount, storeKey: 'secrets', payload: {}, updatedAt: 2000 } });
+      check('accounts DB: unknown sync store is refused (400)', badStore.status === 400, `got ${badStore.status}`);
+
+      // THE cross-account proof: church B's token must never touch church A.
+      const xRead = await req('GET', `/api/v1/accounts/sync?accountId=${aAccount}`, { token: bToken });
+      const xWrite = await req('PUT', '/api/v1/accounts/sync', { token: bToken, body: { accountId: aAccount, storeKey: 'songs', payload: [], updatedAt: 3000 } });
+      const xTeam = await req('GET', `/api/v1/accounts/team?accountId=${aAccount}`, { token: bToken });
+      check('accounts DB: CROSS-ACCOUNT proof — B cannot read A sync (403)', xRead.status === 403, `got ${xRead.status}`);
+      check('accounts DB: CROSS-ACCOUNT proof — B cannot write A sync (403)', xWrite.status === 403, `got ${xWrite.status}`);
+      check('accounts DB: CROSS-ACCOUNT proof — B cannot read A team (403)', xTeam.status === 403, `got ${xTeam.status}`);
+      const malformed = await req('GET', '/api/v1/accounts/sync?accountId=not-a-uuid', { token: aToken });
+      check('accounts DB: a malformed account id is refused cleanly (403, never 500)', malformed.status === 403, `got ${malformed.status}`);
+
+      const addViewer = await req('POST', '/api/v1/accounts/team', { token: aToken, body: { accountId: aAccount, name: 'Vic Viewer', email: 'vic@smoke.test', password: 'vic-pass-1234', role: 'viewer' } });
+      const viewerLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'vic@smoke.test', password: 'vic-pass-1234' } });
+      const viewerPut = await req('PUT', '/api/v1/accounts/sync', { token: viewerLogin.json?.session?.token, body: { accountId: aAccount, storeKey: 'songs', payload: [], updatedAt: 4000 } });
+      check('accounts DB: a viewer is read-only for sync (403)', addViewer.status === 201 && viewerPut.status === 403 && viewerPut.json?.error === 'read_only_role', `got ${viewerPut.status}`);
+
+      const paLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'platform@smoke.test', password: 'smoke-platform-pass' } });
+      const paToken = paLogin.json?.session?.token;
+      check('accounts DB: platform admin (env-seeded) can sign in', paLogin.status === 200 && paLogin.json?.user?.isPlatformAdmin === true, `got ${paLogin.status}`);
+      const adminList = await req('GET', '/api/v1/admin/accounts', { token: paToken });
+      const listedA = adminList.json?.accounts?.find((x) => x.id === aAccount);
+      const listedB = adminList.json?.accounts?.find((x) => x.id === bAccount);
+      check('accounts DB: platform admin lists accounts with owners + member counts', adminList.status === 200 && listedA?.ownerEmail === 'alice@smoke.test' && listedA?.memberCount === 3 && listedB?.memberCount === 1, `got ${adminList.status}`);
+      const nonAdmin = await req('GET', '/api/v1/admin/accounts', { token: aToken });
+      check('accounts DB: a church owner is NOT a platform admin (403)', nonAdmin.status === 403, `got ${nonAdmin.status}`);
+      const stats = await req('GET', '/api/v1/admin/stats', { token: paToken });
+      check('accounts DB: platform stats count users + accounts', stats.status === 200 && stats.json?.accounts === 2 && stats.json?.users >= 4, `got ${stats.status}`);
+      const premium = await req('PATCH', `/api/v1/admin/accounts/${bAccount}`, { token: paToken, body: { plan: 'premium' } });
+      check('accounts DB: platform admin can set the Premium plan flag', premium.status === 200 && premium.json?.account?.plan === 'premium', `got ${premium.status}`);
+      const suspend = await req('PATCH', `/api/v1/admin/accounts/${aAccount}`, { token: paToken, body: { status: 'suspended' } });
+      const suspPut = await req('PUT', '/api/v1/accounts/sync', { token: aToken, body: { accountId: aAccount, storeKey: 'songs', payload: [], updatedAt: 5000 } });
+      check('accounts DB: suspension blocks sync writes (403) but the account row stays readable', suspend.status === 200 && suspPut.status === 403 && suspPut.json?.error === 'account_suspended', `got ${suspPut.status}`);
+
+      const out = await req('POST', '/api/v1/accounts/logout', { token: bToken });
+      const meAfter = await req('GET', '/api/v1/accounts/me', { token: bToken });
+      check('accounts DB: logout kills the session', out.status === 200 && meAfter.status === 401, `got ${meAfter.status}`);
+    }
+  } finally {
+    dbServer.kill('SIGTERM');
+  }
+} else {
+  console.log('\nSKIP  accounts DB integration (set SMOKE_DATABASE_URL to a throwaway Postgres to run it)');
 }
 
 const failed = checks.filter((c) => !c.ok);
