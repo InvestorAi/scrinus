@@ -17,7 +17,10 @@ if (fs.existsSync(srcCssPath)) {
 }
 
 const css = fs.readFileSync(cssPath, 'utf8');
-const bundle = fs.readFileSync(bundlePath, 'utf8');
+// Code-split build (audit §4.8, 2026-12-04): the app JS is NO LONGER
+// inlined into app.html. The entry bundle (bundle.js) and its lazy view
+// chunks (chunks/) ship as real files; app.html references the entry by
+// URL. First load drops from the whole 1.3MB app to the entry + shell.
 
 // Standalone template
 const standaloneHtml = `<!doctype html>
@@ -70,9 +73,7 @@ ${css}
         <p style="margin:0;color:#9490b8;font-size:13px;">Initializing Ministry Presentation Engine...</p>
       </div>
     </div>
-    <script type="module">
-${bundle}
-    </script>
+    <script type="module" src="/bundle.js"></script>
   </body>
 </html>
 `;
@@ -119,6 +120,21 @@ for (const page of legalPages) {
 fs.copyFileSync(bundlePath, path.join(distDir, 'bundle.js'));
 fs.copyFileSync(cssPath, path.join(distDir, 'styles.css'));
 
+// Mirror the code-split chunks into dist/chunks/ (fresh copy — hashed
+// filenames change per build, so clear the old set first).
+const chunksDir = path.join(rootDir, 'chunks');
+const distChunksDir = path.join(distDir, 'chunks');
+let chunkCount = 0;
+let chunkBytes = 0;
+if (fs.existsSync(chunksDir)) {
+  fs.rmSync(distChunksDir, { recursive: true, force: true });
+  fs.cpSync(chunksDir, distChunksDir, { recursive: true });
+  for (const f of fs.readdirSync(chunksDir)) {
+    chunkCount++;
+    chunkBytes += fs.statSync(path.join(chunksDir, f)).size;
+  }
+}
+
 // Copy the brand assets (logo PNGs) into dist/assets/ — the pages reference
 // them at /assets/*, and hosts serving dist/ need them there just as hosts
 // serving the repo root find them in ./assets/.
@@ -129,4 +145,6 @@ if (fs.existsSync(assetsDir)) {
 
 console.log('Successfully generated the site (landing + app) at root and in dist/!');
 console.log('Application (app.html) size: ' + (Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(2) + ' KB');
-console.log('Assets populated: index.html (landing), app.html (application), bundle.js, styles.css');
+console.log('Entry bundle (bundle.js) size: ' + (fs.statSync(bundlePath).size / 1024).toFixed(2) + ' KB');
+console.log(`Lazy chunks: ${chunkCount} files, ${(chunkBytes / 1024).toFixed(2)} KB total (loaded per view, not at first paint)`);
+console.log('Assets populated: index.html (landing), app.html (application), bundle.js, chunks/, styles.css');

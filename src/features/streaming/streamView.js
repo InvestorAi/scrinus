@@ -1,6 +1,10 @@
 /**
- * SCRINUS Livestream Studio & Lower-Thirds View
- * Scene switching, transparent overlays, lower-thirds manager, and local broadcast recording.
+ * SCRINUS Livestream Overlay View
+ * The transparent overlay feed (lower thirds) for OBS / vMix, plus local
+ * screen recording. Camera capture and scene switching live in the
+ * streaming software — this page renders the graphics layer only. (It
+ * previously dressed a static placeholder up as a switchable camera feed —
+ * audit §4.4, 2026-12-04.)
  */
 
 import { liveStore } from '../../stores/liveStore.js';
@@ -18,8 +22,8 @@ export class StreamView {
         <div class="page-heading">
           <div>
             <span class="eyebrow">BROADCAST PRODUCTION STUDIO</span>
-            <h1>Livestream & NDI Overlays</h1>
-            <p class="subheading">Manage scenes, lower-third scripture titles, alpha-channel graphics, and local MP4 recording for OBS and vMix.</p>
+            <h1>Livestream Overlays</h1>
+            <p class="subheading">Lower-third graphics on a transparent feed for OBS and vMix, plus local recording. Your streaming software captures the camera and switches scenes — SCRINUS supplies this graphics layer.</p>
           </div>
           <div class="heading-actions">
             <button class="primary-button danger-btn" id="stream-btn-rec-toggle">
@@ -49,23 +53,24 @@ export class StreamView {
         </div>
 
         <div class="stream-studio-grid">
-          <!-- Left Column: Scene Switcher & Preview Monitor -->
+          <!-- Left Column: Overlay Output Preview (the real lower third,
+               over transparency — checkerboard is the alpha convention) -->
           <div class="stream-scenes-panel panel">
             <div class="panel-header">
               <div>
-                <span class="eyebrow">BROADCAST SCENES</span>
-                <h3>Live Video Switcher</h3>
+                <span class="eyebrow">OVERLAY OUTPUT</span>
+                <h3>Overlay Preview</h3>
               </div>
-              <span class="offline-label"><i></i> Hardware Ready</span>
+              <span class="offline-label"><i></i> Alpha Feed</span>
             </div>
 
             <div class="stream-monitor-preview">
-              <div class="stream-screen-feed" id="stream-screen-feed">
+              <div class="stream-screen-feed alpha-checkerboard" id="stream-screen-feed">
                 <div class="stream-feed-content">
-                  <span class="stream-scene-tag" id="stream-active-scene-tag">SCENE: PULPIT WIDE</span>
                   <div class="feed-placeholder">
-                    <span>🎬</span>
-                    <strong>Primary Camera 01 Feed (1080p60)</strong>
+                    <span>▦</span>
+                    <strong>Transparent overlay feed</strong>
+                    <small style="display:block; margin-top:4px; font-weight:400;">Your camera picture shows through here in OBS / vMix.<br/>Project a lower third and it appears below, exactly as your audience sees it.</small>
                   </div>
                 </div>
 
@@ -82,34 +87,11 @@ export class StreamView {
               </div>
             </div>
 
-            <!-- Scene Switcher Buttons -->
-            <div class="scene-buttons-grid">
-              <button class="scene-btn active" data-scene="Pulpit Wide">
-                <span class="scene-num">01</span>
-                <strong>Pulpit Wide</strong>
-                <small>Main Pastor Cam</small>
-              </button>
-              <button class="scene-btn" data-scene="Pastor Close-Up">
-                <span class="scene-num">02</span>
-                <strong>Pastor Close-Up</strong>
-                <small>Center Downstage</small>
-              </button>
-              <button class="scene-btn" data-scene="Worship Stage">
-                <span class="scene-num">03</span>
-                <strong>Worship Band</strong>
-                <small>Wide Sanctuary</small>
-              </button>
-              <button class="scene-btn" data-scene="Scripture Full Screen">
-                <span class="scene-num">04</span>
-                <strong>Scripture Full</strong>
-                <small>Presentation Layer</small>
-              </button>
-              <button class="scene-btn" data-scene="Split Screen (PiP)">
-                <span class="scene-num">05</span>
-                <strong>Split Screen</strong>
-                <small>Camera + Slide</small>
-              </button>
-            </div>
+            <p style="margin:12px 2px 0 2px; font-size:12px; color:var(--text-secondary); line-height:1.6;">
+              There is no scene switcher in this page on purpose: scenes and camera angles are switched in your
+              streaming software, where the camera actually lives. For cameras inside SCRINUS itself, use the
+              Church Studio's real device cameras.
+            </p>
           </div>
 
           <!-- Right Column: Lower Thirds Overlay Controller -->
@@ -173,7 +155,6 @@ export class StreamView {
     const recBtn = container.querySelector('#stream-btn-rec-toggle');
     const recLabel = container.querySelector('#stream-rec-label');
     const recTimer = container.querySelector('#stream-rec-timer');
-    const activeSceneTag = container.querySelector('#stream-active-scene-tag');
     const overlayEl = container.querySelector('#stream-live-overlay');
     const ltTitle = container.querySelector('#lt-title');
     const ltSub = container.querySelector('#lt-sub');
@@ -218,16 +199,6 @@ export class StreamView {
       } catch (err) {
         eventBus.emit('toast:notify', { type: 'warning', title: 'Recording Not Started', message: err.message || 'Screen selection was cancelled.' });
       }
-    });
-
-    container.querySelectorAll('.scene-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        container.querySelectorAll('.scene-btn').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        const sceneName = btn.dataset.scene;
-        if (activeSceneTag) activeSceneTag.textContent = `SCENE: ${sceneName.toUpperCase()}`;
-        eventBus.emit('toast:notify', { type: 'info', title: 'Scene Switched', message: `Cut to ${sceneName}` });
-      });
     });
 
     container.querySelectorAll('.btn-cue-lt').forEach((btn) => {

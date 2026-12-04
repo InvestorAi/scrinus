@@ -5,6 +5,14 @@
 
 import { liveStore } from './liveStore.js';
 import { eventBus } from '../core/eventBus.js';
+import { db } from '../database/db.js';
+import { TABLE_NAMES } from '../database/schema.js';
+
+// The working deck lives in the presentations table under this fixed row
+// id (one current deck per device). Decks used to exist only in memory —
+// every reload silently reset the editor to a blank deck (audit §4.5,
+// 2026-12-04).
+const DECK_ROW_ID = 'current_deck';
 
 // A fresh install opens the editor on a blank, unsaved deck — one empty
 // slide the operator can start typing on. No sample sermon deck is shipped
@@ -50,6 +58,70 @@ class PresentationStore {
   notify() {
     this.listeners.forEach((listener) => listener(this.getState()));
     eventBus.emit('presentation:changed', this.getState());
+    this.persistDeck();
+  }
+
+  /**
+   * Debounced save of the working deck to IndexedDB. Every mutation path
+   * in this store funnels through notify(), so the deck on disk is never
+   * more than a keystroke behind — and a reload restores it exactly.
+   */
+  persistDeck() {
+    // Boot-order guard: until the saved deck has been loaded, a stray
+    // notify() (e.g. from the first render) must never overwrite it with
+    // the blank starter deck.
+    if (!this._deckLoaded) return;
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(async () => {
+      try {
+        await db.set(TABLE_NAMES.PRESENTATIONS, {
+          id: DECK_ROW_ID,
+          deckId: this.currentPresentation.id,
+          title: this.currentPresentation.title,
+          speaker: this.currentPresentation.speaker || '',
+          aspectRatio: this.aspectRatio,
+          theme: this.currentPresentation.theme || 'dark-broadcast',
+          slides: this.currentPresentation.slides,
+          activeSlideIndex: this.activeSlideIndex,
+          savedAt: new Date().toISOString()
+        });
+      } catch (e) {
+        console.warn('[SCRINUS Decks] Could not persist the working deck:', e);
+      }
+    }, 400);
+  }
+
+  /**
+   * Restore the saved working deck (called once at boot, after db.init()).
+   * No saved row → the blank starter deck stands; nothing is invented.
+   */
+  async loadPersistedDeck() {
+    let restored = false;
+    try {
+      const row = await db.getById(TABLE_NAMES.PRESENTATIONS, DECK_ROW_ID);
+      if (row && Array.isArray(row.slides) && row.slides.length > 0) {
+        restored = true;
+        this.currentPresentation = {
+          id: row.deckId || 'pres_untitled',
+          title: row.title || 'Untitled Presentation',
+          speaker: row.speaker || '',
+          aspectRatio: row.aspectRatio || '16:9',
+          theme: row.theme || 'dark-broadcast',
+          slides: row.slides
+        };
+        this.aspectRatio = row.aspectRatio || this.aspectRatio;
+        this.activeSlideIndex = Math.min(Math.max(0, row.activeSlideIndex || 0), row.slides.length - 1);
+      }
+    } catch (e) {
+      console.warn('[SCRINUS Decks] Saved deck could not be restored:', e);
+    } finally {
+      this._deckLoaded = true;
+    }
+    // The shell (and possibly the Present view itself) renders before the
+    // database finishes opening, so a view already on screen may be
+    // showing the blank starter deck. Announce the restore so the router
+    // re-renders whatever is current with the real deck.
+    if (restored) eventBus.emit('view:refresh');
   }
 
   getState() {

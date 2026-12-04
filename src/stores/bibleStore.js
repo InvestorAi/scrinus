@@ -170,6 +170,21 @@ class BibleStore {
     this.notify();
   }
 
+  /**
+   * Replace the whole queue with a saved service set's items (fresh queue
+   * ids — the set's stored copies stay untouched in the templates table).
+   */
+  replaceQueue(items) {
+    this.localQueue = (items || []).map((item, i) => ({
+      id: 'q_' + Date.now() + '_' + i,
+      reference: item.reference,
+      translation: item.translation || 'WEB',
+      text: item.text,
+      notes: item.notes
+    }));
+    this.notify();
+  }
+
   reorderQueue(fromIndex, toIndex) {
     const [moved] = this.localQueue.splice(fromIndex, 1);
     this.localQueue.splice(toIndex, 0, moved);

@@ -183,6 +183,16 @@ export class PresentationView {
   }
 
   static attachEvents(container) {
+    // The shell renders before the database finishes opening, so an
+    // operator who opens Present immediately can beat the boot-time deck
+    // restore and be shown the blank starter deck (found by browser
+    // verification of deck persistence, 2026-12-04). If the saved deck
+    // has not been loaded yet, load it now and re-render on arrival.
+    if (!presentationStore._deckLoaded) {
+      presentationStore.loadPersistedDeck().then(() => {
+        if (container.isConnected) eventBus.emit('view:refresh');
+      }).catch(() => {});
+    }
     const thumbList = container.querySelector('#slides-thumbnail-list');
     const aspectSelect = container.querySelector('#pres-select-aspect');
     const titleInput = container.querySelector('#insp-slide-title');

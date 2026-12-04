@@ -1541,7 +1541,12 @@ function handleRequest(req, res) {
         res.writeHead(200, {
           'Content-Length': fileSize,
           'Content-Type': contentType,
-          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+          // HTML and the JS entry bundle revalidate on every load: the
+          // entry is the version pointer for the whole code-split app, so
+          // a cached copy would pin the church to an old release (and old
+          // chunk names) after an update. Content-hashed chunks keep the
+          // long cache — their names change when their content does.
+          'Cache-Control': (ext === '.html' || path.basename(filePath) === 'bundle.js') ? 'no-cache' : 'public, max-age=3600',
           ...extraHeaders
         });
 

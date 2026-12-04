@@ -255,7 +255,7 @@ export class OutputsView {
     const mainWindow = window.open('', 'ScrinusMainAuditoriumScreen', 'width=1280,height=720');
     if (!mainWindow) {
       alert('Please allow popups to open the separate Auditorium Screen.');
-      return;
+      return null;
     }
 
     const state = liveStore.getState();
@@ -306,6 +306,7 @@ export class OutputsView {
       </html>
     `);
     mainWindow.document.close();
+    return mainWindow;
   }
 }
 

@@ -380,7 +380,7 @@ export class AdminView {
                 <button class="secondary-button small" id="sa-btn-bench-2" type="button">Test 2: Psalm 23:1 Quotation</button>
                 <button class="secondary-button small" id="sa-btn-bench-3" type="button">Test 3: Relative Verse ("verse 28")</button>
                 <button class="secondary-button small" id="sa-btn-bench-4" type="button">Test 4: Next Verse Pre-Cache</button>
-                <button class="secondary-button small" id="sa-btn-bench-5" type="button">Test 5: 60-Min Continuous Load</button>
+                <button class="secondary-button small" id="sa-btn-bench-5" type="button">Test 5: Continuous Load (10,000 Segments)</button>
               </div>
               <div class="benchmark-results-box" id="sa-benchmark-results" style="margin-top:14px; display:none;">
                 <div class="benchmark-results-header">
@@ -834,6 +834,6 @@ export class AdminView {
     container.querySelector('#sa-btn-bench-2')?.addEventListener('click', () => runBench('Test 2: Psalm 23:1 Local Quotation (200 Iterations)', () => BenchmarkSuite.runTest2_QuotationMatch(200)));
     container.querySelector('#sa-btn-bench-3')?.addEventListener('click', () => runBench('Test 3: Contextual Resolution (200 Iterations)', () => BenchmarkSuite.runTest3_ContextualResolution(200)));
     container.querySelector('#sa-btn-bench-4')?.addEventListener('click', () => runBench('Test 4: Predictive Next-Verse (200 Iterations)', () => BenchmarkSuite.runTest4_PredictiveNextVerse(200)));
-    container.querySelector('#sa-btn-bench-5')?.addEventListener('click', () => runBench('Test 5: Continuous Load (5,000 Segments)', () => BenchmarkSuite.runTest5_ContinuousSermonLoad(5000, 50)));
+    container.querySelector('#sa-btn-bench-5')?.addEventListener('click', () => runBench('Test 5: Continuous Load (10,000 Segments, Fast-Forward)', () => BenchmarkSuite.runTest5_ContinuousSermonLoad(10000, 100)));
   }
 }

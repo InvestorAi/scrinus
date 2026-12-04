@@ -19,31 +19,38 @@ import { PreviewLiveBar } from '../features/preview-live/previewLiveBar.js';
 import { toastManager } from '../components/toast.js';
 import { Modal } from '../components/modal.js';
 import { DEFAULT_ROLES, appRoleLabel } from '../database/schema.js';
-import { AICopilot } from '../features/ai/aiCopilot.js';
-
-// Feature Views
-import { DashboardView } from '../features/dashboard/dashboardView.js';
-import { ServiceView } from '../features/service/serviceView.js';
-import { PresentationView } from '../features/presentation/presentationView.js';
-import { BibleView } from '../features/bible/bibleView.js';
-import { CustomScriptureView } from '../features/custom-scripture/customScriptureView.js';
-import { SongsView } from '../features/songs/songsView.js';
-import { MediaView } from '../features/media/mediaView.js';
-import { SermonsView } from '../features/sermons/sermonsView.js';
-import { AICenterView } from '../features/ai/aiCenterView.js';
-import { OutputsView } from '../features/outputs/outputsView.js';
-import { StreamView } from '../features/streaming/streamView.js';
-import { AnalyticsView } from '../features/analytics/analyticsView.js';
-import { AdminView } from '../features/admin/adminView.js';
 import { PermissionsEngine, requirePermission } from '../core/permissions.js';
-import { ChurchView } from '../features/church/churchView.js';
-import { SettingsView } from '../features/settings/settingsView.js';
-import { RemoteView } from '../features/remote/remoteView.js';
-import { StudioView } from '../features/studio/studioView.js';
+import { pendingStudioInputs } from '../core/pendingStudioInputs.js';
 import { AuthView } from '../features/auth/authView.js';
 import { AccountsClient } from '../features/accounts/accountsClient.js';
 import { AccountGateView } from '../features/accounts/accountGateView.js';
 import { ShellPrefs } from './shellPrefs.js';
+
+// Feature views are CODE-SPLIT (audit §4.8, 2026-12-04): each view ships
+// as its own chunk and loads on first navigation, so the entry bundle —
+// the sign-in gate, the shell, the stores — stays lean. The gate and
+// onboarding views above stay static because they render before the
+// shell exists. Loaded classes are cached; a view that is still loading
+// renders a placeholder and the router re-renders when its chunk lands.
+const VIEW_LOADERS = {
+  Studio: () => import('../features/studio/studioView.js').then((m) => m.StudioView),
+  Dashboard: () => import('../features/dashboard/dashboardView.js').then((m) => m.DashboardView),
+  Service: () => import('../features/service/serviceView.js').then((m) => m.ServiceView),
+  Present: () => import('../features/presentation/presentationView.js').then((m) => m.PresentationView),
+  Bible: () => import('../features/bible/bibleView.js').then((m) => m.BibleView),
+  CustomScripture: () => import('../features/custom-scripture/customScriptureView.js').then((m) => m.CustomScriptureView),
+  Songs: () => import('../features/songs/songsView.js').then((m) => m.SongsView),
+  Media: () => import('../features/media/mediaView.js').then((m) => m.MediaView),
+  Sermons: () => import('../features/sermons/sermonsView.js').then((m) => m.SermonsView),
+  'AI Center': () => import('../features/ai/aiCenterView.js').then((m) => m.AICenterView),
+  Stream: () => import('../features/streaming/streamView.js').then((m) => m.StreamView),
+  Outputs: () => import('../features/outputs/outputsView.js').then((m) => m.OutputsView),
+  Remote: () => import('../features/remote/remoteView.js').then((m) => m.RemoteView),
+  Analytics: () => import('../features/analytics/analyticsView.js').then((m) => m.AnalyticsView),
+  Admin: () => import('../features/admin/adminView.js').then((m) => m.AdminView),
+  Church: () => import('../features/church/churchView.js').then((m) => m.ChurchView),
+  Settings: () => import('../features/settings/settingsView.js').then((m) => m.SettingsView)
+};
 
 export class AppRouter {
   static init() {
@@ -69,6 +76,16 @@ export class AppRouter {
     eventBus.on('live:changed', () => this.updateBroadcastBar());
     eventBus.on('view:navigate', () => this.render());
     eventBus.on('view:refresh', () => this.render());
+
+    // Media staged for the Studio while it is closed waits in a queue the
+    // Studio drains on open. The shell owns the queueing because the
+    // Studio chunk may not have loaded yet — its own subscription (which
+    // handles the Studio-already-open case) doesn't exist until then.
+    eventBus.on('media:stage-to-studio', ({ input, toLive }) => {
+      if (!document.querySelector('#scrinus-studio-workspace')) {
+        pendingStudioInputs.push({ input, toLive: !!toLive });
+      }
+    });
 
     // Support browser back/forward and direct hash navigation (e.g. #Studio, #Dashboard, #ai, #settings)
     window.addEventListener('hashchange', () => {
@@ -404,46 +421,51 @@ export class AppRouter {
     }
   }
 
+  static _viewCache = {};
+  static _viewLoads = {};
+  static _viewErrors = {};
+
+  /** Load a view's chunk once; re-render when it lands if still active. */
+  static ensureViewLoaded(activeView) {
+    const name = VIEW_LOADERS[activeView] ? activeView : 'Dashboard';
+    if (this._viewCache[name] || this._viewLoads[name]) return;
+    this._viewLoads[name] = VIEW_LOADERS[name]()
+      .then((ViewClass) => {
+        this._viewCache[name] = ViewClass;
+        delete this._viewLoads[name];
+        delete this._viewErrors[name];
+        if ((appStore.getState().activeView || 'Dashboard') === name) this.render();
+      })
+      .catch((err) => {
+        delete this._viewLoads[name];
+        this._viewErrors[name] = err;
+        console.error(`[SCRINUS View Load Error in ${name}]:`, err);
+        if ((appStore.getState().activeView || 'Dashboard') === name) this.render();
+      });
+  }
+
   static renderActiveViewContent(activeView) {
-    try {
-      switch (activeView) {
-        case 'Studio':
-          return StudioView.render();
-        case 'Dashboard':
-          return DashboardView.render();
-        case 'Service':
-          return ServiceView.render();
-        case 'Present':
-          return PresentationView.render();
-        case 'Bible':
-          return BibleView.render();
-        case 'CustomScripture':
-          return CustomScriptureView.render();
-        case 'Songs':
-          return SongsView.render();
-        case 'Media':
-          return MediaView.render();
-        case 'Sermons':
-          return SermonsView.render();
-        case 'AI Center':
-          return AICenterView.render();
-        case 'Stream':
-          return StreamView.render();
-        case 'Outputs':
-          return OutputsView.render();
-        case 'Remote':
-          return RemoteView.render();
-        case 'Analytics':
-          return AnalyticsView.render();
-        case 'Admin':
-          return AdminView.render();
-        case 'Church':
-          return ChurchView.render();
-        case 'Settings':
-          return SettingsView.render();
-        default:
-          return DashboardView.render();
+    const name = VIEW_LOADERS[activeView] ? activeView : 'Dashboard';
+    const ViewClass = this._viewCache[name];
+    if (!ViewClass) {
+      if (this._viewErrors[name]) {
+        return `
+          <div style="padding:40px; text-align:center; color:#df654e;">
+            <h3>Failed to load view: ${esc(name)}</h3>
+            <p>${esc(this._viewErrors[name].message || 'The view chunk could not be loaded.')}</p>
+            <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:8px 16px; margin-top:12px; cursor:pointer; background:#df654e; color:white; border:none; border-radius:6px;">Return to Dashboard</button>
+          </div>
+        `;
       }
+      this.ensureViewLoaded(name);
+      return `
+        <div style="padding:48px; text-align:center; color:var(--text-secondary, #8fa598);">
+          <p style="font-size:13px; letter-spacing:0.08em;">LOADING ${esc(name.toUpperCase())}…</p>
+        </div>
+      `;
+    }
+    try {
+      return ViewClass.render();
     } catch (e) {
       console.error(`[SCRINUS View Render Error in ${activeView}]:`, e);
       return `
@@ -498,7 +520,11 @@ export class AppRouter {
       appStore.setActiveView(current === 'Studio' ? 'Dashboard' : 'Studio');
     });
 
-    root.querySelector('#top-btn-copilot')?.addEventListener('click', () => AICopilot.open());
+    root.querySelector('#top-btn-copilot')?.addEventListener('click', async () => {
+      // The Copilot ships in its own chunk, loaded on first use.
+      const { AICopilot } = await import('../features/ai/aiCopilot.js');
+      AICopilot.open();
+    });
     root.querySelector('#top-btn-cmd')?.addEventListener('click', () => CommandPalette.open());
     root.querySelector('#top-header-search-box')?.addEventListener('click', () => CommandPalette.open());
     root.querySelector('#top-btn-preflight')?.addEventListener('click', () => eventBus.emit('preflight:open'));
@@ -578,61 +604,14 @@ export class AppRouter {
     // The broadcast bar's events are attached by the views that host it
     // (StudioView / PresentationView) — the shell no longer renders it.
 
-    // Attach active feature view events
+    // Attach active feature view events — only when the view's chunk has
+    // landed; the post-load re-render attaches them then.
     const viewContainer = root.querySelector('#view-content-wrapper');
     if (viewContainer) {
-      switch (activeView) {
-        case 'Studio':
-          StudioView.attachEvents(viewContainer);
-          break;
-        case 'Dashboard':
-          DashboardView.attachEvents(viewContainer);
-          break;
-        case 'Service':
-          ServiceView.attachEvents(viewContainer);
-          break;
-        case 'Present':
-          PresentationView.attachEvents(viewContainer);
-          break;
-        case 'Bible':
-          BibleView.attachEvents(viewContainer);
-          break;
-        case 'CustomScripture':
-          CustomScriptureView.attachEvents(viewContainer);
-          break;
-        case 'Songs':
-          SongsView.attachEvents(viewContainer);
-          break;
-        case 'Media':
-          MediaView.attachEvents(viewContainer);
-          break;
-        case 'Sermons':
-          SermonsView.attachEvents(viewContainer);
-          break;
-        case 'AI Center':
-          AICenterView.attachEvents(viewContainer);
-          break;
-        case 'Stream':
-          StreamView.attachEvents(viewContainer);
-          break;
-        case 'Outputs':
-          OutputsView.attachEvents(viewContainer);
-          break;
-        case 'Remote':
-          RemoteView.attachEvents(viewContainer);
-          break;
-        case 'Analytics':
-          AnalyticsView.attachEvents(viewContainer);
-          break;
-        case 'Admin':
-          AdminView.attachEvents(viewContainer);
-          break;
-        case 'Church':
-          ChurchView.attachEvents(viewContainer);
-          break;
-        case 'Settings':
-          SettingsView.attachEvents(viewContainer);
-          break;
+      const name = VIEW_LOADERS[activeView] ? activeView : 'Dashboard';
+      const ViewClass = this._viewCache[name];
+      if (ViewClass && typeof ViewClass.attachEvents === 'function') {
+        ViewClass.attachEvents(viewContainer);
       }
     }
   }

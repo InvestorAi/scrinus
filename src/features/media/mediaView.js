@@ -8,6 +8,48 @@ import { TABLE_NAMES } from '../../database/schema.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
+import { mediaBlobStore } from './mediaBlobStore.js';
+
+/**
+ * Measure a file's REAL metadata — never invent it. Images report their
+ * true pixel size; videos/audio report their true duration (and videos
+ * their true frame size). Anything that can't be measured is simply left
+ * out of the record (the old import fabricated "1920x1080" for every file
+ * and threw the file itself away — audit §4.3, 2026-12-04).
+ */
+export async function probeMediaMetadata(file, type) {
+  const url = URL.createObjectURL(file);
+  try {
+    if (type === 'image') {
+      const bmp = await createImageBitmap(file);
+      const meta = { resolution: `${bmp.width}x${bmp.height}` };
+      bmp.close();
+      return meta;
+    }
+    const el = document.createElement(type === 'video' ? 'video' : 'audio');
+    el.preload = 'metadata';
+    el.src = url;
+    await new Promise((resolve, reject) => {
+      el.onloadedmetadata = resolve;
+      el.onerror = reject;
+    });
+    const meta = {};
+    if (type === 'video' && el.videoWidth && el.videoHeight) {
+      meta.resolution = `${el.videoWidth}x${el.videoHeight}`;
+    }
+    if (Number.isFinite(el.duration)) {
+      const total = Math.round(el.duration);
+      meta.duration = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+    }
+    el.removeAttribute('src');
+    el.load();
+    return meta;
+  } catch (e) {
+    return {};
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export class MediaView {
   static render() {
@@ -86,40 +128,100 @@ export class MediaView {
           </div>
           <div class="media-meta">
             <strong>${esc(m.name)}</strong>
-            <small>${esc(m.resolution || m.duration || 'Standard')} · ${esc(m.size)}</small>
+            <small>${esc([m.resolution, m.duration, m.size].filter(Boolean).join(' · '))}</small>
           </div>
           <div class="media-card-actions">
             <button class="secondary-button small media-btn-preview">Preview</button>
             <button class="primary-button small media-btn-live">Go Live</button>
+            <button class="ghost-button small media-btn-delete" title="Remove this asset and its stored file">Delete</button>
           </div>
         </div>
       `
         )
         .join('');
 
+      // Real thumbnails for assets whose file is stored on this device.
+      grid.querySelectorAll('.media-asset-card').forEach(async (card) => {
+        const id = card.dataset.id;
+        const asset = allMedia.find((a) => a.id === id);
+        if (!asset || !asset.hasBlob || asset.type === 'audio') return;
+        try {
+          const blob = await mediaBlobStore.get(id);
+          if (!blob) return;
+          const thumb = card.querySelector('.media-thumbnail');
+          if (!thumb) return;
+          const url = URL.createObjectURL(blob);
+          thumb.innerHTML = asset.type === 'video'
+            ? `<span class="media-type-badge">${esc(asset.type.toUpperCase())}</span><video src="${url}" muted loop playsinline autoplay class="media-thumb-media"></video>`
+            : `<span class="media-type-badge">${esc(asset.type.toUpperCase())}</span><img src="${url}" alt="${esc(asset.name)}" class="media-thumb-media" />`;
+        } catch (e) { /* thumbnail is decorative — the icon stands */ }
+      });
+
       grid.querySelectorAll('.media-asset-card').forEach((card) => {
         const id = card.dataset.id;
         const asset = allMedia.find((a) => a.id === id);
         if (!asset) return;
 
-        card.querySelector('.media-btn-preview')?.addEventListener('click', () => {
-          liveStore.setPreview({
+        // Preview / Go Live present the actual file: it is staged into the
+        // Church Studio as a real input (the surface that renders media),
+        // and mirrored into the live store for the output windows.
+        const present = async (toLive) => {
+          let mediaUrl = null;
+          if (asset.hasBlob) {
+            try {
+              const blob = await mediaBlobStore.get(asset.id);
+              if (blob) mediaUrl = URL.createObjectURL(blob);
+            } catch (e) { /* fall through — handled below */ }
+          }
+          if (asset.hasBlob && !mediaUrl) {
+            eventBus.emit('toast:notify', {
+              type: 'warning',
+              title: 'File Not On This Device',
+              message: `"${asset.name}" was imported on another device — its file lives there. Import it here to present it.`
+            });
+            return;
+          }
+          const payload = {
             type: 'media',
+            mediaType: asset.type,
             title: asset.name,
             subtitle: `${asset.category} · ${asset.type}`,
-            text: `Media Asset: ${asset.name} (${asset.resolution || asset.duration})`,
-            bgColor: asset.color
-          }, 'Media Library');
-        });
+            text: `Media Asset: ${asset.name}`,
+            bgColor: asset.color,
+            ...(asset.type === 'image' ? { imageUrl: mediaUrl } : {}),
+            ...(asset.type === 'video' ? { videoUrl: mediaUrl } : {})
+          };
+          if (toLive) liveStore.goLive(payload, 'Media Library');
+          else liveStore.setPreview(payload, 'Media Library');
+          if (mediaUrl && asset.type !== 'audio') {
+            eventBus.emit('media:stage-to-studio', {
+              toLive,
+              input: {
+                type: asset.type,
+                category: 'media',
+                mediaType: asset.type,
+                title: asset.name,
+                sub: [asset.resolution, asset.duration].filter(Boolean).join(' · ') || asset.type,
+                imageUrl: asset.type === 'image' ? mediaUrl : null,
+                videoUrl: asset.type === 'video' ? mediaUrl : null,
+                url: mediaUrl,
+                loop: asset.type === 'video'
+              }
+            });
+          }
+        };
 
-        card.querySelector('.media-btn-live')?.addEventListener('click', () => {
-          liveStore.goLive({
-            type: 'media',
-            title: asset.name,
-            subtitle: `${asset.category} · ${asset.type}`,
-            text: `Media Asset: ${asset.name} (${asset.resolution || asset.duration})`,
-            bgColor: asset.color
-          }, 'Media Library');
+        card.querySelector('.media-btn-preview')?.addEventListener('click', () => present(false));
+        card.querySelector('.media-btn-live')?.addEventListener('click', () => present(true));
+
+        card.querySelector('.media-btn-delete')?.addEventListener('click', async () => {
+          await db.delete(TABLE_NAMES.MEDIA_ASSETS, asset.id);
+          if (asset.hasBlob) {
+            try { await mediaBlobStore.delete(asset.id); } catch (e) { /* already gone */ }
+          }
+          allMedia = allMedia.filter((a) => a.id !== asset.id);
+          eventBus.emit('toast:notify', { type: 'info', title: 'Media Removed', message: `"${asset.name}" and its stored file were removed.` });
+          renderGrid();
         });
       });
     };
@@ -137,22 +239,44 @@ export class MediaView {
 
     fileInput?.addEventListener('change', async (e) => {
       const files = Array.from(e.target.files);
+      let imported = 0;
       for (const file of files) {
         const type = file.type.startsWith('video') ? 'video' : file.type.startsWith('audio') ? 'audio' : 'image';
+        const id = 'med_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+        // The file itself is stored FIRST. If it can't be saved on this
+        // device, the asset is not imported at all — a library entry whose
+        // file doesn't exist is exactly the fake this fixes.
+        try {
+          await mediaBlobStore.put(id, file);
+        } catch (err) {
+          eventBus.emit('toast:notify', {
+            type: 'error',
+            title: 'Import Failed',
+            message: `"${file.name}" could not be saved on this device, so it was not imported.`
+          });
+          continue;
+        }
+        const meta = await probeMediaMetadata(file, type);
         const newAsset = {
-          id: 'med_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+          id,
           name: file.name,
           type,
           category: type === 'video' ? 'Motion Graphics' : 'Backgrounds',
           size: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
-          resolution: '1920x1080',
+          mime: file.type,
+          ...meta,
+          hasBlob: true,
           color: '#1a272e'
         };
         await db.set(TABLE_NAMES.MEDIA_ASSETS, newAsset);
         allMedia.unshift(newAsset);
+        imported++;
       }
-      eventBus.emit('toast:notify', { type: 'success', title: 'Media Imported', message: `Imported ${files.length} asset(s) to local repository.` });
+      if (imported > 0) {
+        eventBus.emit('toast:notify', { type: 'success', title: 'Media Imported', message: `Imported ${imported} asset(s) — the files are saved on this device and can be presented.` });
+      }
       renderGrid();
+      e.target.value = '';
     });
 
     renderGrid();

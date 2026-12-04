@@ -178,8 +178,35 @@ try {
   // area exists and is owner/admin-gated, the Phase 7 shell + Phase 5
   // palettes are in the shipped bundle. ----
   const bundleBody = (await get('/bundle.js')).body;
+  // Code-split app (audit §4.8, 2026-12-04): the entry bundle is lean and
+  // view code ships in /chunks/*.js, loaded on navigation. String audits
+  // run against the WHOLE shipped JS — entry + every chunk, walked
+  // transitively because chunks import shared chunks.
+  const chunkBodies = [];
+  {
+    // Import specifiers in the built output: the entry references
+    // "./chunks/<name>.js"; chunks reference siblings as "./<name>.js".
+    const specifiers = (body) => [...body.matchAll(/(?:from\s*"|import\s*\(\s*")(?:\.\/chunks\/|\.\/)([A-Za-z0-9._-]+\.js)"/g)].map((m) => m[1]);
+    const seen = new Set();
+    let frontier = specifiers(bundleBody);
+    while (frontier.length) {
+      const next = [];
+      for (const name of frontier) {
+        if (seen.has(name)) continue;
+        seen.add(name);
+        const res = await get(`/chunks/${name}`);
+        check(`GET /chunks/${name} serves a code-split chunk`, res.status === 200);
+        chunkBodies.push(res.body);
+        next.push(...specifiers(res.body));
+      }
+      frontier = next;
+    }
+  }
+  const jsBody = bundleBody + '\n' + chunkBodies.join('\n');
+  check('code-split: the entry bundle is lean (views ship as chunks)', bundleBody.length < 400 * 1024 && chunkBodies.length >= 5,
+    `entry=${bundleBody.length}B chunks=${chunkBodies.length}`);
   const stylesBody = (await get('/styles.css')).body;
-  const shipped = bundleBody + appPage.body;
+  const shipped = jsBody + appPage.body;
   // Note: 'Grace City'/'media@gracecity.org' legitimately remain in the
   // bundle as LEGACY_SEED_* migration constants (they detect the old seed
   // profile in saved state; they are never displayed). All other demo
@@ -194,40 +221,40 @@ try {
   for (const bad of demoStrings) {
     check(`shipped app contains no demo trace: "${bad}"`, !shipped.includes(bad));
   }
-  check('bundle contains the church Admin area + its renamed RBAC permission/role', bundleBody.includes('can_access_admin') && bundleBody.includes('role_admin'));
+  check('bundle contains the church Admin area + its renamed RBAC permission/role', jsBody.includes('can_access_admin') && jsBody.includes('role_admin'));
   // Admin rename (owner direction, 2026-12-04): "Super Admin" names ONE
   // seat — the platform owner. The church tier is "Admin" now, so the
   // shipped app must carry no church-level "Super Admin" label and no
   // SuperAdmin identifier at all; every surviving "Super Admin" mention
   // must sit in a platform-referring context (e.g. the gate note that
   // Premium is switched on by the Super Admin, the platform owner).
-  check('bundle string audit: no SuperAdmin identifier ships (view/class renamed to Admin)', !bundleBody.includes('SuperAdmin') && !appPage.body.includes('SuperAdmin'));
+  check('bundle string audit: no SuperAdmin identifier ships (view/class renamed to Admin)', !jsBody.includes('SuperAdmin') && !appPage.body.includes('SuperAdmin'));
   check('bundle string audit: every "Super Admin" mention refers to the platform owner', (() => {
-    const hits = [...bundleBody.matchAll(/Super Admin/g)];
-    return hits.every((m) => /platform/i.test(bundleBody.slice(Math.max(0, m.index - 160), m.index + 180)));
+    const hits = [...jsBody.matchAll(/Super Admin/g)];
+    return hits.every((m) => /platform/i.test(jsBody.slice(Math.max(0, m.index - 160), m.index + 180)));
   })());
-  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', bundleBody.includes('slim-live-status') && bundleBody.includes('PRODUCTION') && bundleBody.includes('Meetings'));
+  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', jsBody.includes('slim-live-status') && jsBody.includes('PRODUCTION') && jsBody.includes('Meetings'));
   check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
   check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
   check('styles carry the neon form system (gate + console field families)', stylesBody.includes('--neon-gradient') && stylesBody.includes('--neon-ring') && stylesBody.includes('.account-gate-form[hidden]'));
-  check('bundle calls no phantom live-store/drawer methods (blackout/clear/overlay/cut/drawer regressions)', !bundleBody.includes('.setBlackout(') && !bundleBody.includes('.setClear(') && !bundleBody.includes('.setOverlay(') && !bundleBody.includes('.sendPreviewToLive(') && !bundleBody.includes('.attachDrawerEvents('));
+  check('bundle calls no phantom live-store/drawer methods (blackout/clear/overlay/cut/drawer regressions)', !jsBody.includes('.setBlackout(') && !jsBody.includes('.setClear(') && !jsBody.includes('.setOverlay(') && !jsBody.includes('.sendPreviewToLive(') && !jsBody.includes('.attachDrawerEvents('));
   check('landing join box carries the neon form treatment', landing.body.includes('glow-form-system') && landing.body.includes('.join-form input:focus'));
 
   check('GET /styles.css', (await get('/styles.css')).status === 200);
   for (const asset of ['scrinus-lockup-white.png', 'scrinus-lockup-transparent.png', 'scrinus-mark-transparent.png', 'scrinus-app-icon.png']) {
     check(`GET /assets/${asset} serves the brand asset`, (await get(`/assets/${asset}`)).status === 200);
   }
-  check('app bundle ships the new logo (no Scroll S remnants)', appPage.body.includes('/assets/scrinus-mark-transparent.png') && !appPage.body.includes('F5C451'));
-  check('app ships the Groq transcription provider', appPage.body.includes('api.groq.com') && appPage.body.includes('whisper-large-v3-turbo'));
-  check('app ships the transcription provider settings', appPage.body.includes('scrinus.groq.apiKey') && appPage.body.includes('scrinus.transcription.provider'));
-  check('app ships the Intake inbox with photo-to-text + filing destinations', appPage.body.includes('Intake Inbox') && appPage.body.includes('Extract Text') && appPage.body.includes('Add to Announcements') && appPage.body.includes('Add to Lyrics') && appPage.body.includes('Add to Songs'));
-  check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', appPage.body.includes('api.ocr.space') && appPage.body.includes('llama-4-scout') && appPage.body.includes('scrinus.ocrspace.apiKey'));
+  check('app bundle ships the new logo (no Scroll S remnants)', jsBody.includes('/assets/scrinus-mark-transparent.png') && !jsBody.includes('F5C451') && !appPage.body.includes('F5C451'));
+  check('app ships the Groq transcription provider', jsBody.includes('api.groq.com') && jsBody.includes('whisper-large-v3-turbo'));
+  check('app ships the transcription provider settings', jsBody.includes('scrinus.groq.apiKey') && jsBody.includes('scrinus.transcription.provider'));
+  check('app ships the Intake inbox with photo-to-text + filing destinations', jsBody.includes('Intake Inbox') && jsBody.includes('Extract Text') && jsBody.includes('Add to Announcements') && jsBody.includes('Add to Lyrics') && jsBody.includes('Add to Songs'));
+  check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', jsBody.includes('api.ocr.space') && jsBody.includes('llama-4-scout') && jsBody.includes('scrinus.ocrspace.apiKey'));
 
   // ---- Accounts phase (2026-12-04): the gate ships in the app, the
   // landing links to it, the platform admin console is served, and with no
   // DATABASE_URL the accounts API refuses honestly instead of failing. ----
   check('landing offers Sign in + Create a free church account (no pricing claims)', landing.body.includes('href="/app.html#account"') && landing.body.includes('Sign in') && landing.body.includes('Create a free church account'));
-  check('app ships the account gate (sign in / create / device-only)', appPage.body.includes('Continue on this device only') && appPage.body.includes('Create free account') && appPage.body.includes('scrinus.accounts.session') && appPage.body.includes('Account & Team'));
+  check('app ships the account gate (sign in / create / device-only)', jsBody.includes('Continue on this device only') && jsBody.includes('Create free account') && jsBody.includes('scrinus.accounts.session') && jsBody.includes('Account & Team'));
   const adminPage = await get('/admin');
   check('GET /admin serves the SCRINUS Super Admin console (the one platform seat)', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
   check('admin console carries the neon form treatment', adminPage.body.includes('glow-form-system'));
@@ -247,7 +274,7 @@ try {
     stylesCss.body.includes('.scrinus-workspace-body { background: var(--shell-surface); }') &&
     (stylesCss.body.match(/background: var\(--shell-surface\)/g) || []).length >= 2);
   check('app ships the sidebar collapse toggle + persisted preference',
-    appPage.body.includes('sidebar-collapse-toggle') && appPage.body.includes('scrinus.shell.sidebarCollapsed') && appPage.body.includes('sidebar-is-collapsed'));
+    jsBody.includes('sidebar-collapse-toggle') && jsBody.includes('scrinus.shell.sidebarCollapsed') && jsBody.includes('sidebar-is-collapsed'));
   const routerSrc = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
   const navSlice = routerSrc.slice(routerSrc.indexOf('const navGroups'), routerSrc.indexOf('];', routerSrc.indexOf('const navGroups')));
   const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Verse Stage', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
@@ -297,8 +324,8 @@ try {
     stylesCss.body.includes('linear-gradient(180deg, #141c2b, #0b111d)'));
 
   // ---- Default-persona removal (owner finding, 2026-12-04) ----
-  check('the shipped app contains NO built-in named owner persona', !appPage.body.includes('Godswill Johnson') && !appPage.body.includes('Senior Pastor & System Overseer'));
-  check('onboarding collects the operator\u2019s own name (first-run identity)', appPage.body.includes('operatorName') && appPage.body.includes('Your Full Name'));
+  check('the shipped app contains NO built-in named owner persona', !jsBody.includes('Godswill Johnson') && !appPage.body.includes('Godswill Johnson') && !jsBody.includes('Senior Pastor & System Overseer'));
+  check('onboarding collects the operator\u2019s own name (first-run identity)', jsBody.includes('operatorName') && jsBody.includes('Your Full Name'));
 
   // ---- Broadcast bar REVERSAL (owner, 2026-12-04): the relocated strip
   // was removed from Church Studio + Present — it duplicated their
@@ -384,6 +411,105 @@ try {
   check('Studio screen renderer escapes content text', studioSrcSec.includes("esc(text || '').replace") && studioSrcSec.includes('escHighlight(r.text'));
   const geminiSrc = readFileSync(path.join(root, 'src/features/ai/geminiClient.js'), 'utf8');
   check('Gemini key is kept in localStorage only (never pushed into synced app state)', !geminiSrc.includes('appStore.update'));
+
+  // ---- Phase 2 (audit §4 recommendations, 2026-12-04): every fake either
+  // wired for real or honestly removed. Source-level guards so the fakes
+  // cannot quietly come back. ----
+  const cameraManagerSrc = readFileSync(path.join(root, 'src/features/studio/cameraManager.js'), 'utf8');
+  check('Phase 2 §4.1: Studio meters read the real mic analyser (no sine/random fabrication)',
+    studioSrcSec.includes('speechEngine.getLevel()') && !studioSrcSec.includes('Math.sin(Date.now() / 300)') && !studioSrcSec.includes('Math.cos(Date.now() / 250)'));
+  check('Phase 2 §4.1: unmeasurable mixer channels are labelled, not metered',
+    studioSrcSec.includes('No live') && stylesCss.body.includes('vstrip-nosignal'));
+  check('Phase 2 §4.2: cameras are real getUserMedia devices (no invented NDI/HDMI presets)',
+    cameraManagerSrc.includes('getUserMedia') && studioSrcSec.includes('CameraManager') &&
+    !studioSrcSec.includes('Sanctuary Cam 1') && !studioSrcSec.includes('Balcony Cam 3') && !studioSrcSec.includes('Pulpit PTZ (Pastor Focus)'));
+  const mediaViewSrc = readFileSync(path.join(root, 'src/features/media/mediaView.js'), 'utf8');
+  check('Phase 2 §4.3: media import stores the real file as an IndexedDB blob and probes real metadata',
+    mediaViewSrc.includes('mediaBlobStore.put') && mediaViewSrc.includes('probeMediaMetadata') && !mediaViewSrc.includes("resolution: '1920x1080'"));
+  const streamViewSrc = readFileSync(path.join(root, 'src/features/streaming/streamView.js'), 'utf8');
+  check('Phase 2 §4.4: Stream view has no fake scene switcher or camera feed — the overlay preview is real',
+    !streamViewSrc.includes('stream-active-scene-tag') && !streamViewSrc.includes('Primary Camera 01 Feed') &&
+    !streamViewSrc.includes('scene-btn') && streamViewSrc.includes('alpha-checkerboard'));
+  check('Phase 2 §4.5: MultiCorder records real cameras; the output button opens the real output window (no NDI claim)',
+    studioSrcSec.includes('CameraManager.startRecording') && studioSrcSec.includes('OutputsView.openMainWindow()') &&
+    !studioSrcSec.includes('NDI: 1080p60'));
+  const presentationStoreSrc = readFileSync(path.join(root, 'src/stores/presentationStore.js'), 'utf8');
+  const mainSrc = readFileSync(path.join(root, 'src/app/main.js'), 'utf8');
+  check('Phase 2 §4.5: the Present deck persists to IndexedDB and is restored at boot',
+    presentationStoreSrc.includes('loadPersistedDeck') && presentationStoreSrc.includes('TABLE_NAMES.PRESENTATIONS') &&
+    mainSrc.includes('presentationStore.loadPersistedDeck()'));
+  const customScriptureSrc = readFileSync(path.join(root, 'src/features/custom-scripture/customScriptureView.js'), 'utf8');
+  check('Phase 2 §4.5: "Save as Set" persists a real scripture set; Verse Stage themes persist too',
+    customScriptureSrc.includes("kind: 'scripture_set'") && bibleStoreSrc.includes('replaceQueue') &&
+    bibleSrc.includes('scrinus.versestage.customThemes'));
+  const benchmarkSrc = readFileSync(path.join(root, 'src/features/ai/benchmarkSuite.js'), 'utf8');
+  const telemetrySrc = readFileSync(path.join(root, 'src/features/ai/latencyTelemetry.js'), 'utf8');
+  check('Phase 2 §4.6: benchmark runs with telemetry suspended and no 60-minute overclaim',
+    benchmarkSrc.includes('_withCleanTelemetry') && telemetrySrc.includes('suspended') &&
+    !benchmarkSrc.includes('60-Minute Sermon') && !benchmarkSrc.includes('Simulate a continuous 60-minute') &&
+    benchmarkSrc.includes('Fast-Forward'));
+  check('Phase 2 §4.7: Service templates load real moments; rehearsal mode is a real mode',
+    serviceSrc.includes('SERVICE_TEMPLATES') && serviceSrc.includes('rehearsalMode'));
+  const ciSrc = readFileSync(path.join(root, '.github/workflows/smoke.yml'), 'utf8');
+  check('Phase 2 §4.9: CI runs build + smoke on push', ciSrc.includes('npm run build') && ciSrc.includes('npm run smoke'));
+  const bundleResp = await raw('GET', '/bundle.js');
+  check('Phase 2 §4.8: the entry bundle revalidates (no-cache) so split-app updates actually reach users',
+    String(bundleResp.headers['cache-control'] || '').includes('no-cache'),
+    `cache-control=${bundleResp.headers['cache-control']}`);
+
+  // ---- Full Bible project (2026-12-04): the bundled offline Bible is the
+  // COMPLETE KJV + WEB (public domain), shipped as separate data assets.
+  const kjvData = JSON.parse(readFileSync(path.join(root, 'assets/bible/kjv.json'), 'utf8'));
+  const webData = JSON.parse(readFileSync(path.join(root, 'assets/bible/web.json'), 'utf8'));
+  const canonTotals = (d) => d.books.reduce((acc, b) => ({
+    books: acc.books + 1,
+    chapters: acc.chapters + b.c.length,
+    verses: acc.verses + b.c.reduce((n, c) => n + c.length, 0)
+  }), { books: 0, chapters: 0, verses: 0 });
+  const kjvTotals = canonTotals(kjvData);
+  const webTotals = canonTotals(webData);
+  check('Bible: KJV asset is the complete canon (66 books, 1,189 chapters, 31,102 verses)',
+    kjvTotals.books === 66 && kjvTotals.chapters === 1189 && kjvTotals.verses === 31102,
+    JSON.stringify(kjvTotals));
+  check('Bible: WEB asset is the complete canon (66 books, 1,189 chapters, 31,103 verse slots — Romans doxology placement)',
+    webTotals.books === 66 && webTotals.chapters === 1189 && webTotals.verses === 31103,
+    JSON.stringify(webTotals));
+  const verseOf = (d, book, ch, v) => {
+    const b = d.books.find((x) => x.b === book);
+    return b && b.c[ch - 1] ? b.c[ch - 1][v - 1] : null;
+  };
+  check('Bible: obscure verses resolve in BOTH translations (Obadiah 1:3, Jude 1:25, Nehemiah 3:1)',
+    String(verseOf(kjvData, 'Obadiah', 1, 3)).includes('The pride of thine heart hath deceived thee') &&
+    String(verseOf(webData, 'Obadiah', 1, 3)).includes('The pride of your heart has deceived you') &&
+    String(verseOf(kjvData, 'Jude', 1, 25)).includes('To the only wise God our Saviour') &&
+    String(verseOf(webData, 'Jude', 1, 25)).includes('God our Savior') &&
+    String(verseOf(kjvData, 'Nehemiah', 3, 1)).includes('Eliashib the high priest') &&
+    String(verseOf(webData, 'Nehemiah', 3, 1)).includes('Eliashib the high priest'));
+  check('Bible: Proverbs 3:5 is genuinely different per translation (WEB "Yahweh" — the old bank mislabelled KJV as WEB)',
+    String(verseOf(webData, 'Proverbs', 3, 5)).includes('Trust in Yahweh with all your heart') &&
+    String(verseOf(kjvData, 'Proverbs', 3, 5)).includes('Trust in the LORD with all thine heart'));
+  const eliashibHits = [];
+  for (const b of webData.books) {
+    b.c.forEach((chapter, ci) => chapter.forEach((text, vi) => {
+      if (text.toLowerCase().includes('eliashib')) eliashibHits.push(`${b.b} ${ci + 1}:${vi + 1}`);
+    }));
+  }
+  check('Bible: keyword search over the full text finds hits in uncommon books (Eliashib → Nehemiah/Ezra)',
+    eliashibHits.length >= 5 && eliashibHits.some((r) => r.startsWith('Nehemiah 3:')) && eliashibHits.some((r) => r.startsWith('Ezra 10:')),
+    eliashibHits.slice(0, 4).join(', '));
+  check('Bible: translation pickers offer ONLY the bundled translations (no NIV/ESV/NLT/AMP anywhere in the shipped JS)',
+    jsBody.includes('BUNDLED_TRANSLATIONS') &&
+    !jsBody.includes("'NIV', 'KJV'") && !jsBody.includes('"NIV", "KJV"') &&
+    !jsBody.includes("'WEB', 'KJV', 'NIV'") && !jsBody.includes('NLT') &&
+    !jsBody.includes('WELL_KNOWN_VERSES'));
+  check('Bible: engine defaults to a bundled translation and never substitutes (no NIV fallback chain)',
+    !readFileSync(path.join(root, 'src/features/bible/scriptureEngine.js'), 'utf8').includes("entry['NIV']") &&
+    readFileSync(path.join(root, 'src/features/bible/bibleData.js'), 'utf8').includes("isBundledTranslation"));
+  const kjvServed = await raw('GET', '/assets/bible/kjv.json');
+  const kjvRepoBytes = readFileSync(path.join(root, 'assets/bible/kjv.json'));
+  check('Bible: the KJV data asset serves over HTTP byte-identical to the repo file',
+    kjvServed.status === 200 && kjvServed.body === kjvRepoBytes.toString('utf8'),
+    `status=${kjvServed.status}`);
 
   // Control-key enforcement + rate limiting on a second, keyed instance.
   const KEY_PORT = 8935;
@@ -878,8 +1004,8 @@ try {
   check('meeting page ships public STUN servers', mtPage.body.includes('stun:stun.l.google.com:19302') && mtPage.body.includes('stun:stun.cloudflare.com:3478'));
   check('meeting page ships the optional TURN settings keys', mtPage.body.includes('scrinus.turn.url') && mtPage.body.includes('scrinus.turn.credential'));
   check('meeting page carries the plain internet-joining line', mtPage.body.includes('You are joining over the internet'));
-  check('app ships the internet-meeting settings', appPage.body.includes('scrinus.meetings.publicUrl') && appPage.body.includes('scrinus.turn.url'));
-  check('app ships the remote host-stream client', appPage.body.includes('/api/v1/meetings/host-stream'));
+  check('app ships the internet-meeting settings', jsBody.includes('scrinus.meetings.publicUrl') && jsBody.includes('scrinus.turn.url'));
+  check('app ships the remote host-stream client', jsBody.includes('/api/v1/meetings/host-stream'));
 
   // CORS: a console on another origin must be able to preflight a JSON
   // POST (create/chat/upload) and read API responses at all.
@@ -1004,7 +1130,15 @@ try {
     (await db.getAll(TABLE_NAMES.PRESENTATIONS)).length === 0 &&
     (await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES)).length === 0 &&
     (await db.getAll(TABLE_NAMES.MEDIA_ASSETS)).length === 0);
-  check('fresh install: offline Bible verses are bundled', (await db.getAll(TABLE_NAMES.BIBLE_VERSES)).length > 0);
+  // Verses are no longer IDB-seeded at db.init(): the full Bible ships as
+  // data assets and BibleData seeds IndexedDB after loading them (the
+  // completeness of the assets themselves is asserted in the Bible block
+  // of the server section). What must hold at this layer: exactly the two
+  // public-domain translations are bundled, nothing else is offered.
+  const { BibleData, BUNDLED_TRANSLATIONS, isBundledTranslation } = await import(new URL('features/bible/bibleData.js', srcRoot));
+  check('fresh install: the offline Bible bundles exactly the two public-domain translations (WEB + KJV)',
+    JSON.stringify(BUNDLED_TRANSLATIONS) === '["WEB","KJV"]' && isBundledTranslation('WEB') && isBundledTranslation('KJV') &&
+    !isBundledTranslation('NIV') && !isBundledTranslation('ESV'));
   const { PermissionsEngine } = await import(new URL('core/permissions.js', srcRoot));
   check('owner + admin can access Admin; pastor/media/volunteer cannot',
     PermissionsEngine.hasPermission({ role: 'role_owner' }, 'can_access_admin') === true &&
@@ -1034,10 +1168,34 @@ try {
     globalThis.localStorage.getItem('scrinus.groq.apiKey') === 'gsk_smoke_key' &&
     globalThis.localStorage.getItem('scrinus.transcription.provider') === 'groq');
   const { ScriptureEngine } = await import(new URL('features/bible/scriptureEngine.js', srcRoot));
+  // Load the REAL Bible data assets through the production loader: the
+  // harness fetch stub serves them from the repo's assets/bible/ files.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const m = String(url).match(/\/assets\/bible\/(kjv|web)\.json$/);
+    if (m) {
+      const { readFileSync: rfs } = await import('node:fs');
+      const body = rfs(new URL(`../assets/bible/${m[1]}.json`, import.meta.url), 'utf8');
+      return { ok: true, status: 200, json: async () => JSON.parse(body) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const bibleLoaded = await BibleData.ensureLoaded();
+  globalThis.fetch = realFetch;
+  check('the full Bible loads through the production data loader', bibleLoaded === true && BibleData.isLoaded());
   check('scripture engine never fabricates verses',
     ScriptureEngine.getVerseText('Mark', 16, 1, 'NIV') === null &&
     ScriptureEngine.getChapterVerses('Mark', 16, 'NIV').every((v) => !v.text.includes('came to pass')) &&
     (ScriptureEngine.getVerseText('John', 3, 16, 'WEB') || '').includes('loved the world'));
+  check('scripture engine resolves obscure verses from the full text (Obadiah 1:3, both translations)',
+    (ScriptureEngine.getVerseText('Obadiah', 1, 3, 'KJV') || '').includes('The pride of thine heart hath deceived thee') &&
+    (ScriptureEngine.getVerseText('Obadiah', 1, 3, 'WEB') || '').includes('The pride of your heart has deceived you') &&
+    ScriptureEngine.getChapterVerses('Nehemiah', 3, 'WEB').length === 32 &&
+    ScriptureEngine.searchVerses('Eliashib', 'WEB').some((r) => r.ref === 'Nehemiah 3:1'));
+  check('reference parser now rejects verse numbers past the real chapter end (John 3:99, Jude 1:26)',
+    ScriptureEngine.parseReference('John 3:99').valid === false &&
+    ScriptureEngine.parseReference('Jude 1:26').valid === false &&
+    ScriptureEngine.parseReference('Jude 1:25').valid === true);
 
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));
@@ -1170,10 +1328,10 @@ try {
   localStorage.removeItem('scrinus.accounts.session');
 
   // ---- Full-codebase audit 2026-12-04: client regressions ----
-  const { SEED_BIBLES, SEED_VERSES } = await import(new URL('database/seedData.js', srcRoot));
+  const { SEED_BIBLES, LEGACY_SEED_VERSE_IDS } = await import(new URL('database/seedData.js', srcRoot));
   const { DEFAULT_ROLES } = await import(new URL('database/schema.js', srcRoot));
   check('every seed row carries the id its IndexedDB keyPath requires',
-    SEED_BIBLES.every((b) => b.id && b.id === b.code) && SEED_VERSES.every((v) => !!v.id) && DEFAULT_ROLES.every((r) => !!r.id) &&
+    SEED_BIBLES.every((b) => b.id && b.id === b.code) && Array.isArray(LEGACY_SEED_VERSE_IDS) && LEGACY_SEED_VERSE_IDS.length === 33 && DEFAULT_ROLES.every((r) => !!r.id) &&
     (await db.getAll(TABLE_NAMES.BIBLE_TRANSLATIONS)).length === SEED_BIBLES.length);
   const { getBookChapterCount } = await import(new URL('features/bible/scriptureEngine.js', srcRoot));
   const jude5 = ScriptureEngine.parseReference('Jude 5');
@@ -1226,8 +1384,10 @@ try {
   };
   const { BibleView } = await import(new URL('features/bible/bibleView.js', srcRoot));
   const lr36 = BibleView.loadReference('John', 3, 36, 'WEB');
-  check('a substituted verse is labelled as the verse it actually is',
-    lr36.verse !== 36 && lr36.reference.includes(`:${lr36.verse} (`) && lr36.text === ScriptureEngine.getVerseText('John', 3, lr36.verse, 'WEB'));
+  check('John 3:36 now loads its OWN real text under its own label (the audit-era 3:16-under-3:36 substitution is impossible)',
+    lr36.verse === 36 && lr36.reference.includes(':36 (') &&
+    lr36.text === ScriptureEngine.getVerseText('John', 3, 36, 'WEB') &&
+    lr36.text !== ScriptureEngine.getVerseText('John', 3, 16, 'WEB'));
   check('an exact verse keeps its own label', BibleView.loadReference('John', 3, 16, 'WEB').reference.includes('3:16'));
   delete globalThis.document;
   localStorage.setItem('scrinus.accounts.session', JSON.stringify({

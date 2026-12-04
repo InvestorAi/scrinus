@@ -13,6 +13,12 @@ export class LatencyTelemetry {
     this.history = [];
     this.droppedEventsCount = 0;
     this.queueDepth = 0;
+    // Benchmark suspension: while true, startMeasurement returns a tracker
+    // whose finish() records NOTHING. The benchmark suite flips this on for
+    // its runs so thousands of synthetic detections can never flush or skew
+    // the live telemetry history/stats the operator sees (audit §4.6,
+    // 2026-12-04).
+    this.suspended = false;
 
     // SLA Contract Target
     this.slaTargetMs = 300;
@@ -52,6 +58,27 @@ export class LatencyTelemetry {
   startMeasurement(sourceEventId, asrTimestamp = null) {
     const startMs = performance.now();
     const asrDeliveryMs = asrTimestamp ? Math.max(0, startMs - asrTimestamp) : 0;
+
+    if (this.suspended) {
+      // Same tracker shape, but finish() is a no-op: benchmark traffic is
+      // measured by the suite itself and must not land in the live buffer.
+      return {
+        id: sourceEventId || 'bench_' + Math.random().toString(36).slice(2, 9),
+        startMs,
+        asrDeliveryMs,
+        splits: {},
+        lastSplitMs: startMs,
+        split() { return 0; },
+        finish: (metadata = {}) => ({
+          id: sourceEventId || 'bench',
+          totalProcessingMs: 0,
+          totalEndToEndMs: 0,
+          metadata,
+          benchmark: true,
+          recorded: false
+        })
+      };
+    }
 
     const tracker = {
       id: sourceEventId || 'evt_' + Math.random().toString(36).slice(2, 9),

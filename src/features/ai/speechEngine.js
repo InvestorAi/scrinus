@@ -481,6 +481,26 @@ class SpeechEngine {
     eventBus.emit('audio:vu', 0);
   }
 
+  /**
+   * The microphone's current measured level (0–100), read straight from
+   * the live analyser. Returns 0 whenever the mic is not being captured —
+   * callers (the Studio mixer meters) show exactly this and nothing else:
+   * a meter that isn't measuring reads zero, never a pattern.
+   */
+  getLevel() {
+    if (!this.analyser) return 0;
+    try {
+      const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+      this.analyser.getByteFrequencyData(dataArray);
+      let sum = 0;
+      for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+      const avg = sum / dataArray.length;
+      return Math.min(100, Math.round((avg / 128) * 100));
+    } catch (e) {
+      return 0;
+    }
+  }
+
   startVUPolling() {
     if (!this.analyser) return;
     // Generation guard: each start supersedes the previous loop, so

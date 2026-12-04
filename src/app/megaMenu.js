@@ -4,7 +4,6 @@
  */
 
 import { appStore } from '../stores/appStore.js';
-import { OutputsView } from '../features/outputs/outputsView.js';
 import { PermissionsEngine, requirePermission } from '../core/permissions.js';
 import { liveStore } from '../stores/liveStore.js';
 import { presentationStore } from '../stores/presentationStore.js';
@@ -78,8 +77,8 @@ export const MENU_CONFIG = {
   ],
   OUTPUT: [
     { label: 'Output Display Manager', action: () => appStore.setActiveView('Outputs') },
-    { label: 'Launch Stage Display Window', action: () => OutputsView.openStageWindow() },
-    { label: 'Launch Main Screen Window', action: () => OutputsView.openMainWindow() }
+    { label: 'Launch Stage Display Window', action: async () => { const { OutputsView } = await import('../features/outputs/outputsView.js'); OutputsView.openStageWindow(); } },
+    { label: 'Launch Main Screen Window', action: async () => { const { OutputsView } = await import('../features/outputs/outputsView.js'); OutputsView.openMainWindow(); } }
   ],
   STREAM: [
     { label: 'Stream Controls & NDI', action: () => appStore.setActiveView('Stream') },

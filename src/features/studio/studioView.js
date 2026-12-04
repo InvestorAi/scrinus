@@ -35,9 +35,13 @@ import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
 import { timerWidget } from '../tools/timerWidget.js';
 import { toastManager } from '../../components/toast.js';
 import { ProgramRecorder } from '../../core/programRecorder.js';
+import { CameraManager } from './cameraManager.js';
+import { pendingStudioInputs } from '../../core/pendingStudioInputs.js';
 import { OutputsView } from '../outputs/outputsView.js';
 import { BibleView } from '../bible/bibleView.js';
+import { probeMediaMetadata } from '../media/mediaView.js';
 import { ScriptureEngine, BIBLE_BOOKS, getBookChapterCount, BOOK_CHAPTER_COUNTS } from '../bible/scriptureEngine.js';
+import { BibleData, BUNDLED_TRANSLATIONS } from '../bible/bibleData.js';
 import { TranslationEngine } from '../ai/translationEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ScriptureDetector } from '../ai/scriptureDetector.js';
@@ -65,6 +69,7 @@ export class StudioView {
   static isStreaming = false;
   static isRecording = false;
   static isExternalActive = false;
+  static outputWindowRef = null; // the real program-output window, when open
   static isMultiCorderActive = false;
   static isInputsPaused = false;
   static isBlackout = false;
@@ -111,6 +116,11 @@ export class StudioView {
   static mediaSearchQuery = '';
   static mediaStagedUpload = null; // { file, url, title, sub, type, mediaType, loop, audio }
   static churchMediaAssets = [];
+
+  // Real device cameras (CameraManager): the drawer's camera list is the
+  // browser's actual device list, refreshed when the Cameras tab renders.
+  static cameraDevices = null;
+  static _cameraRefreshInFlight = false;
 
   // Overlays State (1: Lower Third, 2: PIP / Watermark, 3: Scripture Pill, 4: Clock)
   static activeOverlays = {
@@ -271,90 +281,20 @@ export class StudioView {
   static inputsList = [];
 
   // Comprehensive Scripture Database for Church Asset Drawer
-  static scriptureDatabase = {
-    'Proverbs': {
-      11: [
-        { num: 1, text: 'A false balance is abomination to the LORD: but a just weight is his delight.' },
-        { num: 2, text: 'When pride cometh, then cometh shame: but with the lowly is wisdom.' },
-        { num: 3, text: 'The integrity of the upright shall guide them: but the perverseness of transgressors shall destroy them.' },
-        { num: 10, text: 'When it goeth well with the righteous, the city rejoiceth: and when the wicked perish, there is shouting.' },
-        { num: 11, text: 'By the blessing of the upright the city is exalted: but it is overthrown by the mouth of the wicked.' },
-        { num: 12, text: 'He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.', active: true },
-        { num: 13, text: 'A talebearer revealeth secrets: but he that is of a faithful spirit concealeth the matter.' },
-        { num: 25, text: 'The liberal soul shall be made fat: and he that watereth shall be watered also himself.' },
-        { num: 30, text: 'The fruit of the righteous is a tree of life; and he that winneth souls is wise.' }
-      ],
-      3: [
-        { num: 5, text: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.', active: true },
-        { num: 6, text: 'In all thy ways acknowledge him, and he shall direct thy paths.' },
-        { num: 9, text: 'Honour the LORD with thy substance, and with the firstfruits of all thine increase:' },
-        { num: 10, text: 'So shall thy barns be filled with plenty, and thy presses shall burst out with new wine.' }
-      ]
-    },
-    'Romans': {
-      8: [
-        { num: 1, text: 'There is therefore now no condemnation to them which are in Christ Jesus, who walk not after the flesh, but after the Spirit.' },
-        { num: 14, text: 'For as many as are led by the Spirit of God, they are the sons of God.' },
-        { num: 18, text: 'For I reckon that the sufferings of this present time are not worthy to be compared with the glory which shall be revealed in us.' },
-        { num: 26, text: 'Likewise the Spirit also helpeth our infirmities: for we know not what we should pray for as we ought.' },
-        { num: 28, text: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.', active: true },
-        { num: 31, text: 'What shall we then say to these things? If God be for us, who can be against us?' },
-        { num: 37, text: 'Nay, in all these things we are more than conquerors through him that loved us.' },
-        { num: 38, text: 'For I am persuaded, that neither death, nor life, nor angels, nor principalities, nor powers, nor things present, nor things to come,' },
-        { num: 39, text: 'Nor height, nor depth, nor any other creature, shall be able to separate us from the love of God, which is in Christ Jesus our Lord.' }
-      ],
-      12: [
-        { num: 1, text: 'I beseech you therefore, brethren, by the mercies of God, that ye present your bodies a living sacrifice, holy, acceptable unto God, which is your reasonable service.' },
-        { num: 2, text: 'And be not conformed to this world: but be ye transformed by the renewing of your mind, that ye may prove what is that good, and acceptable, and perfect, will of God.' }
-      ]
-    },
-    'Psalms': {
-      23: [
-        { num: 1, text: 'The LORD is my shepherd; I shall not want.', active: true },
-        { num: 2, text: 'He maketh me to lie down in green pastures: he leadeth me beside the still waters.' },
-        { num: 3, text: 'He restoreth my soul: he leadeth me in the paths of righteousness for his name\'s sake.' },
-        { num: 4, text: 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.' },
-        { num: 5, text: 'Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.' },
-        { num: 6, text: 'Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.' }
-      ],
-      91: [
-        { num: 1, text: 'He that dwelleth in the secret place of the most High shall abide under the shadow of the Almighty.', active: true },
-        { num: 2, text: 'I will say of the LORD, He is my refuge and my fortress: my God; in him will I trust.' },
-        { num: 11, text: 'For he shall give his angels charge over thee, to keep thee in all thy ways.' }
-      ]
-    },
-    'John': {
-      3: [
-        { num: 16, text: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.', active: true },
-        { num: 17, text: 'For God sent not his Son into the world to condemn the world; but that the world through him might be saved.' }
-      ],
-      14: [
-        { num: 1, text: 'Let not your heart be troubled: ye believe in God, believe also in me.' },
-        { num: 6, text: 'Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.', active: true }
-      ]
-    },
-    'Hebrews': {
-      11: [
-        { num: 1, text: 'Now faith is the substance of things hoped for, the evidence of things not seen.', active: true },
-        { num: 6, text: 'But without faith it is impossible to please him: for he that cometh to God must believe that he is, and that he is a rewarder of them that diligently seek him.' }
-      ]
-    },
-    'Philippians': {
-      4: [
-        { num: 4, text: 'Rejoice in the Lord alway: and again I say, Rejoice.' },
-        { num: 6, text: 'Be careful for nothing; but in every thing by prayer and supplication with thanksgiving let your requests be made known unto God.' },
-        { num: 7, text: 'And the peace of God, which passeth all understanding, shall keep your hearts and minds through Christ Jesus.' },
-        { num: 13, text: 'I can do all things through Christ which strengtheneth me.', active: true },
-        { num: 19, text: 'But my God shall supply all your need according to his riches in glory by Christ Jesus.' }
-      ]
-    },
-    'Isaiah': {
-      40: [
-        { num: 29, text: 'He giveth power to the faint; and to them that have no might he increaseth strength.' },
-        { num: 31, text: 'But they that wait upon the LORD shall renew their strength; they shall mount up with wings as eagles; they shall run, and not be weary; and they shall walk, and not faint.', active: true }
-      ]
+  // The drawer's Bible tab reads the FULL bundled Bible (KJV + WEB)
+  // through BibleData — the old hard-coded fragment database (a few
+  // KJV chapters) was retired with the full-Bible project, 2026-12-04.
+  static scriptureChapterVerses(book, chapter) {
+    if (!BibleData.isLoaded()) {
+      BibleData.ensureLoaded();
+      return [];
     }
-  };
+    return BibleData.getChapter(book, chapter, BibleView.activeVersion);
+  }
+
+  static scriptureBookChapters(book) {
+    return BibleData.isLoaded() ? BibleData.getBookChapterCount(book) : 0;
+  }
 
   // Worship Song Catalog — the church's REAL song library, loaded from the
   // Songs database (the hardcoded demo catalog of other artists' songs that
@@ -465,8 +405,8 @@ export class StudioView {
               <span id="btn-vmix-rec-text">${this.isRecording ? 'REC ' + this.formatDuration(this.recordSeconds) : 'REC'}</span>
             </button>
             <button class="aeux-pill-btn" id="btn-vmix-fullscreen" title="Toggle Fullscreen Output">Fullscreen</button>
-            <button class="aeux-pill-btn ${this.isExternalActive ? 'active-cyan' : ''}" id="btn-vmix-external" title="Toggle NDI / External Output">External</button>
-            <button class="aeux-pill-btn ${this.isMultiCorderActive ? 'active-ruby' : ''}" id="btn-vmix-multicorder" title="Multi-Angle Camera Capture">MultiCorder</button>
+            <button class="aeux-pill-btn ${this.isExternalActive ? 'active-cyan' : ''}" id="btn-vmix-external" title="Open the program output in its own full-screen window">Output Window</button>
+            <button class="aeux-pill-btn ${this.isMultiCorderActive ? 'active-ruby' : ''}" id="btn-vmix-multicorder" title="Record every live camera separately (ISO)">MultiCorder</button>
           </div>
 
           <div class="vmix-top-right">
@@ -490,7 +430,7 @@ export class StudioView {
                   <strong class="vcard-title-text" id="preview-station-title">Preview: ${previewTitle}</strong>
                 </div>
                 <div class="vcard-header-icons">
-                  <span class="vcard-ratio-tag">1920×1080 · 16:9</span>
+                  <span class="vcard-ratio-tag">16:9</span>
                   <button class="vcard-icon-btn" id="btn-preview-gear" title="Configure Preview Input">⚙</button>
                 </div>
               </div>
@@ -564,7 +504,7 @@ export class StudioView {
                   <strong class="vcard-title-text" id="live-station-title">Active: ${liveTitle}</strong>
                 </div>
                 <div class="vcard-header-icons">
-                  <span class="vcard-ratio-tag">NDI 1080p60</span>
+                  <span class="vcard-ratio-tag">${liveInput && liveInput.type === 'camera' ? esc(CameraManager.settingsLabel(liveInput.id) || 'Camera') : 'Program Output'}</span>
                   <button class="vcard-icon-btn" id="btn-program-gear" title="Output & Watermark Settings">⚙</button>
                 </div>
               </div>
@@ -628,7 +568,7 @@ export class StudioView {
               </div>
 
               <div class="vmix-card-footer">
-                <span class="vfooter-meta live-text">NDI: 1920×1080 @ 60fps</span>
+                <span class="vfooter-meta live-text">Program output — full screen via Outputs</span>
                 <div class="vfooter-controls">
                   <button class="mini-tool-btn danger ${this.isBlackout ? 'active-blackout' : ''}" id="btn-live-blackout" title="Instant Blackout (B)">■ Blackout</button>
                   <button class="mini-tool-btn warning ${this.isClear ? 'active-clear' : ''}" id="btn-live-clear" title="Clear Overlays (C)">⎚ Clear</button>
@@ -708,12 +648,12 @@ export class StudioView {
               <!-- Master Channel -->
               <div class="vaudio-strip master-strip">
                 <span class="vstrip-label">Master</span>
-                <div class="vstrip-meters-box">
+                <div class="vstrip-meters-box" title="Measured from the pulpit microphone">
                   <div class="vled-bar left" id="meter-master-l">
-                    <span class="vled-fill" style="height: 78%;"></span>
+                    <span class="vled-fill" style="height: 0%;"></span>
                   </div>
                   <div class="vled-bar right" id="meter-master-r">
-                    <span class="vled-fill" style="height: 74%;"></span>
+                    <span class="vled-fill" style="height: 0%;"></span>
                   </div>
                 </div>
                 <div class="vstrip-fader-track">
@@ -727,9 +667,9 @@ export class StudioView {
               <!-- Channel 1: Pulpit Mic -->
               <div class="vaudio-strip">
                 <span class="vstrip-label">Pulpit</span>
-                <div class="vstrip-meters-box">
+                <div class="vstrip-meters-box" title="Measured from the pulpit microphone">
                   <div class="vled-bar center" id="meter-ch1">
-                    <span class="vled-fill" style="height: 65%;"></span>
+                    <span class="vled-fill" style="height: 0%;"></span>
                   </div>
                 </div>
                 <div class="vstrip-fader-track">
@@ -740,13 +680,11 @@ export class StudioView {
                 <button class="vstrip-audio-btn ${this.channelAudios.ch1 ? 'active' : ''}" data-channel="ch1">Audio</button>
               </div>
 
-              <!-- Channel 2: Worship Band -->
+              <!-- Channel 2: Worship Band — no live input reaches the browser for this channel -->
               <div class="vaudio-strip">
                 <span class="vstrip-label">Worship</span>
-                <div class="vstrip-meters-box">
-                  <div class="vled-bar center" id="meter-ch2">
-                    <span class="vled-fill" style="height: 58%;"></span>
-                  </div>
+                <div class="vstrip-meters-box vstrip-nosignal" title="SCRINUS cannot hear this channel in the browser">
+                  <span>No live<br/>input</span>
                 </div>
                 <div class="vstrip-fader-track">
                   <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch2" min="0" max="100" value="${this.channelVolumes.ch2}" />
@@ -756,13 +694,11 @@ export class StudioView {
                 <button class="vstrip-audio-btn ${this.channelAudios.ch2 ? 'active' : ''}" data-channel="ch2">Audio</button>
               </div>
 
-              <!-- Channel 3: Video Media -->
+              <!-- Channel 3: Video Media — no live input reaches the browser for this channel -->
               <div class="vaudio-strip">
                 <span class="vstrip-label">Media</span>
-                <div class="vstrip-meters-box">
-                  <div class="vled-bar center" id="meter-ch3">
-                    <span class="vled-fill" style="height: 42%;"></span>
-                  </div>
+                <div class="vstrip-meters-box vstrip-nosignal" title="SCRINUS cannot hear this channel in the browser">
+                  <span>No live<br/>input</span>
                 </div>
                 <div class="vstrip-fader-track">
                   <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch3" min="0" max="100" value="${this.channelVolumes.ch3}" />
@@ -791,7 +727,7 @@ export class StudioView {
               <span>🔴</span> Stream
             </button>
             <button class="vaction-btn ${this.isExternalActive ? 'active-cyan' : ''}" id="btn-bottom-external">
-              <span>📡</span> External
+              <span>🖥</span> Output Window
             </button>
             <button class="vaction-btn" id="btn-bottom-stage">
               <span>🖥</span> Stage Display
@@ -812,7 +748,7 @@ export class StudioView {
             <span>Render: 1.2ms</span>
             <span>CPU: 8%</span>
             <span>GPU: 14%</span>
-            <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${activeDestCount} ON AIR` : (this.isExternalActive ? 'NDI: 1080p60 [ON AIR]' : 'NDI: 1080p60 [STANDBY]')}</span>
+            <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${activeDestCount} ON AIR` : (this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED')}</span>
           </div>
         </footer>
 
@@ -920,11 +856,19 @@ export class StudioView {
    */
   static renderThumbnailSnippet(input) {
     if (input.type === 'camera') {
+      if (CameraManager.has(input.id)) {
+        return `
+          <div class="thumb-cam-view">
+            <video data-camera-input="${input.id}" autoplay muted playsinline class="thumb-cam-video"></video>
+            <span class="cam-badge">● LIVE</span>
+          </div>
+        `;
+      }
       return `
         <div class="thumb-cam-view">
           <span class="cam-icon">📹</span>
-          <small>${input.title}</small>
-          <span class="cam-badge">LIVE FEED</span>
+          <small>${esc(input.title)}</small>
+          <span class="cam-badge cam-badge-off">NOT RUNNING</span>
         </div>
       `;
     }
@@ -975,7 +919,7 @@ export class StudioView {
         <div class="thumb-slide-view" style="background:${input.bg || (isImg ? 'linear-gradient(135deg, #0f2b38 0%, #06151c 100%)' : 'radial-gradient(circle at center, #082026 0%, #030a0d 100%)')};">
           <span class="slide-icon" style="color: ${isImg ? '#10b981' : '#06b6d4'}; font-size:18px;">${isImg ? '🖼' : '🎬'}</span>
           <strong>${input.title}</strong>
-          <small>${input.sub || (isImg ? '1080p Image Still' : '1080p Video Loop')}</small>
+          <small>${input.sub || (isImg ? 'Image' : 'Video')}</small>
           <span class="media-type-badge-thumb ${isImg ? 'img-badge' : 'vid-badge'}">${isImg ? 'IMAGE' : 'VIDEO'}</span>
         </div>
       `;
@@ -1002,10 +946,13 @@ export class StudioView {
   static renderPipSnippet(input) {
     if (!input) return '';
     if (input.type === 'camera') {
+      if (CameraManager.has(input.id)) {
+        return `<video data-camera-input="${input.id}" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;"></video>`;
+      }
       return `
         <div style="text-align:center;">
           <span style="font-size:18px;display:block;">📹</span>
-          <span style="font-size:7.5px;color:#c5d6cc;font-weight:700;">LIVE PTZ</span>
+          <span style="font-size:7.5px;color:#c5d6cc;font-weight:700;">CAMERA OFF</span>
         </div>
       `;
     }
@@ -1051,12 +998,20 @@ export class StudioView {
     }
 
     if (input.type === 'camera') {
+      if (CameraManager.has(input.id)) {
+        return `
+          <div class="vmix-cam-screen-view">
+            <video data-camera-input="${input.id}" autoplay muted playsinline class="screen-full-media-video"></video>
+            <div class="screen-media-watermark">📹 ${esc(input.title)}${input.sub ? ` · ${esc(input.sub)}` : ''}</div>
+          </div>
+        `;
+      }
       return `
         <div class="vmix-cam-screen-view">
           <div class="cam-center-box">
             <span class="cam-svg-icon">📹</span>
             <h3>${esc(input.title)}</h3>
-            <p>${esc(input.sub)}</p>
+            <p>Camera not running — re-enable it from Add Input → Cameras.</p>
           </div>
         </div>
       `;
@@ -1086,7 +1041,7 @@ export class StudioView {
           <div class="cam-center-box">
             <span class="cam-svg-icon" style="color:${isImg ? '#10b981' : '#06b6d4'}; font-size:40px;">${isImg ? '🖼' : '🎬'}</span>
             <h3 style="margin:10px 0 4px 0;font-size:18px;color:#fff;">${esc(input.title)}</h3>
-            <p style="margin:0;font-size:12px;color:#8fa598;">${esc(input.sub || (isImg ? '1080p Image Still Graphic' : '1080p Video Loop'))} ${isImg ? '· Still Art' : '· Playing'}</p>
+            <p style="margin:0;font-size:12px;color:#8fa598;">${esc(input.sub || (isImg ? 'Image' : 'Video'))} ${isImg ? '· Still Art' : '· Playing'}</p>
             <span style="display:inline-block;margin-top:10px;padding:3px 10px;border-radius:9999px;font-size:10px;font-weight:800;background:${isImg ? 'rgba(16,185,129,0.2)' : 'rgba(6,182,212,0.2)'};color:${isImg ? '#34d399' : '#22d3ee'};border:1px solid ${isImg ? 'rgba(16,185,129,0.4)' : 'rgba(6,182,212,0.4)'};">
               ${isImg ? '● IMAGE STILL ACTIVE' : '● VIDEO LOOP PLAYING'}
             </span>
@@ -1286,6 +1241,10 @@ export class StudioView {
     const wasPreview = deleted.isPreview;
     const wasLive = deleted.isLive;
 
+    // A deleted camera input releases the real device (and any ISO
+    // recording of it) — the camera light must go off with the card.
+    if (deleted.type === 'camera') CameraManager.stop(inputId);
+
     // Clean up overlays if this input was active on any overlay
     for (let num = 1; num <= 4; num++) {
       if (this.overlayInputs[num] === inputId) {
@@ -1451,10 +1410,21 @@ export class StudioView {
    * Render dynamic content for the drawer tabs
    */
   static renderDrawerTabContent() {
-    // 1. Bible Scriptures
+    // 1. Bible Scriptures — the full bundled Bible via BibleData
     if (this.activeDrawerTab === 'bible') {
-      const bookData = this.scriptureDatabase[this.activeBook] || {};
-      let verses = bookData[this.activeChapter] || [];
+      if (!BibleData.isLoaded()) {
+        BibleData.ensureLoaded();
+        if (!this._bibleReadyHooked) {
+          this._bibleReadyHooked = true;
+          BibleData.onReady(() => {
+            const rootEl = document.querySelector('#scrinus-studio-workspace');
+            if (rootEl && this.activeDrawerTab === 'bible') this.updateModalContent(rootEl);
+          });
+        }
+      }
+      const chapterCount = this.scriptureBookChapters(this.activeBook);
+      if (this.activeChapter > Math.max(1, chapterCount)) this.activeChapter = 1;
+      let verses = this.scriptureChapterVerses(this.activeBook, this.activeChapter);
       if (this.bibleSearchQuery) {
         const q = this.bibleSearchQuery.toLowerCase();
         verses = verses.filter(v => v.text.toLowerCase().includes(q) || String(v.num).includes(q));
@@ -1464,13 +1434,13 @@ export class StudioView {
         <div class="vtab-pane-bible">
           <div class="vpane-toolbar">
             <select class="vpane-select" id="drawer-bible-book-select">
-              ${Object.keys(this.scriptureDatabase).map(b => `
+              ${BIBLE_BOOKS.map(b => `
                 <option value="${b}" ${this.activeBook === b ? 'selected' : ''}>${b}</option>
               `).join('')}
             </select>
 
             <div class="vpane-chap-pills" id="drawer-chap-pills">
-              ${Object.keys(bookData).map(ch => `
+              ${Array.from({ length: chapterCount }, (_, i) => i + 1).map(ch => `
                 <button class="chap-pill ${Number(ch) === this.activeChapter ? 'active' : ''}" data-chapter="${ch}">
                   ${ch}
                 </button>
@@ -1481,7 +1451,7 @@ export class StudioView {
           </div>
 
           <div class="vpane-verses-list">
-            ${verses.length === 0 ? '<p style="color:#8fa598;padding:20px;text-align:center;">No verses found matching query.</p>' : ''}
+            ${verses.length === 0 ? `<p style="color:#8fa598;padding:20px;text-align:center;">${BibleData.isLoaded() ? 'No verses found matching query.' : 'Loading the bundled Bible…'}</p>` : ''}
             ${verses.map(v => `
               <div class="drawer-verse-card ${v.active ? 'active' : ''}" data-verse-num="${v.num}">
                 <div class="dverse-head">
@@ -1637,7 +1607,7 @@ export class StudioView {
                   </div>
                   <div class="vmedia-field-wrap">
                     <label>Subtitle / Format</label>
-                    <input type="text" class="vmedia-input" id="drawer-media-sub-input" placeholder="${isImg ? '1920×1080 Still Graphic' : '1080p60 Video Loop'}" value="${staged ? staged.sub : (isImg ? '1920×1080 Still Graphic' : '1080p60 Video Loop')}" />
+                    <input type="text" class="vmedia-input" id="drawer-media-sub-input" placeholder="Measured from your file when one is loaded" value="${staged ? staged.sub : ''}" />
                   </div>
                 </div>
 
@@ -1728,47 +1698,43 @@ export class StudioView {
       `;
     }
 
-    // 5. Cameras
+    // 5. Cameras — REAL device cameras only. The cards below are rendered
+    // from the browser's actual camera list (CameraManager); enabling one
+    // starts a genuine getUserMedia stream. (This tab previously offered
+    // three invented "NDI/HDMI" presets with no video behind them —
+    // audit §4.2, 2026-12-04.)
     if (this.activeDrawerTab === 'cameras') {
+      const devices = this.cameraDevices || [];
+      const deviceCards = devices.length
+        ? devices.map((d, i) => `
+            <div class="drawer-verse-card">
+              <div class="dverse-head">
+                <span class="dverse-badge">${esc(d.label || `Camera ${i + 1}`)}</span>
+                <div class="dverse-btns">
+                  <button class="btn-add-camera" data-device-id="${esc(d.deviceId)}" data-camera-mode="add">Enable Camera</button>
+                  <button class="btn-add-camera" data-device-id="${esc(d.deviceId)}" data-camera-mode="preview">Enable &amp; Preview</button>
+                  <button class="btn-add-camera" data-device-id="${esc(d.deviceId)}" data-camera-mode="live">Enable &amp; Go Live ↵</button>
+                </div>
+              </div>
+              <p class="dverse-text">A real camera connected to this computer. SCRINUS will ask for camera permission when you enable it.</p>
+            </div>`).join('')
+        : `
+            <div class="drawer-verse-card">
+              <div class="dverse-head">
+                <span class="dverse-badge">This computer's camera</span>
+                <div class="dverse-btns">
+                  <button class="btn-add-camera" data-device-id="" data-camera-mode="add">Enable Camera</button>
+                  <button class="btn-add-camera" data-device-id="" data-camera-mode="preview">Enable &amp; Preview</button>
+                  <button class="btn-add-camera" data-device-id="" data-camera-mode="live">Enable &amp; Go Live ↵</button>
+                </div>
+              </div>
+              <p class="dverse-text">Enable the camera connected to this computer — SCRINUS will ask for permission, and its real name and format appear once it starts. External NDI/HDMI switchers are not reachable from a browser; for those, capture this program output in your switcher software instead.</p>
+            </div>`;
       return `
         <div class="vtab-pane-generic">
-          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Add physical NDI cameras, PTZ robotic angles, or HDMI capture cards into your inputs section.</p>
+          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Real cameras connected to this computer. Each enabled camera becomes a live input you can preview, take to program, overlay, and ISO-record with the MultiCorder.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <div class="drawer-verse-card">
-              <div class="dverse-head">
-                <span class="dverse-badge">Sanctuary Cam 1 (Wide Angle PTZ)</span>
-                <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="camera" data-item-category="cameras" data-verse-text="Sanctuary Wide · 1080p60 NDI" data-ref="Sanctuary Cam 1 (Wide)">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="camera" data-item-category="cameras" data-verse-text="Sanctuary Wide · 1080p60 NDI" data-ref="Sanctuary Cam 1 (Wide)">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="camera" data-item-category="cameras" data-verse-text="Sanctuary Wide · 1080p60 NDI" data-ref="Sanctuary Cam 1 (Wide)">Go Live ↵</button>
-                </div>
-              </div>
-              <p class="dverse-text">Main Center Sanctuary PTZ · NDI 1080p60 High Definition Feed</p>
-            </div>
-
-            <div class="drawer-verse-card">
-              <div class="dverse-head">
-                <span class="dverse-badge">Pulpit PTZ (Pastor Focus)</span>
-                <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="camera" data-item-category="cameras" data-verse-text="Pulpit Close-Up · 1080p60 HDMI 2" data-ref="Pulpit PTZ (Pastor Focus)">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="camera" data-item-category="cameras" data-verse-text="Pulpit Close-Up · 1080p60 HDMI 2" data-ref="Pulpit PTZ (Pastor Focus)">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="camera" data-item-category="cameras" data-verse-text="Pulpit Close-Up · 1080p60 HDMI 2" data-ref="Pulpit PTZ (Pastor Focus)">Go Live ↵</button>
-                </div>
-              </div>
-              <p class="dverse-text">Pastor Robotic PTZ Close-up · 1080p60 HDMI Input 2</p>
-            </div>
-
-            <div class="drawer-verse-card">
-              <div class="dverse-head">
-                <span class="dverse-badge">Balcony Cam 3 (Audience View)</span>
-                <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="camera" data-item-category="cameras" data-verse-text="Balcony Cam · 1080p60 NDI" data-ref="Balcony Cam 3 (Audience View)">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="camera" data-item-category="cameras" data-verse-text="Balcony Cam · 1080p60 NDI" data-ref="Balcony Cam 3 (Audience View)">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="camera" data-item-category="cameras" data-verse-text="Balcony Cam · 1080p60 NDI" data-ref="Balcony Cam 3 (Audience View)">Go Live ↵</button>
-                </div>
-              </div>
-              <p class="dverse-text">Balcony Wide Angle Audience Congregation Camera</p>
-            </div>
+            ${deviceCards}
           </div>
         </div>
       `;
@@ -1821,7 +1787,7 @@ export class StudioView {
             <div class="vmodal-field-group">
               <label>Category</label>
               <select class="vmodal-select" id="custom-inp-cat">
-                <option value="cameras">Camera / Video Feed</option>
+                <option value="cameras">Device Camera (real — opens this computer's camera)</option>
                 <option value="scriptures">Scripture Verse</option>
                 <option value="worship">Worship Song / Stanza</option>
                 <option value="slides">Presentation Slides</option>
@@ -1965,28 +1931,15 @@ export class StudioView {
             <button class="modal-close-btn" data-close-modal="settings">✕</button>
           </div>
           <div class="vmodal-dialog-body">
-            <!-- Top Controls: Output Resolution, Bitrate, NDI -->
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
-              <div class="vmodal-field-group">
-                <label>Master Resolution</label>
-                <select class="vmodal-select" id="setting-resolution">
-                  <option value="1080p60" selected>1920×1080 @ 60fps (Full HD)</option>
-                  <option value="4k60">3840×2160 @ 60fps (4K UHD)</option>
-                  <option value="720p60">1280×720 @ 60fps (Standard)</option>
-                </select>
-              </div>
-              <div class="vmodal-field-group">
-                <label>Stream Bitrate</label>
-                <select class="vmodal-select" id="setting-bitrate">
-                  <option value="6000" selected>6000 kbps (Optimal Multi-Stream)</option>
-                  <option value="9000">9000 kbps (Ultra Studio)</option>
-                  <option value="3500">3500 kbps (Low Bandwidth)</option>
-                </select>
-              </div>
-              <div class="vmodal-field-group">
-                <label>NDI Channel Name</label>
-                <input type="text" class="vmodal-input" id="setting-ndi-channel" value="SCRINUS-CHURCH-PGM" />
-              </div>
+            <!-- Output reality note: the browser program output is the
+                 Output Window (Outputs view). Resolution/bitrate/NDI
+                 controls that changed nothing were removed (audit §4.5). -->
+            <div class="vmodal-field-group">
+              <label>Program Output</label>
+              <p style="margin:0;font-size:12px;color:#8fa598;line-height:1.5;">
+                SCRINUS runs in the browser: the program output is the <strong>Output Window</strong> (top bar) at your screen's own size.
+                For a hardware switcher or streaming software, capture that window. There is no separate resolution, bitrate or NDI feed to configure here.
+              </p>
             </div>
 
             <!-- Multi-Platform Simulcast Section -->
@@ -2282,6 +2235,18 @@ export class StudioView {
 
     // 9. Keyboard Shortcuts
     this.attachKeyboardShortcuts(root);
+
+    // 10. Media staged in from the Media Library while the Studio was
+    // closed becomes real inputs now.
+    if (pendingStudioInputs.length) {
+      const pending = pendingStudioInputs.splice(0);
+      for (const { input, toLive } of pending) {
+        this.upsertInputCard(input, root, { toPreview: !toLive, toLive });
+      }
+    }
+
+    // 11. Bind live camera streams to the rendered <video> elements.
+    CameraManager.bind(root);
   }
 
   /**
@@ -2377,33 +2342,87 @@ export class StudioView {
       }
     });
 
-    // External NDI Toggle
+    // Output Window — the honest form of the old "External / NDI" toggle.
+    // A browser cannot emit NDI; what SCRINUS genuinely offers is the
+    // program output in its own full-screen window (the Outputs surface),
+    // which capture/switcher software can take from there. (Audit §4.5.)
     const extBtn = root.querySelector('#btn-vmix-external');
     extBtn?.addEventListener('click', () => {
-      this.isExternalActive = !this.isExternalActive;
-      extBtn.classList.toggle('active-cyan', this.isExternalActive);
       const diag = root.querySelector('#vdiag-tag');
-      if (diag) {
-        diag.textContent = this.isExternalActive ? 'NDI: 1080p60 [ON AIR]' : 'NDI: 1080p60 [STANDBY]';
+      if (this.outputWindowRef && !this.outputWindowRef.closed) {
+        this.outputWindowRef.focus();
+        this.isExternalActive = true;
+        extBtn.classList.add('active-cyan');
+        toastManager.show({ type: 'info', title: 'Output Window', message: 'The program output window is already open — brought it to the front.' });
+        return;
       }
-      toastManager.show(this.isExternalActive ? 'NDI & External Output Activated (SCRINUS-CHURCH-PGM)' : 'External Output Stopped');
+      const win = OutputsView.openMainWindow();
+      this.outputWindowRef = win || null;
+      this.isExternalActive = !!win;
+      extBtn.classList.toggle('active-cyan', this.isExternalActive);
+      root.querySelector('#btn-bottom-external')?.classList.toggle('active-cyan', this.isExternalActive);
+      if (diag) {
+        diag.textContent = this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED';
+      }
+      if (win) {
+        toastManager.show({ type: 'success', title: 'Output Window Open', message: 'The live program output is showing in its own window — put it full-screen on the projector or capture it in your streaming software.' });
+      }
     });
 
-    // MultiCorder
+    // MultiCorder — REAL ISO recording: one MediaRecorder per live camera.
+    // Stopping downloads each camera's recording as its own file. With no
+    // camera running it refuses honestly instead of "arming" nothing.
     const mcBtn = root.querySelector('#btn-vmix-multicorder');
     mcBtn?.addEventListener('click', () => {
-      this.isMultiCorderActive = !this.isMultiCorderActive;
-      mcBtn.classList.toggle('active-ruby', this.isMultiCorderActive);
-      toastManager.show(this.isMultiCorderActive ? 'MultiCorder ISO Recording Armed (All Active Inputs)' : 'MultiCorder Stopped');
+      if (this.isMultiCorderActive) {
+        const saved = CameraManager.stopAllRecordings();
+        this.isMultiCorderActive = false;
+        mcBtn.classList.remove('active-ruby');
+        toastManager.show({ type: 'success', title: 'MultiCorder Stopped', message: saved > 0 ? `Saved ${saved} camera recording${saved === 1 ? '' : 's'} — check your downloads.` : 'No recordings were running.' });
+        return;
+      }
+      const cameraIds = CameraManager.activeIds().filter((id) => this.inputsList.some((i) => i.id === id));
+      if (cameraIds.length === 0) {
+        toastManager.show({ type: 'warning', title: 'No Cameras Running', message: 'MultiCorder records your live cameras. Enable a camera first (Add Input → Cameras), then start the MultiCorder.' });
+        return;
+      }
+      let started = 0;
+      for (const id of cameraIds) {
+        const input = this.inputsList.find((i) => i.id === id);
+        if (CameraManager.startRecording(id, input ? input.title : id)) started++;
+      }
+      if (started === 0) {
+        toastManager.show({ type: 'danger', title: 'Recording Failed', message: 'This browser could not start camera recording.' });
+        return;
+      }
+      this.isMultiCorderActive = true;
+      mcBtn.classList.add('active-ruby');
+      toastManager.show({ type: 'success', title: 'MultiCorder Recording', message: `Recording ${started} camera${started === 1 ? '' : 's'} separately. Press MultiCorder again to stop and save the files.` });
     });
 
-    // Pause Inputs
+    // Pause Inputs — genuinely pauses every playing video in the inputs
+    // grid and both monitors (camera feeds and media), and resumes them.
     const pauseBtn = root.querySelector('#btn-vmix-pause');
     pauseBtn?.addEventListener('click', () => {
       this.isInputsPaused = !this.isInputsPaused;
       pauseBtn.classList.toggle('active-amber', this.isInputsPaused);
       root.querySelector('#vmix-inputs-grid')?.classList.toggle('inputs-paused', this.isInputsPaused);
-      toastManager.show(this.isInputsPaused ? 'All Live Camera Feeds Frozen' : 'Live Inputs Resumed');
+      let affected = 0;
+      root.querySelectorAll('#vmix-inputs-grid video, #preview-monitor-content video, #live-monitor-content video').forEach((video) => {
+        if (this.isInputsPaused) {
+          if (!video.paused) { video.pause(); affected++; }
+        } else if (video.paused) {
+          video.play().catch(() => {});
+          affected++;
+        }
+      });
+      toastManager.show({
+        type: 'info',
+        title: this.isInputsPaused ? 'Inputs Paused' : 'Inputs Resumed',
+        message: this.isInputsPaused
+          ? `Paused ${affected} playing feed${affected === 1 ? '' : 's'} in the grid and monitors.`
+          : `Resumed ${affected} feed${affected === 1 ? '' : 's'}.`
+      });
     });
 
 
@@ -2961,10 +2980,6 @@ export class StudioView {
 
     // Save Studio & Simulcast Settings
     root.querySelector('#btn-save-settings')?.addEventListener('click', () => {
-      const res = root.querySelector('#setting-resolution')?.value || '1080p60';
-      const br = root.querySelector('#setting-bitrate')?.value || '6000';
-      const ndi = root.querySelector('#setting-ndi-channel')?.value || 'SCRINUS-CHURCH-PGM';
-
       this.streamDestinations.forEach(dest => {
         const rtmpInp = root.querySelector(`input[data-dest-rtmp="${dest.id}"]`);
         const keyInp = root.querySelector(`input[data-dest-key="${dest.id}"]`);
@@ -2973,11 +2988,6 @@ export class StudioView {
       });
 
       const activeDests = this.getActiveDestinations();
-      const diag = root.querySelector('#vdiag-tag');
-      if (diag && !this.isStreaming) {
-        diag.textContent = `NDI: ${res} [${ndi}]`;
-      }
-
       this.closeModal('settings', root);
       updateSimulcastUI();
       toastManager.show(`Saved Simulcast Settings: ${activeDests.length} Destinations Active @ ${br} kbps`);
@@ -3403,6 +3413,10 @@ export class StudioView {
 
     // 4. Sync Overlay 1 2 3 buttons
     this.syncOverlayButtons(root);
+
+    // 5. Rebind live camera streams onto the freshly rendered <video>
+    // elements (innerHTML swaps recreate them without a srcObject).
+    CameraManager.bind(root);
   }
 
   /**
@@ -3417,7 +3431,60 @@ export class StudioView {
       // content swaps. (A phantom attachDrawerEvents call used to crash
       // every drawer open — removed 2026-12-04.)
       this.attachDrawerInnerEvents(root);
+      if (this.activeDrawerTab === 'cameras') this.refreshCameraDevices(root);
+      CameraManager.bind(root);
     }
+  }
+
+  /** Refresh the real camera device list behind the Cameras drawer tab. */
+  static refreshCameraDevices(root) {
+    if (this._cameraRefreshInFlight || !CameraManager.available()) return;
+    this._cameraRefreshInFlight = true;
+    CameraManager.listDevices()
+      .then((list) => {
+        const signature = (arr) => (arr || []).map((d) => `${d.deviceId}|${d.label}`).join(';');
+        const changed = signature(list) !== signature(this.cameraDevices);
+        this.cameraDevices = list;
+        if (changed && this.activeDrawerTab === 'cameras' && root.querySelector('.vmodal-content-area')) {
+          this.updateModalContent(root);
+        }
+      })
+      .catch(() => { this.cameraDevices = this.cameraDevices || []; })
+      .finally(() => { this._cameraRefreshInFlight = false; });
+  }
+
+  /**
+   * Enable a REAL device camera as a Studio input. The input is created
+   * only after getUserMedia succeeds — a denied permission or a missing
+   * camera produces an honest refusal, never a placeholder card.
+   */
+  static async addDeviceCameraInput(root, deviceId = null, mode = 'add') {
+    if (!CameraManager.available()) {
+      toastManager.show({ type: 'warning', title: 'Camera Not Available', message: 'This browser cannot capture cameras here (camera access needs a secure page).' });
+      return;
+    }
+    const id = 'input_' + Date.now();
+    try {
+      await CameraManager.start(id, deviceId || null);
+    } catch (e) {
+      toastManager.show({ type: 'danger', title: 'Camera Blocked', message: 'SCRINUS could not open the camera — allow camera permission for this site, then try again.' });
+      return;
+    }
+    const label = CameraManager.deviceLabel(id) || 'Camera';
+    const settings = CameraManager.settingsLabel(id);
+    this.addInput({
+      id,
+      title: label,
+      text: label,
+      sub: settings || 'Live camera',
+      type: 'camera',
+      mediaType: 'camera',
+      category: 'cameras',
+      audio: false,
+      deviceId: deviceId || null
+    }, root, { toPreview: mode === 'preview', toLive: mode === 'live' });
+    this.closeAssetDrawer(root);
+    toastManager.show({ type: 'success', title: 'Camera Live', message: `${label}${settings ? ` — ${settings}` : ''} is now a Studio input.` });
   }
 
   /**
@@ -3429,7 +3496,7 @@ export class StudioView {
     if (bookSel) {
       bookSel.addEventListener('change', (e) => {
         this.activeBook = e.target.value;
-        this.activeChapter = Number(Object.keys(this.scriptureDatabase[this.activeBook] || {})[0]) || 1;
+        this.activeChapter = 1;
         this.updateModalContent(root);
       });
     }
@@ -3489,11 +3556,25 @@ export class StudioView {
       });
     });
 
+    // Real device camera buttons (Cameras drawer tab)
+    root.querySelectorAll('.btn-add-camera').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.addDeviceCameraInput(root, btn.dataset.deviceId || null, btn.dataset.cameraMode || 'add');
+      });
+    });
+
     // Custom Input Form Handlers
     const addCustom = (toPreview = false, toLive = false) => {
       const title = root.querySelector('#custom-inp-title')?.value || 'Custom Church Input';
       const cat = root.querySelector('#custom-inp-cat')?.value || 'titles';
       const text = root.querySelector('#custom-inp-text')?.value || title;
+
+      // A "camera" is not a text card: the Cameras category starts a real
+      // device camera instead of fabricating one.
+      if (cat === 'cameras') {
+        this.addDeviceCameraInput(root, null, toLive ? 'live' : toPreview ? 'preview' : 'add');
+        return;
+      }
 
       const isCustomImg = cat === 'image';
       const isCustomVid = cat === 'video';
@@ -3559,7 +3640,7 @@ export class StudioView {
     const dropzone = root.querySelector('#drawer-media-dropzone');
     const fileInput = root.querySelector('#drawer-media-file-input');
 
-    const handleMediaFile = (file) => {
+    const handleMediaFile = async (file) => {
       const isVideo = file.type.startsWith('video');
       const type = isVideo ? 'video' : 'image';
       this.mediaAddMode = type;
@@ -3568,13 +3649,13 @@ export class StudioView {
       if (this.mediaStagedUpload?.url) URL.revokeObjectURL(this.mediaStagedUpload.url);
       const fileUrl = URL.createObjectURL(file);
       const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-      const subInfo = `${isVideo ? '1080p60 Video Loop' : '1920×1080 Still Graphic'} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+      const sizeInfo = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
 
       this.mediaStagedUpload = {
         file,
         url: fileUrl,
         title: cleanTitle,
-        sub: subInfo,
+        sub: sizeInfo,
         type,
         mediaType: type,
         loop: true,
@@ -3582,7 +3663,19 @@ export class StudioView {
       };
 
       this.updateModalContent(root);
-      toastManager.show(`Loaded ${type.toUpperCase()}: "${cleanTitle}"`);
+      toastManager.show({ type: 'success', title: 'Media Loaded', message: `${type.toUpperCase()}: "${cleanTitle}"` });
+
+      // Measure the file's REAL format and show that — the sub used to be
+      // stamped "1080p60" / "1920×1080" for every file, measured or not.
+      try {
+        const probe = await probeMediaMetadata(file, type);
+        const parts = [probe.resolution, probe.duration, sizeInfo].filter(Boolean);
+        if (parts.length && this.mediaStagedUpload && this.mediaStagedUpload.url === fileUrl) {
+          this.mediaStagedUpload.sub = parts.join(' · ');
+          const subInput = root.querySelector('#drawer-media-sub-input');
+          if (subInput) subInput.value = this.mediaStagedUpload.sub;
+        }
+      } catch (e) { /* unmeasurable file — the size alone is shown, honestly */ }
     };
 
     if (dropzone && fileInput) {
@@ -3656,7 +3749,7 @@ export class StudioView {
       const audioChk = root.querySelector('#drawer-media-audio-chk');
 
       const title = (titleInp && titleInp.value.trim()) || (this.mediaStagedUpload && this.mediaStagedUpload.title) || (isImg ? 'Church Image Graphic' : 'Church Video Loop');
-      const sub = (subInp && subInp.value.trim()) || (this.mediaStagedUpload && this.mediaStagedUpload.sub) || (isImg ? '1920×1080 Still Graphic' : '1080p60 Video Loop');
+      const sub = (subInp && subInp.value.trim()) || (this.mediaStagedUpload && this.mediaStagedUpload.sub) || (isImg ? 'Image' : 'Video');
       const mediaUrl = (this.mediaStagedUpload && this.mediaStagedUpload.url) || '';
       const isLoop = loopChk ? loopChk.checked : true;
       const isAudio = audioChk ? audioChk.checked : !isImg;
@@ -3843,7 +3936,16 @@ export class StudioView {
   }
 
   /**
-   * Start realistic audio meters animation
+   * Audio meters — MEASURED, not animated. The only live audio source the
+   * browser captures in SCRINUS is the pulpit microphone (the speech
+   * engine's analyser), so the Pulpit channel reads that analyser through
+   * its fader, and Master reads the same measured signal through both
+   * faders (mono source: L and R show the same true level). Worship and
+   * Media have no live input in the browser — their strips carry no meter
+   * at all and are labelled "No live input" instead. When the mic is off,
+   * every meter rests at zero. (These meters previously danced on a
+   * sine/random pattern whether or not any audio existed — audit §4.1,
+   * 2026-12-04.)
    */
   static startAudioMeters(root) {
     if (this.audioMeterInterval) clearInterval(this.audioMeterInterval);
@@ -3851,27 +3953,17 @@ export class StudioView {
     const ml = root.querySelector('#meter-master-l .vled-fill');
     const mr = root.querySelector('#meter-master-r .vled-fill');
     const ch1 = root.querySelector('#meter-ch1 .vled-fill');
-    const ch2 = root.querySelector('#meter-ch2 .vled-fill');
-    const ch3 = root.querySelector('#meter-ch3 .vled-fill');
 
     this.audioMeterInterval = setInterval(() => {
       if (!ml) return;
 
-      const masterVol = this.channelMutes.master ? 0 : this.channelVolumes.master / 100;
-      const ch1Vol = this.channelMutes.ch1 ? 0 : this.channelVolumes.ch1 / 100;
-      const ch2Vol = this.channelMutes.ch2 ? 0 : this.channelVolumes.ch2 / 100;
-      const ch3Vol = this.channelMutes.ch3 ? 0 : this.channelVolumes.ch3 / 100;
+      const micLevel = speechEngine.getLevel(); // 0 when the mic is not live
+      const ch1Level = this.channelMutes.ch1 ? 0 : micLevel * (this.channelVolumes.ch1 / 100);
+      const masterLevel = this.channelMutes.master ? 0 : ch1Level * (this.channelVolumes.master / 100);
 
-      const baseMaster = (70 + Math.sin(Date.now() / 300) * 15 + (Math.random() * 8)) * masterVol;
-      const baseCh1 = (60 + Math.cos(Date.now() / 250) * 20 + (Math.random() * 10)) * ch1Vol;
-      const baseCh2 = (50 + Math.sin(Date.now() / 400) * 18 + (Math.random() * 8)) * ch2Vol;
-      const baseCh3 = (40 + Math.cos(Date.now() / 500) * 12 + (Math.random() * 6)) * ch3Vol;
-
-      if (ml) ml.style.height = `${Math.min(95, Math.max(0, baseMaster))}%`;
-      if (mr) mr.style.height = `${Math.min(92, Math.max(0, baseMaster - 3))}%`;
-      if (ch1) ch1.style.height = `${Math.min(90, Math.max(0, baseCh1))}%`;
-      if (ch2) ch2.style.height = `${Math.min(85, Math.max(0, baseCh2))}%`;
-      if (ch3) ch3.style.height = `${Math.min(80, Math.max(0, baseCh3))}%`;
+      if (ml) ml.style.height = `${Math.min(100, Math.max(0, masterLevel))}%`;
+      if (mr) mr.style.height = `${Math.min(100, Math.max(0, masterLevel))}%`;
+      if (ch1) ch1.style.height = `${Math.min(100, Math.max(0, ch1Level))}%`;
     }, 120);
   }
 
@@ -3884,6 +3976,18 @@ export class StudioView {
 
     eventBus.on('live:changed', () => {
       this.updateMonitors();
+    });
+
+    // Media Library "Preview / Go Live" stages the real file in here as an
+    // input (the surface that can actually show it). This handler covers
+    // the Studio-already-open case; when the Studio is closed the shell
+    // queues the input in core/pendingStudioInputs (drained on attach) —
+    // this subscription doesn't exist until the Studio first opens.
+    eventBus.on('media:stage-to-studio', ({ input, toLive }) => {
+      const root = document.querySelector('#scrinus-studio-workspace');
+      if (root) {
+        this.upsertInputCard(input, root, { toPreview: !toLive, toLive: !!toLive });
+      }
     });
 
     eventBus.on('ai:changed', () => {
@@ -4109,7 +4213,7 @@ export class StudioView {
                   <div>
                     <label class="bshow-field-label">Canonical Translation</label>
                     <div class="bshow-versions-pills-row" id="sb-versions-pills">
-                      ${['NIV', 'KJV', 'ESV', 'NLT', 'WEB', 'AMP'].map(v => `
+                      ${BUNDLED_TRANSLATIONS.map(v => `
                         <button class="bshow-version-pill ${v === BibleView.activeVersion ? 'active' : ''}" data-version="${v}">
                           ${v}
                         </button>

@@ -45,6 +45,8 @@ export class CustomScriptureView {
             </div>
             <p class="panel-intro">Pre-staged passages ready for the operator. Click Preview or Live to project instantaneously.</p>
 
+            <div class="scripture-sets-list" id="scripture-sets-list"></div>
+
             <div class="scripture-queue-list" id="scripture-queue-list">
               ${queue.length === 0 ? '<div class="empty-notice">Nothing staged yet — add scriptures from the repository to build the broadcast queue.</div>' : ''}
               ${queue
@@ -292,11 +294,96 @@ export class CustomScriptureView {
       });
     });
 
+    // Saved service sets: named snapshots of the broadcast queue, stored in
+    // the templates table. "Save Queue As Service Set" used to only toast a
+    // hard-coded set name and save nothing (audit §4.5, 2026-12-04).
+    const setsContainer = container.querySelector('#scripture-sets-list');
+    const renderSets = async () => {
+      if (!setsContainer) return;
+      const all = await db.getAll(TABLE_NAMES.TEMPLATES);
+      const sets = all.filter((t) => t.kind === 'scripture_set');
+      if (sets.length === 0) {
+        setsContainer.innerHTML = '';
+        return;
+      }
+      setsContainer.innerHTML = `
+        <div class="sets-header"><span class="eyebrow">SAVED SERVICE SETS</span></div>
+        ${sets.map((s) => `
+          <div class="scripture-set-row" data-id="${s.id}">
+            <div class="set-info">
+              <strong>${esc(s.name)}</strong>
+              <small>${(s.items || []).length} scripture(s)</small>
+            </div>
+            <div class="set-actions">
+              <button class="secondary-button small set-btn-load" data-id="${s.id}">Load into Queue</button>
+              <button class="icon-button set-btn-delete" data-id="${s.id}" title="Delete this set">✕</button>
+            </div>
+          </div>
+        `).join('')}
+      `;
+      setsContainer.querySelectorAll('.set-btn-load').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const set = sets.find((s) => s.id === btn.dataset.id);
+          if (!set) return;
+          bibleStore.replaceQueue(set.items || []);
+          renderQueue();
+          eventBus.emit('toast:notify', {
+            type: 'success',
+            title: 'Service Set Loaded',
+            message: `"${set.name}" is now your broadcast queue (${(set.items || []).length} scriptures).`
+          });
+        });
+      });
+      setsContainer.querySelectorAll('.set-btn-delete').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await db.delete(TABLE_NAMES.TEMPLATES, btn.dataset.id);
+          renderSets();
+        });
+      });
+    };
+    renderSets();
+
     container.querySelector('#btn-save-as-set')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', {
-        type: 'success',
-        title: 'Service Set Saved',
-        message: 'Current scripture queue saved as "Sunday Morning Scripture Set".'
+      const queue = bibleStore.localQueue;
+      if (queue.length === 0) {
+        eventBus.emit('toast:notify', {
+          type: 'warning',
+          title: 'Queue Is Empty',
+          message: 'Stage at least one scripture in the queue before saving it as a set.'
+        });
+        return;
+      }
+      Modal.open({
+        title: 'Save Queue As Service Set',
+        content: `
+          <div class="custom-scrip-form">
+            <label>Set Name
+              <input id="modal-set-name" value="Scripture Set — ${new Date().toLocaleDateString()}" required />
+            </label>
+            <p style="font-size:12px; color:#8fa598; margin-top:8px;">Saves the ${queue.length} scripture(s) currently in the broadcast queue. You can load the set back into the queue at any time.</p>
+          </div>
+        `,
+        confirmText: 'Save Set',
+        onConfirm: async () => {
+          const name = document.getElementById('modal-set-name')?.value?.trim();
+          if (!name) {
+            eventBus.emit('toast:notify', { type: 'warning', title: 'Name Required', message: 'Give the set a name so you can find it later.' });
+            return;
+          }
+          await db.set(TABLE_NAMES.TEMPLATES, {
+            id: 'set_' + Date.now(),
+            kind: 'scripture_set',
+            name,
+            items: queue.map((q) => ({ reference: q.reference, translation: q.translation, text: q.text, notes: q.notes || '' })),
+            createdAt: new Date().toISOString()
+          });
+          renderSets();
+          eventBus.emit('toast:notify', {
+            type: 'success',
+            title: 'Service Set Saved',
+            message: `Current scripture queue saved as "${name}".`
+          });
+        }
       });
     });
   }
