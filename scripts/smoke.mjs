@@ -160,12 +160,18 @@ try {
   const legalTitles = { 'privacy.html': 'Privacy Policy — SCRINUS', 'terms.html': 'Terms of Use — SCRINUS', 'cookies.html': 'Cookie & Local Storage Policy — SCRINUS' };
   for (const [page, title] of Object.entries(legalTitles)) {
     const r = await get(`/${page}`);
-    check(`GET /${page} serves the legal page`, r.status === 200 && r.body.includes(`<title>${title}</title>`) && r.body.includes('/assets/scrinus-lockup-white.png') && r.body.includes('/privacy.html') && r.body.includes('/terms.html') && r.body.includes('/cookies.html'), `got ${r.status}`);
+    check(`GET /${page} serves the legal page with the centred header`, r.status === 200 && r.body.includes(`<title>${title}</title>`) && r.body.includes('/assets/scrinus-lockup-white.png') && r.body.includes('/privacy.html') && r.body.includes('/terms.html') && r.body.includes('/cookies.html') && r.body.includes('nav-actions') && r.body.includes('translate(-50%,-50%)'), `got ${r.status}`);
   }
   const privacyPage = await get('/privacy.html');
-  check('privacy page states the local-storage facts and the no-sale line', privacyPage.body.includes('Last updated: 3 December 2026') && privacyPage.body.includes('We do not sell personal data.'));
+  check('privacy page states the accounts facts and the no-sale line', privacyPage.body.includes('Last updated: 4 December 2026') && privacyPage.body.includes('We do not sell personal data.') && privacyPage.body.includes('Continue on this device only') && privacyPage.body.includes('Super Admin') && privacyPage.body.includes('godswilltechnologies49@gmail.com'));
   const termsPage = await get('/terms.html');
-  check('terms page carries the recording-consent and as-is terms', termsPage.body.includes('Last updated: 3 December 2026') && termsPage.body.includes('consent of the people being recorded'));
+  check('terms page carries the roles, recording-consent and as-is terms', termsPage.body.includes('Last updated: 4 December 2026') && termsPage.body.includes('consent of the people being recorded') && termsPage.body.includes('Admin (Owner)') && termsPage.body.includes('Super Admin') && !termsPage.body.includes('governing law') && !termsPage.body.includes('Governing law'));
+  const cookiesPage = await get('/cookies.html');
+  check('cookies page states the no-cookies position', cookiesPage.body.includes('Last updated: 4 December 2026') && cookiesPage.body.includes('SCRINUS sets no cookies'));
+  // Owner's security rule (2026-12-04): public pages name NO vendors or
+  // technologies — no stack details, no attack-surface map.
+  const stackNames = ['Groq', 'OCR', 'Neon', 'Render', 'Vercel', 'Postgres', 'scrypt', 'WebRTC', 'STUN', 'TURN', 'Whisper', 'github.com'];
+  check('public pages name no vendors, technologies or GitHub', [landing, privacyPage, termsPage, cookiesPage].every((p) => stackNames.every((s) => !p.body.includes(s))));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
 
   // ---- Production pass (Phases 1-7): no demo content ships, the Admin

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080710" />
 <title>Terms of Use — SCRINUS</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
-<meta name="description" content="The terms for using SCRINUS: provided as-is for church presentation and meetings, acceptable use, recording consent, and availability of the free public meeting house." />
+<meta name="description" content="The terms for using SCRINUS: church accounts and roles, acceptable use, recording consent, availability, Premium, and how accounts can be suspended or closed." />
 <script>
   /* Theme, set before first paint — same pattern as the landing page:
      saved choice wins, then the visitor's OS preference, then dark. */
@@ -51,7 +51,7 @@
   body,header,footer{transition:background-color .45s ease,color .45s ease,border-color .45s ease}
 
   header{position:sticky;top:0;z-index:60;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-  .nav{display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
+  .nav{position:relative;display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
   .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
   /* Logo theme swap — exactly one lockup per theme; (0,3,0) selectors so
@@ -59,9 +59,13 @@
   :root[data-theme="dark"] .logo-light{display:none}
   :root[data-theme="light"] .logo-light{display:block}
   :root[data-theme="light"] .logo-dark{display:none}
-  .nav-links{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
+  /* Section links sit truly centred in the header — the same treatment as
+     the landing page: taken out of flow and centred on the header's own
+     centre line, independent of the logo (left) and the actions (right). */
+  .nav-links{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:22px;align-items:center}
   .nav-links a{color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500}
   .nav-links a:hover{color:var(--text)}
+  .nav-actions{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:12px;padding:12px 22px;font-weight:600;font-size:15.5px;font-family:var(--font-display);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .18s ease, box-shadow .18s ease, background-color .3s ease, border-color .3s ease, color .3s ease;background:none;color:var(--text)}
   .btn:hover{transform:translateY(-2px)}
   .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -72,7 +76,13 @@
   .theme-toggle .icon-sun{display:none}
   :root[data-theme="light"] .theme-toggle .icon-sun{display:block}
   :root[data-theme="light"] .theme-toggle .icon-moon{display:none}
-  @media (max-width:640px){.nav-links a:not(.btn){display:none}}
+  /* Below ~920px the centred link group returns to the flow as its own
+     centred row under the logo/actions row — still centred, never
+     overlapping (same responsive behaviour as the landing page). */
+  @media (max-width:920px){
+    .nav-links{position:static;transform:none;order:3;flex:1 1 100%;justify-content:center}
+  }
+  @media (max-width:640px){.nav-links{display:none}}
 
   /* Legal document typography */
   .legal{max-width:780px;margin:0 auto;padding:clamp(40px,6vw,64px) clamp(16px,4vw,32px) clamp(48px,6vw,72px)}
@@ -117,52 +127,70 @@
       <a href="/#present">Present</a>
       <a href="/#meet">Meet</a>
       <a href="/#premium">Premium</a>
+    </nav>
+    <div class="nav-actions">
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch between light and dark mode" title="Light / dark mode">
         <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 13.2A8.2 8.2 0 0 1 10.8 4 8.5 8.5 0 1 0 20 13.2Z" fill="currentColor"/></svg>
         <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </button>
       <a class="btn btn-primary btn-sm" href="/app.html">Launch App</a>
-    </nav>
+    </div>
   </div>
 </header>
 
 <main class="legal">
   <p class="kicker">Legal</p>
   <h1>Terms of Use</h1>
-  <p class="updated">Last updated: 3 December 2026</p>
-  <p class="intro">These terms cover the SCRINUS website, the Presenter app and the public meeting house. SCRINUS is a Brandavox Ltd product. By using SCRINUS, you agree to these terms; if you don&rsquo;t agree, please don&rsquo;t use the service.</p>
+  <p class="updated">Last updated: 4 December 2026</p>
+  <p class="intro">These terms cover the SCRINUS website, the Presenter app, church accounts and the meeting service. SCRINUS is a <strong>Brandavox Ltd</strong> product. By using SCRINUS, you agree to these terms; if you don&rsquo;t agree, please don&rsquo;t use the service.</p>
 
   <h2>What SCRINUS is</h2>
-  <p>SCRINUS is church presentation and ministry software: it presents scriptures, lyrics and media during services, listens to sermons to surface scriptures as they are spoken, and provides online meetings a church can run from the same console. It is provided for churches, ministries and the people who serve in them.</p>
+  <p>SCRINUS is church presentation and ministry software: it presents scriptures, lyrics and media during services, helps surface scriptures as they are spoken, keeps a church&rsquo;s library in step across its computers when the church has an account, and provides online meetings from the same console.</p>
+
+  <h2>Accounts and roles</h2>
+  <ul>
+    <li>Only create an account for a church or ministry you are authorised to represent. <strong>Registering an account makes you that account&rsquo;s Admin (Owner)</strong> — the person responsible for the account.</li>
+    <li>Admins manage the team and give each member a role — <strong>Admin, Operator or Viewer</strong> — which decides what they can change. Viewers are read-only.</li>
+    <li>Keep your sign-in details safe. <strong>You are responsible for what happens under your account</strong>, including what your team does with the access you give them.</li>
+    <li>The platform has exactly <strong>one Super Admin: the operator, Brandavox Ltd</strong>, who administers the platform itself. No church account can make itself a Super Admin.</li>
+    <li>SCRINUS can also be used without an account, on one device only, under the same rules.</li>
+  </ul>
 
   <h2>Provided as-is</h2>
-  <p>SCRINUS is provided <strong>&ldquo;as is&rdquo; and &ldquo;as available&rdquo;</strong>, without warranties of any kind, whether written or implied — including any promise that it will be uninterrupted, error-free, or fit for a particular service or event. You are responsible for rehearsing your setup before the congregation is seated.</p>
+  <p>SCRINUS is provided <strong>&ldquo;as is&rdquo; and &ldquo;as available&rdquo;</strong>, without warranties of any kind — including any promise that it will be uninterrupted, error-free, or fit for a particular service or event. Parts of the service may be unavailable at times, and features may change. Rehearse your setup before the service, and keep your own backup of your library — the app has a built-in backup export for that.</p>
 
   <h2>Acceptable use</h2>
   <ul>
-    <li>Use SCRINUS <strong>lawfully</strong> — for presentation, worship and meetings you are entitled to run.</li>
-    <li>Don&rsquo;t abuse the public meeting house: no disrupting other people&rsquo;s meetings, no spam, no attempts to break, overload or gain unauthorised access to the service or its infrastructure.</li>
-    <li>You are responsible for the content you present, share or send through SCRINUS — scriptures and songs, but also images, videos, files and chat.</li>
-    <li><strong>Hosts are responsible for their meetings</strong>: who is admitted, what is shared, and how the room is moderated.</li>
+    <li>Use SCRINUS <strong>lawfully</strong>, for presentation, worship and meetings you are entitled to run.</li>
+    <li>Don&rsquo;t disrupt other people&rsquo;s meetings, send spam, or try to break into, overload or gain unauthorised access to the service or <strong>another church&rsquo;s account or data</strong>.</li>
+    <li>You are responsible for the content you present, share or send through SCRINUS, and for having the rights to use the material you present.</li>
+    <li><strong>Hosts are responsible for their meetings</strong>: who is admitted, what is shared, and how the room is run.</li>
   </ul>
 
   <h2>Recording — consent first</h2>
-  <p>Recording in SCRINUS is <strong>local</strong>: the recording is made and kept on the recorder&rsquo;s own device, and never passes through our servers. If you record a meeting or a service, <strong>you must have the consent of the people being recorded</strong> and follow the law that applies where you are. The host should make sure participants know when recording is on.</p>
+  <p>Recordings are made and kept on the recorder&rsquo;s own device; they never pass through our servers. If you record a meeting or a service, <strong>you must have the consent of the people being recorded</strong> and follow the law that applies where you are. Make sure participants know when recording is on.</p>
 
-  <h2>Availability</h2>
-  <p>The public meeting house runs on free infrastructure. It may <strong>sleep when idle</strong> (and take a little while to wake), slow down, change, or be withdrawn, and features across SCRINUS may change over time. We do not guarantee any particular level of uptime or availability.</p>
+  <h2>Your content</h2>
+  <p>The content your church adds or creates in SCRINUS <strong>remains your church&rsquo;s</strong>. By using an account, you give Brandavox Ltd the permission needed to store that content and serve it back to your team so the service works — and no other rights over it. We do not claim ownership of your content and do not use it for advertising. The <a href="/privacy.html">Privacy Policy</a> explains how content is handled.</p>
+
+  <h2>Premium</h2>
+  <p><strong>Premium is currently a plan designation</strong> set by the platform operator on an account. SCRINUS does not currently offer prices, payments or a checkout, and nothing in the app will ask you to pay. If paid plans are introduced, the prices and payment terms will be published before they apply to any account.</p>
+
+  <h2>Suspension and ending use</h2>
+  <ul>
+    <li>The operator may <strong>suspend an account</strong> — and reactivate it — where these terms are broken or the security of the service is at risk. A suspended account cannot sync or manage its team.</li>
+    <li>Your church may <strong>stop using SCRINUS at any time</strong>. The account owner may ask us, by email, to <strong>delete the account and its stored data</strong>; there is no delete button in the app yet.</li>
+    <li>Data held only on your own devices is removed by clearing the browser&rsquo;s site data for SCRINUS.</li>
+  </ul>
 
   <h2>Intellectual property</h2>
-  <p>The SCRINUS name, logo and product are the property of <strong>Brandavox Ltd</strong>. The source code is published in the open at <a href="https://github.com/InvestorAi/scrinus">github.com/InvestorAi/scrinus</a> under the licence stated in that repository. The content you create with SCRINUS — your library, plans and recordings — remains yours.</p>
+  <p>The SCRINUS name, logo and software are the property of <strong>Brandavox Ltd</strong>. These terms give you the right to use the service as described here; they do not transfer ownership of the software to you.</p>
 
   <h2>Liability</h2>
-  <p>To the fullest extent the law allows, Brandavox Ltd is not liable for indirect or knock-on losses arising from using SCRINUS — including a service or meeting that is disrupted, an event that doesn&rsquo;t go as planned, or data stored in your own browser being lost (for example when browser data is cleared). Nothing in these terms limits liability that the law does not allow to be limited.</p>
+  <p>To the fullest extent the law allows, Brandavox Ltd is not liable for indirect or knock-on losses arising from using SCRINUS — including a service or meeting that is disrupted, or data stored in your own browser being lost (for example when browser data is cleared). Nothing in these terms limits liability that the law does not allow to be limited.</p>
 
-  <h2>Changes to these terms</h2>
-  <p>We may update these terms as the product develops. The updated version will be published on this page with a new date at the top, and it applies from then on.</p>
-
-  <h2>Questions</h2>
-  <p>For questions about these terms, open an issue in the public repository at <a href="https://github.com/InvestorAi/scrinus">github.com/InvestorAi/scrinus</a>.</p>
+  <h2>Changes and contact</h2>
+  <p>We may update these terms as the product develops; the updated version will be published on this page with a new date at the top and applies from then on. For questions about these terms, email <a href="mailto:godswilltechnologies49@gmail.com">godswilltechnologies49@gmail.com</a>.</p>
 
   <p class="seealso">See also: <a href="/privacy.html">Privacy Policy</a> &middot; <a href="/cookies.html">Cookie &amp; Local Storage Policy</a> &middot; <a href="/">Back to the SCRINUS home page</a></p>
 </main>

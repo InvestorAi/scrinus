@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#080710" />
 <title>Privacy Policy — SCRINUS</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
-<meta name="description" content="How SCRINUS handles information: your library, plans and keys stay in your browser on your own device; meeting chat is relayed only while a meeting runs and is gone when it ends." />
+<meta name="description" content="How SCRINUS handles information: what a church account stores, what stays on your own device, how meetings treat your data, and the choices your church has." />
 <script>
   /* Theme, set before first paint — same pattern as the landing page:
      saved choice wins, then the visitor's OS preference, then dark. */
@@ -51,7 +51,7 @@
   body,header,footer{transition:background-color .45s ease,color .45s ease,border-color .45s ease}
 
   header{position:sticky;top:0;z-index:60;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-  .nav{display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
+  .nav{position:relative;display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
   .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
   /* Logo theme swap — exactly one lockup per theme; (0,3,0) selectors so
@@ -59,9 +59,13 @@
   :root[data-theme="dark"] .logo-light{display:none}
   :root[data-theme="light"] .logo-light{display:block}
   :root[data-theme="light"] .logo-dark{display:none}
-  .nav-links{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
+  /* Section links sit truly centred in the header — the same treatment as
+     the landing page: taken out of flow and centred on the header's own
+     centre line, independent of the logo (left) and the actions (right). */
+  .nav-links{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:22px;align-items:center}
   .nav-links a{color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500}
   .nav-links a:hover{color:var(--text)}
+  .nav-actions{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:12px;padding:12px 22px;font-weight:600;font-size:15.5px;font-family:var(--font-display);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .18s ease, box-shadow .18s ease, background-color .3s ease, border-color .3s ease, color .3s ease;background:none;color:var(--text)}
   .btn:hover{transform:translateY(-2px)}
   .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -72,7 +76,13 @@
   .theme-toggle .icon-sun{display:none}
   :root[data-theme="light"] .theme-toggle .icon-sun{display:block}
   :root[data-theme="light"] .theme-toggle .icon-moon{display:none}
-  @media (max-width:640px){.nav-links a:not(.btn){display:none}}
+  /* Below ~920px the centred link group returns to the flow as its own
+     centred row under the logo/actions row — still centred, never
+     overlapping (same responsive behaviour as the landing page). */
+  @media (max-width:920px){
+    .nav-links{position:static;transform:none;order:3;flex:1 1 100%;justify-content:center}
+  }
+  @media (max-width:640px){.nav-links{display:none}}
 
   /* Legal document typography */
   .legal{max-width:780px;margin:0 auto;padding:clamp(40px,6vw,64px) clamp(16px,4vw,32px) clamp(48px,6vw,72px)}
@@ -117,58 +127,62 @@
       <a href="/#present">Present</a>
       <a href="/#meet">Meet</a>
       <a href="/#premium">Premium</a>
+    </nav>
+    <div class="nav-actions">
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch between light and dark mode" title="Light / dark mode">
         <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 13.2A8.2 8.2 0 0 1 10.8 4 8.5 8.5 0 1 0 20 13.2Z" fill="currentColor"/></svg>
         <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </button>
       <a class="btn btn-primary btn-sm" href="/app.html">Launch App</a>
-    </nav>
+    </div>
   </div>
 </header>
 
 <main class="legal">
   <p class="kicker">Legal</p>
   <h1>Privacy Policy</h1>
-  <p class="updated">Last updated: 3 December 2026</p>
-  <p class="intro">SCRINUS is AI church presentation &amp; ministry software, a Brandavox Ltd product. It was designed to keep a church&rsquo;s own material on the church&rsquo;s own machine. This policy explains, in plain language, what information the product touches and where it goes.</p>
+  <p class="updated">Last updated: 4 December 2026</p>
+  <p class="intro">SCRINUS is AI church presentation &amp; ministry software, operated by <strong>Brandavox Ltd</strong>. This policy explains, in plain language, what information SCRINUS handles, why, and the choices your church has.</p>
 
-  <h2>Your content stays on your device</h2>
-  <p>The Presenter stores your <strong>settings, media library, service plans and API keys</strong> (such as Groq or Gemini keys you choose to add) in your browser&rsquo;s local storage and IndexedDB, <strong>on your own device</strong>. That material is not sent to us, and SCRINUS does not require you to create an account with us in order to present. If you clear your browser&rsquo;s site data, that stored material is deleted with it.</p>
-
-  <h2>Meetings</h2>
-  <p>When you host or join a meeting through the public SCRINUS meeting house:</p>
+  <h2>What we collect, and why</h2>
   <ul>
-    <li>The meeting server <strong>relays the connection signalling</strong> that lets participants&rsquo; browsers find each other, and relays <strong>in-meeting chat messages and shared files</strong> to the other participants while the meeting is running.</li>
-    <li>Chat history is held only in the meeting room&rsquo;s memory on the server. <strong>When the meeting ends, it is gone</strong> — we do not keep a copy.</li>
-    <li>Meeting <strong>audio and video travel directly between participants&rsquo; devices</strong> (peer-to-peer). They are not routed through, recorded or stored on our servers. If the operator has configured a TURN relay for difficult networks, media passes through that relay to get through — it is still not stored.</li>
-    <li>The host and other participants can see the name you join with and anything you choose to share — your camera, microphone, screen, chat messages and files. Only share what you are happy for the room to see.</li>
+    <li><strong>Account details</strong> — when a church creates an account, we keep the church&rsquo;s name and the name and email address of the people on the team, so they can sign in and work together. Passwords are stored in protected form; we cannot read them.</li>
+    <li><strong>Your church&rsquo;s content</strong> — the songs, service plans, media library and settings your church works with, so the Presenter can do its job.</li>
+    <li><strong>Meeting activity</strong> — only what is needed to run a meeting while it is happening.</li>
   </ul>
 
-  <h2>Recordings</h2>
-  <p>Meeting recording in SCRINUS happens <strong>locally, on the device of the person who presses record</strong>, and the recording file is kept on that device. Recordings are never sent to our servers.</p>
+  <h2>Where it lives</h2>
+  <p>With a church account, account details and your church&rsquo;s content are stored securely on our servers and kept in step across your church&rsquo;s computers. If you instead choose <strong>&ldquo;Continue on this device only&rdquo;</strong>, no account is created and everything stays in your browser on that one device — nothing is sent to us.</p>
+  <p>We use trusted service providers to host the service and to help run some of its features. We protect accounts with secure sign-in and access checks, so one church cannot open another church&rsquo;s account.</p>
 
-  <h2>AI features</h2>
-  <p>Sermon transcription and scripture detection are optional features the operator switches on:</p>
+  <h2>Meetings and recordings</h2>
+  <p>Meeting audio and video go <strong>directly between participants</strong>; they do not pass through or get stored on our servers. Chat is held only while the meeting runs and is <strong>not kept after the meeting ends</strong>. Files shared in a meeting pass through the server so the other participants can receive them. Recordings are made and kept <strong>on the device of the person who recorded</strong> — never on our servers. If you pair a phone to send photos or files to the console, they pass through the server to reach it.</p>
+
+  <h2>Optional features</h2>
+  <p>Some optional features — such as turning sermon audio, or a photo of handwritten notes, into text — use trusted service providers that help us run those features. They only run when your church&rsquo;s admin has switched them on, and nothing is sent to a provider until then.</p>
+
+  <h2>Platform administration</h2>
+  <p>Brandavox Ltd administers the SCRINUS platform (the Super Admin — there is only one, and no church account can give itself that role). To run, support and secure the service, the platform administration can see account-level details — church name, account email, team size, plan (Free or Premium) and whether an account is active or suspended — and can set a plan or suspend an account that breaks the <a href="/terms.html">Terms of Use</a>. We do not use your church&rsquo;s content for advertising.</p>
+
+  <h2>Sharing and selling</h2>
+  <p><strong>We do not sell personal data.</strong> We do not share your church&rsquo;s content with advertisers or data brokers, and SCRINUS runs no advertising or tracking. The only sharing is what this policy describes: the providers that help run the service, and the participants in your meetings.</p>
+
+  <h2>Keeping and deleting data</h2>
+  <p>We keep account details and synced content while the account is active. There is no delete button in the app yet: the account owner can email us (below) to have the account and its stored data deleted. Content stored only on your own device is removed by clearing the browser&rsquo;s site data.</p>
+
+  <h2>Your church&rsquo;s choices</h2>
   <ul>
-    <li><strong>Groq transcription:</strong> if the operator enables it and supplies their own Groq API key, short snippets of sermon audio are sent from the operator&rsquo;s browser to Groq for transcription, under <strong>Groq&rsquo;s own privacy policy</strong>. The key itself stays in the operator&rsquo;s browser.</li>
-    <li><strong>Browser speech recognition:</strong> if the operator instead uses the browser&rsquo;s built-in speech recognition, that processing is provided by the browser vendor under the vendor&rsquo;s policy.</li>
-    <li><strong>Other AI providers:</strong> if the operator connects another provider with their own key (for example Google Gemini), the requests that feature needs go to that provider under its policy.</li>
+    <li>Your admins can <strong>see and correct</strong> account and team details inside the app.</li>
+    <li>You can <strong>export a backup</strong> of your library and settings from inside the app, any time.</li>
+    <li>You can <strong>sign out</strong> on any device, or use a device without an account so everything stays on it.</li>
+    <li>You can ask us to <strong>delete the account</strong> and its stored data, as described above.</li>
   </ul>
 
-  <h2>Cookies and tracking</h2>
-  <p>This website sets <strong>no advertising or tracking cookies</strong> and runs no third-party analytics. The product does use your browser&rsquo;s local storage on your own device to remember settings and preferences — our <a href="/cookies.html">Cookie &amp; Local Storage Policy</a> explains exactly what and how to clear it.</p>
+  <h2>Data your church adds about other people</h2>
+  <p>Churches put their own information into SCRINUS — member names in plans, prayer requests, announcements and photos. That information belongs to your church and your church is responsible for it: only add what you are entitled to hold, and take particular care with information about children.</p>
 
-  <h2>Sharing and selling data</h2>
-  <p><strong>We do not sell personal data.</strong> We do not share your library, plans, recordings or meeting content with advertisers or data brokers. The only transfers are the ones described above: the meeting relay while a meeting runs, and the AI provider an operator deliberately connects with their own key.</p>
-
-  <h2>Keeping your device safe</h2>
-  <p>Because your SCRINUS data lives in your browser on your device, its safety is the safety of that device and browser profile. Use a device password, keep the browser up to date, and be thoughtful about who else uses the same browser profile on a shared church computer.</p>
-
-  <h2>Changes to this policy</h2>
-  <p>If the product changes in a way that affects this policy, we will update this page and move the date at the top. The version published here is the version that applies.</p>
-
-  <h2>Questions</h2>
-  <p>SCRINUS is built in the open. For privacy questions, open an issue in the public repository at <a href="https://github.com/InvestorAi/scrinus">github.com/InvestorAi/scrinus</a> — and please don&rsquo;t post private information (keys, recordings, personal details) in a public issue.</p>
+  <h2>Changes and contact</h2>
+  <p>If this policy changes, we will update this page and move the date at the top. For privacy questions or a deletion request, email <a href="mailto:godswilltechnologies49@gmail.com">godswilltechnologies49@gmail.com</a>.</p>
 
   <p class="seealso">See also: <a href="/terms.html">Terms of Use</a> &middot; <a href="/cookies.html">Cookie &amp; Local Storage Policy</a> &middot; <a href="/">Back to the SCRINUS home page</a></p>
 </main>
