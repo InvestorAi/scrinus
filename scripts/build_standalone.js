@@ -116,6 +116,18 @@ for (const page of legalPages) {
   fs.writeFileSync(path.join(distDir, page), html, 'utf8');
 }
 
+// ScrinusMeet front door (web/meet.html): the standalone meeting page —
+// start or join a meeting without opening the Presenter. Copied to the
+// root and dist/ like the legal pages; the public site also routes /meet
+// to it (see vercel.json), and the broadcast server serves it at /meet.
+const meetPath = path.join(rootDir, 'web', 'meet.html');
+if (!fs.existsSync(meetPath)) {
+  throw new Error('web/meet.html is missing — the landing page links to the Meet door.');
+}
+const meetHtml = fs.readFileSync(meetPath, 'utf8');
+fs.writeFileSync(path.join(rootDir, 'meet.html'), meetHtml, 'utf8');
+fs.writeFileSync(path.join(distDir, 'meet.html'), meetHtml, 'utf8');
+
 // Public site files at the root (robots, sitemap and the plain site
 // description): mirror them into dist/ so every host serves the same set.
 for (const file of ['robots.txt', 'sitemap.xml', 'llms.txt']) {

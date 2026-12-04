@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="theme-color" content="#08070f" />
+<title>ScrinusMeet — SCRINUS Meetings</title>
+<link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
+<meta name="description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
+<link rel="canonical" href="https://scrinus.vercel.app/meet.html" />
+<link rel="apple-touch-icon" href="/assets/scrinus-app-icon.png" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Scrinus" />
+<meta property="og:title" content="ScrinusMeet — SCRINUS Meetings" />
+<meta property="og:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
+<meta property="og:url" content="https://scrinus.vercel.app/meet.html" />
+<meta property="og:image" content="https://scrinus.vercel.app/assets/scrinus-lockup-white.png" />
+<meta property="og:image:width" content="1529" />
+<meta property="og:image:height" content="448" />
+<meta property="og:image:alt" content="Scrinus logo" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content="ScrinusMeet — SCRINUS Meetings" />
+<meta name="twitter:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
+<meta name="twitter:image" content="https://scrinus.vercel.app/assets/scrinus-lockup-white.png" />
+<meta name="twitter:image:alt" content="Scrinus logo" />
+<style>
+  :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:22px 16px 44px; }
+  .wrap { max-width:1060px; margin:0 auto; }
+  .brand { display:flex; align-items:center; gap:12px; margin-bottom:8px; }
+  .brand-mark { width:42px; height:42px; flex:none; border-radius:11px; display:block; }
+  .brand h1 { font-size:21px; letter-spacing:.02em; }
+  .brand .tagline { color:var(--muted); font-size:12.5px; letter-spacing:.14em; text-transform:uppercase; margin-top:2px; }
+  .brand nav { margin-left:auto; display:flex; gap:8px; flex-wrap:wrap; }
+  .brand nav a { color:var(--text); text-decoration:none; font-size:13.5px; font-weight:600; background:#1c1832; border:1px solid var(--line); border-radius:999px; padding:8px 14px; }
+  .brand nav a:hover { border-color:rgba(56,189,248,.55); }
+  .lede { color:var(--muted); font-size:15px; line-height:1.6; max-width:640px; margin:10px 0 22px; }
+  .lede strong { color:var(--text); }
+  .doors { display:grid; grid-template-columns:1fr 1fr; gap:16px; align-items:start; }
+  @media (max-width:760px) { .doors { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  .card h2 { font-size:18px; margin-bottom:6px; }
+  .card .hint { color:var(--muted); font-size:13.5px; line-height:1.55; margin-bottom:16px; }
+  label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
+  .door-form input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; font-family:inherit; margin-bottom:14px; }
+  .door-form input.code { letter-spacing:.18em; text-transform:uppercase; font-weight:600; }
+  .check { display:flex; gap:10px; align-items:flex-start; margin:2px 0 16px; cursor:pointer; }
+  .check input { width:19px; height:19px; margin-top:1px; accent-color:var(--accent); flex:none; }
+  .check span { font-size:14px; line-height:1.45; color:var(--text); text-transform:none; letter-spacing:0; }
+  .check small { display:block; color:var(--muted); font-size:12.5px; margin-top:2px; }
+  button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; width:100%; display:inline-block; text-align:center; text-decoration:none; }
+  .btn-ghost { background:#1c1832; color:var(--text); border:1px solid var(--line); }
+  button:disabled { opacity:.45; cursor:default; }
+  .status { font-size:13.5px; line-height:1.55; color:var(--muted); margin-top:12px; min-height:1.2em; }
+  .status .ok { color:var(--ok); } .status .warn { color:var(--warn); } .status .err { color:var(--err); }
+  .hidden { display:none !important; }
+  .code-chip { display:inline-block; background:#1c1832; border:1px dashed #453a75; color:#cdbffa; border-radius:8px; padding:4px 12px; font-family:ui-monospace,monospace; font-size:19px; letter-spacing:.16em; }
+  .room-line { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  .link-row { display:flex; gap:8px; margin-bottom:14px; }
+  .link-row input { flex:1; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:11px 12px; font-size:13.5px; font-family:ui-monospace,monospace; min-width:0; }
+  .link-row button { flex:none; padding:11px 15px; font-size:14px; }
+  .host-note { color:var(--muted); font-size:13px; line-height:1.55; margin-top:12px; }
+  footer { margin-top:30px; color:var(--muted); font-size:13px; line-height:1.7; }
+  footer a { color:#cdbffa; text-decoration:none; }
+  footer a:hover { text-decoration:underline; }
+  /* glow-form-system (2026-12-04) — same design language as the console
+     and the meeting room: dark-glass fields, neon focus ring (sky edge +
+     violet halo), glowing primary buttons, visible keyboard focus. */
+  .door-form input[type="text"], .link-row input { transition:border-color .15s ease, box-shadow .15s ease; }
+  .door-form input:focus, .link-row input:focus { outline:none; border-color:#38bdf8; box-shadow:0 0 0 1px rgba(56,189,248,.7), 0 0 0 4px rgba(139,92,246,.22), 0 0 18px rgba(99,102,241,.4); }
+  .btn-primary { box-shadow:0 8px 26px -8px rgba(139,92,246,.85), 0 0 18px -2px rgba(99,102,241,.5); }
+  .btn-primary:hover { filter:brightness(1.1); }
+  .btn-ghost:hover { border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(99,102,241,.3); }
+  button:focus-visible, a:focus-visible, .check input:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <img class="brand-mark" src="/assets/scrinus-app-icon.png" alt="" aria-hidden="true" />
+    <div>
+      <h1>ScrinusMeet</h1>
+      <p class="tagline">Present &bull; Meet &bull; Worship</p>
+    </div>
+    <nav>
+      <a href="/">SCRINUS home</a>
+      <a href="/app.html">Open the Presenter</a>
+    </nav>
+  </div>
+
+  <p class="lede"><strong>ScrinusMeet is a meeting room that stands on its own.</strong> Start a meeting here, or join one with a code — no downloads, and guests need no account. You do not need the Presenter console to meet: this page is the front door, and the room itself is one click inside.</p>
+
+  <div class="doors">
+    <!-- START A MEETING -->
+    <section class="card" aria-labelledby="startHead">
+      <h2 id="startHead">Start a meeting</h2>
+      <p class="hint">Open a room and share the link or the code. The room stays open for two hours, or until the last person leaves.</p>
+      <form class="door-form" id="startForm" autocomplete="off">
+        <label for="mtTitle">Meeting name</label>
+        <input type="text" id="mtTitle" maxlength="80" placeholder="e.g. Midweek Fellowship" />
+        <label class="check" for="mtLobby">
+          <input type="checkbox" id="mtLobby" checked />
+          <span>Waiting room<small>Guests wait in the lobby until you admit them — nobody walks in unannounced.</small></span>
+        </label>
+        <button class="btn-primary" id="startBtn" type="submit">Start meeting</button>
+        <p class="status" id="startStatus" role="status"></p>
+      </form>
+      <div id="roomBox" class="hidden">
+        <div class="room-line">
+          <span class="code-chip" id="roomCode"></span>
+          <span class="status" style="margin-top:0"><span class="ok">Your meeting is open.</span></span>
+        </div>
+        <label for="guestLink">Link for your guests</label>
+        <div class="link-row">
+          <input type="text" id="guestLink" readonly />
+          <button class="btn-ghost" id="copyLink" type="button">Copy link</button>
+        </div>
+        <a class="btn-primary" id="enterRoom" href="#">Enter the meeting</a>
+        <p class="host-note">You are the host: the <strong>Enter the meeting</strong> button carries your host key, so keep this page to yourself. Share the plain link or the code above with your guests — with the waiting room on, you admit each of them from inside the room.</p>
+      </div>
+    </section>
+
+    <!-- JOIN A MEETING -->
+    <section class="card" aria-labelledby="joinHead">
+      <h2 id="joinHead">Join a meeting</h2>
+      <p class="hint">Type the meeting code your host shared with you — or paste the whole meeting link; the code is inside it. If you were sent a QR code, just scan it.</p>
+      <form class="door-form" id="joinForm" autocomplete="off">
+        <label for="joinCode">Meeting code or link</label>
+        <input type="text" class="code" id="joinCode" maxlength="120" placeholder="e.g. ERW7NR" />
+        <button class="btn-primary" id="joinBtn" type="submit">Join meeting</button>
+        <p class="status" id="joinStatus" role="status"></p>
+      </form>
+      <p class="host-note">Joining asks only for your name. If the host has a waiting room, you will wait in the lobby until they admit you — that pause is the host keeping the room safe, not a fault.</p>
+    </section>
+  </div>
+
+  <footer>
+    <p>SCRINUS — A Brandavox Ltd product. Meetings also live inside the <a href="/app.html">Presenter</a> for churches running a service; this page is the same meeting room, reached directly. <a href="/privacy.html">Privacy</a> &middot; <a href="/terms.html">Terms</a></p>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    'use strict';
+
+    // Where the meeting house lives. The Presenter keeps an operator
+    // setting for this (the same key, read the same way) — a church that
+    // runs its own meeting house finds this page already pointing at it.
+    // On the public SCRINUS site the meeting house has one known address;
+    // anywhere else, this page was served by a meeting house itself, so
+    // the same address it came from is the right one.
+    function meetingsBase() {
+      var stored = '';
+      try {
+        stored = (localStorage.getItem('scrinus.meetings.publicUrl') ||
+          localStorage.getItem('keryx.meetings.publicUrl') || '').trim();
+      } catch (e) { /* storage unavailable */ }
+      if (stored) return stored.replace(/\/+$/, '');
+      var host = location.hostname || '';
+      if (host === 'scrinus.vercel.app' || /\.vercel\.app$/.test(host)) {
+        return 'https://scrinus.onrender.com';
+      }
+      return location.origin;
+    }
+    var BASE = meetingsBase();
+
+    function $(id) { return document.getElementById(id); }
+
+    function extractCode(value) {
+      var v = (value || '').trim();
+      var m = v.match(/\/meeting\/([A-Za-z0-9]{4,10})/i);
+      if (m) return m[1].toUpperCase();
+      return v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10);
+    }
+
+    /* ---- Join ---- */
+    var joinForm = $('joinForm'), joinCode = $('joinCode'), joinStatus = $('joinStatus');
+    try {
+      var pre = new URLSearchParams(location.search).get('code') ||
+        new URLSearchParams(location.search).get('join');
+      if (pre) joinCode.value = extractCode(pre);
+    } catch (e) { /* no prefill */ }
+    joinForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var code = extractCode(joinCode.value);
+      if (code.length < 4) {
+        joinStatus.innerHTML = '<span class="err">Please enter the meeting code from your host.</span>';
+        joinCode.focus();
+        return;
+      }
+      joinStatus.textContent = 'Taking you to the meeting…';
+      window.location.href = BASE + '/meeting/' + encodeURIComponent(code);
+    });
+
+    /* ---- Start ---- */
+    var startForm = $('startForm'), startBtn = $('startBtn'), startStatus = $('startStatus');
+    var roomBox = $('roomBox');
+
+    function createRoom(name, lobby, attempt) {
+      // The meeting house rests when nobody has visited for a while; the
+      // first call can take a little while to wake it. Give it room, say
+      // so plainly, and try once more before giving up.
+      var ctrl = ('AbortController' in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 100000) : null;
+      var wakeNote = setTimeout(function () {
+        startStatus.innerHTML = '<span class="warn">The meeting house is waking up — the first visit can take a little while. Hold on…</span>';
+      }, 6000);
+      return fetch(BASE + '/api/v1/meetings/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: name, lobby: lobby }),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (res) {
+        clearTimeout(wakeNote); if (timer) clearTimeout(timer);
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error(data.message || 'create_failed');
+          return data;
+        });
+      }).catch(function (err) {
+        clearTimeout(wakeNote); if (timer) clearTimeout(timer);
+        if (attempt < 2) {
+          startStatus.innerHTML = '<span class="warn">Still waking the meeting house — trying once more…</span>';
+          return new Promise(function (resolve) { setTimeout(resolve, 3000); })
+            .then(function () { return createRoom(name, lobby, attempt + 1); });
+        }
+        throw err;
+      });
+    }
+
+    startForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var name = ($('mtTitle').value || '').trim() || 'ScrinusMeet Meeting';
+      var lobby = $('mtLobby').checked;
+      startBtn.disabled = true;
+      startStatus.textContent = 'Opening your meeting room…';
+      createRoom(name, lobby, 1).then(function (room) {
+        var guest = BASE + (room.meeting_path || ('/meeting/' + room.code));
+        $('roomCode').textContent = room.code;
+        $('guestLink').value = guest;
+        $('enterRoom').href = guest + '#h=' + encodeURIComponent(room.host_token);
+        roomBox.classList.remove('hidden');
+        startForm.classList.add('hidden');
+        startStatus.innerHTML = '<span class="ok">Your meeting is open.</span> Share the link or the code, then enter the room to admit your guests.';
+        roomBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }).catch(function () {
+        startBtn.disabled = false;
+        startStatus.innerHTML = '<span class="err">The meeting house did not answer. Check your connection and try again in a moment.</span>';
+      });
+    });
+
+    $('copyLink').addEventListener('click', function () {
+      var input = $('guestLink');
+      input.select();
+      function done() { $('copyLink').textContent = 'Copied'; setTimeout(function () { $('copyLink').textContent = 'Copy link'; }, 2000); }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(input.value).then(done, function () { document.execCommand('copy'); done(); });
+      } else {
+        document.execCommand('copy'); done();
+      }
+    });
+  })();
+</script>
+</body>
+</html>

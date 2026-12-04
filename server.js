@@ -1396,6 +1396,23 @@ function handleRequest(req, res) {
     return;
   }
 
+  // ScrinusMeet front door: /meet serves the standalone meeting page —
+  // start a meeting or join one by code, without opening the Presenter.
+  // Served like the admin/meeting pages, straight from web/. (On the
+  // public website the same page is published as /meet.html.)
+  if (pathname === '/meet' && req.method === 'GET') {
+    fs.readFile(path.join(__dirname, 'web', 'meet.html'), 'utf8', (err, html) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Meet page is not available in this installation.');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(html);
+    });
+    return;
+  }
+
   // Meetings participant page: /meeting/<CODE> serves the meeting web app
   // with the room code baked in (participants arrive here by scanning the
   // QR code or opening the link the console displays).

@@ -153,7 +153,12 @@ try {
   const home = await get('/');
   check('GET / serves the app', home.status === 200 && home.body.includes('SCRINUS'));
   const landing = await get('/index.html');
-  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Go to Presenter') && landing.body.includes('Go to Meeting') && landing.body.includes('https://scrinus.onrender.com/meeting/') && landing.body.includes('/assets/scrinus-lockup-white.png') && landing.body.includes('/assets/scrinus-app-icon.png') && !landing.body.includes('F5C451'));
+  check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Go to Presenter') && landing.body.includes('Go to Meeting') && landing.body.includes('href="/meet"') && landing.body.includes('/assets/scrinus-lockup-white.png') && landing.body.includes('/assets/scrinus-app-icon.png') && !landing.body.includes('F5C451'));
+  // Standalone ScrinusMeet door (owner direction, 2026-12-04): meetings
+  // get their own front door at /meet — start or join without the
+  // Presenter — and the landing must no longer present the console as
+  // the only way to host.
+  check('landing carries no console-only hosting copy and no retired join panel', !landing.body.includes('joinPanel') && !landing.body.includes('Meetings are created and run from the Presenter console'));
   const appPage = await get('/app.html');
   check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine') && appPage.body.includes('/assets/scrinus-lockup-white.png') && appPage.body.includes('/assets/scrinus-app-icon.png') && !appPage.body.includes('F5C451'));
   check('landing footer links to the legal pages and carries the Brandavox line', landing.body.includes('/privacy.html') && landing.body.includes('/terms.html') && landing.body.includes('/cookies.html') && landing.body.includes('&copy; 2026 SCRINUS — A Brandavox Ltd product.') && !landing.body.includes('media@scrinus.org') && !landing.body.includes('InvestorAi/scrinus'));
@@ -168,10 +173,15 @@ try {
   check('terms page carries the roles, recording-consent and as-is terms', termsPage.body.includes('Last updated: 4 December 2026') && termsPage.body.includes('consent of the people being recorded') && termsPage.body.includes('Admin (Owner)') && termsPage.body.includes('Super Admin') && !termsPage.body.includes('governing law') && !termsPage.body.includes('Governing law'));
   const cookiesPage = await get('/cookies.html');
   check('cookies page states the no-cookies position', cookiesPage.body.includes('Last updated: 4 December 2026') && cookiesPage.body.includes('SCRINUS sets no cookies'));
+  const meetPage = await get('/meet.html');
+  check('GET /meet.html serves the standalone ScrinusMeet door', meetPage.status === 200 && meetPage.body.includes('<title>ScrinusMeet — SCRINUS Meetings</title>') && meetPage.body.includes('Start a meeting') && meetPage.body.includes('Join a meeting') && meetPage.body.includes('/assets/scrinus-app-icon.png') && !meetPage.body.includes('F5C451'), `got ${meetPage.status}`);
+  const meetDoor = await get('/meet');
+  check('GET /meet serves the same ScrinusMeet door (broadcast server route)', meetDoor.status === 200 && meetDoor.body.includes('<title>ScrinusMeet — SCRINUS Meetings</title>') && meetDoor.body.includes('/api/v1/meetings/create'), `got ${meetDoor.status}`);
+  check('meet door creates on the same meetings API the console uses', meetPage.body.includes('/api/v1/meetings/create') && meetPage.body.includes('scrinus.meetings.publicUrl') && meetPage.body.includes('https://scrinus.onrender.com'));
   // Owner's security rule (2026-12-04): public pages name NO vendors or
   // technologies — no stack details, no attack-surface map.
   const stackNames = ['Groq', 'OCR', 'Neon', 'Render', 'Vercel', 'Postgres', 'scrypt', 'WebRTC', 'STUN', 'TURN', 'Whisper', 'github.com'];
-  check('public pages name no vendors, technologies or GitHub', [landing, privacyPage, termsPage, cookiesPage].every((p) => stackNames.every((s) => !p.body.includes(s))));
+  check('public pages name no vendors, technologies or GitHub', [landing, privacyPage, termsPage, cookiesPage, meetPage].every((p) => stackNames.every((s) => !p.body.includes(s))));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
 
   // ---- Production pass (Phases 1-7): no demo content ships, the Admin
@@ -238,7 +248,7 @@ try {
   check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
   check('styles carry the neon form system (gate + console field families)', stylesBody.includes('--neon-gradient') && stylesBody.includes('--neon-ring') && stylesBody.includes('.account-gate-form[hidden]'));
   check('bundle calls no phantom live-store/drawer methods (blackout/clear/overlay/cut/drawer regressions)', !jsBody.includes('.setBlackout(') && !jsBody.includes('.setClear(') && !jsBody.includes('.setOverlay(') && !jsBody.includes('.sendPreviewToLive(') && !jsBody.includes('.attachDrawerEvents('));
-  check('landing join box carries the neon form treatment', landing.body.includes('glow-form-system') && landing.body.includes('.join-form input:focus'));
+  check('meet door carries the neon form treatment (the join box moved there)', meetPage.body.includes('glow-form-system') && meetPage.body.includes('.door-form input:focus'));
 
   check('GET /styles.css', (await get('/styles.css')).status === 200);
   for (const asset of ['scrinus-lockup-white.png', 'scrinus-lockup-transparent.png', 'scrinus-mark-transparent.png', 'scrinus-app-icon.png']) {

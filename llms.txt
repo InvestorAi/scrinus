@@ -17,6 +17,7 @@ Contact: godswilltechnologies49@gmail.com
 ## Pages
 
 - Home: https://scrinus.vercel.app/
+- ScrinusMeet (start or join a meeting, no Presenter needed): https://scrinus.vercel.app/meet.html
 - Privacy Policy: https://scrinus.vercel.app/privacy.html
 - Terms of Use: https://scrinus.vercel.app/terms.html
 - Cookie and Local Storage Policy: https://scrinus.vercel.app/cookies.html
