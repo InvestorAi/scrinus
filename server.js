@@ -9,6 +9,11 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
+// Hosted accounts (churches, team memberships, cloud sync, platform admin).
+// Optional infrastructure: fully inert when DATABASE_URL is not set. See
+// server/accounts.js for the design notes.
+const { initAccounts, handleAccountsApi, accountsStatus } = require('./server/accounts');
+
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
 
@@ -431,7 +436,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
         service: 'scrinus',
         api: 'v1',
         console_connected: apiConsoles.size > 0,
-        pending_requests: apiPending.size
+        pending_requests: apiPending.size,
+        accounts: accountsStatus()
       });
     }
 
@@ -1079,6 +1085,16 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return await apiRelayRoute(res, 'ai.transcript', {});
     }
 
+    // --- Hosted accounts + platform admin (server/accounts.js) ---
+    if (pathname.startsWith('/api/v1/accounts') || pathname.startsWith('/api/v1/admin')) {
+      const handled = await handleAccountsApi(req, res, pathname, parsedUrl, {
+        json: apiJson,
+        readBody: apiReadBody,
+        readBodyLarge: apiReadBodyLarge
+      });
+      if (handled) return;
+    }
+
     return apiJson(res, 404, { ok: false, error: 'unknown_api_route' });
   } catch (err) {
     return apiJson(res, 500, { ok: false, error: err.message || 'api_error' });
@@ -1138,6 +1154,23 @@ function handleRequest(req, res) {
   // Control API (v1) — handled before any file logic.
   if (pathname.startsWith('/api/')) {
     handleApi(req, res, pathname, parsedUrl);
+    return;
+  }
+
+  // Platform Super Admin console: /admin serves the platform owner's page
+  // (Godswill only — it signs in with the platform admin account and talks
+  // to /api/v1/admin/*). Served like the pair/meeting pages, straight from
+  // web/, so it exists on the API server where those routes live.
+  if (pathname === '/admin' && req.method === 'GET') {
+    fs.readFile(path.join(__dirname, 'web', 'admin.html'), 'utf8', (err, html) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Platform admin console is not available in this installation.');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(html);
+    });
     return;
   }
 
@@ -1302,5 +1335,11 @@ function startServer(port) {
     console.log('  Ready for Sanctuary LED walls, Stage displays, and Remotes.');
   });
 }
+
+// Accounts initialise in the background: the HTTP server must come up (and
+// keep serving meetings/static files) even if the database is slow or down.
+initAccounts().catch((err) => {
+  console.error('[SCRINUS Accounts] init failed:', err.message);
+});
 
 startServer(DEFAULT_PORT);

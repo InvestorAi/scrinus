@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Platform Super Admin — SCRINUS</title>
+<link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
+<style>
+  :root{
+    --bg:#080710; --panel:#12101f; --panel2:#17142b; --line:rgba(167,139,250,.18);
+    --text:#f1f0fb; --muted:#a49fc4; --brand:#8b5cf6; --brand2:#6366f1;
+    --ok:#34d399; --warn:#f87171; --gold:#f5c451;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;}
+  header{display:flex;align-items:center;gap:14px;padding:18px 26px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header img{width:40px;height:40px;border-radius:10px}
+  header .titles strong{display:block;font-family:'Plus Jakarta Sans',system-ui,sans-serif;letter-spacing:.14em}
+  header .titles span{color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase}
+  header .spacer{flex:1}
+  main{max-width:1060px;margin:0 auto;padding:28px 20px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px;margin-bottom:20px}
+  h1{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:22px;margin:0 0 6px}
+  h2{font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:16px;margin:0 0 14px}
+  p.note{color:var(--muted);font-size:13px;line-height:1.55;margin:0 0 14px}
+  label{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px}
+  input{width:100%;padding:11px 13px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:14px}
+  button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:9px 16px;border-radius:9px;font-size:13px;font-weight:600}
+  button.primary{background:linear-gradient(120deg,var(--brand2),var(--brand));border:none;color:#fff}
+  button.danger{color:var(--warn)}
+  button:disabled{opacity:.5;cursor:wait}
+  .error{color:var(--warn);font-size:13px;min-height:18px;margin-top:10px}
+  .stats{display:flex;gap:14px;flex-wrap:wrap}
+  .stat{flex:1;min-width:150px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .stat strong{display:block;font-size:26px;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+  .stat span{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.07em}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.07em}
+  .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.04em}
+  .pill.free{background:rgba(164,159,196,.16);color:var(--muted)}
+  .pill.premium{background:rgba(245,196,81,.16);color:var(--gold)}
+  .pill.active{background:rgba(52,211,153,.14);color:var(--ok)}
+  .pill.suspended{background:rgba(248,113,113,.14);color:var(--warn)}
+  td .row-actions{display:flex;gap:8px;flex-wrap:wrap}
+  td .row-actions button{padding:6px 11px;font-size:12px}
+  .hidden{display:none!important}
+  .who{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <img src="/assets/scrinus-app-icon.png" alt="SCRINUS" />
+  <div class="titles">
+    <strong>SCRINUS</strong>
+    <span>Platform Super Admin</span>
+  </div>
+  <div class="spacer"></div>
+  <span class="who" id="who"></span>
+  <button id="signout" class="hidden" type="button">Sign out</button>
+</header>
+
+<main>
+  <!-- Sign-in -->
+  <section class="card" id="signin-card">
+    <h1>Platform owner sign-in</h1>
+    <p class="note">This console is for the SCRINUS platform owner only. Church teams sign in inside the app, never here. Password resets are handled by the platform owner — there is no email reset flow yet.</p>
+    <form id="signin-form">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required />
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <div style="margin-top:18px"><button class="primary" type="submit" id="signin-btn">Sign in</button></div>
+      <div class="error" id="signin-error"></div>
+    </form>
+  </section>
+
+  <!-- Console -->
+  <section id="console" class="hidden">
+    <div class="card">
+      <h2>Platform at a glance</h2>
+      <div class="stats">
+        <div class="stat"><strong id="stat-accounts">–</strong><span>Church accounts</span></div>
+        <div class="stat"><strong id="stat-users">–</strong><span>Registered users</span></div>
+        <div class="stat"><strong id="stat-premium">–</strong><span>Premium accounts</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Church accounts</h2>
+      <p class="note">Premium is a plan flag set here by hand — SCRINUS does not take payments yet. Suspending an account blocks its cloud sync and team changes immediately; the church's on-device data is untouched.</p>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr><th>Church</th><th>Owner</th><th>Members</th><th>Plan</th><th>Status</th><th>Joined</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="accounts-body">
+            <tr><td colspan="7" class="who">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="error" id="console-error"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var TOKEN_KEY = 'scrinus.platformAdmin.token';
+  var token = '';
+  try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  async function api(path, options) {
+    options = options || {};
+    var headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+    if (token) headers.Authorization = 'Bearer ' + token;
+    var res = await fetch(path, Object.assign({}, options, { headers: headers }));
+    var data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      var err = new Error(data.message || data.error || ('HTTP ' + res.status));
+      err.code = data.error || res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  function showConsole(email) {
+    el('signin-card').classList.add('hidden');
+    el('console').classList.remove('hidden');
+    el('signout').classList.remove('hidden');
+    el('who').textContent = email || '';
+    refresh();
+  }
+
+  function showSignin() {
+    el('console').classList.add('hidden');
+    el('signin-card').classList.remove('hidden');
+    el('signout').classList.add('hidden');
+    el('who').textContent = '';
+  }
+
+  async function refresh() {
+    try {
+      var stats = await api('/api/v1/admin/stats');
+      el('stat-accounts').textContent = stats.accounts;
+      el('stat-users').textContent = stats.users;
+      el('stat-premium').textContent = stats.premiumAccounts;
+      var list = await api('/api/v1/admin/accounts');
+      var body = el('accounts-body');
+      if (!list.accounts.length) {
+        body.innerHTML = '<tr><td colspan="7" class="who">No church accounts yet. The first church to create an account in the app will appear here.</td></tr>';
+        return;
+      }
+      body.innerHTML = list.accounts.map(function (a) {
+        var joined = a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '';
+        var planBtn = a.plan === 'premium'
+          ? '<button type="button" data-act="plan" data-plan="free" data-id="' + a.id + '">Set Free</button>'
+          : '<button type="button" data-act="plan" data-plan="premium" data-id="' + a.id + '">Set Premium</button>';
+        var statusBtn = a.status === 'suspended'
+          ? '<button type="button" data-act="status" data-status="active" data-id="' + a.id + '">Reactivate</button>'
+          : '<button type="button" class="danger" data-act="status" data-status="suspended" data-id="' + a.id + '">Suspend</button>';
+        return '<tr>' +
+          '<td><strong>' + esc(a.name) + '</strong></td>' +
+          '<td>' + esc(a.ownerEmail || a.email || '') + '</td>' +
+          '<td>' + esc(a.memberCount) + '</td>' +
+          '<td><span class="pill ' + a.plan + '">' + a.plan.toUpperCase() + '</span></td>' +
+          '<td><span class="pill ' + a.status + '">' + a.status.toUpperCase() + '</span></td>' +
+          '<td>' + esc(joined) + '</td>' +
+          '<td><div class="row-actions">' + planBtn + statusBtn + '</div></td>' +
+          '</tr>';
+      }).join('');
+      body.querySelectorAll('button[data-act]').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+          btn.disabled = true;
+          el('console-error').textContent = '';
+          try {
+            var patch = btn.dataset.act === 'plan' ? { plan: btn.dataset.plan } : { status: btn.dataset.status };
+            await api('/api/v1/admin/accounts/' + btn.dataset.id, { method: 'PATCH', body: JSON.stringify(patch) });
+            refresh();
+          } catch (e) {
+            el('console-error').textContent = 'That change failed: ' + e.message;
+            btn.disabled = false;
+          }
+        });
+      });
+    } catch (e) {
+      if (e.code === 401 || e.code === 'authentication_required' || e.code === 'platform_admin_required') {
+        try { localStorage.removeItem(TOKEN_KEY); } catch (err) {}
+        token = '';
+        showSignin();
+        el('signin-error').textContent = 'That sign-in is not a platform admin session. Sign in with the platform owner account.';
+      } else {
+        el('console-error').textContent = 'Could not load the platform data: ' + e.message;
+      }
+    }
+  }
+
+  el('signin-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    el('signin-error').textContent = '';
+    var btn = el('signin-btn');
+    btn.disabled = true;
+    try {
+      var res = await fetch('/api/v1/accounts/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: el('email').value.trim(), password: el('password').value })
+      });
+      var data = await res.json().catch(function () { return {}; });
+      if (!res.ok) throw new Error(data.error === 'accounts_not_configured' ? 'Hosted accounts are not configured on this server yet.' : 'Invalid email or password.');
+      if (!data.user || !data.user.isPlatformAdmin) throw new Error('That account is a church account, not the platform owner account.');
+      token = data.session.token;
+      try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+      showConsole(data.user.email);
+    } catch (e) {
+      el('signin-error').textContent = e.message;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  el('signout').addEventListener('click', async function () {
+    try { await api('/api/v1/accounts/logout', { method: 'POST', body: '{}' }); } catch (e) {}
+    token = '';
+    try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    showSignin();
+  });
+
+  // Restore an existing platform session on load.
+  if (token) {
+    api('/api/v1/accounts/me').then(function (me) {
+      if (me.user && me.user.isPlatformAdmin) showConsole(me.user.email);
+      else { token = ''; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+    }).catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>

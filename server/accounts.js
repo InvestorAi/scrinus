@@ -1,0 +1,610 @@
+/**
+ * SCRINUS Accounts — hosted church accounts, team memberships and cloud sync.
+ *
+ * Added 2026-12-04 (accounts phase). Everything in this module is OPTIONAL
+ * infrastructure: when DATABASE_URL is not set on the server, the accounts
+ * API answers every route with 503 { error: 'accounts_not_configured' } and
+ * the rest of the server (meetings, phone companion, control API, static
+ * hosting) works exactly as before. When DATABASE_URL is set, migrations
+ * run idempotently at boot and the routes below go live.
+ *
+ * Design notes:
+ * - The ONLY new server dependency is `pg`, and it is required lazily: a
+ *   host that has not installed it yet still boots; the accounts API then
+ *   reports 'accounts_dependency_missing' instead of crashing the server.
+ * - Passwords use Node's built-in crypto.scrypt (no bcrypt dependency),
+ *   stored as `scrypt$N$r$p$<salt b64>$<hash b64>`; verification is
+ *   constant-time. Session tokens are 32 random bytes; only their SHA-256
+ *   hash is stored, so a database leak does not leak usable tokens.
+ * - EVERY account-data query is scoped by a membership row. There is no
+ *   code path that reads or writes an account's data without first proving
+ *   the caller belongs to that account (requireMembership). The smoke
+ *   suite proves cross-account access is refused with 403.
+ * - Sync conflict rule: LAST-WRITE-WINS PER STORE. A PUT carries the
+ *   client's updatedAt stamp for that store; the server applies it only
+ *   when it is >= the stored stamp, and always records its own
+ *   server_updated_at. Clients pull rows whose server_updated_at is newer
+ *   than their last pull stamp and apply a store only when its updatedAt
+ *   is newer than the one they already hold. Simple, deterministic, and
+ *   safe for the single-operator-at-a-time reality of a church media desk.
+ * - The first platform admin is seeded ONLY from the PLATFORM_ADMIN_EMAIL /
+ *   PLATFORM_ADMIN_PASSWORD environment variables, and only when no
+ *   platform admin exists yet. The password is never logged.
+ */
+
+const crypto = require('crypto');
+
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const AUTH_WINDOW_MS = 5 * 60 * 1000;
+const AUTH_MAX_ATTEMPTS = 12; // per IP per window, across login+signup
+
+// The stores that sync to the cloud, keyed by the app's db table names.
+// MEDIA_ASSETS syncs metadata only (see stripSyncPayload in the client):
+// large embedded data URLs stay on the device that captured them.
+const SYNC_STORES = new Set([
+  'songs',
+  'service_items',
+  'media_assets',
+  'custom_scriptures',
+  'settings'
+]);
+
+const MEMBER_ROLES = new Set(['owner', 'admin', 'operator', 'viewer']);
+
+let pool = null;
+let state = 'disabled'; // 'disabled' | 'starting' | 'ready' | 'error'
+let stateError = null;
+let adminExists = false;
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+function sha256Hex(value) {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function hashPassword(password) {
+  return new Promise((resolve, reject) => {
+    const salt = crypto.randomBytes(16);
+    const N = 16384, r = 8, p = 1, keylen = 64;
+    crypto.scrypt(password, salt, keylen, { N, r, p }, (err, derived) => {
+      if (err) return reject(err);
+      resolve(`scrypt$${N}$${r}$${p}$${salt.toString('base64')}$${derived.toString('base64')}`);
+    });
+  });
+}
+
+function verifyPassword(password, stored) {
+  return new Promise((resolve) => {
+    try {
+      const parts = String(stored || '').split('$');
+      if (parts.length !== 6 || parts[0] !== 'scrypt') return resolve(false);
+      const [, N, r, p, saltB64, hashB64] = parts;
+      const expected = Buffer.from(hashB64, 'base64');
+      crypto.scrypt(password, Buffer.from(saltB64, 'base64'), expected.length,
+        { N: Number(N), r: Number(r), p: Number(p) }, (err, derived) => {
+          if (err) return resolve(false);
+          resolve(crypto.timingSafeEqual(derived, expected));
+        });
+    } catch (e) {
+      resolve(false);
+    }
+  });
+}
+
+function normaliseEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function isPlausibleEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+}
+
+// In-memory auth throttle (per server process — enough to blunt online
+// password guessing against a small church SaaS; resets on restart).
+const authAttempts = new Map();
+function authThrottle(ip) {
+  const now = Date.now();
+  const entry = authAttempts.get(ip) || { count: 0, windowStart: now };
+  if (now - entry.windowStart > AUTH_WINDOW_MS) {
+    entry.count = 0;
+    entry.windowStart = now;
+  }
+  entry.count += 1;
+  authAttempts.set(ip, entry);
+  return entry.count > AUTH_MAX_ATTEMPTS;
+}
+
+function clientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
+  return req.socket?.remoteAddress || 'unknown';
+}
+
+// ---------------------------------------------------------------------------
+// Migrations + bootstrap
+// ---------------------------------------------------------------------------
+
+const MIGRATIONS_SQL = `
+CREATE TABLE IF NOT EXISTS accounts (
+  id UUID PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  plan TEXT NOT NULL DEFAULT 'free' CHECK (plan IN ('free','premium')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  is_platform_admin BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('owner','admin','operator','viewer')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, account_id)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user_idx ON sessions(user_id);
+CREATE TABLE IF NOT EXISTS account_data (
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  store_key TEXT NOT NULL,
+  payload JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  server_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, store_key)
+);
+`;
+
+async function refreshAdminExists() {
+  const { rows } = await pool.query('SELECT 1 FROM users WHERE is_platform_admin = true LIMIT 1');
+  adminExists = rows.length > 0;
+}
+
+async function bootstrapPlatformAdmin() {
+  await refreshAdminExists();
+  if (adminExists) return;
+  const email = normaliseEmail(process.env.PLATFORM_ADMIN_EMAIL);
+  const password = process.env.PLATFORM_ADMIN_PASSWORD || '';
+  if (!email || !password) return; // bootstrap pending — the owner sets envs
+  if (!isPlausibleEmail(email) || password.length < 10) {
+    console.warn('[SCRINUS Accounts] PLATFORM_ADMIN_* envs are set but unusable (email format / password < 10 chars); platform admin NOT seeded.');
+    return;
+  }
+  const passwordHash = await hashPassword(password);
+  // If a normal user already owns that email, promote them; else create.
+  const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
+  if (existing.rows.length) {
+    await pool.query('UPDATE users SET is_platform_admin = true WHERE id = $1', [existing.rows[0].id]);
+  } else {
+    await pool.query(
+      'INSERT INTO users (id, email, password_hash, name, is_platform_admin) VALUES ($1,$2,$3,$4,true)',
+      [crypto.randomUUID(), email, passwordHash, 'Platform Admin']
+    );
+  }
+  adminExists = true;
+  console.log('[SCRINUS Accounts] Platform admin seeded from environment.');
+}
+
+async function initAccounts() {
+  if (!process.env.DATABASE_URL) {
+    state = 'disabled';
+    return;
+  }
+  let pg;
+  try {
+    pg = require('pg');
+  } catch (e) {
+    state = 'error';
+    stateError = 'accounts_dependency_missing';
+    console.warn('[SCRINUS Accounts] DATABASE_URL is set but the `pg` package is not installed — accounts API disabled. Run `npm install` on the server.');
+    return;
+  }
+  state = 'starting';
+  try {
+    pool = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: /neon\.tech|sslmode=require/.test(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined,
+      max: 5
+    });
+    await pool.query(MIGRATIONS_SQL);
+    await bootstrapPlatformAdmin();
+    state = 'ready';
+    console.log('[SCRINUS Accounts] Accounts API ready (database connected, migrations applied).');
+  } catch (err) {
+    state = 'error';
+    stateError = 'accounts_database_error';
+    console.error('[SCRINUS Accounts] Failed to initialise the accounts database:', err.message);
+  }
+}
+
+function accountsStatus() {
+  if (state === 'disabled') return { configured: false, adminBootstrap: 'disabled' };
+  if (state === 'error') return { configured: false, adminBootstrap: 'disabled', error: stateError };
+  if (state !== 'ready') return { configured: false, adminBootstrap: 'pending', starting: true };
+  return { configured: true, adminBootstrap: adminExists ? 'ready' : 'pending' };
+}
+
+// ---------------------------------------------------------------------------
+// Session + membership guards
+// ---------------------------------------------------------------------------
+
+async function authenticate(req) {
+  const header = req.headers.authorization || '';
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  if (!match) return null;
+  const tokenHash = sha256Hex(match[1].trim());
+  const { rows } = await pool.query(
+    `SELECT u.id, u.email, u.name, u.is_platform_admin
+       FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.token_hash = $1 AND s.expires_at > now()`,
+    [tokenHash]
+  );
+  return rows[0] || null;
+}
+
+async function createSession(userId) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  await pool.query(
+    'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)',
+    [sha256Hex(token), userId, expiresAt]
+  );
+  return { token, expiresAt: expiresAt.toISOString() };
+}
+
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+async function getMembership(userId, accountId) {
+  // A malformed id can never be one of the user's accounts — treat it as
+  // "no membership" (callers answer 403) instead of letting Postgres
+  // reject the UUID cast, which would surface as a 500.
+  if (!accountId || !UUID_RE.test(accountId)) return null;
+  const { rows } = await pool.query(
+    'SELECT role FROM memberships WHERE user_id = $1 AND account_id = $2',
+    [userId, accountId]
+  );
+  return rows[0] || null;
+}
+
+async function getAccount(accountId) {
+  if (!accountId || !UUID_RE.test(accountId)) return null;
+  const { rows } = await pool.query(
+    'SELECT id, name, email, plan, status, created_at FROM accounts WHERE id = $1',
+    [accountId]
+  );
+  return rows[0] || null;
+}
+
+async function mePayload(user) {
+  const { rows } = await pool.query(
+    `SELECT a.id, a.name, a.email, a.plan, a.status, a.created_at, m.role
+       FROM memberships m JOIN accounts a ON a.id = m.account_id
+      WHERE m.user_id = $1 ORDER BY a.created_at ASC`,
+    [user.id]
+  );
+  return {
+    ok: true,
+    user: { id: user.id, email: user.email, name: user.name, isPlatformAdmin: !!user.is_platform_admin },
+    memberships: rows.map((r) => ({
+      role: r.role,
+      account: { id: r.id, name: r.name, email: r.email, plan: r.plan, status: r.status, createdAt: r.created_at }
+    }))
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Route handler. Called from server.js handleApi for any /api/v1/accounts/*,
+// /api/v1/admin/* path. `json` and `readBody` are the server's own helpers so
+// response formatting and body limits stay identical to the other routes.
+// Returns true when the route was handled.
+// ---------------------------------------------------------------------------
+
+async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody, readBodyLarge }) {
+  const isAccounts = pathname.startsWith('/api/v1/accounts');
+  const isAdmin = pathname.startsWith('/api/v1/admin');
+  if (!isAccounts && !isAdmin) return false;
+
+  // Status is always answerable, configured or not.
+  if (req.method === 'GET' && pathname === '/api/v1/accounts/status') {
+    json(res, 200, { ok: true, service: 'scrinus', ...accountsStatus() });
+    return true;
+  }
+
+  if (state !== 'ready') {
+    json(res, 503, {
+      ok: false,
+      error: state === 'error' ? stateError : 'accounts_not_configured',
+      message: 'Hosted accounts are not configured on this server yet.'
+    });
+    return true;
+  }
+
+  try {
+    // ---- Public auth routes -------------------------------------------------
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/signup') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const churchName = String(body.churchName || '').trim();
+      const name = String(body.name || '').trim();
+      const email = normaliseEmail(body.email);
+      const password = String(body.password || '');
+      if (churchName.length < 2) return json(res, 400, { ok: false, error: 'church_name_required' }), true;
+      if (name.length < 2) return json(res, 400, { ok: false, error: 'name_required' }), true;
+      if (!isPlausibleEmail(email)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
+      if (password.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
+
+      const taken = await pool.query('SELECT 1 FROM users WHERE email = $1', [email]);
+      if (taken.rows.length) return json(res, 409, { ok: false, error: 'email_already_registered' }), true;
+
+      const passwordHash = await hashPassword(password);
+      const accountId = crypto.randomUUID();
+      const userId = crypto.randomUUID();
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(
+          'INSERT INTO accounts (id, name, email) VALUES ($1,$2,$3)',
+          [accountId, churchName, email]
+        );
+        await client.query(
+          'INSERT INTO users (id, email, password_hash, name) VALUES ($1,$2,$3,$4)',
+          [userId, email, passwordHash, name]
+        );
+        await client.query(
+          "INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,'owner')",
+          [userId, accountId]
+        );
+        await client.query('COMMIT');
+      } catch (e) {
+        await client.query('ROLLBACK');
+        throw e;
+      } finally {
+        client.release();
+      }
+      const session = await createSession(userId);
+      const user = { id: userId, email, name, is_platform_admin: false };
+      return json(res, 201, { ...(await mePayload(user)), session }), true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/login') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const email = normaliseEmail(body.email);
+      const password = String(body.password || '');
+      const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+      const user = rows[0];
+      // Always run a verify (against a dummy hash when the email is unknown)
+      // so the response time does not reveal which emails exist.
+      const ok = await verifyPassword(password, user ? user.password_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==');
+      if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
+      const session = await createSession(user.id);
+      return json(res, 200, { ...(await mePayload(user)), session }), true;
+    }
+
+    // ---- Everything below needs a session ----------------------------------
+    const user = await authenticate(req);
+    if (!user) return json(res, 401, { ok: false, error: 'authentication_required' }), true;
+
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/logout') {
+      const header = req.headers.authorization || '';
+      const token = (header.match(/^Bearer\s+(.+)$/i) || [])[1];
+      if (token) await pool.query('DELETE FROM sessions WHERE token_hash = $1', [sha256Hex(token.trim())]);
+      return json(res, 200, { ok: true }), true;
+    }
+
+    if (req.method === 'GET' && pathname === '/api/v1/accounts/me') {
+      return json(res, 200, await mePayload(user)), true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/switch') {
+      const body = await readBody(req);
+      const membership = await getMembership(user.id, body.accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const account = await getAccount(body.accountId);
+      return json(res, 200, { ok: true, account: { id: account.id, name: account.name, email: account.email, plan: account.plan, status: account.status }, role: membership.role }), true;
+    }
+
+    // ---- Team management (church owner/admin only) --------------------------
+    if (pathname === '/api/v1/accounts/team') {
+      // Read the body at most once (the stream cannot be re-read); GET
+      // carries the account id in the query string instead.
+      const teamBody = req.method === 'POST' ? await readBody(req) : {};
+      const accountId = req.method === 'GET'
+        ? parsedUrl.searchParams.get('accountId')
+        : teamBody.accountId;
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const account = await getAccount(accountId);
+
+      if (req.method === 'GET') {
+        const { rows } = await pool.query(
+          `SELECT u.id, u.email, u.name, m.role, m.created_at
+             FROM memberships m JOIN users u ON u.id = m.user_id
+            WHERE m.account_id = $1 ORDER BY m.created_at ASC`,
+          [accountId]
+        );
+        return json(res, 200, { ok: true, account: { id: account.id, name: account.name, plan: account.plan, status: account.status }, members: rows.map((r) => ({ id: r.id, email: r.email, name: r.name, role: r.role, joinedAt: r.created_at })) }), true;
+      }
+
+      // Writes require owner/admin and an active account.
+      if (!['owner', 'admin'].includes(membership.role)) {
+        return json(res, 403, { ok: false, error: 'admin_required', message: 'Only the church owner or an admin can manage the team.' }), true;
+      }
+      if (account.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
+
+      if (req.method === 'POST') {
+        const body = teamBody;
+        const memberEmail = normaliseEmail(body.email);
+        const memberName = String(body.name || '').trim();
+        const memberPassword = String(body.password || '');
+        const memberRole = String(body.role || 'operator');
+        if (!isPlausibleEmail(memberEmail)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
+        if (memberName.length < 2) return json(res, 400, { ok: false, error: 'name_required' }), true;
+        if (memberPassword.length < 8) return json(res, 400, { ok: false, error: 'password_too_short' }), true;
+        if (!MEMBER_ROLES.has(memberRole) || memberRole === 'owner') {
+          return json(res, 400, { ok: false, error: 'invalid_role', message: 'New members can be admin, operator or viewer. The owner role belongs to the account creator.' }), true;
+        }
+        let member = (await pool.query('SELECT * FROM users WHERE email = $1', [memberEmail])).rows[0];
+        if (member) {
+          const existing = await getMembership(member.id, accountId);
+          if (existing) return json(res, 409, { ok: false, error: 'already_a_member' }), true;
+          // An existing SCRINUS user is added with THEIR password — the one
+          // supplied here is ignored rather than resetting their account.
+          await pool.query('INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,$3)', [member.id, accountId, memberRole]);
+        } else {
+          const passwordHash = await hashPassword(memberPassword);
+          member = { id: crypto.randomUUID(), email: memberEmail, name: memberName };
+          await pool.query('INSERT INTO users (id, email, password_hash, name) VALUES ($1,$2,$3,$4)', [member.id, memberEmail, passwordHash, memberName]);
+          await pool.query('INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,$3)', [member.id, accountId, memberRole]);
+        }
+        return json(res, 201, { ok: true, member: { id: member.id, email: memberEmail, name: memberName, role: memberRole } }), true;
+      }
+      return json(res, 405, { ok: false, error: 'method_not_allowed' }), true;
+    }
+
+    const teamMemberMatch = pathname.match(/^\/api\/v1\/accounts\/team\/([0-9a-fA-F-]{36})$/);
+    if (teamMemberMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
+      const body = req.method === 'PATCH' ? await readBody(req) : {};
+      const accountId = req.method === 'PATCH' ? body.accountId : parsedUrl.searchParams.get('accountId');
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      if (!['owner', 'admin'].includes(membership.role)) return json(res, 403, { ok: false, error: 'admin_required' }), true;
+      const targetId = teamMemberMatch[1];
+      const target = await getMembership(targetId, accountId);
+      if (!target) return json(res, 404, { ok: false, error: 'member_not_found' }), true;
+      if (target.role === 'owner') return json(res, 403, { ok: false, error: 'owner_immutable', message: 'The account owner cannot be removed or re-roled.' }), true;
+      if (req.method === 'DELETE') {
+        await pool.query('DELETE FROM memberships WHERE user_id = $1 AND account_id = $2', [targetId, accountId]);
+        return json(res, 200, { ok: true }), true;
+      }
+      const role = String(body.role || '');
+      if (!MEMBER_ROLES.has(role) || role === 'owner') return json(res, 400, { ok: false, error: 'invalid_role' }), true;
+      await pool.query('UPDATE memberships SET role = $1 WHERE user_id = $2 AND account_id = $3', [role, targetId, accountId]);
+      return json(res, 200, { ok: true }), true;
+    }
+
+    // ---- Cloud sync ----------------------------------------------------------
+    if (req.method === 'GET' && pathname === '/api/v1/accounts/sync') {
+      const accountId = parsedUrl.searchParams.get('accountId');
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const sinceRaw = parsedUrl.searchParams.get('since');
+      const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw) : new Date(0);
+      const { rows } = await pool.query(
+        `SELECT store_key, payload, updated_at, server_updated_at
+           FROM account_data
+          WHERE account_id = $1 AND server_updated_at > $2
+          ORDER BY server_updated_at ASC`,
+        [accountId, since]
+      );
+      return json(res, 200, {
+        ok: true,
+        serverTime: new Date().toISOString(),
+        stores: rows.map((r) => ({
+          storeKey: r.store_key,
+          payload: r.payload,
+          updatedAt: r.updated_at,
+          serverUpdatedAt: r.server_updated_at
+        }))
+      }), true;
+    }
+
+    if (req.method === 'PUT' && pathname === '/api/v1/accounts/sync') {
+      const body = await readBodyLarge(req, 10_000_000);
+      const accountId = body.accountId;
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const account = await getAccount(accountId);
+      if (account.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
+      if (membership.role === 'viewer') return json(res, 403, { ok: false, error: 'read_only_role' }), true;
+      const storeKey = String(body.storeKey || '');
+      if (!SYNC_STORES.has(storeKey)) return json(res, 400, { ok: false, error: 'unknown_store', message: `Store "${storeKey}" does not sync.` }), true;
+      const incoming = body.updatedAt && !Number.isNaN(Date.parse(body.updatedAt)) ? new Date(body.updatedAt) : new Date();
+      // Last-write-wins per store: apply only when the incoming stamp is at
+      // least as new as the stored one; always report the winning state.
+      const { rows } = await pool.query(
+        `INSERT INTO account_data (account_id, store_key, payload, updated_at, server_updated_at)
+         VALUES ($1, $2, $3::jsonb, $4, now())
+         ON CONFLICT (account_id, store_key) DO UPDATE
+           SET payload = EXCLUDED.payload,
+               updated_at = EXCLUDED.updated_at,
+               server_updated_at = now()
+           WHERE EXCLUDED.updated_at >= account_data.updated_at
+         RETURNING payload, updated_at, server_updated_at`,
+        [accountId, storeKey, JSON.stringify(body.payload ?? []), incoming]
+      );
+      if (rows.length) {
+        return json(res, 200, { ok: true, applied: true, storeKey, updatedAt: rows[0].updated_at, serverUpdatedAt: rows[0].server_updated_at }), true;
+      }
+      const current = (await pool.query(
+        'SELECT updated_at, server_updated_at FROM account_data WHERE account_id = $1 AND store_key = $2',
+        [accountId, storeKey]
+      )).rows[0];
+      return json(res, 200, { ok: true, applied: false, reason: 'a_newer_copy_exists', storeKey, updatedAt: current?.updated_at, serverUpdatedAt: current?.server_updated_at }), true;
+    }
+
+    // ---- Platform admin (Godswill only) --------------------------------------
+    if (isAdmin) {
+      if (!user.is_platform_admin) return json(res, 403, { ok: false, error: 'platform_admin_required' }), true;
+
+      if (req.method === 'GET' && pathname === '/api/v1/admin/stats') {
+        const users = await pool.query('SELECT COUNT(*)::int AS n FROM users');
+        const accounts = await pool.query('SELECT COUNT(*)::int AS n FROM accounts');
+        const premium = await pool.query("SELECT COUNT(*)::int AS n FROM accounts WHERE plan = 'premium'");
+        return json(res, 200, { ok: true, users: users.rows[0].n, accounts: accounts.rows[0].n, premiumAccounts: premium.rows[0].n }), true;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/v1/admin/accounts') {
+        const { rows } = await pool.query(
+          `SELECT a.id, a.name, a.email, a.plan, a.status, a.created_at,
+                  (SELECT COUNT(*)::int FROM memberships m WHERE m.account_id = a.id) AS member_count,
+                  (SELECT u.email FROM memberships m JOIN users u ON u.id = m.user_id
+                    WHERE m.account_id = a.id AND m.role = 'owner' LIMIT 1) AS owner_email
+             FROM accounts a ORDER BY a.created_at DESC`
+        );
+        return json(res, 200, {
+          ok: true,
+          accounts: rows.map((r) => ({
+            id: r.id, name: r.name, email: r.email, plan: r.plan, status: r.status,
+            createdAt: r.created_at, memberCount: r.member_count, ownerEmail: r.owner_email
+          }))
+        }), true;
+      }
+
+      const adminAccountMatch = pathname.match(/^\/api\/v1\/admin\/accounts\/([0-9a-fA-F-]{36})$/);
+      if (req.method === 'PATCH' && adminAccountMatch) {
+        const body = await readBody(req);
+        const account = await getAccount(adminAccountMatch[1]);
+        if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
+        const plan = body.plan !== undefined ? String(body.plan) : account.plan;
+        const status = body.status !== undefined ? String(body.status) : account.status;
+        if (!['free', 'premium'].includes(plan)) return json(res, 400, { ok: false, error: 'invalid_plan' }), true;
+        if (!['active', 'suspended'].includes(status)) return json(res, 400, { ok: false, error: 'invalid_status' }), true;
+        await pool.query('UPDATE accounts SET plan = $1, status = $2 WHERE id = $3', [plan, status, account.id]);
+        return json(res, 200, { ok: true, account: { id: account.id, name: account.name, plan, status } }), true;
+      }
+      return json(res, 404, { ok: false, error: 'unknown_admin_route' }), true;
+    }
+
+    return json(res, 404, { ok: false, error: 'unknown_accounts_route' }), true;
+  } catch (err) {
+    if (err && err.message === 'body_too_large') return json(res, 413, { ok: false, error: 'body_too_large' }), true;
+    if (err && err.message === 'invalid_json') return json(res, 400, { ok: false, error: 'invalid_json' }), true;
+    console.error('[SCRINUS Accounts] request failed:', err.message);
+    return json(res, 500, { ok: false, error: 'accounts_error' }), true;
+  }
+}
+
+module.exports = { initAccounts, handleAccountsApi, accountsStatus, SYNC_STORES };
