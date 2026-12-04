@@ -181,7 +181,11 @@ export class OutputsView {
       if (clockVal) clockVal.textContent = timeStr;
       if (clockTicker) clockTicker.textContent = timeStr;
     };
-    setInterval(updateTime, 1000);
+    // One clock ticker only: the interval handle was previously dropped,
+    // so every visit to Outputs leaked another 1s interval pinning the
+    // detached DOM (audit 2026-12-04).
+    if (OutputsView._clockInterval) clearInterval(OutputsView._clockInterval);
+    OutputsView._clockInterval = setInterval(updateTime, 1000);
     updateTime();
   }
 

@@ -153,21 +153,35 @@ const CONTROL_GATED_PREFIXES = [
 function apiReadBodyLarge(req, maxBytes) {
   return new Promise((resolve, reject) => {
     let data = '';
+    let settled = false;
     req.on('data', (chunk) => {
+      if (settled) return;
       data += chunk;
       if (data.length > maxBytes) {
+        settled = true;
+        // Do NOT destroy the socket (the old behaviour): the caller needs
+        // it alive to answer 413. Drain and discard the rest of the
+        // upload instead (audit 2026-12-04).
+        req.removeAllListeners('data');
+        req.resume();
         reject(new Error('body_too_large'));
-        req.destroy();
       }
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         resolve(data ? JSON.parse(data) : {});
       } catch {
         reject(new Error('invalid_json'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
   });
 }
 
@@ -184,12 +198,16 @@ function apiRelay(action, params) {
     }, 6000);
     apiPending.set(id, { resolve, timer });
     const message = { id, action, params: params || {} };
-    for (const consoleRes of apiConsoles) {
-      try {
-        apiSse(consoleRes, 'request', message);
-      } catch (e) {
-        /* a dead console socket is cleaned up by its close handler */
-      }
+    // Deliver to exactly ONE console — the most recently connected. Every
+    // connected console used to receive and EXECUTE the request while only
+    // the first response was used, so a toggle action (blackout, clear,
+    // freeze) ran once per open console and the states diverged
+    // (audit 2026-12-04).
+    const target = [...apiConsoles].pop();
+    try {
+      apiSse(target, 'request', message);
+    } catch (e) {
+      /* a dead console socket is cleaned up by its close handler */
     }
   });
 }
@@ -263,10 +281,18 @@ function newPairingSession() {
   pairingSessions.set(code, session);
   return session;
 }
+// A CLAIMED session also expires — 12 hours after the phone claimed it.
+// Claimed sessions previously lived forever, so a pairing code's token
+// stayed valid indefinitely (audit 2026-12-04).
+const PAIRING_CLAIMED_TTL_MS = 12 * 60 * 60 * 1000;
+function pairingSessionExpired(session) {
+  if (!session.claimedAt) return Date.now() - session.createdAt > PAIRING_TTL_MS;
+  return Date.now() - session.claimedAt > PAIRING_CLAIMED_TTL_MS;
+}
 function getPairingSession(code) {
   const session = pairingSessions.get(code);
   if (!session) return null;
-  if (!session.claimedAt && Date.now() - session.createdAt > PAIRING_TTL_MS) {
+  if (pairingSessionExpired(session)) {
     pairingSessions.delete(code);
     return null;
   }
@@ -274,7 +300,13 @@ function getPairingSession(code) {
 }
 function pairingByToken(token) {
   if (!token) return null;
-  for (const session of pairingSessions.values()) if (safeEqual(session.token, token)) return session;
+  for (const session of pairingSessions.values()) {
+    if (pairingSessionExpired(session)) {
+      pairingSessions.delete(session.code);
+      continue;
+    }
+    if (safeEqual(session.token, token)) return session;
+  }
   return null;
 }
 function notifyPhoneEvent(event, payload) {
@@ -364,6 +396,19 @@ function getMeetingRoom(code) {
     closeMeetingRoom(room);
     return null;
   }
+  // Sweep ghost peers: a join whose event stream never opened (the tab
+  // closed mid-join) never arms the reconnect grace timer, so the peer
+  // would otherwise sit in the room until the room TTL. The meeting page
+  // opens its stream immediately after joining, so a peer with no stream
+  // and no grace timer after 90 seconds is gone in every real flow
+  // (audit 2026-12-04).
+  const now = Date.now();
+  for (const peer of [...room.peers.values()]) {
+    if (!peer.res && !peer.graceTimer && now - (peer.joinedAtMs || 0) > 90000) {
+      removeMeetingPeer(room, peer, 'gone');
+    }
+  }
+  if (!meetingRooms.has(code)) return null; // the sweep emptied and destroyed the room
   return room;
 }
 function meetingPeerSummary(peer) {
@@ -478,6 +523,12 @@ function cleanupMeetingFiles(room) {
   } catch { /* media dir unavailable — nothing to clean */ }
 }
 function closeMeetingRoom(room) {
+  // Tell connected peers WHY their stream is ending before it closes: an
+  // expired room previously just cut the streams, leaving guests on a
+  // silently dead connection (audit 2026-12-04).
+  for (const peer of room.peers.values()) {
+    if (peer.res) sendToPeer(peer, 'meeting-ended', { code: room.code });
+  }
   for (const peer of room.peers.values()) {
     if (peer.graceTimer) clearTimeout(peer.graceTimer);
     if (peer.heartbeat) clearInterval(peer.heartbeat);
@@ -554,7 +605,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (rateLimited(req, 'phone-media', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many uploads — wait a moment and try again.' });
       const session = pairingByToken(req.headers['x-phone-token']);
       if (!session) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown phone token. Re-pair from the QR code.' });
-      const body = await apiReadBodyLarge(req, 40 * 1024 * 1024).catch(() => ({}));
+      const body = await apiReadBodyLarge(req, 40 * 1024 * 1024).catch((err) => { if (err && err.message === 'body_too_large') throw err; return {}; });
       const match = typeof body.data_url === 'string' && body.data_url.match(/^data:([\w/+.-]+);base64,(.+)$/);
       if (!match) return apiJson(res, 400, { error: 'bad_media', message: 'Expected { kind, data_url } with a base64 data URL.' });
       const mime = match[1];
@@ -596,7 +647,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     if (req.method === 'POST' && pathname === '/api/v1/phone/frame') {
       const session = pairingByToken(req.headers['x-phone-token']);
       if (!session) return apiJson(res, 401, { error: 'unauthorized' });
-      const body = await apiReadBodyLarge(req, 2 * 1024 * 1024).catch(() => ({}));
+      const body = await apiReadBodyLarge(req, 2 * 1024 * 1024).catch((err) => { if (err && err.message === 'body_too_large') throw err; return {}; });
       const match = typeof body.data_url === 'string' && body.data_url.match(/^data:image\/jpeg;base64,(.+)$/);
       if (!match) return apiJson(res, 400, { error: 'bad_frame' });
       const buffer = Buffer.from(match[1], 'base64');
@@ -678,6 +729,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         name: String(body.peer_name || 'Guest').slice(0, 60),
         token: crypto.randomBytes(16).toString('hex'),
         joinedAt: new Date().toISOString(),
+        joinedAtMs: Date.now(),
         res: null,
         heartbeat: null,
         graceTimer: null,
@@ -794,6 +846,11 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return;
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/signal') {
+      // The one un-rate-limited authenticated route: an admitted peer
+      // could flood signalling at full speed. The limit is generous —
+      // whole rooms share one NAT address and ICE negotiation bursts —
+      // it only stops abuse (audit 2026-12-04).
+      if (rateLimited(req, 'meetings-signal', 3000)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many signals — wait a moment.' });
       const body = await apiReadBody(req).catch(() => ({}));
       const room = getMeetingRoom(String(body.code || ''));
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
@@ -875,7 +932,10 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has already ended.' });
       if (!meetingAuthHost(room, body)) return apiJson(res, 401, { error: 'unauthorized', message: 'Only the host can lock the meeting.' });
       room.locked = !!body.locked;
-      for (const peer of room.peers.values()) sendToPeer(peer, 'lock', { locked: room.locked });
+      // Admitted peers only, like every other meeting broadcast: waiting
+      // peers were the sole exception and learned lock state they have no
+      // business knowing yet (audit 2026-12-04).
+      for (const peer of meetingAdmitted(room)) sendToPeer(peer, 'lock', { locked: room.locked });
       notifyMeetingConsoles('meeting.lock', { code: room.code, locked: room.locked });
       return apiJson(res, 200, { ok: true, locked: room.locked });
     }
@@ -921,7 +981,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/chat-file') {
       if (rateLimited(req, 'meetings-chat-file', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many file uploads — wait a moment and try again.' });
-      const body = await apiReadBodyLarge(req, MEETING_FILE_MAX_BYTES * 1.5 + 1024 * 1024).catch(() => ({}));
+      const body = await apiReadBodyLarge(req, MEETING_FILE_MAX_BYTES * 1.5 + 1024 * 1024).catch((err) => { if (err && err.message === 'body_too_large') throw err; return {}; });
       const room = getMeetingRoom(String(body.code || ''));
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
       const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
@@ -982,7 +1042,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
         notifyMeetingConsoles('meeting.share', { code: room.code, ...payload, sharing: type === 'share-start' });
       } else if (type === 'recording') {
         if (data.recording) {
-          room.recording = { by: peer.id, name: peer.name, at: new Date().toISOString() };
+          // Single recording slot: a second peer's start previously
+          // overwrote who was recording (and who could stop it) while the
+          // first recorder kept capturing. The active recording stands
+          // (audit 2026-12-04).
+          if (!room.recording) {
+            room.recording = { by: peer.id, name: peer.name, at: new Date().toISOString() };
+          }
         } else if (room.recording && (room.recording.by === peer.id || peer.isHost)) {
           room.recording = null;
         }
@@ -1076,6 +1142,20 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const hostOk = safeEqual(parsedUrl.searchParams.get('host_token') || '', room.hostToken);
       const peer = meetingAuthPeer(room, parsedUrl.searchParams.get('peer_id') || '', parsedUrl.searchParams.get('token') || '');
       if (!hostOk && !peer) return apiJson(res, 401, { error: 'unauthorized', message: 'A host or participant token is required.' });
+      if (!hostOk && peer.state !== 'admitted') {
+        // Waiting-room privacy: a waiting peer could previously enumerate
+        // everyone admitted and everyone else waiting. They learn only
+        // their own state — admission arrives over their event stream
+        // (audit 2026-12-04).
+        return apiJson(res, 200, {
+          room: { ...meetingRoomInfo(room), created_at: new Date(room.createdAt).toISOString() },
+          participants: [meetingPeerSummary(peer)],
+          waiting: [],
+          self: { peer_id: peer.id, state: peer.state },
+          recording: null,
+          poll: null
+        });
+      }
       return apiJson(res, 200, {
         room: { ...meetingRoomInfo(room), created_at: new Date(room.createdAt).toISOString() },
         participants: meetingAdmittedList(room),
@@ -1191,6 +1271,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     return apiJson(res, 404, { ok: false, error: 'unknown_api_route' });
   } catch (err) {
+    if (err && err.message === 'body_too_large') return apiJson(res, 413, { ok: false, error: 'body_too_large' });
     // Never leak internal error text (driver messages, paths) to callers;
     // the detail belongs in the server log only (audit 2026-12-04).
     console.error('[SCRINUS API] request failed:', err && err.message);
@@ -1246,7 +1327,18 @@ function handleRequest(req, res) {
     return;
   }
 
-  let pathname = decodeURIComponent(parsedUrl.pathname);
+  // decodeURIComponent throws on malformed escapes (e.g. /%E0%A4%A) — it
+  // sat OUTSIDE any try/catch, so one unauthenticated request crashed the
+  // whole server process: app API, meetings and phone intake all down
+  // (audit 2026-12-04, reproduced locally).
+  let pathname;
+  try {
+    pathname = decodeURIComponent(parsedUrl.pathname);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Invalid URL encoding');
+    return;
+  }
   if (pathname === '/' || pathname === '') {
     // The broadcast server is an operations tool: its front door is the
     // application (app.html). The marketing landing page lives at
@@ -1256,7 +1348,17 @@ function handleRequest(req, res) {
 
   // Control API (v1) — handled before any file logic.
   if (pathname.startsWith('/api/')) {
-    handleApi(req, res, pathname, parsedUrl);
+    // handleApi is async: an unhandled rejection here would take the
+    // process down the same way. Contain it to this request.
+    handleApi(req, res, pathname, parsedUrl).catch((err) => {
+      console.error('[scrinus] handleApi error:', err);
+      if (!res.headersSent) {
+        try {
+          res.writeHead(500, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'server_error' }));
+        } catch (e) { /* socket already gone */ }
+      }
+    });
     return;
   }
 
@@ -1389,8 +1491,24 @@ function handleRequest(req, res) {
       const range = req.headers.range;
       if (range) {
         const parts = range.replace(/bytes=/, '').split('-');
-        const start = parseInt(parts[0], 10);
-        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+        // Suffix ranges ("bytes=-500" = the LAST 500 bytes, sent by some
+        // media players) previously produced start=NaN and a bogus 416
+        // (audit 2026-12-04).
+        let start;
+        let end;
+        if (!parts[0] && parts[1]) {
+          const suffix = parseInt(parts[1], 10);
+          if (!Number.isFinite(suffix) || suffix <= 0) {
+            res.writeHead(416, { 'Content-Range': `bytes */${fileSize}` });
+            res.end();
+            return;
+          }
+          start = Math.max(0, fileSize - suffix);
+          end = fileSize - 1;
+        } else {
+          start = parseInt(parts[0], 10);
+          end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+        }
         // Validate the range — a malformed one previously produced negative
         // or NaN chunk sizes and a broken stream.
         if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start || start >= fileSize) {
@@ -1401,6 +1519,10 @@ function handleRequest(req, res) {
         const clampedEnd = Math.min(end, fileSize - 1);
         const chunksize = clampedEnd - start + 1;
         const fileStream = fs.createReadStream(filePath, { start, end: clampedEnd });
+        // A read error after headers are sent (file replaced mid-stream)
+        // previously became an unhandled stream error and crashed the
+        // process (audit 2026-12-04).
+        fileStream.on('error', () => { try { res.destroy(); } catch { /* already gone */ } });
 
         res.writeHead(206, {
           'Content-Range': `bytes ${start}-${clampedEnd}/${fileSize}`,
@@ -1409,7 +1531,12 @@ function handleRequest(req, res) {
           'Content-Type': contentType,
           ...extraHeaders
         });
-        fileStream.pipe(res);
+        if (req.method === 'HEAD') {
+          fileStream.destroy();
+          res.end();
+        } else {
+          fileStream.pipe(res);
+        }
       } else {
         res.writeHead(200, {
           'Content-Length': fileSize,
@@ -1421,7 +1548,9 @@ function handleRequest(req, res) {
         if (req.method === 'HEAD') {
           res.end();
         } else {
-          fs.createReadStream(filePath).pipe(res);
+          const fullStream = fs.createReadStream(filePath);
+          fullStream.on('error', () => { try { res.destroy(); } catch { /* already gone */ } });
+          fullStream.pipe(res);
         }
       }
     });

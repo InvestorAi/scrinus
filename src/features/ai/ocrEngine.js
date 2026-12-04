@@ -168,6 +168,11 @@ export class OcrEngine {
     const groqKey = (options.groqKey !== undefined ? options.groqKey : OcrSettings.getGroqKey()).trim();
     const ocrSpaceKey = (options.ocrSpaceKey !== undefined ? options.ocrSpaceKey : OcrSettings.getOcrSpaceKey()).trim();
 
+    // Groq is the primary provider and OCR.Space the backup — but a Groq
+    // FAILURE previously returned immediately, so the backup only ever ran
+    // when no Groq key existed at all. Groq failures now fall through to
+    // OCR.Space whenever its key is configured (audit 2026-12-04).
+    let groqFailure = null;
     if (groqKey.length > 10) {
       const req = this.buildGroqRequest(dataUrl, groqKey);
       try {
@@ -175,12 +180,13 @@ export class OcrEngine {
         const json = await res.json().catch(() => null);
         if (!res.ok) {
           const detail = json?.error?.message || `Groq answered with HTTP ${res.status}`;
-          return { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: `Groq could not read this image: ${detail}` };
+          groqFailure = { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: `Groq could not read this image: ${detail}` };
+        } else {
+          const text = this.parseGroqResponse(json);
+          return { ok: true, provider: 'groq', text, empty: text.length === 0 };
         }
-        const text = this.parseGroqResponse(json);
-        return { ok: true, provider: 'groq', text, empty: text.length === 0 };
       } catch (err) {
-        return { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: `Groq could not be reached (${err.message}). Text extraction needs internet.` };
+        groqFailure = { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: `Groq could not be reached (${err.message}). Text extraction needs internet.` };
       }
     }
 
@@ -197,6 +203,8 @@ export class OcrEngine {
         return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: `OCR.Space could not be reached (${err.message}). Text extraction needs internet.` };
       }
     }
+
+    if (groqFailure) return groqFailure;
 
     return {
       ok: false,

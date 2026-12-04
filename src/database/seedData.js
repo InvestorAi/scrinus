@@ -10,6 +10,9 @@
 
 export const SEED_BIBLES = [
   {
+    // Every IndexedDB store uses keyPath 'id' — a seed row without one makes
+    // put() throw and aborts the whole seed transaction (audit 2026-12-04).
+    id: 'WEB',
     code: 'WEB',
     name: 'World English Bible',
     language: 'English',
@@ -17,6 +20,7 @@ export const SEED_BIBLES = [
     copyright: 'Public Domain'
   },
   {
+    id: 'KJV',
     code: 'KJV',
     name: 'King James Version',
     language: 'English',

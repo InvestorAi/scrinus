@@ -5,6 +5,7 @@
  */
 
 import { appStore } from '../../stores/appStore.js';
+import { esc } from '../../core/html.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { aiStore } from '../../stores/aiStore.js';
 import { presentationStore } from '../../stores/presentationStore.js';
@@ -56,19 +57,19 @@ export class SettingsView {
 
               <div class="settings-form-grid">
                 <label>Church Name
-                  <input id="set-church-name" value="${church.name || ''}" placeholder="e.g. Grace Community Church" />
+                  <input id="set-church-name" value="${esc(church.name || '')}" placeholder="e.g. Grace Community Church" />
                 </label>
                 <label>Senior Pastor / Overseer
-                  <input id="set-pastor-name" value="${church.pastor || ''}" placeholder="Senior Pastor / Overseer" />
+                  <input id="set-pastor-name" value="${esc(church.pastor || '')}" placeholder="Senior Pastor / Overseer" />
                 </label>
                 <label>Ministry Email Address
-                  <input id="set-church-email" type="email" value="${church.email || ''}" placeholder="media@yourchurch.org" />
+                  <input id="set-church-email" type="email" value="${esc(church.email || '')}" placeholder="media@yourchurch.org" />
                 </label>
                 <label>Church Phone Number
-                  <input id="set-church-phone" value="${church.phone || ''}" placeholder="Church phone number" />
+                  <input id="set-church-phone" value="${esc(church.phone || '')}" placeholder="Church phone number" />
                 </label>
                 <label>City & Country
-                  <input id="set-church-city" value="${church.city || ''}, ${church.country || ''}" placeholder="Lagos, Nigeria" />
+                  <input id="set-church-city" value="${esc(church.city || '')}, ${esc(church.country || '')}" placeholder="Lagos, Nigeria" />
                 </label>
                 <label>System Timezone
                   <select id="set-timezone">
@@ -137,22 +138,22 @@ export class SettingsView {
 
               <div class="settings-form-grid">
                 <label>Projection Watermark / Bug Text
-                  <input id="set-brand-watermark" value="${church.branding?.watermark || ''}" placeholder="e.g. Your Church Name" />
+                  <input id="set-brand-watermark" value="${esc(church.branding?.watermark || '')}" placeholder="e.g. Your Church Name" />
                 </label>
                 <label>Default Projection Font
                   <select id="set-brand-font">
-                    <option ${church.branding?.font === 'Manrope' ? 'selected' : ''}>Manrope (Clean Modern Sans)</option>
-                    <option ${church.branding?.font === 'Inter' ? 'selected' : ''}>Inter (High Legibility)</option>
-                    <option ${church.branding?.font === 'Montserrat' ? 'selected' : ''}>Montserrat (Bold Architectural)</option>
-                    <option ${church.branding?.font === 'Outfit' ? 'selected' : ''}>Outfit (Contemporary Rounded)</option>
-                    <option ${church.branding?.font === 'Playfair Display' ? 'selected' : ''}>Playfair Display (Traditional Serif)</option>
+                    <option value="Manrope" ${church.branding?.font === 'Manrope' ? 'selected' : ''}>Manrope (Clean Modern Sans)</option>
+                    <option value="Inter" ${church.branding?.font === 'Inter' ? 'selected' : ''}>Inter (High Legibility)</option>
+                    <option value="Montserrat" ${church.branding?.font === 'Montserrat' ? 'selected' : ''}>Montserrat (Bold Architectural)</option>
+                    <option value="Outfit" ${church.branding?.font === 'Outfit' ? 'selected' : ''}>Outfit (Contemporary Rounded)</option>
+                    <option value="Playfair Display" ${church.branding?.font === 'Playfair Display' ? 'selected' : ''}>Playfair Display (Traditional Serif)</option>
                   </select>
                 </label>
                 <label>Primary Brand Hue
-                  <input type="color" id="set-brand-primary" value="${church.branding?.primaryColor || '#8b5cf6'}" style="height: 42px; cursor: pointer;" />
+                  <input type="color" id="set-brand-primary" value="${esc(church.branding?.primaryColor || '#8b5cf6')}" style="height: 42px; cursor: pointer;" />
                 </label>
                 <label>Secondary Accent Hue
-                  <input type="color" id="set-brand-secondary" value="${church.branding?.secondaryColor || '#6366f1'}" style="height: 42px; cursor: pointer;" />
+                  <input type="color" id="set-brand-secondary" value="${esc(church.branding?.secondaryColor || '#6366f1')}" style="height: 42px; cursor: pointer;" />
                 </label>
               </div>
 
@@ -174,10 +175,8 @@ export class SettingsView {
               <div class="settings-form-grid">
                 <label>Default Church Translation
                   <select id="set-bible-translation">
-                    <option value="WEB" selected>World English Bible (WEB) · Modern Offline</option>
-                    <option value="KJV">King James Version (KJV) · Classic Authorized</option>
-                    <option value="ASV">American Standard Version (ASV)</option>
-                    <option value="BBE">Bible in Basic English (BBE)</option>
+                    <option value="WEB" ${!church.bibleTranslation || church.bibleTranslation.includes('WEB') ? 'selected' : ''}>World English Bible (WEB) · Modern Offline</option>
+                    <option value="KJV" ${church.bibleTranslation && church.bibleTranslation.includes('KJV') ? 'selected' : ''}>King James Version (KJV) · Classic Authorized</option>
                   </select>
                 </label>
                 <label>Scripture Slide Layout Mode
@@ -205,10 +204,10 @@ export class SettingsView {
               <div class="settings-form-grid">
                 <label>Master Screen Aspect Ratio
                   <select id="set-pres-aspect">
-                    <option value="16:9" selected>16:9 Widescreen (1920×1080 / 4K UHD) · Recommended</option>
-                    <option value="4:3">4:3 Legacy Projector (1024×768)</option>
-                    <option value="9:16">9:16 Vertical Mobile & Social Feed (1080×1920)</option>
-                    <option value="21:9">21:9 Ultra-Wide Stage Panoramic LED Wall</option>
+                    <option value="16:9" ${presentationStore.aspectRatio === '16:9' ? 'selected' : ''}>16:9 Widescreen (1920×1080 / 4K UHD) · Recommended</option>
+                    <option value="4:3" ${presentationStore.aspectRatio === '4:3' ? 'selected' : ''}>4:3 Legacy Projector (1024×768)</option>
+                    <option value="9:16" ${presentationStore.aspectRatio === '9:16' ? 'selected' : ''}>9:16 Vertical Mobile & Social Feed (1080×1920)</option>
+                    <option value="21:9" ${presentationStore.aspectRatio === '21:9' ? 'selected' : ''}>21:9 Ultra-Wide Stage Panoramic LED Wall</option>
                   </select>
                 </label>
                 <label>Default Transition Style
@@ -388,6 +387,21 @@ export class SettingsView {
       const pastor = container.querySelector('#set-pastor-name')?.value?.trim();
       const email = container.querySelector('#set-church-email')?.value?.trim();
       const phone = container.querySelector('#set-church-phone')?.value?.trim();
+      // City & Country is one combined field ("City, Country"); it was
+      // rendered but never read, so edits were silently discarded while the
+      // toast said "Settings Saved" (audit 2026-12-04).
+      const cityCountry = container.querySelector('#set-church-city')?.value?.trim();
+      let city = null;
+      let country = null;
+      if (cityCountry) {
+        const cut = cityCountry.lastIndexOf(',');
+        if (cut >= 0) {
+          city = cityCountry.slice(0, cut).trim();
+          country = cityCountry.slice(cut + 1).trim();
+        } else {
+          city = cityCountry;
+        }
+      }
       const tz = container.querySelector('#set-timezone')?.value;
       const watermark = container.querySelector('#set-brand-watermark')?.value;
       const font = container.querySelector('#set-brand-font')?.value;
@@ -402,6 +416,8 @@ export class SettingsView {
         pastor: pastor || current.pastor,
         email: email || current.email,
         phone: phone || current.phone,
+        city: city !== null ? city : current.city,
+        country: country !== null ? country : current.country,
         timezone: tz || current.timezone,
         bibleTranslation: bibleTranslation || current.bibleTranslation,
         branding: {

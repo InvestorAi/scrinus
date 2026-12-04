@@ -100,7 +100,11 @@ export class GeminiClient {
 
       const data = await response.json();
       const candidate = data.candidates?.[0];
-      const text = candidate?.content?.parts?.[0]?.text;
+      // Join every text part: multi-part responses were truncated to the
+      // first part (audit 2026-12-04).
+      const text = (candidate?.content?.parts || [])
+        .map((part) => part?.text || '')
+        .join('');
       return text || null;
     } catch (err) {
       console.warn('[SCRINUS Gemini Network Error]:', err);

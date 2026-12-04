@@ -20,6 +20,20 @@ import { IntakeFiler, suggestIntakeTitle } from './intakeFiler.js';
 import { IntakeStore } from './intakeStore.js';
 
 export class RemoteView {
+
+  // EventBus subscription bookkeeping: attachEvents runs on every render,
+  // and each run used to stack another set of bus handlers (closures pinning
+  // detached DOM) that were never removed. Subscriptions made through
+  // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
+  static _trackedOn(eventName, fn) {
+    if (!this._busUnsubs) this._busUnsubs = [];
+    this._busUnsubs.push(this._trackedOn(eventName, fn));
+  }
+
+  static _resetBusSubs() {
+    (this._busUnsubs || []).forEach((u) => { try { u(); } catch (e) {} });
+    this._busUnsubs = [];
+  }
   static render() {
     const liveState = liveStore.getState();
     const { church } = appStore.getState();
@@ -225,6 +239,7 @@ export class RemoteView {
   }
 
   static attachEvents(container) {
+    this._resetBusSubs();
     // Undo last live change (also bound globally to Ctrl/Cmd+Z in main.js)
     container.querySelector('#remote-btn-undo')?.addEventListener('click', () => {
       if (!liveStore.undo()) {
@@ -555,7 +570,7 @@ export class RemoteView {
       }
     });
 
-    eventBus.on('phone:companion', (message) => {
+    this._trackedOn('phone:companion', (message) => {
       if (!message) return;
       if (message.event === 'phone.connected') {
         if (pcStatus) pcStatus.textContent = `✓ ${message.payload.phone_name || 'Phone'} connected. Its photos, videos and live feed will appear here.`;
@@ -1015,7 +1030,7 @@ export class RemoteView {
         resetMeetingPanel('This meeting has ended. Create a new one when you are ready.');
       }
     };
-    eventBus.on('meeting:companion', handleMeetingEvent);
+    this._trackedOn('meeting:companion', handleMeetingEvent);
   }
 
   static refreshStatus(container) {

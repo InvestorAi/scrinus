@@ -8,6 +8,7 @@ import { TABLE_NAMES } from '../database/schema.js';
 import { liveStore } from './liveStore.js';
 import { eventBus } from '../core/eventBus.js';
 import { AuditLogger } from '../core/auditLogger.js';
+import { BIBLE_BOOKS } from '../features/bible/scriptureEngine.js';
 
 class BibleStore {
   constructor() {
@@ -63,14 +64,28 @@ class BibleStore {
     const allVerses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
     const custom = await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES);
 
+    // Canonical result order (book → chapter → verse), independent of the
+    // order rows happen to sit in the store — synced rows arrive in
+    // arbitrary order and previously interleaved into the results
+    // (audit 2026-12-04).
+    const bookOrder = new Map(BIBLE_BOOKS.map((b, i) => [String(b).toLowerCase(), i]));
+    allVerses.sort((a, b) => {
+      const ba = bookOrder.get(String(a.book || '').toLowerCase());
+      const bb = bookOrder.get(String(b.book || '').toLowerCase());
+      if (ba !== bb) return (ba ?? 999) - (bb ?? 999);
+      if ((a.chapter || 0) !== (b.chapter || 0)) return (a.chapter || 0) - (b.chapter || 0);
+      return (a.verse || 0) - (b.verse || 0);
+    });
+
     const matches = [];
 
-    // Search standard verses
+    // Search standard verses (fields guarded: a synced/legacy row missing
+    // any of them previously crashed the whole search — audit 2026-12-04)
     for (const v of allVerses) {
       if (
-        v.reference.toLowerCase().includes(lower) ||
-        v.text.toLowerCase().includes(lower) ||
-        v.book.toLowerCase().includes(lower)
+        String(v.reference || '').toLowerCase().includes(lower) ||
+        String(v.text || '').toLowerCase().includes(lower) ||
+        String(v.book || '').toLowerCase().includes(lower)
       ) {
         matches.push({
           id: v.id,
@@ -85,9 +100,9 @@ class BibleStore {
     // Search custom scriptures
     for (const c of custom) {
       if (
-        c.reference.toLowerCase().includes(lower) ||
-        c.text.toLowerCase().includes(lower) ||
-        (c.tags && c.tags.some((t) => t.toLowerCase().includes(lower)))
+        String(c.reference || '').toLowerCase().includes(lower) ||
+        String(c.text || '').toLowerCase().includes(lower) ||
+        (c.tags && c.tags.some((t) => String(t || '').toLowerCase().includes(lower)))
       ) {
         matches.push({
           id: c.id,

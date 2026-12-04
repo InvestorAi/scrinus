@@ -65,7 +65,7 @@ export class MediaView {
       const q = (searchInput ? searchInput.value : '').toLowerCase();
       const filtered = allMedia.filter((m) => {
         const matchesCat = activeCategory === 'all' || m.category === activeCategory;
-        const matchesQ = m.name.toLowerCase().includes(q) || m.type.toLowerCase().includes(q);
+        const matchesQ = String(m.name || '').toLowerCase().includes(q) || String(m.type || '').toLowerCase().includes(q);
         return matchesCat && matchesQ;
       });
 

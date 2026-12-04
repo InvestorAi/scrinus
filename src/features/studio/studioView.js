@@ -46,6 +46,20 @@ import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 import { PreviewLiveBar } from '../preview-live/previewLiveBar.js';
 
 export class StudioView {
+
+  // EventBus subscription bookkeeping: attachEvents runs on every render,
+  // and each run used to stack another set of bus handlers (closures pinning
+  // detached DOM) that were never removed. Subscriptions made through
+  // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
+  static _trackedOn(eventName, fn) {
+    if (!this._busUnsubs) this._busUnsubs = [];
+    this._busUnsubs.push(eventBus.on(eventName, fn));
+  }
+
+  static _resetBusSubs() {
+    (this._busUnsubs || []).forEach((u) => { try { u(); } catch (e) {} });
+    this._busUnsubs = [];
+  }
   static activeCategory = 'all'; // 'all' | 'cameras' | 'scriptures' | 'worship' | 'slides' | 'media' | 'titles' | 'ai'
   static activeDrawerTab = 'bible'; // 'bible' | 'worship' | 'slides' | 'media' | 'cameras' | 'titles' | 'custom' | 'ai'
   static isAddInputModalOpen = false;
@@ -2331,6 +2345,7 @@ export class StudioView {
       const recText = root.querySelector('#btn-vmix-rec-text');
       if (on) {
         this.recordSeconds = 0;
+        clearInterval(this.recordTimerInterval);
         this.recordTimerInterval = setInterval(() => {
           this.recordSeconds++;
           const t = root.querySelector('#btn-vmix-rec-text');
@@ -2341,7 +2356,8 @@ export class StudioView {
         if (recText) recText.textContent = 'REC';
       }
     };
-    ProgramRecorder.onStateChange = (on) => { if (on !== this.isRecording) setRecUi(on); };
+    if (this._recUnsub) this._recUnsub();
+    this._recUnsub = ProgramRecorder.addStateListener((on) => { if (on !== this.isRecording) setRecUi(on); });
     recBtn?.addEventListener('click', async () => {
       if (this.isRecording) {
         ProgramRecorder.stop();
@@ -3534,6 +3550,9 @@ export class StudioView {
       const isVideo = file.type.startsWith('video');
       const type = isVideo ? 'video' : 'image';
       this.mediaAddMode = type;
+      // Replacing a staged upload orphans its object URL for the rest of
+      // the session — revoke the previous one (audit 2026-12-04).
+      if (this.mediaStagedUpload?.url) URL.revokeObjectURL(this.mediaStagedUpload.url);
       const fileUrl = URL.createObjectURL(file);
       const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
       const subInfo = `${isVideo ? '1080p60 Video Loop' : '1920×1080 Still Graphic'} · ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
@@ -3908,8 +3927,12 @@ export class StudioView {
   static getLiveSubtitlesContent() {
     const rawSpeech = aiStore.interimTranscript || (aiStore.transcriptSegments.length > 0 ? aiStore.transcriptSegments[aiStore.transcriptSegments.length - 1].text : '');
     if (this.isLiveTranslationActive) {
-      const textToTranslate = rawSpeech || 'And we know that all things work together for good to them that love God.';
-      return TranslationEngine.translate(textToTranslate, this.activeTranslationLang);
+      // No speech yet → no subtitles (a hard-coded verse was previously
+      // broadcast here as if it were live speech). No dictionary/AI
+      // translation available → the real speech is shown untranslated
+      // rather than dressed up as a translation (audit 2026-12-04).
+      if (!rawSpeech) return '';
+      return TranslationEngine.translate(rawSpeech, this.activeTranslationLang) ?? rawSpeech;
     }
     if (this.isLiveSubtitlesActive) {
       return rawSpeech || 'Live closed captions active · Listening to pulpit speech...';
@@ -5482,8 +5505,10 @@ export class StudioView {
       const targetLang = this.activeTranslationLang;
       const latestSpeech = transcriptSegments.length > 0
         ? transcriptSegments[transcriptSegments.length - 1].text
-        : 'And we know that all things work together for good to them that love God.';
-      const translatedText = TranslationEngine.translate(latestSpeech, targetLang);
+        : '';
+      const translatedText = latestSpeech
+        ? (TranslationEngine.translate(latestSpeech, targetLang) ?? latestSpeech)
+        : '';
 
       return `
         <div class="aisuite-pane active">
@@ -5635,16 +5660,17 @@ export class StudioView {
     if (!modal) return;
     if (modal._aiSuiteEventsAttached) return;
     modal._aiSuiteEventsAttached = true;
+      this._resetBusSubs();
 
     // Real-time reactive updates while AI Suite modal is open
-    eventBus.on('ai:notes_updated', () => {
+    this._trackedOn('ai:notes_updated', () => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'notes') {
         const body = modal.querySelector('.aisuite-body');
         if (body) body.innerHTML = this.renderAISuiteTabContent();
       }
     });
 
-    eventBus.on('ai:micro_note', () => {
+    this._trackedOn('ai:micro_note', () => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'notes') {
         const body = modal.querySelector('.aisuite-body');
         if (body) body.innerHTML = this.renderAISuiteTabContent();
@@ -5654,7 +5680,7 @@ export class StudioView {
       }
     });
 
-    eventBus.on('telemetry:updated', (stats) => {
+    this._trackedOn('telemetry:updated', (stats) => {
       const pill = modal.querySelector('#aisuite-header-sla-pill');
       if (pill && stats) {
         pill.innerHTML = `
@@ -5682,11 +5708,19 @@ export class StudioView {
       }
     });
 
-    eventBus.on('studio:open_ai_suite', () => {
+    this._trackedOn('studio:open_ai_suite', () => {
       StudioView.openAISuiteModal(document);
     });
 
-    eventBus.on('ai:transcript_added', (seg) => {
+    // Consume a pending open request (set by the broadcast bar just before
+    // navigating here — its event may have fired before this listener
+    // existed; see previewLiveBar, audit 2026-12-04).
+    if (liveStore.pendingAiSuiteOpen) {
+      liveStore.pendingAiSuiteOpen = false;
+      StudioView.openAISuiteModal(document);
+    }
+
+    this._trackedOn('ai:transcript_added', (seg) => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'transcription') {
         const box = modal.querySelector('#aisuite-transcript-box');
         const interimRow = modal.querySelector('#aisuite-interim-row');
@@ -5709,7 +5743,7 @@ export class StudioView {
       }
     });
 
-    eventBus.on('ai:scripture_detected', () => {
+    this._trackedOn('ai:scripture_detected', () => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'detector') {
         const body = modal.querySelector('.aisuite-body');
         if (body) body.innerHTML = this.renderAISuiteTabContent();

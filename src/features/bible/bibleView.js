@@ -79,6 +79,11 @@ export class BibleView {
     if (target) {
       this.activeVerse = target.num;
       this.activeVerseText = target.text;
+      // The label must always name the verse whose text is actually loaded:
+      // when the requested verse is not bundled and a neighbouring bundled
+      // verse is shown instead, the reference follows the text — never the
+      // other way round (audit 2026-12-04).
+      this.activeReference = `${this.activeBook} ${this.activeChapter}:${this.activeVerse} (${this.activeVersion})`;
     } else {
       this.activeVerseText = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion) || 'This verse is not included in the bundled offline Bible yet.';
     }
@@ -220,7 +225,7 @@ export class BibleView {
                 <div>
                   <label class="bshow-field-label">Bible Version</label>
                   <div class="bshow-versions-box" id="bshow-versions-box">
-                    ${['NIV', 'NLT', 'NVB', 'RCPV', 'KJV', 'WEB', 'ESV', 'AMP'].map(v => `
+                    ${['WEB', 'KJV', 'NIV', 'ESV'].map(v => `
                       <label class="bshow-version-item">
                         <input type="checkbox" ${v === this.activeVersion ? 'checked' : ''} data-version="${v}" />
                         <span>${v}</span>
@@ -707,7 +712,10 @@ export class BibleView {
     });
 
     root.querySelector('#bshow-btn-ver-dl')?.addEventListener('click', () => {
-      toastManager.show('BibleShow Repository: All 8 public domain translations are installed and offline ready.');
+      // Truthful inventory: only WEB/KJV/NIV/ESV exist in the bundled bank.
+      // NLT/NVB/RCPV/AMP were previously offered as selectable versions and
+      // silently showed NIV text under their labels (audit 2026-12-04).
+      toastManager.show('BibleShow Repository: WEB, KJV, NIV and ESV are bundled offline for the well-known verse bank — nothing to download.');
     });
 
     // 5. Book Selection in Reference Column
@@ -808,14 +816,20 @@ export class BibleView {
     });
 
     root.querySelector('#bshow-ctrl-freeze')?.addEventListener('click', () => {
-      this.isFrozen = !this.isFrozen;
+      // Drives the REAL output freeze: this button previously flipped a
+      // local flag and claimed "Output Video Signal Frozen" while the live
+      // output kept moving (audit 2026-12-04).
+      liveStore.toggleFreeze();
+      this.isFrozen = liveStore.isFrozen;
       const btn = root.querySelector('#bshow-ctrl-freeze');
       if (btn) btn.classList.toggle('preview-active', this.isFrozen);
       toastManager.show(this.isFrozen ? 'Output Video Signal Frozen' : 'Output Video Signal Resumed');
     });
 
     root.querySelector('#bshow-ctrl-hide')?.addEventListener('click', () => {
-      this.isHidden = !this.isHidden;
+      // Drives the REAL output blackout for the same reason (audit 2026-12-04).
+      liveStore.toggleBlackout();
+      this.isHidden = liveStore.isBlackout;
       const btn = root.querySelector('#bshow-ctrl-hide');
       const monText = root.querySelector('#bshow-monitor-text');
       if (btn) btn.textContent = this.isHidden ? 'Restore Output' : 'Hide Output';
@@ -1329,6 +1343,15 @@ export class BibleView {
       let idx = 0;
       this.autoPlayTimer = setInterval(() => {
         if (!this.isAutoPlaying) return;
+        // AutoPlay belongs to the Bible surfaces (the Bible view and the
+        // Studio Bible drawer): if the operator has navigated away to an
+        // unrelated view, stop instead of continuing to push verses live
+        // from a screen nobody is looking at (audit 2026-12-04).
+        const currentView = appStore.getState().activeView;
+        if (currentView !== 'Bible' && currentView !== 'Studio') {
+          this.toggleAutoPlay(root);
+          return;
+        }
         if (idx >= order.length) {
           if (!loop) {
             this.toggleAutoPlay(root);

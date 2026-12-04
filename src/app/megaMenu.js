@@ -217,11 +217,19 @@ export class MegaMenuController {
       });
     });
 
-    document.addEventListener('click', (e) => {
+    // Exactly ONE document-level outside-click handler, bound to the most
+    // recent attach: an anonymous listener was previously added on every
+    // Studio render and never removed, stacking dead handlers (each pinning
+    // a detached menu bar) for the whole session (audit 2026-12-04).
+    if (MegaMenuController._docClickHandler) {
+      document.removeEventListener('click', MegaMenuController._docClickHandler);
+    }
+    MegaMenuController._docClickHandler = (e) => {
       if (!e.target.closest('#mega-menu-bar')) {
         closeAll();
       }
-    });
+    };
+    document.addEventListener('click', MegaMenuController._docClickHandler);
   }
 }
 

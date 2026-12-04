@@ -61,7 +61,10 @@ const TOPICAL_TRIGGERS = [
     confidence: 0.985
   },
   {
-    patterns: ['lord is my shepherd', 'shepherd', 'lack nothing', 'shall not want'],
+    // Bare 'shepherd' removed from the patterns: any mention of the Good
+    // Shepherd (John 10) or a shepherding sermon used to "confirm" Psalm
+    // 23:1 at 98% confidence, eligible for autopilot (audit 2026-12-04).
+    patterns: ['lord is my shepherd', 'lack nothing', 'shall not want'],
     ref: 'Psalms 23:1',
     book: 'Psalms', chapter: 23, verse: 1,
     confidence: 0.980

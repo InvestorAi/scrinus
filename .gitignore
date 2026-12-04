@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
-package-lock.json
+# package-lock.json is TRACKED on purpose: this is an application, and the
+# lockfile is what makes Render/Vercel installs reproducible (audit 2026-12-04).
 
 # Environment and Keys
 .env

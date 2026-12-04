@@ -8,12 +8,18 @@ import { eventBus } from '../../core/eventBus.js';
 
 export class RealtimeContextResolver {
   constructor() {
+    // A fresh session has NO sermon context: relative references ("the next
+    // verse", "that scripture") must resolve against what the preacher has
+    // actually said in THIS session. The constructor previously seeded a
+    // phantom Romans 8:28 context, so a brand-new session behaved as if
+    // that verse had already been preached (audit 2026-12-04). reset()
+    // already used this empty shape — the constructor now matches it.
     this.context = {
-      currentBook: 'Romans',
-      currentChapter: 8,
-      currentVerse: 28,
-      previousScripture: 'Romans 8:27',
-      recentScriptures: ['Romans 8:28', 'Psalm 23:1'],
+      currentBook: null,
+      currentChapter: null,
+      currentVerse: null,
+      previousScripture: null,
+      recentScriptures: [],
       activeCandidate: null,
       speaker: 'Senior Pastor',
       currentSegment: 'SERMON',

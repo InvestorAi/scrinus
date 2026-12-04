@@ -291,6 +291,7 @@
   let myVote = null;           // option index, -1 = voted (choice unknown after a 409), null = not voted
   let unreadChat = 0;
   const peers = new Map();     // peerId -> RTC entry
+  const departedPeerIds = new Set(); // peerIds that left: late join-time work must not resurrect them
   const tiles = new Map();     // tileKey -> { key, el, video, kind, peerId, name }
   const roster = new Map();    // peerId (incl. self) -> { name, isHost, handRaised }
   const renderedChat = new Set();
@@ -463,6 +464,11 @@
 
   // ------------------------------------------------------------------ peers
   function ensurePeer(peerId, name) {
+    // A peer that already left (peer-left arrived while our own camera was
+    // still starting) must not be resurrected by the deferred join-time
+    // ensurePeer loop or a late signal. A genuine rejoin gets a fresh
+    // peer_id from the server, so tombstoning by id is safe.
+    if (departedPeerIds.has(peerId)) return null;
     if (peers.has(peerId)) {
       const entry = peers.get(peerId);
       if (name && entry.name === 'Guest') {
@@ -485,6 +491,7 @@
       ignoreOffer: false,
       pendingCandidates: [],
       camStreamId: null,
+      shareStreamIds: new Set(),
       streams: new Set()
     };
     entry.polite = myId < peerId; // deterministic per pair — resolves offer collisions
@@ -501,7 +508,20 @@
       const stream = event.streams && event.streams[0];
       if (!stream) return;
       entry.streams.add(stream);
-      if (!entry.camStreamId) {
+      if (entry.shareStreamIds.has(stream.id)) {
+        // The peer announced this stream as a screen share (share-start).
+        // First-stream-wins classification previously bound a share that
+        // arrived before the camera AS the camera, after which share-stop
+        // could never remove it (audit 2026-12-04).
+        const key = `share:${peerId}:${stream.id}`;
+        if (!tiles.has(key)) {
+          const tile = makeTile(key, 'share', peerId, `${entry.name}'s screen`);
+          tile.video.srcObject = stream;
+          setTileState(tile, 'connected', 'screen');
+          log(`${entry.name} is sharing their screen.`);
+          layout();
+        }
+      } else if (!entry.camStreamId) {
         entry.camStreamId = stream.id;
         const tile = tiles.get(`cam:${peerId}`);
         if (tile) tile.video.srcObject = stream;
@@ -554,6 +574,7 @@
   async function handleSignal(from, data) {
     if (!data) return;
     const entry = ensurePeer(from);
+    if (!entry) return; // departed peer — a late signal must not resurrect them
     const pc = entry.pc;
     try {
       if (data.type === 'description') {
@@ -584,6 +605,7 @@
   }
 
   function removePeer(peerId, reason) {
+    departedPeerIds.add(peerId);
     const entry = peers.get(peerId);
     roster.delete(peerId);
     renderRoster();
@@ -1153,9 +1175,34 @@
       log(m.raised ? `${m.name} raised their hand ✋` : `${m.name} lowered their hand.`);
     });
     on('reaction', (m) => floatReaction(`cam:${m.peer_id}`, m.emoji));
-    on('share-start', (m) => log(`${m.name} started sharing their screen.`));
+    on('share-start', (m) => {
+      const entry = peers.get(m.peer_id);
+      if (entry && m.stream_id) {
+        entry.shareStreamIds.add(m.stream_id);
+        // If that stream already arrived and was bound as the camera
+        // (share started before the camera track), move it to a share
+        // tile now and free the camera slot for the real camera stream.
+        if (entry.camStreamId === m.stream_id) {
+          entry.camStreamId = null;
+          const camTile = tiles.get(`cam:${m.peer_id}`);
+          const stream = camTile && camTile.video ? camTile.video.srcObject : null;
+          if (camTile) camTile.video.srcObject = null;
+          if (stream) {
+            const key = `share:${m.peer_id}:${m.stream_id}`;
+            if (!tiles.has(key)) {
+              const tile = makeTile(key, 'share', m.peer_id, `${entry.name}'s screen`);
+              tile.video.srcObject = stream;
+              setTileState(tile, 'connected', 'screen');
+              layout();
+            }
+          }
+        }
+      }
+      log(`${m.name} started sharing their screen.`);
+    });
     on('share-stop', (m) => {
       const entry = peers.get(m.peer_id);
+      if (entry && m.stream_id) entry.shareStreamIds.delete(m.stream_id);
       if (entry) {
         for (const key of [...tiles.keys()]) {
           const t = tiles.get(key);

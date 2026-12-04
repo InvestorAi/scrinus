@@ -4,6 +4,7 @@
  */
 
 import { presentationStore } from '../../stores/presentationStore.js';
+import { esc } from '../../core/html.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
@@ -20,7 +21,7 @@ export class PresentationView {
           <div class="toolbar-left">
             <div class="deck-title-wrap">
               <span class="eyebrow">PRESENTATION DECK</span>
-              <h2 id="pres-deck-title">${currentPresentation.title}</h2>
+              <h2 id="pres-deck-title">${esc(currentPresentation.title || '')}</h2>
             </div>
           </div>
 
@@ -61,8 +62,8 @@ export class PresentationView {
                 <div class="slide-thumb-card ${idx === activeSlideIndex ? 'active-thumb' : ''}" data-idx="${idx}">
                   <span class="slide-thumb-num">0${idx + 1}</span>
                   <div class="slide-thumb-preview" style="background: ${slide.bgColor || '#141e24'};">
-                    <span class="thumb-type">${slide.type.toUpperCase()}</span>
-                    <strong class="thumb-title">${slide.title}</strong>
+                    <span class="thumb-type">${esc(String(slide.type || '').toUpperCase())}</span>
+                    <strong class="thumb-title">${esc(slide.title || '')}</strong>
                   </div>
                 </div>
               `
@@ -145,9 +146,9 @@ export class PresentationView {
       const eyebrow = slide.elements.find((e) => e.type === 'eyebrow')?.text || '';
       return `
         <div class="canvas-slide-content title-layout">
-          ${eyebrow ? `<span class="canvas-eyebrow">${eyebrow}</span>` : ''}
-          <h1 class="canvas-title-text" contenteditable="true" id="canvas-editable-heading">${heading}</h1>
-          ${sub ? `<p class="canvas-subtitle-text" contenteditable="true" id="canvas-editable-body">${sub}</p>` : ''}
+          ${eyebrow ? `<span class="canvas-eyebrow">${esc(eyebrow)}</span>` : ''}
+          <h1 class="canvas-title-text" contenteditable="true" id="canvas-editable-heading">${esc(heading)}</h1>
+          ${sub ? `<p class="canvas-subtitle-text" contenteditable="true" id="canvas-editable-body">${esc(sub)}</p>` : ''}
         </div>
       `;
     }
@@ -157,8 +158,8 @@ export class PresentationView {
       const quote = slide.elements.find((e) => e.type === 'quote')?.text || '';
       return `
         <div class="canvas-slide-content scripture-layout">
-          <span class="canvas-ref-badge" contenteditable="true" id="canvas-editable-heading">${ref}</span>
-          <blockquote class="canvas-scripture-quote" contenteditable="true" id="canvas-editable-body">“${quote}”</blockquote>
+          <span class="canvas-ref-badge" contenteditable="true" id="canvas-editable-heading">${esc(ref)}</span>
+          <blockquote class="canvas-scripture-quote" contenteditable="true" id="canvas-editable-body">“${esc(quote)}”</blockquote>
         </div>
       `;
     }
@@ -170,9 +171,9 @@ export class PresentationView {
 
     return `
       <div class="canvas-slide-content point-layout">
-        <span class="canvas-point-num">${pointNum}</span>
-        <h2 class="canvas-point-heading" contenteditable="true" id="canvas-editable-heading">${heading}</h2>
-        <p class="canvas-point-body" contenteditable="true" id="canvas-editable-body">${body}</p>
+        <span class="canvas-point-num">${esc(pointNum)}</span>
+        <h2 class="canvas-point-heading" contenteditable="true" id="canvas-editable-heading">${esc(heading)}</h2>
+        <p class="canvas-point-body" contenteditable="true" id="canvas-editable-body">${esc(body)}</p>
       </div>
     `;
   }

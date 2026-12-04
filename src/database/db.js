@@ -59,7 +59,12 @@ class DatabaseAdapter {
 
     try {
       this.db = await new Promise((resolve, reject) => {
+        // If the open completes AFTER the timeout already rejected, the
+        // connection must be closed again — otherwise it leaks and its
+        // versionchange can block other tabs' upgrades (audit 2026-12-04).
+        let settled = false;
         const timeout = setTimeout(() => {
+          settled = true;
           reject(new Error('IndexedDB open timed out after 1500ms; falling back to LocalStorage'));
         }, 1500);
 
@@ -68,7 +73,7 @@ class DatabaseAdapter {
         request.onblocked = () => {
           clearTimeout(timeout);
           console.warn('[SCRINUS DB] IndexedDB open blocked by another connection.');
-          reject(new Error('IndexedDB blocked by another open tab'));
+          if (!settled) { settled = true; reject(new Error('IndexedDB blocked by another open tab')); }
         };
 
         request.onupgradeneeded = (event) => {
@@ -82,11 +87,16 @@ class DatabaseAdapter {
 
         request.onsuccess = () => {
           clearTimeout(timeout);
+          if (settled) {
+            try { request.result.close(); } catch (e) { /* already closed */ }
+            return;
+          }
+          settled = true;
           resolve(request.result);
         };
         request.onerror = () => {
           clearTimeout(timeout);
-          reject(request.error);
+          if (!settled) { settled = true; reject(request.error); }
         };
       });
 
@@ -122,15 +132,25 @@ class DatabaseAdapter {
         // media, custom scriptures) start EMPTY on a fresh install — the
         // church adds its own real content. (Production pass, 2026-12-04.)
         console.log('[SCRINUS DB] Initialising reference data (Bibles, roles). Library starts empty.');
-        const tx = this.db.transaction(Object.values(TABLE_NAMES), 'readwrite');
-        for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
-        for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
-        for (const role of DEFAULT_ROLES) tx.objectStore(TABLE_NAMES.ROLES).put(role);
-
-        await new Promise((resolve) => {
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => resolve();
-        });
+        // One transaction PER TABLE: a bad row in one table must never abort
+        // the seeding of the others (a single shared transaction previously
+        // meant one failing put silently emptied every reference table).
+        const seedTable = async (table, rows) => {
+          if (!rows || rows.length === 0) return;
+          const tx = this.db.transaction(table, 'readwrite');
+          const store = tx.objectStore(table);
+          for (const row of rows) store.put(row);
+          await new Promise((resolve) => {
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => {
+              console.warn('[SCRINUS DB] Reference-data seed failed for table:', table, tx.error);
+              resolve();
+            };
+          });
+        };
+        await seedTable(TABLE_NAMES.BIBLE_TRANSLATIONS, SEED_BIBLES);
+        await seedTable(TABLE_NAMES.BIBLE_VERSES, SEED_VERSES);
+        await seedTable(TABLE_NAMES.ROLES, DEFAULT_ROLES);
         this._seedLocalStorageIfEmpty();
       }
     } catch (e) {

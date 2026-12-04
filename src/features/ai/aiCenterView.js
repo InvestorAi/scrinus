@@ -14,6 +14,20 @@ import { requirePermission } from '../../core/permissions.js';
 import { esc } from '../../core/html.js';
 
 export class AICenterView {
+
+  // EventBus subscription bookkeeping: attachEvents runs on every render,
+  // and each run used to stack another set of bus handlers (closures pinning
+  // detached DOM) that were never removed. Subscriptions made through
+  // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
+  static _trackedOn(eventName, fn) {
+    if (!this._busUnsubs) this._busUnsubs = [];
+    this._busUnsubs.push(this._trackedOn(eventName, fn));
+  }
+
+  static _resetBusSubs() {
+    (this._busUnsubs || []).forEach((u) => { try { u(); } catch (e) {} });
+    this._busUnsubs = [];
+  }
   static render() {
     const {
       isListening,
@@ -383,6 +397,7 @@ export class AICenterView {
   }
 
   static attachEvents(container) {
+    this._resetBusSubs();
     const listenBtn = container.querySelector('#ai-btn-listen-toggle');
     const autopilotSelect = container.querySelector('#ai-select-autopilot');
     const testSpeechInput = container.querySelector('#ai-test-speech-input');
@@ -422,13 +437,13 @@ export class AICenterView {
     });
 
     // VU meter listener
-    eventBus.on('audio:vu', (level) => {
+    this._trackedOn('audio:vu', (level) => {
       if (vuFill) vuFill.style.width = `${level}%`;
       if (vuDb) vuDb.textContent = level > 0 ? `-${Math.max(6, 40 - Math.round(level * 0.35))} dB` : 'Muted';
     });
 
     // Interim streaming transcript listener for zero-lag captions
-    eventBus.on('ai:interim', (data) => {
+    this._trackedOn('ai:interim', (data) => {
       if (!interimRow || !interimText) return;
       if (data && data.text) {
         interimRow.style.display = 'flex';
@@ -441,7 +456,7 @@ export class AICenterView {
     });
 
     // Realtime Telemetry listener (Granular DOM update without full page rerender)
-    eventBus.on('telemetry:updated', (stats) => {
+    this._trackedOn('telemetry:updated', (stats) => {
       if (!stats) return;
 
       if (slaPill) {
@@ -482,7 +497,7 @@ export class AICenterView {
     });
 
     // Realtime Micro-note event listener (Prepends directly to DOM)
-    eventBus.on('ai:micro_note', (event) => {
+    this._trackedOn('ai:micro_note', (event) => {
       const grid = container.querySelector('#ai-micro-notes-grid');
       const tabBadge = container.querySelector('#micro-notes-badge-count');
       if (tabBadge) {
@@ -508,7 +523,7 @@ export class AICenterView {
     });
 
     // Realtime Transcript Entry listener (Appends directly to DOM)
-    eventBus.on('ai:transcript_added', (seg) => {
+    this._trackedOn('ai:transcript_added', (seg) => {
       if (!transcriptBox || !seg) return;
       const entry = document.createElement('div');
       entry.className = 'transcript-entry';
@@ -526,7 +541,7 @@ export class AICenterView {
     });
 
     // Realtime Scripture Detection listener (Prepends directly to queue)
-    eventBus.on('ai:scripture_detected', (det) => {
+    this._trackedOn('ai:scripture_detected', (det) => {
       const list = container.querySelector('#ai-detection-list');
       if (!list || !det) return;
       const existing = list.querySelector(`[data-id="${det.id}"]`);
@@ -587,7 +602,7 @@ export class AICenterView {
 
     bindNoteCardButtons(container);
 
-    eventBus.on('ai:notes_updated', (updatedNotes) => {
+    this._trackedOn('ai:notes_updated', (updatedNotes) => {
       const grid = container.querySelector('#ai-deep-notes-grid');
       const countPill = container.querySelector('#ai-notes-count-pill');
       const tabBadge = container.querySelector('#sermon-notes-badge-count');
@@ -622,7 +637,7 @@ export class AICenterView {
     });
 
     // Realtime Summary listener (Updates #tab-content-summary)
-    eventBus.on('ai:summary_updated', (summary) => {
+    this._trackedOn('ai:summary_updated', (summary) => {
       const sumTab = container.querySelector('#tab-content-summary');
       if (!sumTab || !summary) return;
       const titleEl = sumTab.querySelector('h3');

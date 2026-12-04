@@ -72,7 +72,10 @@ class LiveStore {
       isClear: this.isClear,
       isFrozen: this.isFrozen,
       isLogo: this.isLogo,
-      activeLowerThird: this.activeLowerThird
+      isEmergency: this.isEmergency,
+      queuedItems: this.queuedItems,
+      activeLowerThird: this.activeLowerThird,
+      activeCountdown: this.activeCountdown
     };
     try {
       return structuredClone(snap);
@@ -124,7 +127,19 @@ class LiveStore {
 
   _persistSession() {
     const now = Date.now();
-    if (now - this._lastRecoveryWrite < 1000) return;
+    if (now - this._lastRecoveryWrite < 1000) {
+      // Throttled — but schedule a trailing write so the FINAL state before
+      // a crash/close is what gets recovered, not a state up to a second
+      // stale (audit 2026-12-04).
+      if (!this._recoveryFlushTimer && typeof setTimeout !== 'undefined') {
+        this._recoveryFlushTimer = setTimeout(() => {
+          this._recoveryFlushTimer = null;
+          this._lastRecoveryWrite = 0;
+          this._persistSession();
+        }, 1000);
+      }
+      return;
+    }
     this._lastRecoveryWrite = now;
     try {
       localStorage.setItem('scrinus.sessionRecovery.v1', JSON.stringify({ savedAt: now, state: this._snapshot() }));

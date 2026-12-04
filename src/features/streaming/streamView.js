@@ -188,6 +188,7 @@ export class StreamView {
       recBtn?.classList.toggle('recording-pulsing', on);
       if (on) {
         recSeconds = 0;
+        clearInterval(recInterval);
         recInterval = setInterval(() => {
           recSeconds++;
           const h = Math.floor(recSeconds / 3600).toString().padStart(2, '0');
@@ -199,9 +200,10 @@ export class StreamView {
         clearInterval(recInterval);
       }
     };
-    ProgramRecorder.onStateChange = (on) => {
+    if (StreamView._recUnsub) StreamView._recUnsub();
+    StreamView._recUnsub = ProgramRecorder.addStateListener((on) => {
       if (on !== isRecording) setRecUi(on);
-    };
+    });
 
     recBtn?.addEventListener('click', async () => {
       if (isRecording) {

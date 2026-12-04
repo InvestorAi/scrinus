@@ -37,7 +37,10 @@ export const BOOK_CHAPTER_COUNTS = {
 };
 
 export function getBookChapterCount(book) {
-  return BOOK_CHAPTER_COUNTS[book] || 20;
+  // The table covers all 66 canonical books; an unknown name is not a
+  // Bible book, and inventing "20 chapters" for it fabricated chapter
+  // pickers for books that don't exist (audit 2026-12-04).
+  return BOOK_CHAPTER_COUNTS[book] || null;
 }
 
 export const BOOK_ALIASES = {
@@ -53,8 +56,8 @@ export const BOOK_ALIASES = {
   'deuteronomy': 'Deuteronomy', 'deut': 'Deuteronomy', 'de': 'Deuteronomy', 'dt': 'Deuteronomy',
   // Joshua
   'joshua': 'Joshua', 'josh': 'Joshua', 'jos': 'Joshua', 'jsh': 'Joshua',
-  // Judges
-  'judges': 'Judges', 'judg': 'Judges', 'jdg': 'Judges', 'jg': 'Judges', 'jdgs': 'Judges',
+  // Judges ('jud' points here — see the Jude note below)
+  'judges': 'Judges', 'judg': 'Judges', 'jud': 'Judges', 'jdg': 'Judges', 'jg': 'Judges', 'jdgs': 'Judges',
   // Ruth
   'ruth': 'Ruth', 'rth': 'Ruth', 'ru': 'Ruth',
   // 1 Samuel
@@ -169,8 +172,10 @@ export const BOOK_ALIASES = {
   '2 john': '2 John', '2john': '2 John', '2jn': '2 John', '2jhn': '2 John', '2j': '2 John', '2 jn': '2 John', 'ii john': '2 John', 'ii jn': '2 John',
   // 3 John
   '3 john': '3 John', '3john': '3 John', '3jn': '3 John', '3jhn': '3 John', '3j': '3 John', '3 jn': '3 John', 'iii john': '3 John', 'iii jn': '3 John',
-  // Jude
-  'jude': 'Jude', 'jud': 'Jude', 'jd': 'Jude',
+  // Jude ('jud' removed: it is the standard abbreviation for Judges in
+  // most conventions and silently resolved "Jud 7:1" to a nonexistent
+  // Jude 7:1 — audit 2026-12-04)
+  'jude': 'Jude', 'jd': 'Jude',
   // Revelation
   'revelation': 'Revelation', 'revelations': 'Revelation', 'rev': 'Revelation', 're': 'Revelation', 'rv': 'Revelation'
 };
@@ -258,19 +263,19 @@ export const WELL_KNOWN_VERSES = {
   'Proverbs 11:12': {
     NIV: 'Whoever derides their neighbor has no sense, but the one who has understanding holds their tongue.',
     KJV: 'He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.',
-    WEB: 'He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.',
+    WEB: 'One who despises his neighbor is void of wisdom, but a man of understanding holds his peace.',
     ESV: 'Whoever belittles his neighbor lacks sense, but a man of understanding remains silent.'
   },
   'Proverbs 3:5': {
     NIV: 'Trust in the LORD with all your heart and lean not on your own understanding;',
     KJV: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
-    WEB: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
+    WEB: 'Trust in Yahweh with all your heart, and don\'t lean on your own understanding.',
     ESV: 'Trust in the LORD with all your heart, and do not lean on your own understanding.'
   },
   'Proverbs 3:6': {
     NIV: 'in all your ways submit to him, and he will make your paths straight.',
     KJV: 'In all thy ways acknowledge him, and he shall direct thy paths.',
-    WEB: 'In all thy ways acknowledge him, and he shall direct thy paths.',
+    WEB: 'In all your ways acknowledge him, and he will make your paths straight.',
     ESV: 'In all your ways acknowledge him, and he will make straight your paths.'
   },
   'Matthew 5:1': {
@@ -352,6 +357,17 @@ export class ScriptureEngine {
     let text = rawInput.trim().toLowerCase();
     if (!text) return { valid: false };
 
+    // Verse ranges in colon form ("John 3:16-18"): capture the end verse
+    // BEFORE delimiter normalisation erases it — the range end used to be
+    // silently dropped and only the first verse was ever used
+    // (audit 2026-12-04).
+    let verseEnd = null;
+    const rangeMatch = text.match(/\d+\s*:\s*(\d+)\s*[-–]\s*(\d+)\s*$/);
+    if (rangeMatch) {
+      verseEnd = parseInt(rangeMatch[2], 10) || null;
+      text = text.replace(/[-–]\s*\d+\s*$/, '').trim();
+    }
+
     // 1. Separate leading numbers from joined book names (e.g. "1co" -> "1 co", "1jn" -> "1 jn")
     text = text.replace(/^([1-3])([a-z])/i, '$1 $2');
 
@@ -372,6 +388,7 @@ export class ScriptureEngine {
     let bookName = null;
     let chapter = 1;
     let verse = 1;
+    let numericTokens = 0;
 
     // Check if tokens start with a number prefix (1, 2, 3)
     if (/^[1-3]$/.test(tokens[0]) && tokens.length >= 3) {
@@ -380,6 +397,7 @@ export class ScriptureEngine {
         bookName = BOOK_ALIASES[candidate];
         chapter = parseInt(tokens[2], 10) || 1;
         verse = tokens[3] ? parseInt(tokens[3], 10) || 1 : 1;
+        numericTokens = tokens.length - 2;
       }
     }
 
@@ -390,6 +408,7 @@ export class ScriptureEngine {
         bookName = BOOK_ALIASES[threeWord];
         chapter = parseInt(tokens[3], 10) || 1;
         verse = tokens[4] ? parseInt(tokens[4], 10) || 1 : 1;
+        numericTokens = tokens.length - 3;
       }
     }
 
@@ -400,6 +419,7 @@ export class ScriptureEngine {
         bookName = BOOK_ALIASES[oneWord];
         chapter = parseInt(tokens[1], 10) || 1;
         verse = tokens[2] ? parseInt(tokens[2], 10) || 1 : 1;
+        numericTokens = tokens.length - 1;
       }
     }
 
@@ -409,17 +429,36 @@ export class ScriptureEngine {
         bookName = BOOK_ALIASES[tokens[0]];
         chapter = 1;
         verse = 1;
+        numericTokens = 0;
       }
     }
 
     if (!bookName) return { valid: false };
 
+    chapter = Math.max(1, chapter);
+    verse = Math.max(1, verse);
+
+    // Single-chapter books (Jude, Obadiah, Philemon, 2 John, 3 John): a
+    // lone number after the book is the VERSE — "Jude 5" means Jude 1:5.
+    // It previously parsed as the nonexistent Jude 5:1 (audit 2026-12-04).
+    if (BOOK_CHAPTER_COUNTS[bookName] === 1 && numericTokens === 1 && chapter > 1) {
+      verse = chapter;
+      chapter = 1;
+    }
+
+    // Chapter bounds: a chapter past the book's real count is not a
+    // reference ("John 99:1", "Genesis 51:1" previously validated).
+    const maxChapter = BOOK_CHAPTER_COUNTS[bookName];
+    if (maxChapter && chapter > maxChapter) return { valid: false };
+    if (verseEnd !== null && verseEnd < verse) verseEnd = null;
+
     return {
       valid: true,
       book: bookName,
-      chapter: Math.max(1, chapter),
-      verse: Math.max(1, verse),
-      formatted: `${bookName} ${chapter}:${verse}`
+      chapter,
+      verse,
+      verseEnd,
+      formatted: `${bookName} ${chapter}:${verse}${verseEnd ? `-${verseEnd}` : ''}`
     };
   }
 

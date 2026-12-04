@@ -60,12 +60,22 @@ function cleanTitle(title, text, fallback) {
   return t || suggestIntakeTitle(text, fallback);
 }
 
+
+let intakeIdCounter = 0;
+/** Unique-enough record id: Date.now() alone collided when two filings
+ * landed in the same millisecond, silently overwriting the first
+ * (audit 2026-12-04). */
+function intakeId(prefix) {
+  intakeIdCounter = (intakeIdCounter + 1) % 100000;
+  return `${prefix}_${Date.now()}_${intakeIdCounter}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
 export class IntakeFiler {
   /** File the text as a new, sectioned song in the Songs library. */
   static async fileAsSong({ title, text }) {
     const finalTitle = cleanTitle(title, text, 'Untitled Song');
     const song = {
-      id: 'song_' + Date.now(),
+      id: intakeId('song'),
       title: finalTitle,
       artist: 'Church Worship Team',
       key: 'C',
@@ -81,13 +91,13 @@ export class IntakeFiler {
   static async fileAsLyrics({ title, text }) {
     const finalTitle = cleanTitle(title, text, 'Untitled Lyrics');
     const entry = {
-      id: 'song_' + Date.now(),
+      id: intakeId('song'),
       title: finalTitle,
       artist: 'Church Worship Team',
       key: 'C',
       tempo: '70 BPM',
       tags: ['Lyrics'],
-      sections: [{ id: `sec_${Date.now()}_1`, name: 'Lyrics', type: 'verse', lyrics: String(text || '').trim() }]
+      sections: [{ id: intakeId('sec'), name: 'Lyrics', type: 'verse', lyrics: String(text || '').trim() }]
     };
     await db.set(TABLE_NAMES.SONGS, entry);
     return entry;
@@ -99,7 +109,7 @@ export class IntakeFiler {
     const now = new Date();
     const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const item = {
-      id: 'item_' + Date.now(),
+      id: intakeId('item'),
       title: finalTitle,
       time,
       type: 'Service moment',

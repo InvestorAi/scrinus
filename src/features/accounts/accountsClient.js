@@ -60,7 +60,16 @@ function readSession() {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && parsed.token ? parsed : null;
+    if (!parsed || !parsed.token) return null;
+    // Honour the expiry the server issued: an expired token was previously
+    // returned as a live session until some call 401'd, so the app showed
+    // the signed-in shell with a dead session behind it (audit 2026-12-04).
+    const expiresMs = typeof parsed.expiresAt === 'number' ? parsed.expiresAt : Date.parse(parsed.expiresAt || '');
+    if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
+      return null;
+    }
+    return parsed;
   } catch (e) {
     return null;
   }

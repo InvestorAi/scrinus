@@ -85,6 +85,14 @@ const DICTIONARY = {
 import { GeminiClient } from './geminiClient.js';
 
 export class TranslationEngine {
+  /**
+   * Synchronous dictionary translation. Returns the translated string, or
+   * null when this text has no real translation in the local dictionary.
+   * It previously returned the ORIGINAL English text with a foreign-language
+   * prefix pasted on ("Traducción (ES): <english>") — a fabricated
+   * translation that went on air labelled as translated (audit 2026-12-04).
+   * Callers must handle null honestly (show the original, or nothing).
+   */
   static translate(text, targetLang = 'Spanish') {
     if (!text) return '';
     if (targetLang === 'English') return text;
@@ -95,30 +103,18 @@ export class TranslationEngine {
       return langDict[clean];
     }
 
-    // Check partial key matches
+    // Partial match: the input CONTAINS a full known phrase. (The reverse —
+    // a short input matching inside a long dictionary key — returned a whole
+    // verse's translation for one-word inputs, so it is gone.)
     if (langDict) {
       for (const [k, v] of Object.entries(langDict)) {
-        if (clean.includes(k) || k.includes(clean)) {
+        if (k.length >= 20 && clean.includes(k)) {
           return v;
         }
       }
     }
 
-    // Heuristic contextual translation prefixes for international broadcast feeds
-    const prefixes = {
-      Spanish: 'Traducción (ES): ',
-      French: 'Traduction (FR): ',
-      Portuguese: 'Tradução (PT): ',
-      Yoruba: 'Itumọ (YOR): ',
-      Swahili: 'Tafsiri (SWA): ',
-      Igbo: 'Ntụgharị (IG): ',
-      Hausa: 'Fassara (HA): ',
-      Arabic: 'ترجمة: ',
-      German: 'Übersetzung (DE): ',
-      Mandarin: '翻译 (ZH): '
-    };
-
-    return (prefixes[targetLang] || `${targetLang}: `) + text;
+    return null;
   }
 
   static async translateAsync(text, targetLang = 'Spanish') {
@@ -127,10 +123,7 @@ export class TranslationEngine {
 
     // Check fast local dictionary first
     const local = this.translate(text, targetLang);
-    const prefixes = ['Traducción (ES): ', 'Traduction (FR): ', 'Tradução (PT): ', 'Itumọ (YOR): ', 'Tafsiri (SWA): ', 'Ntụgharị (IG): ', 'Fassara (HA): ', 'ترجمة: ', 'Übersetzung (DE): ', '翻译 (ZH): '];
-    const isGenericFallback = prefixes.some((p) => local.startsWith(p)) || local.startsWith(`${targetLang}: `);
-
-    if (!isGenericFallback) {
+    if (local) {
       return local;
     }
 
@@ -147,7 +140,8 @@ export class TranslationEngine {
       }
     }
 
-    return local;
+    // No dictionary hit and no AI key: there is no honest translation.
+    return null;
   }
 }
 

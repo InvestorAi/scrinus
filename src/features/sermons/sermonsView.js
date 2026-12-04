@@ -181,7 +181,7 @@ export class SermonsView {
   static attachEvents(container) {
     if (!ChurchBrain.loaded) {
       ChurchBrain.loadArchive().then(() => {
-        const root = document.querySelector('#main-content') || container;
+        const root = document.querySelector('#main-content-viewport') || container;
         if (root && document.body.contains(container)) {
           root.innerHTML = this.render();
           this.attachEvents(root);
@@ -201,7 +201,7 @@ export class SermonsView {
         this.currentSearchResult = { ...res, query: q };
       }
       this.selectedSermonIndex = 0;
-      const root = document.querySelector('#main-content') || container;
+      const root = document.querySelector('#main-content-viewport') || container;
       root.innerHTML = this.render();
       this.attachEvents(root);
     };
@@ -214,7 +214,7 @@ export class SermonsView {
     clearBtn?.addEventListener('click', () => {
       this.currentSearchResult = null;
       this.selectedSermonIndex = 0;
-      const root = document.querySelector('#main-content') || container;
+      const root = document.querySelector('#main-content-viewport') || container;
       root.innerHTML = this.render();
       this.attachEvents(root);
     });
@@ -225,7 +225,7 @@ export class SermonsView {
         const idx = parseInt(card.dataset.idx, 10);
         if (!isNaN(idx)) {
           this.selectedSermonIndex = idx;
-          const root = document.querySelector('#main-content') || container;
+          const root = document.querySelector('#main-content-viewport') || container;
           root.innerHTML = this.render();
           this.attachEvents(root);
         }

@@ -76,6 +76,12 @@ export class ServiceView {
     const countEl = container.querySelector('#svc-item-count');
 
     let items = await db.getAll(TABLE_NAMES.SERVICE_ITEMS);
+    // Honour the persisted display order (rows saved before ordering
+    // existed have no `order` and keep their stored sequence).
+    items = items
+      .map((item, idx) => ({ item, idx }))
+      .sort((a, b) => ((a.item.order ?? a.idx) - (b.item.order ?? b.idx)) || (a.idx - b.idx))
+      .map(({ item }) => item);
 
     const renderTimeline = () => {
       countEl.textContent = `${items.length} Items`;
@@ -190,6 +196,10 @@ export class ServiceView {
     };
 
     const persistOrder = async () => {
+      // Stamp the display order onto each row before saving: the rows were
+      // previously rewritten unchanged, so up/down reordering silently
+      // reverted on the next load (audit 2026-12-04).
+      items.forEach((item, idx) => { item.order = idx; });
       for (const item of items) {
         await db.set(TABLE_NAMES.SERVICE_ITEMS, item);
       }

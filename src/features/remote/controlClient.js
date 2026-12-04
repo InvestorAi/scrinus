@@ -174,17 +174,37 @@ function scheduleSync() {
   }, 800);
 }
 
+let probeAttempts = 0;
+let retryScheduled = false;
+
 export async function initControlClient() {
   if (started) return;
-  started = true;
   try {
     const probe = await fetch('/api/v1/health');
-    if (!probe.ok) return;
+    if (!probe.ok) throw new Error('probe not ok');
     const health = await probe.json();
-    if (health.service !== 'scrinus' || health.api !== 'v1') return;
+    if (health.service !== 'scrinus' || health.api !== 'v1') {
+      // Definitively a different server (e.g. the static Vercel host):
+      // stay inert and do not retry.
+      started = true;
+      return;
+    }
   } catch (e) {
-    return; // Not served by the SCRINUS broadcast server — stay inert.
+    // A failed probe used to disable the Control API for the whole session
+    // (started was set before probing) — one transient failure while the
+    // meeting server was asleep/waking killed external control until a
+    // reload. Retry a bounded number of times instead (audit 2026-12-04).
+    if (probeAttempts < 8 && !retryScheduled) {
+      probeAttempts++;
+      retryScheduled = true;
+      setTimeout(() => {
+        retryScheduled = false;
+        initControlClient();
+      }, 15000);
+    }
+    return;
   }
+  started = true;
 
   const stream = new EventSource(withControlKey('/api/v1/console/stream'));
   stream.addEventListener('request', async (event) => {

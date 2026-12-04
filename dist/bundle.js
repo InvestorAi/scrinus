@@ -199,6 +199,9 @@ var init_seedData = __esm({
   "src/database/seedData.js"() {
     SEED_BIBLES = [
       {
+        // Every IndexedDB store uses keyPath 'id' — a seed row without one makes
+        // put() throw and aborts the whole seed transaction (audit 2026-12-04).
+        id: "WEB",
         code: "WEB",
         name: "World English Bible",
         language: "English",
@@ -206,6 +209,7 @@ var init_seedData = __esm({
         copyright: "Public Domain"
       },
       {
+        id: "KJV",
         code: "KJV",
         name: "King James Version",
         language: "English",
@@ -573,14 +577,19 @@ var init_db = __esm({
         }
         try {
           this.db = await new Promise((resolve, reject) => {
+            let settled = false;
             const timeout = setTimeout(() => {
+              settled = true;
               reject(new Error("IndexedDB open timed out after 1500ms; falling back to LocalStorage"));
             }, 1500);
             const request = indexedDB.open(DB_NAME, SCHEMA_VERSION);
             request.onblocked = () => {
               clearTimeout(timeout);
               console.warn("[SCRINUS DB] IndexedDB open blocked by another connection.");
-              reject(new Error("IndexedDB blocked by another open tab"));
+              if (!settled) {
+                settled = true;
+                reject(new Error("IndexedDB blocked by another open tab"));
+              }
             };
             request.onupgradeneeded = (event) => {
               const db2 = event.target.result;
@@ -592,11 +601,22 @@ var init_db = __esm({
             };
             request.onsuccess = () => {
               clearTimeout(timeout);
+              if (settled) {
+                try {
+                  request.result.close();
+                } catch (e) {
+                }
+                return;
+              }
+              settled = true;
               resolve(request.result);
             };
             request.onerror = () => {
               clearTimeout(timeout);
-              reject(request.error);
+              if (!settled) {
+                settled = true;
+                reject(request.error);
+              }
             };
           });
           await this._seedIndexedDBIfEmpty();
@@ -623,14 +643,22 @@ var init_db = __esm({
           const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
           if (verses.length === 0) {
             console.log("[SCRINUS DB] Initialising reference data (Bibles, roles). Library starts empty.");
-            const tx = this.db.transaction(Object.values(TABLE_NAMES), "readwrite");
-            for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
-            for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
-            for (const role of DEFAULT_ROLES) tx.objectStore(TABLE_NAMES.ROLES).put(role);
-            await new Promise((resolve) => {
-              tx.oncomplete = () => resolve();
-              tx.onerror = () => resolve();
-            });
+            const seedTable = async (table, rows) => {
+              if (!rows || rows.length === 0) return;
+              const tx = this.db.transaction(table, "readwrite");
+              const store = tx.objectStore(table);
+              for (const row of rows) store.put(row);
+              await new Promise((resolve) => {
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => {
+                  console.warn("[SCRINUS DB] Reference-data seed failed for table:", table, tx.error);
+                  resolve();
+                };
+              });
+            };
+            await seedTable(TABLE_NAMES.BIBLE_TRANSLATIONS, SEED_BIBLES);
+            await seedTable(TABLE_NAMES.BIBLE_VERSES, SEED_VERSES);
+            await seedTable(TABLE_NAMES.ROLES, DEFAULT_ROLES);
             this._seedLocalStorageIfEmpty();
           }
         } catch (e) {
@@ -977,7 +1005,7 @@ var init_appStore = __esm({
           }
           let hash = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace(/^#\/?/, "").trim() : "";
           if (hash && hash !== "/") {
-            this.activeView = hash;
+            this.setActiveView(hash);
           } else {
             this.activeView = "Dashboard";
           }
@@ -1103,7 +1131,6 @@ var init_appStore = __esm({
         } catch (e) {
         }
         this.notify();
-        eventBus.emit("view:navigate", target);
       }
       setView(view) {
         if (!view) return;
@@ -1134,7 +1161,10 @@ var init_auditLogger = __esm({
   "src/core/auditLogger.js"() {
     init_db();
     init_schema();
-    AuditLogger = class {
+    AuditLogger = class _AuditLogger {
+      static MAX_ENTRIES = 1e3;
+      static PRUNE_EVERY = 50;
+      static _sincePrune = 0;
       static async log({ user, action, resource, details = "", prevState = null, newState = null }) {
         const entry = {
           id: "audit_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6),
@@ -1150,6 +1180,20 @@ var init_auditLogger = __esm({
         console.log(`[SCRINUS AUDIT] [${entry.timestamp}] ${entry.userName} (${entry.userRole}): ${entry.action} -> ${entry.resource}`);
         try {
           await db.set(TABLE_NAMES.AUDIT_LOGS, entry);
+          _AuditLogger._sincePrune = (_AuditLogger._sincePrune || 0) + 1;
+          if (_AuditLogger._sincePrune >= _AuditLogger.PRUNE_EVERY) {
+            _AuditLogger._sincePrune = 0;
+            const all = await db.getAll(TABLE_NAMES.AUDIT_LOGS);
+            if (all.length > _AuditLogger.MAX_ENTRIES) {
+              const excess = all.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)).slice(0, all.length - _AuditLogger.MAX_ENTRIES);
+              for (const old of excess) {
+                try {
+                  await db.delete(TABLE_NAMES.AUDIT_LOGS, old.id);
+                } catch (e) {
+                }
+              }
+            }
+          }
         } catch (err) {
           console.warn("[SCRINUS AUDIT] Failed to persist audit log:", err);
         }
@@ -1260,7 +1304,10 @@ var init_liveStore = __esm({
           isClear: this.isClear,
           isFrozen: this.isFrozen,
           isLogo: this.isLogo,
-          activeLowerThird: this.activeLowerThird
+          isEmergency: this.isEmergency,
+          queuedItems: this.queuedItems,
+          activeLowerThird: this.activeLowerThird,
+          activeCountdown: this.activeCountdown
         };
         try {
           return structuredClone(snap);
@@ -1306,7 +1353,16 @@ var init_liveStore = __esm({
       }
       _persistSession() {
         const now = Date.now();
-        if (now - this._lastRecoveryWrite < 1e3) return;
+        if (now - this._lastRecoveryWrite < 1e3) {
+          if (!this._recoveryFlushTimer && typeof setTimeout !== "undefined") {
+            this._recoveryFlushTimer = setTimeout(() => {
+              this._recoveryFlushTimer = null;
+              this._lastRecoveryWrite = 0;
+              this._persistSession();
+            }, 1e3);
+          }
+          return;
+        }
         this._lastRecoveryWrite = now;
         try {
           localStorage.setItem("scrinus.sessionRecovery.v1", JSON.stringify({ savedAt: now, state: this._snapshot() }));
@@ -1620,7 +1676,25 @@ var init_latencyTelemetry = __esm({
         this.queueDepth = depth;
       }
       recalculateStats() {
-        if (this.history.length === 0) return;
+        if (this.history.length === 0) {
+          this.stats = {
+            p50: 0,
+            p90: 0,
+            p95: 0,
+            p99: 0,
+            max: 0,
+            min: 0,
+            avg: 0,
+            current: 0,
+            count: 0,
+            slaBreached: false,
+            bottleneck: "None",
+            queueDepth: 0,
+            droppedEvents: 0,
+            breakdown: { asrArrival: 0, parser: 0, context: 0, lookup: 0, confidence: 0, event: 0, ui: 0 }
+          };
+          return;
+        }
         const latencies = this.history.map((r) => r.totalProcessingMs).sort((a, b) => a - b);
         const count = latencies.length;
         const getPercentile = (p) => {
@@ -1635,7 +1709,7 @@ var init_latencyTelemetry = __esm({
         const p99 = parseFloat(getPercentile(99).toFixed(2));
         const max = parseFloat(latencies[count - 1].toFixed(2));
         const min = parseFloat(latencies[0].toFixed(2));
-        const current = latencies[latencies.length - 1];
+        const current = this.history[this.history.length - 1].totalProcessingMs;
         const breakdown = {
           asrArrival: 0,
           parser: 0,
@@ -1828,6 +1902,7 @@ var init_aiStore = __esm({
           }).catch(() => {
           });
         }, 0);
+        eventBus.emit("ai:listening_changed", newState);
         this.notify();
       }
       setInterimTranscript(text) {
@@ -1860,9 +1935,31 @@ var init_aiStore = __esm({
           (d) => d.reference.toLowerCase() === detection.reference.toLowerCase() && d.status !== "superseded"
         );
         if (exists) {
+          const wasLive = exists.status === "live";
           exists.confidence = Math.max(exists.confidence, detection.confidence);
           exists.timestamp = detection.timestamp;
           this.notify();
+          if (!wasLive && this.autopilotMode === "Automatic" && exists.confidence >= this.autoApproveThreshold) {
+            eventBus.emit("scripture:ready", {
+              event: "SCRIPTURE_READY",
+              reference: exists.reference,
+              translation: exists.translation || "WEB",
+              text: exists.text,
+              confidence: exists.confidence / 100,
+              action: "LIVE",
+              latencyMs: exists.telemetry?.totalProcessingMs || 0
+            });
+            exists.status = "live";
+            setTimeout(() => {
+              AuditLogger.log({
+                action: "AI_SCRIPTURE_SENT_LIVE",
+                resource: exists.reference,
+                details: `Confidence: ${exists.confidence}%, Mode: ${this.autopilotMode}`
+              }).catch(() => {
+              });
+            }, 0);
+            this.notify();
+          }
           return;
         }
         this.detectedScriptures.unshift(detection);
@@ -1909,7 +2006,7 @@ var init_aiStore = __esm({
         this.notify();
       }
       setNotes(newNotes) {
-        if (Array.isArray(newNotes) && newNotes.length > 0) {
+        if (Array.isArray(newNotes)) {
           this.notes = newNotes;
           eventBus.emit("ai:notes_updated", this.notes);
           this.notify();
@@ -2062,6 +2159,874 @@ ${item.matchedPhrase}`,
   }
 });
 
+// src/features/bible/scriptureEngine.js
+function getBookChapterCount(book) {
+  return BOOK_CHAPTER_COUNTS[book] || null;
+}
+var BIBLE_BOOKS, BOOK_CHAPTER_COUNTS, BOOK_ALIASES, WELL_KNOWN_VERSES, ScriptureEngine;
+var init_scriptureEngine = __esm({
+  "src/features/bible/scriptureEngine.js"() {
+    BIBLE_BOOKS = [
+      "Genesis",
+      "Exodus",
+      "Leviticus",
+      "Numbers",
+      "Deuteronomy",
+      "Joshua",
+      "Judges",
+      "Ruth",
+      "1 Samuel",
+      "2 Samuel",
+      "1 Kings",
+      "2 Kings",
+      "1 Chronicles",
+      "2 Chronicles",
+      "Ezra",
+      "Nehemiah",
+      "Esther",
+      "Job",
+      "Psalms",
+      "Proverbs",
+      "Ecclesiastes",
+      "Song of Solomon",
+      "Isaiah",
+      "Jeremiah",
+      "Lamentations",
+      "Ezekiel",
+      "Daniel",
+      "Hosea",
+      "Joel",
+      "Amos",
+      "Obadiah",
+      "Jonah",
+      "Micah",
+      "Nahum",
+      "Habakkuk",
+      "Zephaniah",
+      "Haggai",
+      "Zechariah",
+      "Malachi",
+      "Matthew",
+      "Mark",
+      "Luke",
+      "John",
+      "Acts",
+      "Romans",
+      "1 Corinthians",
+      "2 Corinthians",
+      "Galatians",
+      "Ephesians",
+      "Philippians",
+      "Colossians",
+      "1 Thessalonians",
+      "2 Thessalonians",
+      "1 Timothy",
+      "2 Timothy",
+      "Titus",
+      "Philemon",
+      "Hebrews",
+      "James",
+      "1 Peter",
+      "2 Peter",
+      "1 John",
+      "2 John",
+      "3 John",
+      "Jude",
+      "Revelation"
+    ];
+    BOOK_CHAPTER_COUNTS = {
+      "Genesis": 50,
+      "Exodus": 40,
+      "Leviticus": 27,
+      "Numbers": 36,
+      "Deuteronomy": 34,
+      "Joshua": 24,
+      "Judges": 21,
+      "Ruth": 4,
+      "1 Samuel": 31,
+      "2 Samuel": 24,
+      "1 Kings": 22,
+      "2 Kings": 25,
+      "1 Chronicles": 29,
+      "2 Chronicles": 36,
+      "Ezra": 10,
+      "Nehemiah": 13,
+      "Esther": 10,
+      "Job": 42,
+      "Psalms": 150,
+      "Proverbs": 31,
+      "Ecclesiastes": 12,
+      "Song of Solomon": 8,
+      "Isaiah": 66,
+      "Jeremiah": 52,
+      "Lamentations": 5,
+      "Ezekiel": 48,
+      "Daniel": 12,
+      "Hosea": 14,
+      "Joel": 3,
+      "Amos": 9,
+      "Obadiah": 1,
+      "Jonah": 4,
+      "Micah": 7,
+      "Nahum": 3,
+      "Habakkuk": 3,
+      "Zephaniah": 3,
+      "Haggai": 2,
+      "Zechariah": 14,
+      "Malachi": 4,
+      "Matthew": 28,
+      "Mark": 16,
+      "Luke": 24,
+      "John": 21,
+      "Acts": 28,
+      "Romans": 16,
+      "1 Corinthians": 16,
+      "2 Corinthians": 13,
+      "Galatians": 6,
+      "Ephesians": 6,
+      "Philippians": 4,
+      "Colossians": 4,
+      "1 Thessalonians": 5,
+      "2 Thessalonians": 3,
+      "1 Timothy": 6,
+      "2 Timothy": 4,
+      "Titus": 3,
+      "Philemon": 1,
+      "Hebrews": 13,
+      "James": 5,
+      "1 Peter": 5,
+      "2 Peter": 3,
+      "1 John": 5,
+      "2 John": 1,
+      "3 John": 1,
+      "Jude": 1,
+      "Revelation": 22
+    };
+    BOOK_ALIASES = {
+      // Genesis
+      "genesis": "Genesis",
+      "gen": "Genesis",
+      "ge": "Genesis",
+      "gn": "Genesis",
+      // Exodus
+      "exodus": "Exodus",
+      "exo": "Exodus",
+      "ex": "Exodus",
+      "exod": "Exodus",
+      // Leviticus
+      "leviticus": "Leviticus",
+      "lev": "Leviticus",
+      "le": "Leviticus",
+      "lv": "Leviticus",
+      // Numbers
+      "numbers": "Numbers",
+      "num": "Numbers",
+      "nu": "Numbers",
+      "nm": "Numbers",
+      "nb": "Numbers",
+      // Deuteronomy
+      "deuteronomy": "Deuteronomy",
+      "deut": "Deuteronomy",
+      "de": "Deuteronomy",
+      "dt": "Deuteronomy",
+      // Joshua
+      "joshua": "Joshua",
+      "josh": "Joshua",
+      "jos": "Joshua",
+      "jsh": "Joshua",
+      // Judges ('jud' points here — see the Jude note below)
+      "judges": "Judges",
+      "judg": "Judges",
+      "jud": "Judges",
+      "jdg": "Judges",
+      "jg": "Judges",
+      "jdgs": "Judges",
+      // Ruth
+      "ruth": "Ruth",
+      "rth": "Ruth",
+      "ru": "Ruth",
+      // 1 Samuel
+      "1 samuel": "1 Samuel",
+      "1samuel": "1 Samuel",
+      "1sam": "1 Samuel",
+      "1sa": "1 Samuel",
+      "1s": "1 Samuel",
+      "1 sam": "1 Samuel",
+      "1 sa": "1 Samuel",
+      "i samuel": "1 Samuel",
+      "i sam": "1 Samuel",
+      "1st samuel": "1 Samuel",
+      "first samuel": "1 Samuel",
+      // 2 Samuel
+      "2 samuel": "2 Samuel",
+      "2samuel": "2 Samuel",
+      "2sam": "2 Samuel",
+      "2sa": "2 Samuel",
+      "2s": "2 Samuel",
+      "2 sam": "2 Samuel",
+      "2 sa": "2 Samuel",
+      "ii samuel": "2 Samuel",
+      "ii sam": "2 Samuel",
+      "2nd samuel": "2 Samuel",
+      "second samuel": "2 Samuel",
+      // 1 Kings
+      "1 kings": "1 Kings",
+      "1kings": "1 Kings",
+      "1kgs": "1 Kings",
+      "1ki": "1 Kings",
+      "1k": "1 Kings",
+      "1 kgs": "1 Kings",
+      "1 ki": "1 Kings",
+      "i kings": "1 Kings",
+      "i kgs": "1 Kings",
+      "1st kings": "1 Kings",
+      // 2 Kings
+      "2 kings": "2 Kings",
+      "2kings": "2 Kings",
+      "2kgs": "2 Kings",
+      "2ki": "2 Kings",
+      "2k": "2 Kings",
+      "2 kgs": "2 Kings",
+      "2 ki": "2 Kings",
+      "ii kings": "2 Kings",
+      "ii kgs": "2 Kings",
+      "2nd kings": "2 Kings",
+      // 1 Chronicles
+      "1 chronicles": "1 Chronicles",
+      "1chronicles": "1 Chronicles",
+      "1chr": "1 Chronicles",
+      "1ch": "1 Chronicles",
+      "1 chr": "1 Chronicles",
+      "1 ch": "1 Chronicles",
+      "1 chron": "1 Chronicles",
+      "i chr": "1 Chronicles",
+      "1st chronicles": "1 Chronicles",
+      // 2 Chronicles
+      "2 chronicles": "2 Chronicles",
+      "2chronicles": "2 Chronicles",
+      "2chr": "2 Chronicles",
+      "2ch": "2 Chronicles",
+      "2 chr": "2 Chronicles",
+      "2 ch": "2 Chronicles",
+      "2 chron": "2 Chronicles",
+      "ii chr": "2 Chronicles",
+      "2nd chronicles": "2 Chronicles",
+      // Ezra
+      "ezra": "Ezra",
+      "ezr": "Ezra",
+      "ez": "Ezra",
+      // Nehemiah
+      "nehemiah": "Nehemiah",
+      "neh": "Nehemiah",
+      "ne": "Nehemiah",
+      // Esther
+      "esther": "Esther",
+      "est": "Esther",
+      "esth": "Esther",
+      "es": "Esther",
+      // Job
+      "job": "Job",
+      "jb": "Job",
+      // Psalms
+      "psalms": "Psalms",
+      "psalm": "Psalms",
+      "psa": "Psalms",
+      "ps": "Psalms",
+      "pss": "Psalms",
+      // Proverbs
+      "proverbs": "Proverbs",
+      "proverb": "Proverbs",
+      "prov": "Proverbs",
+      "pro": "Proverbs",
+      "pr": "Proverbs",
+      "prv": "Proverbs",
+      // Ecclesiastes
+      "ecclesiastes": "Ecclesiastes",
+      "eccles": "Ecclesiastes",
+      "ecc": "Ecclesiastes",
+      "ec": "Ecclesiastes",
+      // Song of Solomon
+      "song of solomon": "Song of Solomon",
+      "song of songs": "Song of Solomon",
+      "song": "Song of Solomon",
+      "sos": "Song of Solomon",
+      "canticles": "Song of Solomon",
+      // Isaiah
+      "isaiah": "Isaiah",
+      "isa": "Isaiah",
+      "is": "Isaiah",
+      // Jeremiah
+      "jeremiah": "Jeremiah",
+      "jer": "Jeremiah",
+      "je": "Jeremiah",
+      "jr": "Jeremiah",
+      // Lamentations
+      "lamentations": "Lamentations",
+      "lam": "Lamentations",
+      "la": "Lamentations",
+      // Ezekiel
+      "ezekiel": "Ezekiel",
+      "ezek": "Ezekiel",
+      "eze": "Ezekiel",
+      "ezk": "Ezekiel",
+      // Daniel
+      "daniel": "Daniel",
+      "dan": "Daniel",
+      "da": "Daniel",
+      "dn": "Daniel",
+      // Hosea
+      "hosea": "Hosea",
+      "hos": "Hosea",
+      "ho": "Hosea",
+      // Joel
+      "joel": "Joel",
+      "jl": "Joel",
+      "joe": "Joel",
+      // Amos
+      "amos": "Amos",
+      "am": "Amos",
+      // Obadiah
+      "obadiah": "Obadiah",
+      "obad": "Obadiah",
+      "ob": "Obadiah",
+      // Jonah
+      "jonah": "Jonah",
+      "jnh": "Jonah",
+      "jon": "Jonah",
+      // Micah
+      "micah": "Micah",
+      "mic": "Micah",
+      "mc": "Micah",
+      // Nahum
+      "nahum": "Nahum",
+      "nah": "Nahum",
+      "na": "Nahum",
+      // Habakkuk
+      "habakkuk": "Habakkuk",
+      "hab": "Habakkuk",
+      "hb": "Habakkuk",
+      // Zephaniah
+      "zephaniah": "Zephaniah",
+      "zeph": "Zephaniah",
+      "zep": "Zephaniah",
+      "zp": "Zephaniah",
+      // Haggai
+      "haggai": "Haggai",
+      "hag": "Haggai",
+      "hg": "Haggai",
+      // Zechariah
+      "zechariah": "Zechariah",
+      "zech": "Zechariah",
+      "zec": "Zechariah",
+      "zc": "Zechariah",
+      // Malachi
+      "malachi": "Malachi",
+      "mal": "Malachi",
+      "ml": "Malachi",
+      // Matthew
+      "matthew": "Matthew",
+      "matt": "Matthew",
+      "mat": "Matthew",
+      "mt": "Matthew",
+      // Mark
+      "mark": "Mark",
+      "mrk": "Mark",
+      "mar": "Mark",
+      "mk": "Mark",
+      "mr": "Mark",
+      // Luke
+      "luke": "Luke",
+      "luk": "Luke",
+      "lk": "Luke",
+      "lu": "Luke",
+      // John
+      "john": "John",
+      "joh": "John",
+      "jhn": "John",
+      "jn": "John",
+      "j": "John",
+      // Acts
+      "acts": "Acts",
+      "act": "Acts",
+      "ac": "Acts",
+      // Romans
+      "romans": "Romans",
+      "roman": "Romans",
+      "rom": "Romans",
+      "ro": "Romans",
+      "rm": "Romans",
+      // 1 Corinthians
+      "1 corinthians": "1 Corinthians",
+      "1corinthians": "1 Corinthians",
+      "1cor": "1 Corinthians",
+      "1co": "1 Corinthians",
+      "1c": "1 Corinthians",
+      "1 cor": "1 Corinthians",
+      "1 co": "1 Corinthians",
+      "i corinthians": "1 Corinthians",
+      "i cor": "1 Corinthians",
+      "1st corinthians": "1 Corinthians",
+      // 2 Corinthians
+      "2 corinthians": "2 Corinthians",
+      "2corinthians": "2 Corinthians",
+      "2cor": "2 Corinthians",
+      "2co": "2 Corinthians",
+      "2c": "2 Corinthians",
+      "2 cor": "2 Corinthians",
+      "2 co": "2 Corinthians",
+      "ii corinthians": "2 Corinthians",
+      "ii cor": "2 Corinthians",
+      "2nd corinthians": "2 Corinthians",
+      // Galatians
+      "galatians": "Galatians",
+      "gal": "Galatians",
+      "ga": "Galatians",
+      // Ephesians
+      "ephesians": "Ephesians",
+      "eph": "Ephesians",
+      "ep": "Ephesians",
+      // Philippians
+      "philippians": "Philippians",
+      "phil": "Philippians",
+      "php": "Philippians",
+      "pp": "Philippians",
+      "phi": "Philippians",
+      // Colossians
+      "colossians": "Colossians",
+      "col": "Colossians",
+      "co": "Colossians",
+      // 1 Thessalonians
+      "1 thessalonians": "1 Thessalonians",
+      "1thessalonians": "1 Thessalonians",
+      "1thess": "1 Thessalonians",
+      "1th": "1 Thessalonians",
+      "1 thess": "1 Thessalonians",
+      "1 th": "1 Thessalonians",
+      "i thessalonians": "1 Thessalonians",
+      // 2 Thessalonians
+      "2 thessalonians": "2 Thessalonians",
+      "2thessalonians": "2 Thessalonians",
+      "2thess": "2 Thessalonians",
+      "2th": "2 Thessalonians",
+      "2 thess": "2 Thessalonians",
+      "2 th": "2 Thessalonians",
+      "ii thessalonians": "2 Thessalonians",
+      // 1 Timothy
+      "1 timothy": "1 Timothy",
+      "1timothy": "1 Timothy",
+      "1tim": "1 Timothy",
+      "1ti": "1 Timothy",
+      "1t": "1 Timothy",
+      "1 tim": "1 Timothy",
+      "1 ti": "1 Timothy",
+      "i timothy": "1 Timothy",
+      // 2 Timothy
+      "2 timothy": "2 Timothy",
+      "2timothy": "2 Timothy",
+      "2tim": "2 Timothy",
+      "2ti": "2 Timothy",
+      "2t": "2 Timothy",
+      "2 tim": "2 Timothy",
+      "2 ti": "2 Timothy",
+      "ii timothy": "2 Timothy",
+      // Titus
+      "titus": "Titus",
+      "tit": "Titus",
+      "ti": "Titus",
+      // Philemon
+      "philemon": "Philemon",
+      "phlm": "Philemon",
+      "phm": "Philemon",
+      // Hebrews
+      "hebrews": "Hebrews",
+      "heb": "Hebrews",
+      "he": "Hebrews",
+      // James
+      "james": "James",
+      "jas": "James",
+      "jam": "James",
+      "jm": "James",
+      // 1 Peter
+      "1 peter": "1 Peter",
+      "1peter": "1 Peter",
+      "1pet": "1 Peter",
+      "1pe": "1 Peter",
+      "1pt": "1 Peter",
+      "1p": "1 Peter",
+      "1 pet": "1 Peter",
+      "1 pe": "1 Peter",
+      "i peter": "1 Peter",
+      // 2 Peter
+      "2 peter": "2 Peter",
+      "2peter": "2 Peter",
+      "2pet": "2 Peter",
+      "2pe": "2 Peter",
+      "2pt": "2 Peter",
+      "2p": "2 Peter",
+      "2 pet": "2 Peter",
+      "2 pe": "2 Peter",
+      "ii peter": "2 Peter",
+      // 1 John
+      "1 john": "1 John",
+      "1john": "1 John",
+      "1jn": "1 John",
+      "1jhn": "1 John",
+      "1j": "1 John",
+      "1 jn": "1 John",
+      "1 joh": "1 John",
+      "i john": "1 John",
+      "i jn": "1 John",
+      // 2 John
+      "2 john": "2 John",
+      "2john": "2 John",
+      "2jn": "2 John",
+      "2jhn": "2 John",
+      "2j": "2 John",
+      "2 jn": "2 John",
+      "ii john": "2 John",
+      "ii jn": "2 John",
+      // 3 John
+      "3 john": "3 John",
+      "3john": "3 John",
+      "3jn": "3 John",
+      "3jhn": "3 John",
+      "3j": "3 John",
+      "3 jn": "3 John",
+      "iii john": "3 John",
+      "iii jn": "3 John",
+      // Jude ('jud' removed: it is the standard abbreviation for Judges in
+      // most conventions and silently resolved "Jud 7:1" to a nonexistent
+      // Jude 7:1 — audit 2026-12-04)
+      "jude": "Jude",
+      "jd": "Jude",
+      // Revelation
+      "revelation": "Revelation",
+      "revelations": "Revelation",
+      "rev": "Revelation",
+      "re": "Revelation",
+      "rv": "Revelation"
+    };
+    WELL_KNOWN_VERSES = {
+      "John 3:16": {
+        NIV: "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.",
+        KJV: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",
+        WEB: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.",
+        ESV: "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
+      },
+      "John 3:17": {
+        NIV: "For God did not send his Son into the world to condemn the world, but to save the world through him.",
+        KJV: "For God sent not his Son into the world to condemn the world; but that the world through him might be saved.",
+        WEB: "For God didn't send his Son into the world to judge the world, but that the world should be saved through him.",
+        ESV: "For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him."
+      },
+      "John 14:6": {
+        NIV: 'Jesus answered, "I am the way and the truth and the life. No one comes to the Father except through me."',
+        KJV: "Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.",
+        WEB: 'Jesus said to him, "I am the way, the truth, and the life. No one comes to the Father, except through me."',
+        ESV: 'Jesus said to him, "I am the way, and the truth, and the life. No one comes to the Father except through me."'
+      },
+      "Romans 8:28": {
+        NIV: "And we know that in all things God works for the good of those who love him, who have been called according to his purpose.",
+        KJV: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.",
+        WEB: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
+        ESV: "And we know that for those who love God all things work together for good, for those who are called according to his purpose."
+      },
+      "Romans 10:9": {
+        NIV: 'If you declare with your mouth, "Jesus is Lord," and believe in your heart that God raised him from the dead, you will be saved.',
+        KJV: "That if thou shalt confess with thy mouth the Lord Jesus, and shalt believe in thine heart that God hath raised him from the dead, thou shalt be saved.",
+        WEB: "that if you will confess with your mouth that Jesus is Lord, and believe in your heart that God raised him from the dead, you will be saved.",
+        ESV: "because, if you confess with your mouth that Jesus is Lord and believe in your heart that God raised him from the dead, you will be saved."
+      },
+      "Romans 12:1": {
+        NIV: "Therefore, I urge you, brothers and sisters, in view of God's mercy, to offer your bodies as a living sacrifice, holy and pleasing to God\u2014this is your true and proper worship.",
+        KJV: "I beseech you therefore, brethren, by the mercies of God, that ye present your bodies a living sacrifice, holy, acceptable unto God, which is your reasonable service.",
+        WEB: "Therefore I urge you, brothers, by the mercies of God, to present your bodies a living sacrifice, holy, acceptable to God, which is your reasonable service.",
+        ESV: "I appeal to you therefore, brothers, by the mercies of God, to present your bodies as a living sacrifice, holy and acceptable to God, which is your spiritual worship."
+      },
+      "Romans 12:2": {
+        NIV: "Do not conform to the pattern of this world, but be transformed by the renewing of your mind. Then you will be able to test and approve what God's will is\u2014his good, pleasing and perfect will.",
+        KJV: "And be not conformed to this world: but be ye transformed by the renewing of your mind, that ye may prove what is that good, and acceptable, and perfect, will of God.",
+        WEB: "Don't be conformed to this world, but be transformed by the renewing of your mind, so that you may prove what is the good, well-pleasing, and perfect will of God.",
+        ESV: "Do not be conformed to this world, but be transformed by the renewal of your mind, that by testing you may discern what is the will of God, what is good and acceptable and perfect."
+      },
+      "Psalms 23:1": {
+        NIV: "The LORD is my shepherd, I lack nothing.",
+        KJV: "The LORD is my shepherd; I shall not want.",
+        WEB: "The Lord is my shepherd; I shall lack nothing.",
+        ESV: "The LORD is my shepherd; I shall not want."
+      },
+      "Psalms 23:2": {
+        NIV: "He makes me lie down in green pastures, he leads me beside quiet waters,",
+        KJV: "He maketh me to lie down in green pastures: he leadeth me beside the still waters.",
+        WEB: "He makes me lie down in green pastures. He leads me beside still waters.",
+        ESV: "He makes me lie down in green pastures. He leads me beside still waters."
+      },
+      "Psalms 23:3": {
+        NIV: "he refreshes my soul. He guides me along the right paths for his name's sake.",
+        KJV: "He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake.",
+        WEB: "He restores my soul. He guides me in the paths of righteousness for his name's sake.",
+        ESV: "He restores my soul. He leads me in paths of righteousness for his name's sake."
+      },
+      "Psalms 23:4": {
+        NIV: "Even though I walk through the darkest valley, I will fear no evil, for you are with me; your rod and your staff, they comfort me.",
+        KJV: "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.",
+        WEB: "Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me. Your rod and your staff, they comfort me.",
+        ESV: "Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me; your rod and your staff, they comfort me."
+      },
+      "Psalms 23:5": {
+        NIV: "You prepare a table before me in the presence of my enemies. You anoint my head with oil; my cup overflows.",
+        KJV: "Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.",
+        WEB: "You prepare a table before me in the presence of my enemies. You anoint my head with oil. My cup runs over.",
+        ESV: "You prepare a table before me in the presence of my enemies; you anoint my head with oil; my cup overflows."
+      },
+      "Psalms 23:6": {
+        NIV: "Surely your goodness and love will follow me all the days of my life, and I will dwell in the house of the LORD forever.",
+        KJV: "Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.",
+        WEB: "Surely goodness and loving kindness will follow me all the days of my life, and I will dwell in the Lord's house forever.",
+        ESV: "Surely goodness and mercy shall follow me all the days of my life, and I shall dwell in the house of the LORD forever."
+      },
+      "Proverbs 11:12": {
+        NIV: "Whoever derides their neighbor has no sense, but the one who has understanding holds their tongue.",
+        KJV: "He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.",
+        WEB: "One who despises his neighbor is void of wisdom, but a man of understanding holds his peace.",
+        ESV: "Whoever belittles his neighbor lacks sense, but a man of understanding remains silent."
+      },
+      "Proverbs 3:5": {
+        NIV: "Trust in the LORD with all your heart and lean not on your own understanding;",
+        KJV: "Trust in the LORD with all thine heart; and lean not unto thine own understanding.",
+        WEB: "Trust in Yahweh with all your heart, and don't lean on your own understanding.",
+        ESV: "Trust in the LORD with all your heart, and do not lean on your own understanding."
+      },
+      "Proverbs 3:6": {
+        NIV: "in all your ways submit to him, and he will make your paths straight.",
+        KJV: "In all thy ways acknowledge him, and he shall direct thy paths.",
+        WEB: "In all your ways acknowledge him, and he will make your paths straight.",
+        ESV: "In all your ways acknowledge him, and he will make straight your paths."
+      },
+      "Matthew 5:1": {
+        NIV: "Now when Jesus saw the crowds, he went up on a mountainside and sat down. His disciples came to him,",
+        KJV: "And seeing the multitudes, he went up into a mountain: and when he was set, his disciples came unto him:",
+        WEB: "Seeing the multitudes, he went up onto the mountain. When he had sat down, his disciples came to him.",
+        ESV: "Seeing the crowds, he went up on the mountain, and when he sat down, his disciples came to him."
+      },
+      "Matthew 5:14": {
+        NIV: "You are the light of the world. A town built on a hill cannot be hidden.",
+        KJV: "Ye are the light of the world. A city that is set on an hill cannot be hid.",
+        WEB: "You are the light of the world. A city, located on a hill, can't be hidden.",
+        ESV: "You are the light of the world. A city set on a hill cannot be hidden."
+      },
+      "1 Corinthians 13:4": {
+        NIV: "Love is patient, love is kind. It does not envy, it does not boast, it is not proud.",
+        KJV: "Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up,",
+        WEB: "Love is patient and is kind. Love doesn't envy. Love doesn't brag, is not proud,",
+        ESV: "Love is patient and kind; love does not envy or boast; it is not arrogant"
+      },
+      "1 Corinthians 13:13": {
+        NIV: "And now these three remain: faith, hope and love. But the greatest of these is love.",
+        KJV: "And now abideth faith, hope, charity, these three; but the greatest of these is charity.",
+        WEB: "But now faith, hope, and love remain\u2014these three. The greatest of these is love.",
+        ESV: "So now faith, hope, and love abide, these three; but the greatest of these is love."
+      },
+      "Philippians 4:13": {
+        NIV: "I can do all this through him who gives me strength.",
+        KJV: "I can do all things through Christ which strengtheneth me.",
+        WEB: "I can do all things through Christ, who strengthens me.",
+        ESV: "I can do all things through him who strengthens me."
+      },
+      "Hebrews 11:1": {
+        NIV: "Now faith is confidence in what we hope for and assurance about what we do not see.",
+        KJV: "Now faith is the substance of things hoped for, the evidence of things not seen.",
+        WEB: "Now faith is the assurance of things hoped for, proof of things not seen.",
+        ESV: "Now faith is the assurance of things hoped for, the conviction of things not seen."
+      },
+      "Genesis 1:1": {
+        NIV: "In the beginning God created the heavens and the earth.",
+        KJV: "In the beginning God created the heaven and the earth.",
+        WEB: "In the beginning, God created the heavens and the earth.",
+        ESV: "In the beginning, God created the heavens and the earth."
+      },
+      "Revelation 21:4": {
+        NIV: "'He will wipe every tear from their eyes. There will be no more death' or mourning or crying or pain, for the old order of things has passed away.",
+        KJV: "And God shall wipe away all tears from their eyes; and there shall be no more death, neither sorrow, nor crying, neither shall there be any more pain: for the former things are passed away.",
+        WEB: "He will wipe away from them every tear from their eyes. Death will be no more; neither will there be mourning, nor crying, nor pain, any more. The first things have passed away.",
+        ESV: "He will wipe away every tear from their eyes, and death shall be no more, neither shall there be mourning, nor crying, nor pain anymore, for the former things have passed away."
+      },
+      "Mark 16:15": {
+        NIV: 'He said to them, "Go into all the world and preach the gospel to all creation."',
+        KJV: "And he said unto them, Go ye into all the world, and preach the gospel to every creature.",
+        WEB: 'He said to them, "Go into all the world, and preach the Good News to the whole creation.',
+        ESV: 'And he said to them, "Go into all the world and proclaim the gospel to the whole creation.'
+      },
+      "Mark 16:16": {
+        NIV: "Whoever believes and is baptized will be saved, but whoever does not believe will be condemned.",
+        KJV: "He that believeth and is baptized shall be saved; but he that believeth not shall be damned.",
+        WEB: "He who believes and is baptized will be saved; but he who disbelieves will be condemned.",
+        ESV: "Whoever believes and is baptized will be saved, but whoever does not believe will be condemned."
+      }
+    };
+    ScriptureEngine = class {
+      /**
+       * Parse user natural scripture input supporting abbreviations, long forms,
+       * colons, spaces, and "vs" delimiters.
+       * Examples:
+       *   "jn 3 16" -> { book: "John", chapter: 3, verse: 16 }
+       *   "john 3 vs 16" -> { book: "John", chapter: 3, verse: 16 }
+       *   "mat 5 1" -> { book: "Matthew", chapter: 5, verse: 1 }
+       *   "1co 13 4" -> { book: "1 Corinthians", chapter: 13, verse: 4 }
+       *   "psalms 23 vs 1" -> { book: "Psalms", chapter: 23, verse: 1 }
+       */
+      static parseReference(rawInput) {
+        if (!rawInput || typeof rawInput !== "string") return { valid: false };
+        let text = rawInput.trim().toLowerCase();
+        if (!text) return { valid: false };
+        let verseEnd = null;
+        const rangeMatch = text.match(/\d+\s*:\s*(\d+)\s*[-–]\s*(\d+)\s*$/);
+        if (rangeMatch) {
+          verseEnd = parseInt(rangeMatch[2], 10) || null;
+          text = text.replace(/[-–]\s*\d+\s*$/, "").trim();
+        }
+        text = text.replace(/^([1-3])([a-z])/i, "$1 $2");
+        text = text.replace(/\b1st\b/g, "1").replace(/\b2nd\b/g, "2").replace(/\b3rd\b/g, "3").replace(/\bfirst\b/g, "1").replace(/\bsecond\b/g, "2").replace(/\bthird\b/g, "3").replace(/\bi\b/g, "1").replace(/\bii\b/g, "2").replace(/\biii\b/g, "3");
+        text = text.replace(/\s*:\s*/g, " ").replace(/\b(?:vs\.?|v\.?|verses?)\b/gi, " ");
+        text = text.replace(/\s+/g, " ").trim();
+        const tokens = text.split(" ");
+        if (tokens.length === 0) return { valid: false };
+        let bookName = null;
+        let chapter = 1;
+        let verse = 1;
+        let numericTokens = 0;
+        if (/^[1-3]$/.test(tokens[0]) && tokens.length >= 3) {
+          const candidate = `${tokens[0]} ${tokens[1]}`;
+          if (BOOK_ALIASES[candidate]) {
+            bookName = BOOK_ALIASES[candidate];
+            chapter = parseInt(tokens[2], 10) || 1;
+            verse = tokens[3] ? parseInt(tokens[3], 10) || 1 : 1;
+            numericTokens = tokens.length - 2;
+          }
+        }
+        if (!bookName && tokens.length >= 4) {
+          const threeWord = `${tokens[0]} ${tokens[1]} ${tokens[2]}`;
+          if (BOOK_ALIASES[threeWord]) {
+            bookName = BOOK_ALIASES[threeWord];
+            chapter = parseInt(tokens[3], 10) || 1;
+            verse = tokens[4] ? parseInt(tokens[4], 10) || 1 : 1;
+            numericTokens = tokens.length - 3;
+          }
+        }
+        if (!bookName && tokens.length >= 2) {
+          const oneWord = tokens[0];
+          if (BOOK_ALIASES[oneWord]) {
+            bookName = BOOK_ALIASES[oneWord];
+            chapter = parseInt(tokens[1], 10) || 1;
+            verse = tokens[2] ? parseInt(tokens[2], 10) || 1 : 1;
+            numericTokens = tokens.length - 1;
+          }
+        }
+        if (!bookName && tokens.length === 1) {
+          if (BOOK_ALIASES[tokens[0]]) {
+            bookName = BOOK_ALIASES[tokens[0]];
+            chapter = 1;
+            verse = 1;
+            numericTokens = 0;
+          }
+        }
+        if (!bookName) return { valid: false };
+        chapter = Math.max(1, chapter);
+        verse = Math.max(1, verse);
+        if (BOOK_CHAPTER_COUNTS[bookName] === 1 && numericTokens === 1 && chapter > 1) {
+          verse = chapter;
+          chapter = 1;
+        }
+        const maxChapter = BOOK_CHAPTER_COUNTS[bookName];
+        if (maxChapter && chapter > maxChapter) return { valid: false };
+        if (verseEnd !== null && verseEnd < verse) verseEnd = null;
+        return {
+          valid: true,
+          book: bookName,
+          chapter,
+          verse,
+          verseEnd,
+          formatted: `${bookName} ${chapter}:${verse}${verseEnd ? `-${verseEnd}` : ""}`
+        };
+      }
+      /**
+       * Get single verse text by book, chapter, verse, and translation
+       */
+      static getVerseText(book, chapter, verse, translation = "NIV") {
+        const key = `${book} ${chapter}:${verse}`;
+        const transKey = translation.toUpperCase();
+        if (WELL_KNOWN_VERSES[key]) {
+          const entry = WELL_KNOWN_VERSES[key];
+          return entry[transKey] || entry["NIV"] || entry["KJV"] || entry["WEB"];
+        }
+        return null;
+      }
+      /**
+       * Generate or fetch full chapter verses list for Browser column
+       */
+      static getChapterVerses(book, chapter, translation = "NIV") {
+        const prefix = `${book} ${chapter}:`;
+        const list = [];
+        for (const key of Object.keys(WELL_KNOWN_VERSES)) {
+          if (!key.startsWith(prefix)) continue;
+          const num = parseInt(key.slice(prefix.length), 10);
+          if (!Number.isFinite(num)) continue;
+          const entry = WELL_KNOWN_VERSES[key];
+          const text = entry[translation.toUpperCase()] || entry["NIV"] || entry["KJV"] || entry["WEB"];
+          if (text) list.push({ num, text, red: false });
+        }
+        return list.sort((a, b) => a.num - b.num);
+      }
+      /**
+       * Search verses across well-known verses bank and topical biblical corpus
+       */
+      static searchVerses(query, translation = "NIV") {
+        if (!query || typeof query !== "string") return [];
+        const q = query.trim().toLowerCase();
+        const results = [];
+        const trans = (translation || "NIV").toUpperCase();
+        for (const [ref, transMap] of Object.entries(WELL_KNOWN_VERSES)) {
+          const text = transMap[trans] || transMap["NIV"] || transMap["KJV"] || transMap["WEB"] || "";
+          if (text.toLowerCase().includes(q) || ref.toLowerCase().includes(q)) {
+            const parsed = this.parseReference(ref);
+            results.push({
+              ref,
+              book: parsed.book || "Scripture",
+              chapter: parsed.chapter || 1,
+              verse: parsed.verse || 1,
+              text
+            });
+          }
+        }
+        const topicalSearchBank = [
+          { ref: "Genesis 1:1", book: "Genesis", chapter: 1, verse: 1, text: "In the beginning God created the heavens and the earth." },
+          { ref: "Genesis 1:3", book: "Genesis", chapter: 1, verse: 3, text: 'And God said, "Let there be light," and there was light.' },
+          { ref: "Psalms 119:105", book: "Psalms", chapter: 119, verse: 105, text: "Your word is a lamp for my feet, a light on my path." },
+          { ref: "Matthew 5:14", book: "Matthew", chapter: 5, verse: 14, text: "You are the light of the world. A town built on a hill cannot be hidden." },
+          { ref: "Matthew 5:16", book: "Matthew", chapter: 5, verse: 16, text: "In the same way, let your light shine before others, that they may see your good deeds and glorify your Father in heaven." },
+          { ref: "John 1:5", book: "John", chapter: 1, verse: 5, text: "The light shines in the darkness, and the darkness has not overcome it." },
+          { ref: "John 8:12", book: "John", chapter: 8, verse: 12, text: 'When Jesus spoke again to the people, he said, "I am the light of the world. Whoever follows me will never walk in darkness, but will have the light of life."' },
+          { ref: "1 John 1:5", book: "1 John", chapter: 1, verse: 5, text: "This is the message we have heard from him and declare to you: God is light; in him there is no darkness at all." },
+          { ref: "Proverbs 3:5", book: "Proverbs", chapter: 3, verse: 5, text: "Trust in the LORD with all your heart and lean not on your own understanding;" },
+          { ref: "Proverbs 3:6", book: "Proverbs", chapter: 3, verse: 6, text: "in all your ways submit to him, and he will make your paths straight." },
+          { ref: "Isaiah 40:31", book: "Isaiah", chapter: 40, verse: 31, text: "but those who hope in the LORD will renew their strength. They will soar on wings like eagles; they will run and not grow weary, they will walk and not be faint." },
+          { ref: "Philippians 4:13", book: "Philippians", chapter: 4, verse: 13, text: "I can do all this through him who gives me strength." },
+          { ref: "1 Corinthians 13:4", book: "1 Corinthians", chapter: 13, verse: 4, text: "Love is patient, love is kind. It does not envy, it does not boast, it is not proud." },
+          { ref: "1 Corinthians 13:13", book: "1 Corinthians", chapter: 13, verse: 13, text: "And now these three remain: faith, hope and love. But the greatest of these is love." }
+        ];
+        for (const item of topicalSearchBank) {
+          if (!results.some((r) => r.ref === item.ref)) {
+            if (item.text.toLowerCase().includes(q) || item.ref.toLowerCase().includes(q)) {
+              results.push(item);
+            }
+          }
+        }
+        return results;
+      }
+    };
+  }
+});
+
 // src/stores/bibleStore.js
 var BibleStore, bibleStore;
 var init_bibleStore = __esm({
@@ -2071,6 +3036,7 @@ var init_bibleStore = __esm({
     init_liveStore();
     init_eventBus();
     init_auditLogger();
+    init_scriptureEngine();
     BibleStore = class {
       constructor() {
         this.currentTranslation = "WEB";
@@ -2119,9 +3085,17 @@ var init_bibleStore = __esm({
         const lower = this.searchQuery.toLowerCase();
         const allVerses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
         const custom = await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES);
+        const bookOrder = new Map(BIBLE_BOOKS.map((b, i) => [String(b).toLowerCase(), i]));
+        allVerses.sort((a, b) => {
+          const ba = bookOrder.get(String(a.book || "").toLowerCase());
+          const bb = bookOrder.get(String(b.book || "").toLowerCase());
+          if (ba !== bb) return (ba ?? 999) - (bb ?? 999);
+          if ((a.chapter || 0) !== (b.chapter || 0)) return (a.chapter || 0) - (b.chapter || 0);
+          return (a.verse || 0) - (b.verse || 0);
+        });
         const matches = [];
         for (const v of allVerses) {
-          if (v.reference.toLowerCase().includes(lower) || v.text.toLowerCase().includes(lower) || v.book.toLowerCase().includes(lower)) {
+          if (String(v.reference || "").toLowerCase().includes(lower) || String(v.text || "").toLowerCase().includes(lower) || String(v.book || "").toLowerCase().includes(lower)) {
             matches.push({
               id: v.id,
               reference: v.reference,
@@ -2132,7 +3106,7 @@ var init_bibleStore = __esm({
           }
         }
         for (const c of custom) {
-          if (c.reference.toLowerCase().includes(lower) || c.text.toLowerCase().includes(lower) || c.tags && c.tags.some((t) => t.toLowerCase().includes(lower))) {
+          if (String(c.reference || "").toLowerCase().includes(lower) || String(c.text || "").toLowerCase().includes(lower) || c.tags && c.tags.some((t) => String(t || "").toLowerCase().includes(lower))) {
             matches.push({
               id: c.id,
               reference: c.reference,
@@ -2381,15 +3355,26 @@ function scheduleSync() {
 }
 async function initControlClient() {
   if (started) return;
-  started = true;
   try {
     const probe = await fetch("/api/v1/health");
-    if (!probe.ok) return;
+    if (!probe.ok) throw new Error("probe not ok");
     const health = await probe.json();
-    if (health.service !== "scrinus" || health.api !== "v1") return;
+    if (health.service !== "scrinus" || health.api !== "v1") {
+      started = true;
+      return;
+    }
   } catch (e) {
+    if (probeAttempts < 8 && !retryScheduled) {
+      probeAttempts++;
+      retryScheduled = true;
+      setTimeout(() => {
+        retryScheduled = false;
+        initControlClient();
+      }, 15e3);
+    }
     return;
   }
+  started = true;
   const stream = new EventSource(withControlKey("/api/v1/console/stream"));
   stream.addEventListener("request", async (event) => {
     let message;
@@ -2427,7 +3412,7 @@ async function initControlClient() {
   post("/api/v1/console/event", { name: "service.started", payload: {} });
   console.log("[SCRINUS API] Control API console connected \u2014 external control is live.");
 }
-var started, lastLiveTitle, lastEmergency, lastDetectionCount, pushTimer;
+var started, lastLiveTitle, lastEmergency, lastDetectionCount, pushTimer, probeAttempts, retryScheduled;
 var init_controlClient = __esm({
   "src/features/remote/controlClient.js"() {
     init_controlKey();
@@ -2442,6 +3427,8 @@ var init_controlClient = __esm({
     lastEmergency = false;
     lastDetectionCount = 0;
     pushTimer = null;
+    probeAttempts = 0;
+    retryScheduled = false;
   }
 });
 
@@ -2486,7 +3473,7 @@ init_db();
 init_schema();
 init_liveStore();
 init_eventBus();
-var OutputsView = class {
+var OutputsView = class _OutputsView {
   static render() {
     return `
       <section class="page outputs-page">
@@ -2651,7 +3638,8 @@ var OutputsView = class {
       if (clockVal) clockVal.textContent = timeStr;
       if (clockTicker) clockTicker.textContent = timeStr;
     };
-    setInterval(updateTime, 1e3);
+    if (_OutputsView._clockInterval) clearInterval(_OutputsView._clockInterval);
+    _OutputsView._clockInterval = setInterval(updateTime, 1e3);
     updateTime();
   }
   static openStageWindow() {
@@ -2933,10 +3921,23 @@ init_aiStore();
 init_eventBus();
 
 // src/components/modal.js
-var Modal = class {
+var Modal = class _Modal {
+  static _current = null;
+  // Removes the live modal AND its document keydown listener. Every close
+  // path goes through here: previously only the Escape path removed the
+  // listener, so each modal closed by button/backdrop leaked one document
+  // keydown handler for the rest of the session (audit 2026-12-04).
+  static _teardownCurrent() {
+    if (!this._current) return;
+    document.removeEventListener("keydown", this._current.onKey);
+    this._current.backdrop.remove();
+    this._current = null;
+  }
+  static close() {
+    this._teardownCurrent();
+  }
   static open({ title, content, confirmText = "Confirm", cancelText = "Cancel", onConfirm, onCancel, width = "560px" }) {
-    const existing = document.querySelector(".scrinus-modal-backdrop");
-    if (existing) existing.remove();
+    this._teardownCurrent();
     const backdrop = document.createElement("div");
     backdrop.className = "scrinus-modal-backdrop";
     const container = document.createElement("div");
@@ -2960,7 +3961,10 @@ var Modal = class {
     }
     backdrop.appendChild(container);
     document.body.appendChild(backdrop);
+    let onKey = null;
     const close = () => {
+      if (onKey) document.removeEventListener("keydown", onKey);
+      if (_Modal._current && _Modal._current.backdrop === backdrop) _Modal._current = null;
       backdrop.classList.add("closing");
       setTimeout(() => backdrop.remove(), 150);
     };
@@ -2982,14 +3986,14 @@ var Modal = class {
         close();
       }
     });
-    const onKey = (e) => {
+    onKey = (e) => {
       if (e.key === "Escape") {
-        document.removeEventListener("keydown", onKey);
         if (onCancel) onCancel();
         close();
       }
     };
     document.addEventListener("keydown", onKey);
+    this._current = { backdrop, onKey };
     return { close };
   }
 };
@@ -3115,7 +4119,7 @@ var MENU_CONFIG = {
     }
   ]
 };
-var MegaMenuController = class {
+var MegaMenuController = class _MegaMenuController {
   static renderBar() {
     const keys = Object.keys(MENU_CONFIG);
     return `
@@ -3194,11 +4198,15 @@ var MegaMenuController = class {
         }
       });
     });
-    document.addEventListener("click", (e) => {
+    if (_MegaMenuController._docClickHandler) {
+      document.removeEventListener("click", _MegaMenuController._docClickHandler);
+    }
+    _MegaMenuController._docClickHandler = (e) => {
       if (!e.target.closest("#mega-menu-bar")) {
         closeAll();
       }
-    });
+    };
+    document.addEventListener("click", _MegaMenuController._docClickHandler);
   }
 };
 
@@ -3261,11 +4269,23 @@ var CommandPalette = class {
       { type: "ai", title: "Set Autopilot: Assisted", desc: "Recommend scriptures in queue for operator review", action: () => aiStore.setAutopilotMode("Assisted") },
       { type: "tool", title: "Run Pre-Flight Check", desc: "Verify displays, audio, Bible, streaming, and AI", action: () => eventBus.emit("preflight:open") }
     ];
+    let searchSeq = 0;
+    let lastSearchedQuery = null;
+    let lastBibleMatches = [];
     const renderResults = async () => {
+      const seq = ++searchSeq;
       const q = input.value.trim().toLowerCase();
       let matched = [];
       if (q.length > 1) {
-        const bibleMatches = await bibleStore.search(q);
+        let bibleMatches;
+        if (q === lastSearchedQuery) {
+          bibleMatches = lastBibleMatches;
+        } else {
+          bibleMatches = await bibleStore.search(q);
+          if (seq !== searchSeq) return;
+          lastSearchedQuery = q;
+          lastBibleMatches = bibleMatches;
+        }
         if (bibleMatches.length > 0) {
           bibleMatches.slice(0, 4).forEach((bm) => {
             matched.push({
@@ -3367,6 +4387,8 @@ var KeyboardShortcuts = class {
         return;
       }
       if (isInput) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (tag === "button" || tag === "select" || tag === "a") return;
       if (e.code === "Space") {
         e.preventDefault();
         if (e.shiftKey) {
@@ -3772,7 +4794,7 @@ var GeminiClient = class {
       }
       const data = await response.json();
       const candidate = data.candidates?.[0];
-      const text = candidate?.content?.parts?.[0]?.text;
+      const text = (candidate?.content?.parts || []).map((part) => part?.text || "").join("");
       return text || null;
     } catch (err) {
       console.warn("[SCRINUS Gemini Network Error]:", err);
@@ -4024,11 +5046,10 @@ var PreviewLiveBar = class {
     });
     container.querySelector("#bar-btn-aisuite")?.addEventListener("click", () => {
       if (appStore.getState().activeView !== "Studio") {
+        liveStore2.pendingAiSuiteOpen = true;
         appStore.setActiveView("Studio");
       }
-      setTimeout(() => {
-        eventBus.emit("studio:open_ai_suite");
-      }, 80);
+      eventBus.emit("studio:open_ai_suite");
     });
   }
 };
@@ -4363,6 +5384,14 @@ var DICTIONARY = {
   }
 };
 var TranslationEngine = class {
+  /**
+   * Synchronous dictionary translation. Returns the translated string, or
+   * null when this text has no real translation in the local dictionary.
+   * It previously returned the ORIGINAL English text with a foreign-language
+   * prefix pasted on ("Traducción (ES): <english>") — a fabricated
+   * translation that went on air labelled as translated (audit 2026-12-04).
+   * Callers must handle null honestly (show the original, or nothing).
+   */
   static translate(text, targetLang = "Spanish") {
     if (!text) return "";
     if (targetLang === "English") return text;
@@ -4373,32 +5402,18 @@ var TranslationEngine = class {
     }
     if (langDict) {
       for (const [k, v] of Object.entries(langDict)) {
-        if (clean.includes(k) || k.includes(clean)) {
+        if (k.length >= 20 && clean.includes(k)) {
           return v;
         }
       }
     }
-    const prefixes = {
-      Spanish: "Traducci\xF3n (ES): ",
-      French: "Traduction (FR): ",
-      Portuguese: "Tradu\xE7\xE3o (PT): ",
-      Yoruba: "Itum\u1ECD (YOR): ",
-      Swahili: "Tafsiri (SWA): ",
-      Igbo: "Nt\u1EE5ghar\u1ECB (IG): ",
-      Hausa: "Fassara (HA): ",
-      Arabic: "\u062A\u0631\u062C\u0645\u0629: ",
-      German: "\xDCbersetzung (DE): ",
-      Mandarin: "\u7FFB\u8BD1 (ZH): "
-    };
-    return (prefixes[targetLang] || `${targetLang}: `) + text;
+    return null;
   }
   static async translateAsync(text, targetLang = "Spanish") {
     if (!text) return "";
     if (targetLang === "English") return text;
     const local = this.translate(text, targetLang);
-    const prefixes = ["Traducci\xF3n (ES): ", "Traduction (FR): ", "Tradu\xE7\xE3o (PT): ", "Itum\u1ECD (YOR): ", "Tafsiri (SWA): ", "Nt\u1EE5ghar\u1ECB (IG): ", "Fassara (HA): ", "\u062A\u0631\u062C\u0645\u0629: ", "\xDCbersetzung (DE): ", "\u7FFB\u8BD1 (ZH): "];
-    const isGenericFallback = prefixes.some((p) => local.startsWith(p)) || local.startsWith(`${targetLang}: `);
-    if (!isGenericFallback) {
+    if (local) {
       return local;
     }
     if (GeminiClient.isAvailable()) {
@@ -4414,12 +5429,115 @@ ${text}`;
         console.warn("[SCRINUS Translation Gemini Error]:", e);
       }
     }
-    return local;
+    return null;
   }
 };
 
 // src/features/ai/aiCopilot.js
 init_eventBus();
+
+// src/features/tools/timerWidget.js
+init_liveStore();
+init_eventBus();
+var TimerWidget = class {
+  constructor() {
+    this.remainingSeconds = 300;
+    this.totalSeconds = 300;
+    this.timerType = "countdown";
+    this.isRunning = false;
+    this.interval = null;
+    this.title = "Pre-Service Countdown";
+    this.listeners = /* @__PURE__ */ new Set();
+  }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  notify() {
+    const formatted = this.formatTime(this.remainingSeconds);
+    this.listeners.forEach((l) => l({
+      seconds: this.remainingSeconds,
+      formatted,
+      isRunning: this.isRunning,
+      type: this.timerType,
+      title: this.title
+    }));
+    liveStore2.setCountdown({
+      remainingSeconds: this.remainingSeconds,
+      label: this.title,
+      isRunning: this.isRunning,
+      formatted
+    });
+  }
+  formatTime(secs) {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  }
+  start(seconds = 300, title = "Service Countdown", type = "countdown") {
+    this.stop();
+    this.totalSeconds = seconds;
+    this.remainingSeconds = seconds;
+    this.title = title;
+    this.timerType = type;
+    this.isRunning = true;
+    this.interval = setInterval(() => {
+      if (this.timerType === "countdown") {
+        if (this.remainingSeconds > 0) {
+          this.remainingSeconds--;
+          this.notify();
+        } else {
+          this.stop();
+          eventBus.emit("toast:notify", {
+            type: "warning",
+            title: "Countdown Expired",
+            message: `${this.title} has completed.`
+          });
+        }
+      } else {
+        this.remainingSeconds++;
+        this.notify();
+      }
+    }, 1e3);
+    this.notify();
+  }
+  pause() {
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
+    this.isRunning = false;
+    this.notify();
+  }
+  resume() {
+    if (!this.isRunning) {
+      if (this.timerType === "countdown" && this.remainingSeconds <= 0) return;
+      this.isRunning = true;
+      this.interval = setInterval(() => {
+        if (this.timerType === "countdown" && this.remainingSeconds > 0) {
+          this.remainingSeconds--;
+          this.notify();
+        } else if (this.timerType === "stopwatch") {
+          this.remainingSeconds++;
+          this.notify();
+        }
+      }, 1e3);
+      this.notify();
+    }
+  }
+  reset() {
+    this.pause();
+    this.remainingSeconds = this.totalSeconds;
+    this.notify();
+  }
+  stop() {
+    this.pause();
+    liveStore2.clearCountdown();
+  }
+};
+var timerWidget = new TimerWidget();
+
+// src/features/ai/aiCopilot.js
 var AICopilot = class _AICopilot {
   static open() {
     const existing = document.getElementById("scrinus-copilot-backdrop");
@@ -4515,51 +5633,47 @@ var AICopilot = class _AICopilot {
         };
       }
     }
-    if (lower.includes("live") || lower.includes("send it live") || lower.includes("project")) {
+    const imperative = (re) => re.test(lower.trim());
+    if (imperative(/^(please\s+)?(go live|send (it |this |the preview )?live|project( it| this)?|put (it |this )?live)\b/)) {
       liveStore2.goLive(null, "AI Copilot Tool");
       return {
         message: "Successfully sent the current Preview item to the live auditorium display screen!",
         toolExecuted: "liveStore.goLive()"
       };
     }
-    if (lower.includes("black")) {
+    if (imperative(/^(please\s+)?(black\s?out|cut to black|black screen|go black|screen black)\b/)) {
       liveStore2.toggleBlackout();
       return {
         message: `Black screen output has been ${liveStore2.isBlackout ? "engaged (screen is black)" : "disabled (screen restored)"}.`,
         toolExecuted: "liveStore.toggleBlackout()"
       };
     }
-    if (lower.includes("clear")) {
+    if (imperative(/^(please\s+)?(clear( the)? (screen|text|output|overlays?)|clear screen|clear text)\b/)) {
       liveStore2.toggleClear();
       return {
         message: `Clear screen output has been ${liveStore2.isClear ? "engaged (typography hidden, background active)" : "disabled"}.`,
         toolExecuted: "liveStore.toggleClear()"
       };
     }
-    if (lower.includes("next slide") || lower.includes("next")) {
+    if (imperative(/^(please\s+)?(next slide|next|advance( slide)?)\b/)) {
       presentationStore.nextSlide();
       return {
         message: "Advanced to the next presentation slide and projected on live screen.",
         toolExecuted: "presentationStore.nextSlide()"
       };
     }
-    if (lower.includes("prev slide") || lower.includes("previous")) {
+    if (imperative(/^(please\s+)?(prev(ious)? slide|previous|go back)\b/)) {
       presentationStore.previousSlide();
       return {
         message: "Returned to the previous slide.",
         toolExecuted: "presentationStore.previousSlide()"
       };
     }
-    if (lower.includes("countdown") || lower.includes("timer")) {
-      liveStore2.setCountdown({
-        remainingSeconds: 300,
-        label: "Pre-Service Countdown",
-        isRunning: true
-      });
-      eventBus.emit("timer:started", 300);
+    if (imperative(/^(please\s+)?(start|begin|set|put on|launch)\b[^.]*\b(countdown|timer)\b/) || imperative(/^(countdown|timer)\b/)) {
+      timerWidget.start(300, "Pre-Service Countdown", "countdown");
       return {
         message: "Started 5-minute pre-service countdown on Downstage Stage Monitors and Auditorium screens.",
-        toolExecuted: "timerWidget.startCountdown(300)"
+        toolExecuted: "timerWidget.start(300)"
       };
     }
     if (lower.includes("presentation") || lower.includes("sermon deck") || lower.includes("create presentation")) {
@@ -4591,13 +5705,26 @@ var AICopilot = class _AICopilot {
         toolExecuted: "AIPresentationBuilder.generateDeck()"
       };
     }
-    if (lower.includes("translate") || lower.includes("french") || lower.includes("spanish")) {
+    if (imperative(/^(please\s+)?translate\b/) || /\btranslate\b[^.]*\bto\s+(french|spanish)\b/.test(lower)) {
       const targetLang = lower.includes("spanish") ? "Spanish" : "French";
       const live = liveStore2.getState().currentLive;
-      const translated = TranslationEngine.translate(live.title || live.text, targetLang);
+      const sourceText = live && (live.title || live.text) || "";
+      if (!sourceText) {
+        return {
+          message: "There is nothing on the live output to translate yet \u2014 send a slide live first, then ask again.",
+          toolExecuted: "TranslationEngine.translateAsync (no live content)"
+        };
+      }
+      const translated = await TranslationEngine.translateAsync(sourceText, targetLang);
+      if (!translated) {
+        return {
+          message: `I don't have a ${targetLang} translation for that text in the offline dictionary, and no Gemini key is configured for live translation (Admin \u2192 AI Provider Keys). The slide itself was not changed.`,
+          toolExecuted: "TranslationEngine.translateAsync (no translation available)"
+        };
+      }
       return {
-        message: `Translated active slide to **${targetLang}**: "${translated}". Synced to Translator Output Screen.`,
-        toolExecuted: `TranslationEngine.translate("${targetLang}")`
+        message: `Translated active slide to **${targetLang}**: "${translated}".`,
+        toolExecuted: `TranslationEngine.translateAsync("${targetLang}")`
       };
     }
     if (lower.includes("settings")) {
@@ -4636,106 +5763,6 @@ Keep your answer concise (2-4 paragraphs max), inspiring, practical, and formatt
     };
   }
 };
-
-// src/features/tools/timerWidget.js
-init_liveStore();
-init_eventBus();
-var TimerWidget = class {
-  constructor() {
-    this.remainingSeconds = 300;
-    this.totalSeconds = 300;
-    this.timerType = "countdown";
-    this.isRunning = false;
-    this.interval = null;
-    this.title = "Pre-Service Countdown";
-    this.listeners = /* @__PURE__ */ new Set();
-  }
-  subscribe(listener) {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  notify() {
-    const formatted = this.formatTime(this.remainingSeconds);
-    this.listeners.forEach((l) => l({
-      seconds: this.remainingSeconds,
-      formatted,
-      isRunning: this.isRunning,
-      type: this.timerType,
-      title: this.title
-    }));
-    liveStore2.setCountdown({
-      remainingSeconds: this.remainingSeconds,
-      label: this.title,
-      isRunning: this.isRunning,
-      formatted
-    });
-  }
-  formatTime(secs) {
-    const m = Math.floor(secs / 60);
-    const s = secs % 60;
-    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-  }
-  start(seconds = 300, title = "Service Countdown", type = "countdown") {
-    this.stop();
-    this.totalSeconds = seconds;
-    this.remainingSeconds = seconds;
-    this.title = title;
-    this.timerType = type;
-    this.isRunning = true;
-    this.interval = setInterval(() => {
-      if (this.timerType === "countdown") {
-        if (this.remainingSeconds > 0) {
-          this.remainingSeconds--;
-          this.notify();
-        } else {
-          this.stop();
-          eventBus.emit("toast:notify", {
-            type: "warning",
-            title: "Countdown Expired",
-            message: `${this.title} has completed.`
-          });
-        }
-      } else {
-        this.remainingSeconds++;
-        this.notify();
-      }
-    }, 1e3);
-    this.notify();
-  }
-  pause() {
-    if (this.interval) {
-      clearInterval(this.interval);
-      this.interval = null;
-    }
-    this.isRunning = false;
-    this.notify();
-  }
-  resume() {
-    if (!this.isRunning) {
-      this.isRunning = true;
-      this.interval = setInterval(() => {
-        if (this.timerType === "countdown" && this.remainingSeconds > 0) {
-          this.remainingSeconds--;
-          this.notify();
-        } else if (this.timerType === "stopwatch") {
-          this.remainingSeconds++;
-          this.notify();
-        }
-      }, 1e3);
-      this.notify();
-    }
-  }
-  reset() {
-    this.pause();
-    this.remainingSeconds = this.totalSeconds;
-    this.notify();
-  }
-  stop() {
-    this.pause();
-    liveStore2.clearCountdown();
-  }
-};
-var timerWidget = new TimerWidget();
 
 // src/features/dashboard/dashboardView.js
 init_appStore();
@@ -5065,6 +6092,7 @@ var ServiceView = class {
     const list = container.querySelector("#service-timeline-list");
     const countEl = container.querySelector("#svc-item-count");
     let items = await db.getAll(TABLE_NAMES.SERVICE_ITEMS);
+    items = items.map((item, idx) => ({ item, idx })).sort((a, b) => (a.item.order ?? a.idx) - (b.item.order ?? b.idx) || a.idx - b.idx).map(({ item }) => item);
     const renderTimeline = () => {
       countEl.textContent = `${items.length} Items`;
       if (items.length === 0) {
@@ -5171,6 +6199,9 @@ ${item.notes || ""}`,
       });
     };
     const persistOrder = async () => {
+      items.forEach((item, idx) => {
+        item.order = idx;
+      });
       for (const item of items) {
         await db.set(TABLE_NAMES.SERVICE_ITEMS, item);
       }
@@ -5291,7 +6322,7 @@ var PresentationView = class {
           <div class="toolbar-left">
             <div class="deck-title-wrap">
               <span class="eyebrow">PRESENTATION DECK</span>
-              <h2 id="pres-deck-title">${currentPresentation.title}</h2>
+              <h2 id="pres-deck-title">${esc(currentPresentation.title || "")}</h2>
             </div>
           </div>
 
@@ -5331,8 +6362,8 @@ var PresentationView = class {
                 <div class="slide-thumb-card ${idx === activeSlideIndex ? "active-thumb" : ""}" data-idx="${idx}">
                   <span class="slide-thumb-num">0${idx + 1}</span>
                   <div class="slide-thumb-preview" style="background: ${slide.bgColor || "#141e24"};">
-                    <span class="thumb-type">${slide.type.toUpperCase()}</span>
-                    <strong class="thumb-title">${slide.title}</strong>
+                    <span class="thumb-type">${esc(String(slide.type || "").toUpperCase())}</span>
+                    <strong class="thumb-title">${esc(slide.title || "")}</strong>
                   </div>
                 </div>
               `
@@ -5413,9 +6444,9 @@ var PresentationView = class {
       const eyebrow = slide.elements.find((e) => e.type === "eyebrow")?.text || "";
       return `
         <div class="canvas-slide-content title-layout">
-          ${eyebrow ? `<span class="canvas-eyebrow">${eyebrow}</span>` : ""}
-          <h1 class="canvas-title-text" contenteditable="true" id="canvas-editable-heading">${heading2}</h1>
-          ${sub ? `<p class="canvas-subtitle-text" contenteditable="true" id="canvas-editable-body">${sub}</p>` : ""}
+          ${eyebrow ? `<span class="canvas-eyebrow">${esc(eyebrow)}</span>` : ""}
+          <h1 class="canvas-title-text" contenteditable="true" id="canvas-editable-heading">${esc(heading2)}</h1>
+          ${sub ? `<p class="canvas-subtitle-text" contenteditable="true" id="canvas-editable-body">${esc(sub)}</p>` : ""}
         </div>
       `;
     }
@@ -5424,8 +6455,8 @@ var PresentationView = class {
       const quote = slide.elements.find((e) => e.type === "quote")?.text || "";
       return `
         <div class="canvas-slide-content scripture-layout">
-          <span class="canvas-ref-badge" contenteditable="true" id="canvas-editable-heading">${ref}</span>
-          <blockquote class="canvas-scripture-quote" contenteditable="true" id="canvas-editable-body">\u201C${quote}\u201D</blockquote>
+          <span class="canvas-ref-badge" contenteditable="true" id="canvas-editable-heading">${esc(ref)}</span>
+          <blockquote class="canvas-scripture-quote" contenteditable="true" id="canvas-editable-body">\u201C${esc(quote)}\u201D</blockquote>
         </div>
       `;
     }
@@ -5434,9 +6465,9 @@ var PresentationView = class {
     const body = slide.elements.find((e) => e.type === "body")?.text || "";
     return `
       <div class="canvas-slide-content point-layout">
-        <span class="canvas-point-num">${pointNum}</span>
-        <h2 class="canvas-point-heading" contenteditable="true" id="canvas-editable-heading">${heading}</h2>
-        <p class="canvas-point-body" contenteditable="true" id="canvas-editable-body">${body}</p>
+        <span class="canvas-point-num">${esc(pointNum)}</span>
+        <h2 class="canvas-point-heading" contenteditable="true" id="canvas-editable-heading">${esc(heading)}</h2>
+        <p class="canvas-point-body" contenteditable="true" id="canvas-editable-body">${esc(body)}</p>
       </div>
     `;
   }
@@ -5542,846 +6573,7 @@ init_appStore();
 init_db();
 init_schema();
 init_eventBus();
-
-// src/features/bible/scriptureEngine.js
-var BIBLE_BOOKS = [
-  "Genesis",
-  "Exodus",
-  "Leviticus",
-  "Numbers",
-  "Deuteronomy",
-  "Joshua",
-  "Judges",
-  "Ruth",
-  "1 Samuel",
-  "2 Samuel",
-  "1 Kings",
-  "2 Kings",
-  "1 Chronicles",
-  "2 Chronicles",
-  "Ezra",
-  "Nehemiah",
-  "Esther",
-  "Job",
-  "Psalms",
-  "Proverbs",
-  "Ecclesiastes",
-  "Song of Solomon",
-  "Isaiah",
-  "Jeremiah",
-  "Lamentations",
-  "Ezekiel",
-  "Daniel",
-  "Hosea",
-  "Joel",
-  "Amos",
-  "Obadiah",
-  "Jonah",
-  "Micah",
-  "Nahum",
-  "Habakkuk",
-  "Zephaniah",
-  "Haggai",
-  "Zechariah",
-  "Malachi",
-  "Matthew",
-  "Mark",
-  "Luke",
-  "John",
-  "Acts",
-  "Romans",
-  "1 Corinthians",
-  "2 Corinthians",
-  "Galatians",
-  "Ephesians",
-  "Philippians",
-  "Colossians",
-  "1 Thessalonians",
-  "2 Thessalonians",
-  "1 Timothy",
-  "2 Timothy",
-  "Titus",
-  "Philemon",
-  "Hebrews",
-  "James",
-  "1 Peter",
-  "2 Peter",
-  "1 John",
-  "2 John",
-  "3 John",
-  "Jude",
-  "Revelation"
-];
-var BOOK_CHAPTER_COUNTS = {
-  "Genesis": 50,
-  "Exodus": 40,
-  "Leviticus": 27,
-  "Numbers": 36,
-  "Deuteronomy": 34,
-  "Joshua": 24,
-  "Judges": 21,
-  "Ruth": 4,
-  "1 Samuel": 31,
-  "2 Samuel": 24,
-  "1 Kings": 22,
-  "2 Kings": 25,
-  "1 Chronicles": 29,
-  "2 Chronicles": 36,
-  "Ezra": 10,
-  "Nehemiah": 13,
-  "Esther": 10,
-  "Job": 42,
-  "Psalms": 150,
-  "Proverbs": 31,
-  "Ecclesiastes": 12,
-  "Song of Solomon": 8,
-  "Isaiah": 66,
-  "Jeremiah": 52,
-  "Lamentations": 5,
-  "Ezekiel": 48,
-  "Daniel": 12,
-  "Hosea": 14,
-  "Joel": 3,
-  "Amos": 9,
-  "Obadiah": 1,
-  "Jonah": 4,
-  "Micah": 7,
-  "Nahum": 3,
-  "Habakkuk": 3,
-  "Zephaniah": 3,
-  "Haggai": 2,
-  "Zechariah": 14,
-  "Malachi": 4,
-  "Matthew": 28,
-  "Mark": 16,
-  "Luke": 24,
-  "John": 21,
-  "Acts": 28,
-  "Romans": 16,
-  "1 Corinthians": 16,
-  "2 Corinthians": 13,
-  "Galatians": 6,
-  "Ephesians": 6,
-  "Philippians": 4,
-  "Colossians": 4,
-  "1 Thessalonians": 5,
-  "2 Thessalonians": 3,
-  "1 Timothy": 6,
-  "2 Timothy": 4,
-  "Titus": 3,
-  "Philemon": 1,
-  "Hebrews": 13,
-  "James": 5,
-  "1 Peter": 5,
-  "2 Peter": 3,
-  "1 John": 5,
-  "2 John": 1,
-  "3 John": 1,
-  "Jude": 1,
-  "Revelation": 22
-};
-function getBookChapterCount(book) {
-  return BOOK_CHAPTER_COUNTS[book] || 20;
-}
-var BOOK_ALIASES = {
-  // Genesis
-  "genesis": "Genesis",
-  "gen": "Genesis",
-  "ge": "Genesis",
-  "gn": "Genesis",
-  // Exodus
-  "exodus": "Exodus",
-  "exo": "Exodus",
-  "ex": "Exodus",
-  "exod": "Exodus",
-  // Leviticus
-  "leviticus": "Leviticus",
-  "lev": "Leviticus",
-  "le": "Leviticus",
-  "lv": "Leviticus",
-  // Numbers
-  "numbers": "Numbers",
-  "num": "Numbers",
-  "nu": "Numbers",
-  "nm": "Numbers",
-  "nb": "Numbers",
-  // Deuteronomy
-  "deuteronomy": "Deuteronomy",
-  "deut": "Deuteronomy",
-  "de": "Deuteronomy",
-  "dt": "Deuteronomy",
-  // Joshua
-  "joshua": "Joshua",
-  "josh": "Joshua",
-  "jos": "Joshua",
-  "jsh": "Joshua",
-  // Judges
-  "judges": "Judges",
-  "judg": "Judges",
-  "jdg": "Judges",
-  "jg": "Judges",
-  "jdgs": "Judges",
-  // Ruth
-  "ruth": "Ruth",
-  "rth": "Ruth",
-  "ru": "Ruth",
-  // 1 Samuel
-  "1 samuel": "1 Samuel",
-  "1samuel": "1 Samuel",
-  "1sam": "1 Samuel",
-  "1sa": "1 Samuel",
-  "1s": "1 Samuel",
-  "1 sam": "1 Samuel",
-  "1 sa": "1 Samuel",
-  "i samuel": "1 Samuel",
-  "i sam": "1 Samuel",
-  "1st samuel": "1 Samuel",
-  "first samuel": "1 Samuel",
-  // 2 Samuel
-  "2 samuel": "2 Samuel",
-  "2samuel": "2 Samuel",
-  "2sam": "2 Samuel",
-  "2sa": "2 Samuel",
-  "2s": "2 Samuel",
-  "2 sam": "2 Samuel",
-  "2 sa": "2 Samuel",
-  "ii samuel": "2 Samuel",
-  "ii sam": "2 Samuel",
-  "2nd samuel": "2 Samuel",
-  "second samuel": "2 Samuel",
-  // 1 Kings
-  "1 kings": "1 Kings",
-  "1kings": "1 Kings",
-  "1kgs": "1 Kings",
-  "1ki": "1 Kings",
-  "1k": "1 Kings",
-  "1 kgs": "1 Kings",
-  "1 ki": "1 Kings",
-  "i kings": "1 Kings",
-  "i kgs": "1 Kings",
-  "1st kings": "1 Kings",
-  // 2 Kings
-  "2 kings": "2 Kings",
-  "2kings": "2 Kings",
-  "2kgs": "2 Kings",
-  "2ki": "2 Kings",
-  "2k": "2 Kings",
-  "2 kgs": "2 Kings",
-  "2 ki": "2 Kings",
-  "ii kings": "2 Kings",
-  "ii kgs": "2 Kings",
-  "2nd kings": "2 Kings",
-  // 1 Chronicles
-  "1 chronicles": "1 Chronicles",
-  "1chronicles": "1 Chronicles",
-  "1chr": "1 Chronicles",
-  "1ch": "1 Chronicles",
-  "1 chr": "1 Chronicles",
-  "1 ch": "1 Chronicles",
-  "1 chron": "1 Chronicles",
-  "i chr": "1 Chronicles",
-  "1st chronicles": "1 Chronicles",
-  // 2 Chronicles
-  "2 chronicles": "2 Chronicles",
-  "2chronicles": "2 Chronicles",
-  "2chr": "2 Chronicles",
-  "2ch": "2 Chronicles",
-  "2 chr": "2 Chronicles",
-  "2 ch": "2 Chronicles",
-  "2 chron": "2 Chronicles",
-  "ii chr": "2 Chronicles",
-  "2nd chronicles": "2 Chronicles",
-  // Ezra
-  "ezra": "Ezra",
-  "ezr": "Ezra",
-  "ez": "Ezra",
-  // Nehemiah
-  "nehemiah": "Nehemiah",
-  "neh": "Nehemiah",
-  "ne": "Nehemiah",
-  // Esther
-  "esther": "Esther",
-  "est": "Esther",
-  "esth": "Esther",
-  "es": "Esther",
-  // Job
-  "job": "Job",
-  "jb": "Job",
-  // Psalms
-  "psalms": "Psalms",
-  "psalm": "Psalms",
-  "psa": "Psalms",
-  "ps": "Psalms",
-  "pss": "Psalms",
-  // Proverbs
-  "proverbs": "Proverbs",
-  "proverb": "Proverbs",
-  "prov": "Proverbs",
-  "pro": "Proverbs",
-  "pr": "Proverbs",
-  "prv": "Proverbs",
-  // Ecclesiastes
-  "ecclesiastes": "Ecclesiastes",
-  "eccles": "Ecclesiastes",
-  "ecc": "Ecclesiastes",
-  "ec": "Ecclesiastes",
-  // Song of Solomon
-  "song of solomon": "Song of Solomon",
-  "song of songs": "Song of Solomon",
-  "song": "Song of Solomon",
-  "sos": "Song of Solomon",
-  "canticles": "Song of Solomon",
-  // Isaiah
-  "isaiah": "Isaiah",
-  "isa": "Isaiah",
-  "is": "Isaiah",
-  // Jeremiah
-  "jeremiah": "Jeremiah",
-  "jer": "Jeremiah",
-  "je": "Jeremiah",
-  "jr": "Jeremiah",
-  // Lamentations
-  "lamentations": "Lamentations",
-  "lam": "Lamentations",
-  "la": "Lamentations",
-  // Ezekiel
-  "ezekiel": "Ezekiel",
-  "ezek": "Ezekiel",
-  "eze": "Ezekiel",
-  "ezk": "Ezekiel",
-  // Daniel
-  "daniel": "Daniel",
-  "dan": "Daniel",
-  "da": "Daniel",
-  "dn": "Daniel",
-  // Hosea
-  "hosea": "Hosea",
-  "hos": "Hosea",
-  "ho": "Hosea",
-  // Joel
-  "joel": "Joel",
-  "jl": "Joel",
-  "joe": "Joel",
-  // Amos
-  "amos": "Amos",
-  "am": "Amos",
-  // Obadiah
-  "obadiah": "Obadiah",
-  "obad": "Obadiah",
-  "ob": "Obadiah",
-  // Jonah
-  "jonah": "Jonah",
-  "jnh": "Jonah",
-  "jon": "Jonah",
-  // Micah
-  "micah": "Micah",
-  "mic": "Micah",
-  "mc": "Micah",
-  // Nahum
-  "nahum": "Nahum",
-  "nah": "Nahum",
-  "na": "Nahum",
-  // Habakkuk
-  "habakkuk": "Habakkuk",
-  "hab": "Habakkuk",
-  "hb": "Habakkuk",
-  // Zephaniah
-  "zephaniah": "Zephaniah",
-  "zeph": "Zephaniah",
-  "zep": "Zephaniah",
-  "zp": "Zephaniah",
-  // Haggai
-  "haggai": "Haggai",
-  "hag": "Haggai",
-  "hg": "Haggai",
-  // Zechariah
-  "zechariah": "Zechariah",
-  "zech": "Zechariah",
-  "zec": "Zechariah",
-  "zc": "Zechariah",
-  // Malachi
-  "malachi": "Malachi",
-  "mal": "Malachi",
-  "ml": "Malachi",
-  // Matthew
-  "matthew": "Matthew",
-  "matt": "Matthew",
-  "mat": "Matthew",
-  "mt": "Matthew",
-  // Mark
-  "mark": "Mark",
-  "mrk": "Mark",
-  "mar": "Mark",
-  "mk": "Mark",
-  "mr": "Mark",
-  // Luke
-  "luke": "Luke",
-  "luk": "Luke",
-  "lk": "Luke",
-  "lu": "Luke",
-  // John
-  "john": "John",
-  "joh": "John",
-  "jhn": "John",
-  "jn": "John",
-  "j": "John",
-  // Acts
-  "acts": "Acts",
-  "act": "Acts",
-  "ac": "Acts",
-  // Romans
-  "romans": "Romans",
-  "roman": "Romans",
-  "rom": "Romans",
-  "ro": "Romans",
-  "rm": "Romans",
-  // 1 Corinthians
-  "1 corinthians": "1 Corinthians",
-  "1corinthians": "1 Corinthians",
-  "1cor": "1 Corinthians",
-  "1co": "1 Corinthians",
-  "1c": "1 Corinthians",
-  "1 cor": "1 Corinthians",
-  "1 co": "1 Corinthians",
-  "i corinthians": "1 Corinthians",
-  "i cor": "1 Corinthians",
-  "1st corinthians": "1 Corinthians",
-  // 2 Corinthians
-  "2 corinthians": "2 Corinthians",
-  "2corinthians": "2 Corinthians",
-  "2cor": "2 Corinthians",
-  "2co": "2 Corinthians",
-  "2c": "2 Corinthians",
-  "2 cor": "2 Corinthians",
-  "2 co": "2 Corinthians",
-  "ii corinthians": "2 Corinthians",
-  "ii cor": "2 Corinthians",
-  "2nd corinthians": "2 Corinthians",
-  // Galatians
-  "galatians": "Galatians",
-  "gal": "Galatians",
-  "ga": "Galatians",
-  // Ephesians
-  "ephesians": "Ephesians",
-  "eph": "Ephesians",
-  "ep": "Ephesians",
-  // Philippians
-  "philippians": "Philippians",
-  "phil": "Philippians",
-  "php": "Philippians",
-  "pp": "Philippians",
-  "phi": "Philippians",
-  // Colossians
-  "colossians": "Colossians",
-  "col": "Colossians",
-  "co": "Colossians",
-  // 1 Thessalonians
-  "1 thessalonians": "1 Thessalonians",
-  "1thessalonians": "1 Thessalonians",
-  "1thess": "1 Thessalonians",
-  "1th": "1 Thessalonians",
-  "1 thess": "1 Thessalonians",
-  "1 th": "1 Thessalonians",
-  "i thessalonians": "1 Thessalonians",
-  // 2 Thessalonians
-  "2 thessalonians": "2 Thessalonians",
-  "2thessalonians": "2 Thessalonians",
-  "2thess": "2 Thessalonians",
-  "2th": "2 Thessalonians",
-  "2 thess": "2 Thessalonians",
-  "2 th": "2 Thessalonians",
-  "ii thessalonians": "2 Thessalonians",
-  // 1 Timothy
-  "1 timothy": "1 Timothy",
-  "1timothy": "1 Timothy",
-  "1tim": "1 Timothy",
-  "1ti": "1 Timothy",
-  "1t": "1 Timothy",
-  "1 tim": "1 Timothy",
-  "1 ti": "1 Timothy",
-  "i timothy": "1 Timothy",
-  // 2 Timothy
-  "2 timothy": "2 Timothy",
-  "2timothy": "2 Timothy",
-  "2tim": "2 Timothy",
-  "2ti": "2 Timothy",
-  "2t": "2 Timothy",
-  "2 tim": "2 Timothy",
-  "2 ti": "2 Timothy",
-  "ii timothy": "2 Timothy",
-  // Titus
-  "titus": "Titus",
-  "tit": "Titus",
-  "ti": "Titus",
-  // Philemon
-  "philemon": "Philemon",
-  "phlm": "Philemon",
-  "phm": "Philemon",
-  // Hebrews
-  "hebrews": "Hebrews",
-  "heb": "Hebrews",
-  "he": "Hebrews",
-  // James
-  "james": "James",
-  "jas": "James",
-  "jam": "James",
-  "jm": "James",
-  // 1 Peter
-  "1 peter": "1 Peter",
-  "1peter": "1 Peter",
-  "1pet": "1 Peter",
-  "1pe": "1 Peter",
-  "1pt": "1 Peter",
-  "1p": "1 Peter",
-  "1 pet": "1 Peter",
-  "1 pe": "1 Peter",
-  "i peter": "1 Peter",
-  // 2 Peter
-  "2 peter": "2 Peter",
-  "2peter": "2 Peter",
-  "2pet": "2 Peter",
-  "2pe": "2 Peter",
-  "2pt": "2 Peter",
-  "2p": "2 Peter",
-  "2 pet": "2 Peter",
-  "2 pe": "2 Peter",
-  "ii peter": "2 Peter",
-  // 1 John
-  "1 john": "1 John",
-  "1john": "1 John",
-  "1jn": "1 John",
-  "1jhn": "1 John",
-  "1j": "1 John",
-  "1 jn": "1 John",
-  "1 joh": "1 John",
-  "i john": "1 John",
-  "i jn": "1 John",
-  // 2 John
-  "2 john": "2 John",
-  "2john": "2 John",
-  "2jn": "2 John",
-  "2jhn": "2 John",
-  "2j": "2 John",
-  "2 jn": "2 John",
-  "ii john": "2 John",
-  "ii jn": "2 John",
-  // 3 John
-  "3 john": "3 John",
-  "3john": "3 John",
-  "3jn": "3 John",
-  "3jhn": "3 John",
-  "3j": "3 John",
-  "3 jn": "3 John",
-  "iii john": "3 John",
-  "iii jn": "3 John",
-  // Jude
-  "jude": "Jude",
-  "jud": "Jude",
-  "jd": "Jude",
-  // Revelation
-  "revelation": "Revelation",
-  "revelations": "Revelation",
-  "rev": "Revelation",
-  "re": "Revelation",
-  "rv": "Revelation"
-};
-var WELL_KNOWN_VERSES = {
-  "John 3:16": {
-    NIV: "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.",
-    KJV: "For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.",
-    WEB: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.",
-    ESV: "For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life."
-  },
-  "John 3:17": {
-    NIV: "For God did not send his Son into the world to condemn the world, but to save the world through him.",
-    KJV: "For God sent not his Son into the world to condemn the world; but that the world through him might be saved.",
-    WEB: "For God didn't send his Son into the world to judge the world, but that the world should be saved through him.",
-    ESV: "For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him."
-  },
-  "John 14:6": {
-    NIV: 'Jesus answered, "I am the way and the truth and the life. No one comes to the Father except through me."',
-    KJV: "Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.",
-    WEB: 'Jesus said to him, "I am the way, the truth, and the life. No one comes to the Father, except through me."',
-    ESV: 'Jesus said to him, "I am the way, and the truth, and the life. No one comes to the Father except through me."'
-  },
-  "Romans 8:28": {
-    NIV: "And we know that in all things God works for the good of those who love him, who have been called according to his purpose.",
-    KJV: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.",
-    WEB: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
-    ESV: "And we know that for those who love God all things work together for good, for those who are called according to his purpose."
-  },
-  "Romans 10:9": {
-    NIV: 'If you declare with your mouth, "Jesus is Lord," and believe in your heart that God raised him from the dead, you will be saved.',
-    KJV: "That if thou shalt confess with thy mouth the Lord Jesus, and shalt believe in thine heart that God hath raised him from the dead, thou shalt be saved.",
-    WEB: "that if you will confess with your mouth that Jesus is Lord, and believe in your heart that God raised him from the dead, you will be saved.",
-    ESV: "because, if you confess with your mouth that Jesus is Lord and believe in your heart that God raised him from the dead, you will be saved."
-  },
-  "Romans 12:1": {
-    NIV: "Therefore, I urge you, brothers and sisters, in view of God's mercy, to offer your bodies as a living sacrifice, holy and pleasing to God\u2014this is your true and proper worship.",
-    KJV: "I beseech you therefore, brethren, by the mercies of God, that ye present your bodies a living sacrifice, holy, acceptable unto God, which is your reasonable service.",
-    WEB: "Therefore I urge you, brothers, by the mercies of God, to present your bodies a living sacrifice, holy, acceptable to God, which is your reasonable service.",
-    ESV: "I appeal to you therefore, brothers, by the mercies of God, to present your bodies as a living sacrifice, holy and acceptable to God, which is your spiritual worship."
-  },
-  "Romans 12:2": {
-    NIV: "Do not conform to the pattern of this world, but be transformed by the renewing of your mind. Then you will be able to test and approve what God's will is\u2014his good, pleasing and perfect will.",
-    KJV: "And be not conformed to this world: but be ye transformed by the renewing of your mind, that ye may prove what is that good, and acceptable, and perfect, will of God.",
-    WEB: "Don't be conformed to this world, but be transformed by the renewing of your mind, so that you may prove what is the good, well-pleasing, and perfect will of God.",
-    ESV: "Do not be conformed to this world, but be transformed by the renewal of your mind, that by testing you may discern what is the will of God, what is good and acceptable and perfect."
-  },
-  "Psalms 23:1": {
-    NIV: "The LORD is my shepherd, I lack nothing.",
-    KJV: "The LORD is my shepherd; I shall not want.",
-    WEB: "The Lord is my shepherd; I shall lack nothing.",
-    ESV: "The LORD is my shepherd; I shall not want."
-  },
-  "Psalms 23:2": {
-    NIV: "He makes me lie down in green pastures, he leads me beside quiet waters,",
-    KJV: "He maketh me to lie down in green pastures: he leadeth me beside the still waters.",
-    WEB: "He makes me lie down in green pastures. He leads me beside still waters.",
-    ESV: "He makes me lie down in green pastures. He leads me beside still waters."
-  },
-  "Psalms 23:3": {
-    NIV: "he refreshes my soul. He guides me along the right paths for his name's sake.",
-    KJV: "He restoreth my soul: he leadeth me in the paths of righteousness for his name's sake.",
-    WEB: "He restores my soul. He guides me in the paths of righteousness for his name's sake.",
-    ESV: "He restores my soul. He leads me in paths of righteousness for his name's sake."
-  },
-  "Psalms 23:4": {
-    NIV: "Even though I walk through the darkest valley, I will fear no evil, for you are with me; your rod and your staff, they comfort me.",
-    KJV: "Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.",
-    WEB: "Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me. Your rod and your staff, they comfort me.",
-    ESV: "Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me; your rod and your staff, they comfort me."
-  },
-  "Psalms 23:5": {
-    NIV: "You prepare a table before me in the presence of my enemies. You anoint my head with oil; my cup overflows.",
-    KJV: "Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.",
-    WEB: "You prepare a table before me in the presence of my enemies. You anoint my head with oil. My cup runs over.",
-    ESV: "You prepare a table before me in the presence of my enemies; you anoint my head with oil; my cup overflows."
-  },
-  "Psalms 23:6": {
-    NIV: "Surely your goodness and love will follow me all the days of my life, and I will dwell in the house of the LORD forever.",
-    KJV: "Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.",
-    WEB: "Surely goodness and loving kindness will follow me all the days of my life, and I will dwell in the Lord's house forever.",
-    ESV: "Surely goodness and mercy shall follow me all the days of my life, and I shall dwell in the house of the LORD forever."
-  },
-  "Proverbs 11:12": {
-    NIV: "Whoever derides their neighbor has no sense, but the one who has understanding holds their tongue.",
-    KJV: "He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.",
-    WEB: "He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.",
-    ESV: "Whoever belittles his neighbor lacks sense, but a man of understanding remains silent."
-  },
-  "Proverbs 3:5": {
-    NIV: "Trust in the LORD with all your heart and lean not on your own understanding;",
-    KJV: "Trust in the LORD with all thine heart; and lean not unto thine own understanding.",
-    WEB: "Trust in the LORD with all thine heart; and lean not unto thine own understanding.",
-    ESV: "Trust in the LORD with all your heart, and do not lean on your own understanding."
-  },
-  "Proverbs 3:6": {
-    NIV: "in all your ways submit to him, and he will make your paths straight.",
-    KJV: "In all thy ways acknowledge him, and he shall direct thy paths.",
-    WEB: "In all thy ways acknowledge him, and he shall direct thy paths.",
-    ESV: "In all your ways acknowledge him, and he will make straight your paths."
-  },
-  "Matthew 5:1": {
-    NIV: "Now when Jesus saw the crowds, he went up on a mountainside and sat down. His disciples came to him,",
-    KJV: "And seeing the multitudes, he went up into a mountain: and when he was set, his disciples came unto him:",
-    WEB: "Seeing the multitudes, he went up onto the mountain. When he had sat down, his disciples came to him.",
-    ESV: "Seeing the crowds, he went up on the mountain, and when he sat down, his disciples came to him."
-  },
-  "Matthew 5:14": {
-    NIV: "You are the light of the world. A town built on a hill cannot be hidden.",
-    KJV: "Ye are the light of the world. A city that is set on an hill cannot be hid.",
-    WEB: "You are the light of the world. A city, located on a hill, can't be hidden.",
-    ESV: "You are the light of the world. A city set on a hill cannot be hidden."
-  },
-  "1 Corinthians 13:4": {
-    NIV: "Love is patient, love is kind. It does not envy, it does not boast, it is not proud.",
-    KJV: "Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up,",
-    WEB: "Love is patient and is kind. Love doesn't envy. Love doesn't brag, is not proud,",
-    ESV: "Love is patient and kind; love does not envy or boast; it is not arrogant"
-  },
-  "1 Corinthians 13:13": {
-    NIV: "And now these three remain: faith, hope and love. But the greatest of these is love.",
-    KJV: "And now abideth faith, hope, charity, these three; but the greatest of these is charity.",
-    WEB: "But now faith, hope, and love remain\u2014these three. The greatest of these is love.",
-    ESV: "So now faith, hope, and love abide, these three; but the greatest of these is love."
-  },
-  "Philippians 4:13": {
-    NIV: "I can do all this through him who gives me strength.",
-    KJV: "I can do all things through Christ which strengtheneth me.",
-    WEB: "I can do all things through Christ, who strengthens me.",
-    ESV: "I can do all things through him who strengthens me."
-  },
-  "Hebrews 11:1": {
-    NIV: "Now faith is confidence in what we hope for and assurance about what we do not see.",
-    KJV: "Now faith is the substance of things hoped for, the evidence of things not seen.",
-    WEB: "Now faith is the assurance of things hoped for, proof of things not seen.",
-    ESV: "Now faith is the assurance of things hoped for, the conviction of things not seen."
-  },
-  "Genesis 1:1": {
-    NIV: "In the beginning God created the heavens and the earth.",
-    KJV: "In the beginning God created the heaven and the earth.",
-    WEB: "In the beginning, God created the heavens and the earth.",
-    ESV: "In the beginning, God created the heavens and the earth."
-  },
-  "Revelation 21:4": {
-    NIV: "'He will wipe every tear from their eyes. There will be no more death' or mourning or crying or pain, for the old order of things has passed away.",
-    KJV: "And God shall wipe away all tears from their eyes; and there shall be no more death, neither sorrow, nor crying, neither shall there be any more pain: for the former things are passed away.",
-    WEB: "He will wipe away from them every tear from their eyes. Death will be no more; neither will there be mourning, nor crying, nor pain, any more. The first things have passed away.",
-    ESV: "He will wipe away every tear from their eyes, and death shall be no more, neither shall there be mourning, nor crying, nor pain anymore, for the former things have passed away."
-  },
-  "Mark 16:15": {
-    NIV: 'He said to them, "Go into all the world and preach the gospel to all creation."',
-    KJV: "And he said unto them, Go ye into all the world, and preach the gospel to every creature.",
-    WEB: 'He said to them, "Go into all the world, and preach the Good News to the whole creation.',
-    ESV: 'And he said to them, "Go into all the world and proclaim the gospel to the whole creation.'
-  },
-  "Mark 16:16": {
-    NIV: "Whoever believes and is baptized will be saved, but whoever does not believe will be condemned.",
-    KJV: "He that believeth and is baptized shall be saved; but he that believeth not shall be damned.",
-    WEB: "He who believes and is baptized will be saved; but he who disbelieves will be condemned.",
-    ESV: "Whoever believes and is baptized will be saved, but whoever does not believe will be condemned."
-  }
-};
-var ScriptureEngine = class {
-  /**
-   * Parse user natural scripture input supporting abbreviations, long forms,
-   * colons, spaces, and "vs" delimiters.
-   * Examples:
-   *   "jn 3 16" -> { book: "John", chapter: 3, verse: 16 }
-   *   "john 3 vs 16" -> { book: "John", chapter: 3, verse: 16 }
-   *   "mat 5 1" -> { book: "Matthew", chapter: 5, verse: 1 }
-   *   "1co 13 4" -> { book: "1 Corinthians", chapter: 13, verse: 4 }
-   *   "psalms 23 vs 1" -> { book: "Psalms", chapter: 23, verse: 1 }
-   */
-  static parseReference(rawInput) {
-    if (!rawInput || typeof rawInput !== "string") return { valid: false };
-    let text = rawInput.trim().toLowerCase();
-    if (!text) return { valid: false };
-    text = text.replace(/^([1-3])([a-z])/i, "$1 $2");
-    text = text.replace(/\b1st\b/g, "1").replace(/\b2nd\b/g, "2").replace(/\b3rd\b/g, "3").replace(/\bfirst\b/g, "1").replace(/\bsecond\b/g, "2").replace(/\bthird\b/g, "3").replace(/\bi\b/g, "1").replace(/\bii\b/g, "2").replace(/\biii\b/g, "3");
-    text = text.replace(/\s*:\s*/g, " ").replace(/\b(?:vs\.?|v\.?|verses?)\b/gi, " ");
-    text = text.replace(/\s+/g, " ").trim();
-    const tokens = text.split(" ");
-    if (tokens.length === 0) return { valid: false };
-    let bookName = null;
-    let chapter = 1;
-    let verse = 1;
-    if (/^[1-3]$/.test(tokens[0]) && tokens.length >= 3) {
-      const candidate = `${tokens[0]} ${tokens[1]}`;
-      if (BOOK_ALIASES[candidate]) {
-        bookName = BOOK_ALIASES[candidate];
-        chapter = parseInt(tokens[2], 10) || 1;
-        verse = tokens[3] ? parseInt(tokens[3], 10) || 1 : 1;
-      }
-    }
-    if (!bookName && tokens.length >= 4) {
-      const threeWord = `${tokens[0]} ${tokens[1]} ${tokens[2]}`;
-      if (BOOK_ALIASES[threeWord]) {
-        bookName = BOOK_ALIASES[threeWord];
-        chapter = parseInt(tokens[3], 10) || 1;
-        verse = tokens[4] ? parseInt(tokens[4], 10) || 1 : 1;
-      }
-    }
-    if (!bookName && tokens.length >= 2) {
-      const oneWord = tokens[0];
-      if (BOOK_ALIASES[oneWord]) {
-        bookName = BOOK_ALIASES[oneWord];
-        chapter = parseInt(tokens[1], 10) || 1;
-        verse = tokens[2] ? parseInt(tokens[2], 10) || 1 : 1;
-      }
-    }
-    if (!bookName && tokens.length === 1) {
-      if (BOOK_ALIASES[tokens[0]]) {
-        bookName = BOOK_ALIASES[tokens[0]];
-        chapter = 1;
-        verse = 1;
-      }
-    }
-    if (!bookName) return { valid: false };
-    return {
-      valid: true,
-      book: bookName,
-      chapter: Math.max(1, chapter),
-      verse: Math.max(1, verse),
-      formatted: `${bookName} ${chapter}:${verse}`
-    };
-  }
-  /**
-   * Get single verse text by book, chapter, verse, and translation
-   */
-  static getVerseText(book, chapter, verse, translation = "NIV") {
-    const key = `${book} ${chapter}:${verse}`;
-    const transKey = translation.toUpperCase();
-    if (WELL_KNOWN_VERSES[key]) {
-      const entry = WELL_KNOWN_VERSES[key];
-      return entry[transKey] || entry["NIV"] || entry["KJV"] || entry["WEB"];
-    }
-    return null;
-  }
-  /**
-   * Generate or fetch full chapter verses list for Browser column
-   */
-  static getChapterVerses(book, chapter, translation = "NIV") {
-    const prefix = `${book} ${chapter}:`;
-    const list = [];
-    for (const key of Object.keys(WELL_KNOWN_VERSES)) {
-      if (!key.startsWith(prefix)) continue;
-      const num = parseInt(key.slice(prefix.length), 10);
-      if (!Number.isFinite(num)) continue;
-      const entry = WELL_KNOWN_VERSES[key];
-      const text = entry[translation.toUpperCase()] || entry["NIV"] || entry["KJV"] || entry["WEB"];
-      if (text) list.push({ num, text, red: false });
-    }
-    return list.sort((a, b) => a.num - b.num);
-  }
-  /**
-   * Search verses across well-known verses bank and topical biblical corpus
-   */
-  static searchVerses(query, translation = "NIV") {
-    if (!query || typeof query !== "string") return [];
-    const q = query.trim().toLowerCase();
-    const results = [];
-    const trans = (translation || "NIV").toUpperCase();
-    for (const [ref, transMap] of Object.entries(WELL_KNOWN_VERSES)) {
-      const text = transMap[trans] || transMap["NIV"] || transMap["KJV"] || transMap["WEB"] || "";
-      if (text.toLowerCase().includes(q) || ref.toLowerCase().includes(q)) {
-        const parsed = this.parseReference(ref);
-        results.push({
-          ref,
-          book: parsed.book || "Scripture",
-          chapter: parsed.chapter || 1,
-          verse: parsed.verse || 1,
-          text
-        });
-      }
-    }
-    const topicalSearchBank = [
-      { ref: "Genesis 1:1", book: "Genesis", chapter: 1, verse: 1, text: "In the beginning God created the heavens and the earth." },
-      { ref: "Genesis 1:3", book: "Genesis", chapter: 1, verse: 3, text: 'And God said, "Let there be light," and there was light.' },
-      { ref: "Psalms 119:105", book: "Psalms", chapter: 119, verse: 105, text: "Your word is a lamp for my feet, a light on my path." },
-      { ref: "Matthew 5:14", book: "Matthew", chapter: 5, verse: 14, text: "You are the light of the world. A town built on a hill cannot be hidden." },
-      { ref: "Matthew 5:16", book: "Matthew", chapter: 5, verse: 16, text: "In the same way, let your light shine before others, that they may see your good deeds and glorify your Father in heaven." },
-      { ref: "John 1:5", book: "John", chapter: 1, verse: 5, text: "The light shines in the darkness, and the darkness has not overcome it." },
-      { ref: "John 8:12", book: "John", chapter: 8, verse: 12, text: 'When Jesus spoke again to the people, he said, "I am the light of the world. Whoever follows me will never walk in darkness, but will have the light of life."' },
-      { ref: "1 John 1:5", book: "1 John", chapter: 1, verse: 5, text: "This is the message we have heard from him and declare to you: God is light; in him there is no darkness at all." },
-      { ref: "Proverbs 3:5", book: "Proverbs", chapter: 3, verse: 5, text: "Trust in the LORD with all your heart and lean not on your own understanding;" },
-      { ref: "Proverbs 3:6", book: "Proverbs", chapter: 3, verse: 6, text: "in all your ways submit to him, and he will make your paths straight." },
-      { ref: "Isaiah 40:31", book: "Isaiah", chapter: 40, verse: 31, text: "but those who hope in the LORD will renew their strength. They will soar on wings like eagles; they will run and not grow weary, they will walk and not be faint." },
-      { ref: "Philippians 4:13", book: "Philippians", chapter: 4, verse: 13, text: "I can do all this through him who gives me strength." },
-      { ref: "1 Corinthians 13:4", book: "1 Corinthians", chapter: 13, verse: 4, text: "Love is patient, love is kind. It does not envy, it does not boast, it is not proud." },
-      { ref: "1 Corinthians 13:13", book: "1 Corinthians", chapter: 13, verse: 13, text: "And now these three remain: faith, hope and love. But the greatest of these is love." }
-    ];
-    for (const item of topicalSearchBank) {
-      if (!results.some((r) => r.ref === item.ref)) {
-        if (item.text.toLowerCase().includes(q) || item.ref.toLowerCase().includes(q)) {
-          results.push(item);
-        }
-      }
-    }
-    return results;
-  }
-};
+init_scriptureEngine();
 
 // src/features/remote/intakeFiler.js
 init_db();
@@ -6405,12 +6597,17 @@ function cleanTitle(title, text, fallback) {
   const t = String(title || "").trim();
   return t || suggestIntakeTitle(text, fallback);
 }
+var intakeIdCounter = 0;
+function intakeId(prefix) {
+  intakeIdCounter = (intakeIdCounter + 1) % 1e5;
+  return `${prefix}_${Date.now()}_${intakeIdCounter}_${Math.random().toString(36).slice(2, 6)}`;
+}
 var IntakeFiler = class {
   /** File the text as a new, sectioned song in the Songs library. */
   static async fileAsSong({ title, text }) {
     const finalTitle = cleanTitle(title, text, "Untitled Song");
     const song = {
-      id: "song_" + Date.now(),
+      id: intakeId("song"),
       title: finalTitle,
       artist: "Church Worship Team",
       key: "C",
@@ -6425,13 +6622,13 @@ var IntakeFiler = class {
   static async fileAsLyrics({ title, text }) {
     const finalTitle = cleanTitle(title, text, "Untitled Lyrics");
     const entry = {
-      id: "song_" + Date.now(),
+      id: intakeId("song"),
       title: finalTitle,
       artist: "Church Worship Team",
       key: "C",
       tempo: "70 BPM",
       tags: ["Lyrics"],
-      sections: [{ id: `sec_${Date.now()}_1`, name: "Lyrics", type: "verse", lyrics: String(text || "").trim() }]
+      sections: [{ id: intakeId("sec"), name: "Lyrics", type: "verse", lyrics: String(text || "").trim() }]
     };
     await db.set(TABLE_NAMES.SONGS, entry);
     return entry;
@@ -6442,7 +6639,7 @@ var IntakeFiler = class {
     const now = /* @__PURE__ */ new Date();
     const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const item = {
-      id: "item_" + Date.now(),
+      id: intakeId("item"),
       title: finalTitle,
       time,
       type: "Service moment",
@@ -6503,6 +6700,7 @@ var BibleView = class {
     if (target) {
       this.activeVerse = target.num;
       this.activeVerseText = target.text;
+      this.activeReference = `${this.activeBook} ${this.activeChapter}:${this.activeVerse} (${this.activeVersion})`;
     } else {
       this.activeVerseText = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion) || "This verse is not included in the bundled offline Bible yet.";
     }
@@ -6638,7 +6836,7 @@ var BibleView = class {
                 <div>
                   <label class="bshow-field-label">Bible Version</label>
                   <div class="bshow-versions-box" id="bshow-versions-box">
-                    ${["NIV", "NLT", "NVB", "RCPV", "KJV", "WEB", "ESV", "AMP"].map((v) => `
+                    ${["WEB", "KJV", "NIV", "ESV"].map((v) => `
                       <label class="bshow-version-item">
                         <input type="checkbox" ${v === this.activeVersion ? "checked" : ""} data-version="${v}" />
                         <span>${v}</span>
@@ -7104,7 +7302,7 @@ var BibleView = class {
       toastManager.show(`BibleShow DB: ${this.activeVersion} Canonical Translation loaded`);
     });
     root.querySelector("#bshow-btn-ver-dl")?.addEventListener("click", () => {
-      toastManager.show("BibleShow Repository: All 8 public domain translations are installed and offline ready.");
+      toastManager.show("BibleShow Repository: WEB, KJV, NIV and ESV are bundled offline for the well-known verse bank \u2014 nothing to download.");
     });
     this.attachBookListEvents(root);
     const spinCh = root.querySelector("#bshow-spin-ch");
@@ -7181,13 +7379,15 @@ var BibleView = class {
       this.updateScriptureDisplay(root);
     });
     root.querySelector("#bshow-ctrl-freeze")?.addEventListener("click", () => {
-      this.isFrozen = !this.isFrozen;
+      liveStore2.toggleFreeze();
+      this.isFrozen = liveStore2.isFrozen;
       const btn = root.querySelector("#bshow-ctrl-freeze");
       if (btn) btn.classList.toggle("preview-active", this.isFrozen);
       toastManager.show(this.isFrozen ? "Output Video Signal Frozen" : "Output Video Signal Resumed");
     });
     root.querySelector("#bshow-ctrl-hide")?.addEventListener("click", () => {
-      this.isHidden = !this.isHidden;
+      liveStore2.toggleBlackout();
+      this.isHidden = liveStore2.isBlackout;
       const btn = root.querySelector("#bshow-ctrl-hide");
       const monText = root.querySelector("#bshow-monitor-text");
       if (btn) btn.textContent = this.isHidden ? "Restore Output" : "Hide Output";
@@ -7626,6 +7826,11 @@ var BibleView = class {
       let idx = 0;
       this.autoPlayTimer = setInterval(() => {
         if (!this.isAutoPlaying) return;
+        const currentView = appStore.getState().activeView;
+        if (currentView !== "Bible" && currentView !== "Studio") {
+          this.toggleAutoPlay(root);
+          return;
+        }
         if (idx >= order.length) {
           if (!loop) {
             this.toggleAutoPlay(root);
@@ -7999,7 +8204,7 @@ var SongsView = class {
       }
       container.querySelector("#active-song-title").textContent = currentSong.title;
       container.querySelector("#active-song-artist").textContent = `${currentSong.artist || "Unknown"} \xB7 Key: ${currentSong.key || "C"} \xB7 ${currentSong.tempo || "70 BPM"}`;
-      sectionsContainer.innerHTML = currentSong.sections.map(
+      sectionsContainer.innerHTML = (currentSong.sections || []).map(
         (sec, idx) => `
         <div class="lyric-section-card ${idx === activeSectionIndex ? "active-section" : ""}" data-idx="${idx}">
           <div class="lyric-section-tag">
@@ -8262,7 +8467,7 @@ var MediaView = class {
       const q = (searchInput ? searchInput.value : "").toLowerCase();
       const filtered = allMedia.filter((m) => {
         const matchesCat = activeCategory === "all" || m.category === activeCategory;
-        const matchesQ = m.name.toLowerCase().includes(q) || m.type.toLowerCase().includes(q);
+        const matchesQ = String(m.name || "").toLowerCase().includes(q) || String(m.type || "").toLowerCase().includes(q);
         return matchesCat && matchesQ;
       });
       if (filtered.length === 0) {
@@ -8888,7 +9093,7 @@ var SermonsView = class {
   static attachEvents(container) {
     if (!ChurchBrain.loaded) {
       ChurchBrain.loadArchive().then(() => {
-        const root = document.querySelector("#main-content") || container;
+        const root = document.querySelector("#main-content-viewport") || container;
         if (root && document.body.contains(container)) {
           root.innerHTML = this.render();
           this.attachEvents(root);
@@ -8907,7 +9112,7 @@ var SermonsView = class {
         this.currentSearchResult = { ...res, query: q };
       }
       this.selectedSermonIndex = 0;
-      const root = document.querySelector("#main-content") || container;
+      const root = document.querySelector("#main-content-viewport") || container;
       root.innerHTML = this.render();
       this.attachEvents(root);
     };
@@ -8918,7 +9123,7 @@ var SermonsView = class {
     clearBtn?.addEventListener("click", () => {
       this.currentSearchResult = null;
       this.selectedSermonIndex = 0;
-      const root = document.querySelector("#main-content") || container;
+      const root = document.querySelector("#main-content-viewport") || container;
       root.innerHTML = this.render();
       this.attachEvents(root);
     });
@@ -8927,7 +9132,7 @@ var SermonsView = class {
         const idx = parseInt(card.dataset.idx, 10);
         if (!isNaN(idx)) {
           this.selectedSermonIndex = idx;
-          const root = document.querySelector("#main-content") || container;
+          const root = document.querySelector("#main-content-viewport") || container;
           root.innerHTML = this.render();
           this.attachEvents(root);
         }
@@ -8949,6 +9154,7 @@ init_aiStore();
 init_appStore();
 
 // src/features/ai/localBibleIndex.js
+init_scriptureEngine();
 var BASE_CANONICAL_VERSES = [
   {
     book: "Romans",
@@ -9188,14 +9394,14 @@ var LocalBibleIndex = class _LocalBibleIndex {
         verse = parseInt(parts[3], 10);
       }
       if (book && chapter && verse) {
-        const text = transMap.WEB || transMap.NIV || transMap.KJV || Object.values(transMap)[0];
+        const sourceKey = transMap.WEB ? "WEB" : transMap.NIV ? "NIV" : transMap.KJV ? "KJV" : Object.keys(transMap)[0];
         this.indexVerse({
           book,
           chapter,
           verse,
           reference: ref,
-          translation: "WEB",
-          text,
+          translation: sourceKey,
+          text: transMap[sourceKey],
           translations: transMap
         });
       }
@@ -9264,10 +9470,16 @@ var LocalBibleIndex = class _LocalBibleIndex {
     if (!book || !chapter || !verse) return null;
     const canonicalBook = BOOK_ALIASES[book.toLowerCase()] || book;
     const key = `${canonicalBook.toLowerCase()} ${chapter}:${verse}`;
+    const present = (rec) => {
+      if (rec && rec.translations && translation && rec.translations[translation] && rec.translation !== translation) {
+        return { ...rec, text: rec.translations[translation], translation };
+      }
+      return rec;
+    };
     if (this.predictiveCache.has(key)) {
       const cached = this.predictiveCache.get(key);
       this.recordHit(key, cached);
-      return cached;
+      return present(cached);
     }
     let hit = this.refMap.get(key);
     if (!hit && canonicalBook.toLowerCase() === "psalms") {
@@ -9276,7 +9488,7 @@ var LocalBibleIndex = class _LocalBibleIndex {
     if (hit) {
       this.preCacheNeighbors(canonicalBook, chapter, verse);
       this.recordHit(key, hit);
-      return hit;
+      return present(hit);
     }
     return null;
   }
@@ -9375,6 +9587,7 @@ var LocalBibleIndex = class _LocalBibleIndex {
 var localBibleIndex = new LocalBibleIndex();
 
 // src/features/ai/streamingScriptureParser.js
+init_scriptureEngine();
 var ASR_HOMOPHONES = {
   "ate": "eight",
   "won": "one",
@@ -9714,11 +9927,11 @@ init_eventBus();
 var RealtimeContextResolver = class {
   constructor() {
     this.context = {
-      currentBook: "Romans",
-      currentChapter: 8,
-      currentVerse: 28,
-      previousScripture: "Romans 8:27",
-      recentScriptures: ["Romans 8:28", "Psalm 23:1"],
+      currentBook: null,
+      currentChapter: null,
+      currentVerse: null,
+      previousScripture: null,
+      recentScriptures: [],
       activeCandidate: null,
       speaker: "Senior Pastor",
       currentSegment: "SERMON",
@@ -9886,7 +10099,10 @@ var TOPICAL_TRIGGERS = [
     confidence: 0.985
   },
   {
-    patterns: ["lord is my shepherd", "shepherd", "lack nothing", "shall not want"],
+    // Bare 'shepherd' removed from the patterns: any mention of the Good
+    // Shepherd (John 10) or a shepherding sermon used to "confirm" Psalm
+    // 23:1 at 98% confidence, eligible for autopilot (audit 2026-12-04).
+    patterns: ["lord is my shepherd", "lack nothing", "shall not want"],
     ref: "Psalms 23:1",
     book: "Psalms",
     chapter: 23,
@@ -10069,6 +10285,20 @@ init_liveStore();
 init_eventBus();
 var SongDetector = class {
   /**
+   * The library's section model is { name, lyrics: string } (Songs view,
+   * intake filer, Studio). An older { label, lines: [] } shape is still
+   * tolerated so synced/legacy rows can't crash detection — this detector
+   * previously read sec.lines unguarded and threw on every real song.
+   */
+  static sectionLines(sec) {
+    if (!sec) return [];
+    if (Array.isArray(sec.lines)) return sec.lines.map((l) => String(l || ""));
+    return String(sec.lyrics || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  }
+  static sectionLabel(sec) {
+    return sec && (sec.name || sec.label) || "Lyrics";
+  }
+  /**
    * Scans a text snippet against the song library.
    * @param {string} text
    * @returns {Promise<Object|null>} Detected song match or null
@@ -10081,17 +10311,18 @@ var SongDetector = class {
     let bestMatch = null;
     let highestScore = 0;
     for (const song of songs) {
-      if (lower.includes(song.title.toLowerCase())) {
+      const title = String(song.title || "");
+      if (title && lower.includes(title.toLowerCase())) {
         return {
           song,
           confidence: 99.2,
-          matchedPhrase: song.title,
-          matchedSection: song.sections[0] || null
+          matchedPhrase: title,
+          matchedSection: (song.sections || [])[0] || null
         };
       }
       if (song.sections && Array.isArray(song.sections)) {
         for (const sec of song.sections) {
-          const lines = sec.lines.map((l) => l.toLowerCase());
+          const lines = this.sectionLines(sec).map((l) => l.toLowerCase());
           for (const line of lines) {
             if (line.length >= 10 && (lower.includes(line) || this.calculateSimilarity(lower, line) > 0.75)) {
               const score = lower.includes(line) ? 97.8 : 88.5;
@@ -10129,20 +10360,22 @@ var SongDetector = class {
   static cueSong(songMatch) {
     if (!songMatch || !songMatch.song) return;
     const s = songMatch.song;
-    const sec = songMatch.matchedSection || s.sections[0] || { label: "Lyrics", lines: [] };
+    const sec = songMatch.matchedSection || (s.sections || [])[0] || { name: "Lyrics", lyrics: "" };
+    const label = this.sectionLabel(sec);
+    const lines = this.sectionLines(sec);
     liveStore2.setPreview({
       type: "song",
       title: s.title,
-      subtitle: `${s.artist || "Worship"} \xB7 ${sec.label}`,
-      content: sec.lines.join("\n"),
-      reference: `${s.title} (${sec.label})`,
+      subtitle: `${s.artist || "Worship"} \xB7 ${label}`,
+      content: lines.join("\n"),
+      reference: `${s.title} (${label})`,
       songId: s.id,
       sectionIndex: 0
     });
     eventBus.emit("toast:notify", {
       type: "success",
       title: "Worship Song Cued",
-      message: `Cued "${s.title}" (${sec.label}) in Preview Stage.`
+      message: `Cued "${s.title}" (${label}) in Preview Stage.`
     });
   }
 };
@@ -10308,6 +10541,7 @@ var SpeechEngine = class {
         this.recognition.maxAlternatives = 1;
         this.recognition.lang = "en-US";
         this.recognition.onresult = (event) => {
+          this._errorStreak = 0;
           const asrEmitTime = performance.now();
           let interimText = "";
           for (let i = event.resultIndex; i < event.results.length; ++i) {
@@ -10339,16 +10573,30 @@ var SpeechEngine = class {
           if (err.error !== "no-speech") {
             console.warn("[SCRINUS Speech] Web Speech notice:", err.error);
           }
-          if (aiStore.isListening && err.error !== "not-allowed") {
-            setTimeout(() => {
-              if (aiStore.isListening) {
-                try {
-                  this.recognition.start();
-                } catch (e) {
-                }
-              }
-            }, 300);
+          if (!aiStore.isListening) return;
+          if (err.error === "not-allowed") {
+            aiStore.setListening(false);
+            return;
           }
+          this._errorStreak = (this._errorStreak || 0) + 1;
+          if (this._errorStreak >= 10) {
+            this._errorStreak = 0;
+            aiStore.setListening(false);
+            eventBus.emit("toast:notify", {
+              type: "warning",
+              title: "Speech Recognition Stopped",
+              message: "The speech service kept failing, so listening was turned off. Check the microphone and connection, then start listening again."
+            });
+            return;
+          }
+          setTimeout(() => {
+            if (aiStore.isListening) {
+              try {
+                this.recognition.start();
+              } catch (e) {
+              }
+            }
+          }, 300);
         };
       } catch (e) {
         console.warn("[SCRINUS Speech] SpeechRecognition initialization notice:", e);
@@ -10451,7 +10699,36 @@ var SpeechEngine = class {
       }
     }, 1200);
   }
+  // Releases any previously acquired mic stream / AudioContext. start()
+  // paths call this before acquiring fresh ones, so a restart can never
+  // leak the old stream or stack AudioContexts (audit 2026-12-04).
+  _releaseMicResources() {
+    if (this.micStream) {
+      try {
+        this.micStream.getTracks().forEach((track) => track.stop());
+      } catch (e) {
+      }
+      this.micStream = null;
+    }
+    if (this.audioContext) {
+      try {
+        this.audioContext.close();
+      } catch (e) {
+      }
+      this.audioContext = null;
+    }
+    this.analyser = null;
+  }
   async start() {
+    if (this._starting) return;
+    this._starting = true;
+    try {
+      await this._start();
+    } finally {
+      this._starting = false;
+    }
+  }
+  async _start() {
     if (TranscriptionSettings.getProvider() === "groq") {
       const groqStarted = await this.startGroq();
       if (groqStarted) return;
@@ -10468,6 +10745,7 @@ var SpeechEngine = class {
     let hasMicStream = false;
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        this._releaseMicResources();
         const stream = await this._getMicStream();
         this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -10528,6 +10806,7 @@ var SpeechEngine = class {
       });
       return false;
     }
+    this._releaseMicResources();
     this.micStream = stream;
     try {
       this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -10542,6 +10821,7 @@ var SpeechEngine = class {
     this.groq = new GroqTranscriber({
       apiKey,
       onFinalText: (text) => {
+        if (!aiStore.isListening) return;
         this.handleFinalTranscript(text, void 0, performance.now());
       },
       onError: (result) => this.handleGroqError(result)
@@ -10623,8 +10903,10 @@ var SpeechEngine = class {
   }
   startVUPolling() {
     if (!this.analyser) return;
+    const generation = this._vuGeneration = (this._vuGeneration || 0) + 1;
     const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
     const update = () => {
+      if (generation !== this._vuGeneration) return;
       if (!aiStore.isListening) return;
       this.analyser.getByteFrequencyData(dataArray);
       let sum = 0;
@@ -10638,6 +10920,13 @@ var SpeechEngine = class {
   }
 };
 var speechEngine = new SpeechEngine();
+eventBus.on("ai:listening_changed", (on) => {
+  if (on) {
+    speechEngine.start().catch((e) => console.warn("[SCRINUS Speech] start failed:", e));
+  } else {
+    speechEngine.stop();
+  }
+});
 
 // src/features/ai/aiCenterView.js
 init_appStore();
@@ -10645,6 +10934,23 @@ init_eventBus();
 init_latencyTelemetry();
 init_permissions();
 var AICenterView = class {
+  // EventBus subscription bookkeeping: attachEvents runs on every render,
+  // and each run used to stack another set of bus handlers (closures pinning
+  // detached DOM) that were never removed. Subscriptions made through
+  // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
+  static _trackedOn(eventName, fn) {
+    if (!this._busUnsubs) this._busUnsubs = [];
+    this._busUnsubs.push(this._trackedOn(eventName, fn));
+  }
+  static _resetBusSubs() {
+    (this._busUnsubs || []).forEach((u) => {
+      try {
+        u();
+      } catch (e) {
+      }
+    });
+    this._busUnsubs = [];
+  }
   static render() {
     const {
       isListening,
@@ -10995,6 +11301,7 @@ var AICenterView = class {
     `;
   }
   static attachEvents(container) {
+    this._resetBusSubs();
     const listenBtn = container.querySelector("#ai-btn-listen-toggle");
     const autopilotSelect = container.querySelector("#ai-select-autopilot");
     const testSpeechInput = container.querySelector("#ai-test-speech-input");
@@ -11025,11 +11332,11 @@ var AICenterView = class {
     autopilotSelect?.addEventListener("change", (e) => {
       aiStore.setAutopilotMode(e.target.value);
     });
-    eventBus.on("audio:vu", (level) => {
+    this._trackedOn("audio:vu", (level) => {
       if (vuFill) vuFill.style.width = `${level}%`;
       if (vuDb) vuDb.textContent = level > 0 ? `-${Math.max(6, 40 - Math.round(level * 0.35))} dB` : "Muted";
     });
-    eventBus.on("ai:interim", (data) => {
+    this._trackedOn("ai:interim", (data) => {
       if (!interimRow || !interimText) return;
       if (data && data.text) {
         interimRow.style.display = "flex";
@@ -11040,7 +11347,7 @@ var AICenterView = class {
         interimRow.style.display = "none";
       }
     });
-    eventBus.on("telemetry:updated", (stats) => {
+    this._trackedOn("telemetry:updated", (stats) => {
       if (!stats) return;
       if (slaPill) {
         slaPill.className = `realtime-sla-pill ${stats.slaBreached ? "sla-breached" : "sla-compliant"}`;
@@ -11074,7 +11381,7 @@ var AICenterView = class {
         if (sEvent) sEvent.textContent = `${b.event}ms`;
       }
     });
-    eventBus.on("ai:micro_note", (event) => {
+    this._trackedOn("ai:micro_note", (event) => {
       const grid = container.querySelector("#ai-micro-notes-grid");
       const tabBadge = container.querySelector("#micro-notes-badge-count");
       if (tabBadge) {
@@ -11096,7 +11403,7 @@ var AICenterView = class {
       `;
       grid.prepend(card);
     });
-    eventBus.on("ai:transcript_added", (seg) => {
+    this._trackedOn("ai:transcript_added", (seg) => {
       if (!transcriptBox || !seg) return;
       const entry = document.createElement("div");
       entry.className = "transcript-entry";
@@ -11112,7 +11419,7 @@ var AICenterView = class {
       }
       transcriptBox.scrollTop = transcriptBox.scrollHeight;
     });
-    eventBus.on("ai:scripture_detected", (det) => {
+    this._trackedOn("ai:scripture_detected", (det) => {
       const list = container.querySelector("#ai-detection-list");
       if (!list || !det) return;
       const existing = list.querySelector(`[data-id="${det.id}"]`);
@@ -11166,7 +11473,7 @@ var AICenterView = class {
       });
     };
     bindNoteCardButtons(container);
-    eventBus.on("ai:notes_updated", (updatedNotes) => {
+    this._trackedOn("ai:notes_updated", (updatedNotes) => {
       const grid = container.querySelector("#ai-deep-notes-grid");
       const countPill = container.querySelector("#ai-notes-count-pill");
       const tabBadge = container.querySelector("#sermon-notes-badge-count");
@@ -11195,7 +11502,7 @@ var AICenterView = class {
       `).join("");
       bindNoteCardButtons(grid);
     });
-    eventBus.on("ai:summary_updated", (summary) => {
+    this._trackedOn("ai:summary_updated", (summary) => {
       const sumTab = container.querySelector("#tab-content-summary");
       if (!sumTab || !summary) return;
       const titleEl = sumTab.querySelector("h3");
@@ -11284,8 +11591,30 @@ var ProgramRecorder = class {
   static chunks = [];
   static startedAt = 0;
   static onStateChange = null;
+  static _listeners = /* @__PURE__ */ new Set();
+  static _finished = true;
   static get isRecording() {
     return !!this.recorder && this.recorder.state === "recording";
+  }
+  // Multi-listener state subscription: Studio and Stream both show REC
+  // state, but onStateChange is a single slot — whichever view attached
+  // last silently owned it and the other view's REC button desynced
+  // (audit 2026-12-04). Listeners all fire; the legacy slot still works.
+  static addStateListener(fn) {
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+  static _emitState(on) {
+    try {
+      this.onStateChange?.(on);
+    } catch (e) {
+    }
+    this._listeners.forEach((fn) => {
+      try {
+        fn(on);
+      } catch (e) {
+      }
+    });
   }
   static async start() {
     if (this.isRecording) return true;
@@ -11301,7 +11630,18 @@ var ProgramRecorder = class {
         return false;
       }
     }) || "";
-    this.recorder = new MediaRecorder(this.stream, mime ? { mimeType: mime } : void 0);
+    try {
+      this.recorder = new MediaRecorder(this.stream, mime ? { mimeType: mime } : void 0);
+    } catch (e) {
+      this.stream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (err) {
+        }
+      });
+      this.stream = null;
+      throw e;
+    }
     this.recorder.ondataavailable = (e) => {
       if (e.data && e.data.size) this.chunks.push(e.data);
     };
@@ -11311,8 +11651,9 @@ var ProgramRecorder = class {
       if (this.isRecording) this.stop();
     });
     this.startedAt = Date.now();
+    this._finished = false;
     this.recorder.start(1e3);
-    this.onStateChange?.(true);
+    this._emitState(true);
     return true;
   }
   static stop() {
@@ -11323,6 +11664,8 @@ var ProgramRecorder = class {
     }
   }
   static _finish() {
+    if (this._finished) return;
+    this._finished = true;
     const wasRecording = !!this.recorder;
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
@@ -11343,12 +11686,12 @@ var ProgramRecorder = class {
     }
     this.recorder = null;
     this.chunks = [];
-    this.onStateChange?.(false);
+    this._emitState(false);
   }
 };
 
 // src/features/streaming/streamView.js
-var StreamView = class {
+var StreamView = class _StreamView {
   static render() {
     const { church } = appStore.getState();
     const liveState = liveStore2.getState();
@@ -11524,6 +11867,7 @@ var StreamView = class {
       recBtn?.classList.toggle("recording-pulsing", on);
       if (on) {
         recSeconds = 0;
+        clearInterval(recInterval);
         recInterval = setInterval(() => {
           recSeconds++;
           const h = Math.floor(recSeconds / 3600).toString().padStart(2, "0");
@@ -11535,9 +11879,10 @@ var StreamView = class {
         clearInterval(recInterval);
       }
     };
-    ProgramRecorder.onStateChange = (on) => {
+    if (_StreamView._recUnsub) _StreamView._recUnsub();
+    _StreamView._recUnsub = ProgramRecorder.addStateListener((on) => {
       if (on !== isRecording) setRecUi(on);
-    };
+    });
     recBtn?.addEventListener("click", async () => {
       if (isRecording) {
         ProgramRecorder.stop();
@@ -11811,6 +12156,7 @@ var OcrEngine = class {
     if (!fetchImpl) return { ok: false, code: "NO_FETCH", message: "This browser cannot reach the text-extraction service." };
     const groqKey = (options.groqKey !== void 0 ? options.groqKey : OcrSettings.getGroqKey()).trim();
     const ocrSpaceKey = (options.ocrSpaceKey !== void 0 ? options.ocrSpaceKey : OcrSettings.getOcrSpaceKey()).trim();
+    let groqFailure = null;
     if (groqKey.length > 10) {
       const req = this.buildGroqRequest(dataUrl, groqKey);
       try {
@@ -11818,12 +12164,13 @@ var OcrEngine = class {
         const json = await res.json().catch(() => null);
         if (!res.ok) {
           const detail = json?.error?.message || `Groq answered with HTTP ${res.status}`;
-          return { ok: false, code: "PROVIDER_ERROR", provider: "groq", message: `Groq could not read this image: ${detail}` };
+          groqFailure = { ok: false, code: "PROVIDER_ERROR", provider: "groq", message: `Groq could not read this image: ${detail}` };
+        } else {
+          const text = this.parseGroqResponse(json);
+          return { ok: true, provider: "groq", text, empty: text.length === 0 };
         }
-        const text = this.parseGroqResponse(json);
-        return { ok: true, provider: "groq", text, empty: text.length === 0 };
       } catch (err) {
-        return { ok: false, code: "PROVIDER_ERROR", provider: "groq", message: `Groq could not be reached (${err.message}). Text extraction needs internet.` };
+        groqFailure = { ok: false, code: "PROVIDER_ERROR", provider: "groq", message: `Groq could not be reached (${err.message}). Text extraction needs internet.` };
       }
     }
     if (ocrSpaceKey.length > 5) {
@@ -11839,6 +12186,7 @@ var OcrEngine = class {
         return { ok: false, code: "PROVIDER_ERROR", provider: "ocrspace", message: `OCR.Space could not be reached (${err.message}). Text extraction needs internet.` };
       }
     }
+    if (groqFailure) return groqFailure;
     return {
       ok: false,
       code: "NO_KEY",
@@ -11936,7 +12284,16 @@ function readSession() {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && parsed.token ? parsed : null;
+    if (!parsed || !parsed.token) return null;
+    const expiresMs = typeof parsed.expiresAt === "number" ? parsed.expiresAt : Date.parse(parsed.expiresAt || "");
+    if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
+      try {
+        localStorage.removeItem(SESSION_KEY);
+      } catch (e) {
+      }
+      return null;
+    }
+    return parsed;
   } catch (e) {
     return null;
   }
@@ -12245,15 +12602,21 @@ var AccountSync = class {
     }
     await this.cycle();
     this.timer = setInterval(() => this.cycle(), CYCLE_MS);
-    window.addEventListener("online", () => this.cycle());
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") this.cycle();
-    });
+    if (!this._onlineHandler) {
+      this._onlineHandler = () => this.cycle();
+      this._visibilityHandler = () => {
+        if (document.visibilityState === "visible") this.cycle();
+      };
+    }
+    window.addEventListener("online", this._onlineHandler);
+    document.addEventListener("visibilitychange", this._visibilityHandler);
   }
   static stop() {
     this.running = false;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this._onlineHandler) window.removeEventListener("online", this._onlineHandler);
+    if (this._visibilityHandler) document.removeEventListener("visibilitychange", this._visibilityHandler);
   }
   static async cycle() {
     if (this.cycling || !this.running) return;
@@ -12292,7 +12655,7 @@ var AccountSync = class {
     if (res.serverTime) accountMeta.lastPull = res.serverTime;
     writeMeta(meta);
   }
-  static async push(accountId) {
+  static async push(accountId, _depth = 0) {
     const meta = readMeta();
     const accountMeta = meta[accountId] || (meta[accountId] = { lastPull: null, stores: {} });
     for (const storeKey of [...SYNCED_TABLES, SETTINGS_STORE]) {
@@ -12304,10 +12667,12 @@ var AccountSync = class {
       const res = await AccountsClient.syncPush(accountId, storeKey, snapshot, updatedAt);
       if (res.applied) {
         accountMeta.stores[storeKey] = { updatedAt: res.updatedAt || updatedAt, hash };
+        writeMeta(meta);
       } else {
         await this.pull(accountId);
+        if (_depth < 2) return this.push(accountId, _depth + 1);
+        return;
       }
-      writeMeta(meta);
     }
   }
 };
@@ -13167,8 +13532,8 @@ var AdminView = class _AdminView {
     container.querySelector("#sa-file-import-backup")?.addEventListener("change", async (e) => {
       const file = e.target.files[0];
       if (file) {
-        const text = await file.text();
         try {
+          const text = await file.text();
           await db.importBackup(text);
           notify("success", "Backup Restored", "All church assets and settings restored.");
           setTimeout(() => location.reload(), 1200);
@@ -13195,7 +13560,10 @@ var AdminView = class _AdminView {
     })();
     container.querySelector("#sa-btn-factory-reset")?.addEventListener("click", () => {
       if (confirm("Reset all local settings on this workstation to defaults? Your media library files in the local database are kept.")) {
-        localStorage.clear();
+        const RESET_PREFIXES = ["scrinus.app.state", "keryx.app.state", "scrinus.sessionRecovery", "keryx.sessionRecovery", "scrinus.shell."];
+        for (const key of Object.keys(localStorage)) {
+          if (RESET_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
+        }
         notify("info", "Reset Complete", "Reloading default workspace...");
         setTimeout(() => location.reload(), 1e3);
       }
@@ -13226,7 +13594,7 @@ var AdminView = class _AdminView {
           const lines = [`${label}`, `Result: ${passed ? "PASSED" : "see details"}`, ""];
           const reports = res.results || [res];
           for (const r of reports) {
-            lines.push(`\u2022 ${r.name || r.test || "Test"} \u2014 ${r.passed === void 0 ? "" : r.passed ? "PASSED" : "FAILED"}`);
+            lines.push(`\u2022 ${r.title || r.name || r.test || "Test"} \u2014 ${r.passed === void 0 ? "" : r.passed ? "PASSED" : "FAILED"}`);
             if (r.stats) lines.push(`  avg ${Math.round(r.stats.avg || 0)}ms \xB7 p95 ${Math.round(r.stats.p95 || 0)}ms \xB7 max ${Math.round(r.stats.max || 0)}ms`);
             if (r.message) lines.push(`  ${r.message}`);
           }
@@ -13363,38 +13731,38 @@ var ChurchView = class {
             <div class="church-form-content">
               <div class="form-grid">
                 <label>Church Legal / Ministry Name
-                  <input id="ch-name" value="${church.name}" />
+                  <input id="ch-name" value="${esc(church.name || "")}" />
                 </label>
                 <label>Senior Pastor / Primary Leader
-                  <input id="ch-pastor" value="${church.pastor}" />
+                  <input id="ch-pastor" value="${esc(church.pastor || "")}" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>Official Email
-                  <input id="ch-email" type="email" value="${church.email}" />
+                  <input id="ch-email" type="email" value="${esc(church.email || "")}" />
                 </label>
                 <label>Phone Number
-                  <input id="ch-phone" value="${church.phone}" />
+                  <input id="ch-phone" value="${esc(church.phone || "")}" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>City & State
-                  <input id="ch-city" value="${church.city}" />
+                  <input id="ch-city" value="${esc(church.city || "")}" />
                 </label>
                 <label>Country
-                  <input id="ch-country" value="${church.country}" />
+                  <input id="ch-country" value="${esc(church.country || "")}" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>Website
-                  <input id="ch-website" value="${church.website}" />
+                  <input id="ch-website" value="${esc(church.website || "")}" />
                 </label>
                 <label>Default Timezone
                   <select id="ch-timezone">
-                    <option selected>${church.timezone}</option>
+                    <option selected>${esc(church.timezone || "")}</option>
                     <option>West Africa Time (WAT)</option>
                     <option>Greenwich Mean Time (GMT)</option>
                     <option>Eastern Time (ET)</option>
@@ -13406,7 +13774,7 @@ var ChurchView = class {
               <div class="form-grid">
                 <label>Primary Language
                   <select id="ch-language">
-                    <option selected>${church.language}</option>
+                    <option selected>${esc(church.language || "")}</option>
                     <option>English</option>
                     <option>French</option>
                     <option>Portuguese</option>
@@ -13415,7 +13783,7 @@ var ChurchView = class {
                 </label>
                 <label>Default Bible Translation
                   <select id="ch-translation">
-                    <option selected>${church.bibleTranslation}</option>
+                    <option selected>${esc(church.bibleTranslation || "")}</option>
                     <option>World English Bible (WEB)</option>
                     <option>King James Version (KJV)</option>
                   </select>
@@ -13442,8 +13810,8 @@ var ChurchView = class {
                   <div class="campus-card">
                     <div class="campus-icon">\u{1F3DB}</div>
                     <div class="campus-info">
-                      <strong>${c.name}</strong>
-                      <small>${c.address}</small>
+                      <strong>${esc(c.name || "")}</strong>
+                      <small>${esc(c.address || "")}</small>
                     </div>
                     ${idx === 0 ? '<span class="status-pill online">Primary</span>' : ""}
                   </div>
@@ -13461,18 +13829,18 @@ var ChurchView = class {
               <div class="branding-swatches">
                 <label>Primary Accent
                   <div class="color-picker-row">
-                    <input type="color" id="brand-color-primary" value="${church.branding.primaryColor}" />
-                    <span>${church.branding.primaryColor}</span>
+                    <input type="color" id="brand-color-primary" value="${esc(church.branding.primaryColor || "#000000")}" />
+                    <span>${esc(church.branding.primaryColor || "")}</span>
                   </div>
                 </label>
                 <label>Broadcast Dark Base
                   <div class="color-picker-row">
-                    <input type="color" id="brand-color-sec" value="${church.branding.secondaryColor}" />
-                    <span>${church.branding.secondaryColor}</span>
+                    <input type="color" id="brand-color-sec" value="${esc(church.branding.secondaryColor || "#000000")}" />
+                    <span>${esc(church.branding.secondaryColor || "")}</span>
                   </div>
                 </label>
                 <label>Screen Watermark / Lower Third Prefix
-                  <input id="brand-watermark" value="${church.branding.watermark}" />
+                  <input id="brand-watermark" value="${esc(church.branding.watermark || "")}" />
                 </label>
               </div>
             </div>
@@ -13508,6 +13876,10 @@ var ChurchView = class {
         language,
         bibleTranslation,
         branding: {
+          // Merge over the existing branding: font and showWatermark live
+          // here too (edited in Settings) and were silently deleted by
+          // every Church Profile save (audit 2026-12-04).
+          ...appStore.getState().church.branding || {},
           primaryColor,
           secondaryColor,
           watermark
@@ -13592,19 +13964,19 @@ var SettingsView = class {
 
               <div class="settings-form-grid">
                 <label>Church Name
-                  <input id="set-church-name" value="${church.name || ""}" placeholder="e.g. Grace Community Church" />
+                  <input id="set-church-name" value="${esc(church.name || "")}" placeholder="e.g. Grace Community Church" />
                 </label>
                 <label>Senior Pastor / Overseer
-                  <input id="set-pastor-name" value="${church.pastor || ""}" placeholder="Senior Pastor / Overseer" />
+                  <input id="set-pastor-name" value="${esc(church.pastor || "")}" placeholder="Senior Pastor / Overseer" />
                 </label>
                 <label>Ministry Email Address
-                  <input id="set-church-email" type="email" value="${church.email || ""}" placeholder="media@yourchurch.org" />
+                  <input id="set-church-email" type="email" value="${esc(church.email || "")}" placeholder="media@yourchurch.org" />
                 </label>
                 <label>Church Phone Number
-                  <input id="set-church-phone" value="${church.phone || ""}" placeholder="Church phone number" />
+                  <input id="set-church-phone" value="${esc(church.phone || "")}" placeholder="Church phone number" />
                 </label>
                 <label>City & Country
-                  <input id="set-church-city" value="${church.city || ""}, ${church.country || ""}" placeholder="Lagos, Nigeria" />
+                  <input id="set-church-city" value="${esc(church.city || "")}, ${esc(church.country || "")}" placeholder="Lagos, Nigeria" />
                 </label>
                 <label>System Timezone
                   <select id="set-timezone">
@@ -13673,22 +14045,22 @@ var SettingsView = class {
 
               <div class="settings-form-grid">
                 <label>Projection Watermark / Bug Text
-                  <input id="set-brand-watermark" value="${church.branding?.watermark || ""}" placeholder="e.g. Your Church Name" />
+                  <input id="set-brand-watermark" value="${esc(church.branding?.watermark || "")}" placeholder="e.g. Your Church Name" />
                 </label>
                 <label>Default Projection Font
                   <select id="set-brand-font">
-                    <option ${church.branding?.font === "Manrope" ? "selected" : ""}>Manrope (Clean Modern Sans)</option>
-                    <option ${church.branding?.font === "Inter" ? "selected" : ""}>Inter (High Legibility)</option>
-                    <option ${church.branding?.font === "Montserrat" ? "selected" : ""}>Montserrat (Bold Architectural)</option>
-                    <option ${church.branding?.font === "Outfit" ? "selected" : ""}>Outfit (Contemporary Rounded)</option>
-                    <option ${church.branding?.font === "Playfair Display" ? "selected" : ""}>Playfair Display (Traditional Serif)</option>
+                    <option value="Manrope" ${church.branding?.font === "Manrope" ? "selected" : ""}>Manrope (Clean Modern Sans)</option>
+                    <option value="Inter" ${church.branding?.font === "Inter" ? "selected" : ""}>Inter (High Legibility)</option>
+                    <option value="Montserrat" ${church.branding?.font === "Montserrat" ? "selected" : ""}>Montserrat (Bold Architectural)</option>
+                    <option value="Outfit" ${church.branding?.font === "Outfit" ? "selected" : ""}>Outfit (Contemporary Rounded)</option>
+                    <option value="Playfair Display" ${church.branding?.font === "Playfair Display" ? "selected" : ""}>Playfair Display (Traditional Serif)</option>
                   </select>
                 </label>
                 <label>Primary Brand Hue
-                  <input type="color" id="set-brand-primary" value="${church.branding?.primaryColor || "#8b5cf6"}" style="height: 42px; cursor: pointer;" />
+                  <input type="color" id="set-brand-primary" value="${esc(church.branding?.primaryColor || "#8b5cf6")}" style="height: 42px; cursor: pointer;" />
                 </label>
                 <label>Secondary Accent Hue
-                  <input type="color" id="set-brand-secondary" value="${church.branding?.secondaryColor || "#6366f1"}" style="height: 42px; cursor: pointer;" />
+                  <input type="color" id="set-brand-secondary" value="${esc(church.branding?.secondaryColor || "#6366f1")}" style="height: 42px; cursor: pointer;" />
                 </label>
               </div>
 
@@ -13710,10 +14082,8 @@ var SettingsView = class {
               <div class="settings-form-grid">
                 <label>Default Church Translation
                   <select id="set-bible-translation">
-                    <option value="WEB" selected>World English Bible (WEB) \xB7 Modern Offline</option>
-                    <option value="KJV">King James Version (KJV) \xB7 Classic Authorized</option>
-                    <option value="ASV">American Standard Version (ASV)</option>
-                    <option value="BBE">Bible in Basic English (BBE)</option>
+                    <option value="WEB" ${!church.bibleTranslation || church.bibleTranslation.includes("WEB") ? "selected" : ""}>World English Bible (WEB) \xB7 Modern Offline</option>
+                    <option value="KJV" ${church.bibleTranslation && church.bibleTranslation.includes("KJV") ? "selected" : ""}>King James Version (KJV) \xB7 Classic Authorized</option>
                   </select>
                 </label>
                 <label>Scripture Slide Layout Mode
@@ -13741,10 +14111,10 @@ var SettingsView = class {
               <div class="settings-form-grid">
                 <label>Master Screen Aspect Ratio
                   <select id="set-pres-aspect">
-                    <option value="16:9" selected>16:9 Widescreen (1920\xD71080 / 4K UHD) \xB7 Recommended</option>
-                    <option value="4:3">4:3 Legacy Projector (1024\xD7768)</option>
-                    <option value="9:16">9:16 Vertical Mobile & Social Feed (1080\xD71920)</option>
-                    <option value="21:9">21:9 Ultra-Wide Stage Panoramic LED Wall</option>
+                    <option value="16:9" ${presentationStore.aspectRatio === "16:9" ? "selected" : ""}>16:9 Widescreen (1920\xD71080 / 4K UHD) \xB7 Recommended</option>
+                    <option value="4:3" ${presentationStore.aspectRatio === "4:3" ? "selected" : ""}>4:3 Legacy Projector (1024\xD7768)</option>
+                    <option value="9:16" ${presentationStore.aspectRatio === "9:16" ? "selected" : ""}>9:16 Vertical Mobile & Social Feed (1080\xD71920)</option>
+                    <option value="21:9" ${presentationStore.aspectRatio === "21:9" ? "selected" : ""}>21:9 Ultra-Wide Stage Panoramic LED Wall</option>
                   </select>
                 </label>
                 <label>Default Transition Style
@@ -13913,6 +14283,18 @@ var SettingsView = class {
       const pastor = container.querySelector("#set-pastor-name")?.value?.trim();
       const email = container.querySelector("#set-church-email")?.value?.trim();
       const phone = container.querySelector("#set-church-phone")?.value?.trim();
+      const cityCountry = container.querySelector("#set-church-city")?.value?.trim();
+      let city = null;
+      let country = null;
+      if (cityCountry) {
+        const cut = cityCountry.lastIndexOf(",");
+        if (cut >= 0) {
+          city = cityCountry.slice(0, cut).trim();
+          country = cityCountry.slice(cut + 1).trim();
+        } else {
+          city = cityCountry;
+        }
+      }
       const tz = container.querySelector("#set-timezone")?.value;
       const watermark = container.querySelector("#set-brand-watermark")?.value;
       const font = container.querySelector("#set-brand-font")?.value;
@@ -13926,6 +14308,8 @@ var SettingsView = class {
         pastor: pastor || current.pastor,
         email: email || current.email,
         phone: phone || current.phone,
+        city: city !== null ? city : current.city,
+        country: country !== null ? country : current.country,
         timezone: tz || current.timezone,
         bibleTranslation: bibleTranslation || current.bibleTranslation,
         branding: {
@@ -14412,6 +14796,23 @@ var IntakeStore = class {
 
 // src/features/remote/remoteView.js
 var RemoteView = class {
+  // EventBus subscription bookkeeping: attachEvents runs on every render,
+  // and each run used to stack another set of bus handlers (closures pinning
+  // detached DOM) that were never removed. Subscriptions made through
+  // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
+  static _trackedOn(eventName, fn) {
+    if (!this._busUnsubs) this._busUnsubs = [];
+    this._busUnsubs.push(this._trackedOn(eventName, fn));
+  }
+  static _resetBusSubs() {
+    (this._busUnsubs || []).forEach((u) => {
+      try {
+        u();
+      } catch (e) {
+      }
+    });
+    this._busUnsubs = [];
+  }
   static render() {
     const liveState = liveStore2.getState();
     const { church } = appStore.getState();
@@ -14615,6 +15016,7 @@ var RemoteView = class {
     `;
   }
   static attachEvents(container) {
+    this._resetBusSubs();
     container.querySelector("#remote-btn-undo")?.addEventListener("click", () => {
       if (!liveStore2.undo()) {
         eventBus.emit("toast:notify", { type: "info", title: "Nothing to Undo", message: "No earlier live state to go back to." });
@@ -14895,7 +15297,7 @@ var RemoteView = class {
         eventBus.emit("toast:notify", { type: "success", title: "Added to Intake", message: `${added} file${added === 1 ? "" : "s"} added to the Intake Inbox.` });
       }
     });
-    eventBus.on("phone:companion", (message) => {
+    this._trackedOn("phone:companion", (message) => {
       if (!message) return;
       if (message.event === "phone.connected") {
         if (pcStatus) pcStatus.textContent = `\u2713 ${message.payload.phone_name || "Phone"} connected. Its photos, videos and live feed will appear here.`;
@@ -15313,7 +15715,7 @@ var RemoteView = class {
         resetMeetingPanel("This meeting has ended. Create a new one when you are ready.");
       }
     };
-    eventBus.on("meeting:companion", handleMeetingEvent);
+    this._trackedOn("meeting:companion", handleMeetingEvent);
   }
   static refreshStatus(container) {
     const liveState = liveStore2.getState();
@@ -15332,8 +15734,26 @@ init_bibleStore();
 init_appStore();
 init_aiStore();
 init_eventBus();
+init_scriptureEngine();
 init_latencyTelemetry();
 var StudioView = class _StudioView {
+  // EventBus subscription bookkeeping: attachEvents runs on every render,
+  // and each run used to stack another set of bus handlers (closures pinning
+  // detached DOM) that were never removed. Subscriptions made through
+  // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
+  static _trackedOn(eventName, fn) {
+    if (!this._busUnsubs) this._busUnsubs = [];
+    this._busUnsubs.push(eventBus.on(eventName, fn));
+  }
+  static _resetBusSubs() {
+    (this._busUnsubs || []).forEach((u) => {
+      try {
+        u();
+      } catch (e) {
+      }
+    });
+    this._busUnsubs = [];
+  }
   static activeCategory = "all";
   // 'all' | 'cameras' | 'scriptures' | 'worship' | 'slides' | 'media' | 'titles' | 'ai'
   static activeDrawerTab = "bible";
@@ -17481,6 +17901,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const recText = root.querySelector("#btn-vmix-rec-text");
       if (on) {
         this.recordSeconds = 0;
+        clearInterval(this.recordTimerInterval);
         this.recordTimerInterval = setInterval(() => {
           this.recordSeconds++;
           const t = root.querySelector("#btn-vmix-rec-text");
@@ -17491,9 +17912,10 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         if (recText) recText.textContent = "REC";
       }
     };
-    ProgramRecorder.onStateChange = (on) => {
+    if (this._recUnsub) this._recUnsub();
+    this._recUnsub = ProgramRecorder.addStateListener((on) => {
       if (on !== this.isRecording) setRecUi(on);
-    };
+    });
     recBtn?.addEventListener("click", async () => {
       if (this.isRecording) {
         ProgramRecorder.stop();
@@ -18463,6 +18885,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const isVideo = file.type.startsWith("video");
       const type = isVideo ? "video" : "image";
       this.mediaAddMode = type;
+      if (this.mediaStagedUpload?.url) URL.revokeObjectURL(this.mediaStagedUpload.url);
       const fileUrl = URL.createObjectURL(file);
       const cleanTitle2 = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       const subInfo = `${isVideo ? "1080p60 Video Loop" : "1920\xD71080 Still Graphic"} \xB7 ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
@@ -18788,8 +19211,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
   static getLiveSubtitlesContent() {
     const rawSpeech = aiStore.interimTranscript || (aiStore.transcriptSegments.length > 0 ? aiStore.transcriptSegments[aiStore.transcriptSegments.length - 1].text : "");
     if (this.isLiveTranslationActive) {
-      const textToTranslate = rawSpeech || "And we know that all things work together for good to them that love God.";
-      return TranslationEngine.translate(textToTranslate, this.activeTranslationLang);
+      if (!rawSpeech) return "";
+      return TranslationEngine.translate(rawSpeech, this.activeTranslationLang) ?? rawSpeech;
     }
     if (this.isLiveSubtitlesActive) {
       return rawSpeech || "Live closed captions active \xB7 Listening to pulpit speech...";
@@ -20189,8 +20612,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     if (tab === "translator") {
       const langs = ["Spanish", "French", "Portuguese", "Yoruba", "Swahili", "Igbo", "Hausa", "Arabic", "German", "Mandarin"];
       const targetLang = this.activeTranslationLang;
-      const latestSpeech = transcriptSegments.length > 0 ? transcriptSegments[transcriptSegments.length - 1].text : "And we know that all things work together for good to them that love God.";
-      const translatedText = TranslationEngine.translate(latestSpeech, targetLang);
+      const latestSpeech = transcriptSegments.length > 0 ? transcriptSegments[transcriptSegments.length - 1].text : "";
+      const translatedText = latestSpeech ? TranslationEngine.translate(latestSpeech, targetLang) ?? latestSpeech : "";
       return `
         <div class="aisuite-pane active">
           <div class="aisuite-detector-top">
@@ -20336,13 +20759,14 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     if (!modal) return;
     if (modal._aiSuiteEventsAttached) return;
     modal._aiSuiteEventsAttached = true;
-    eventBus.on("ai:notes_updated", () => {
+    this._resetBusSubs();
+    this._trackedOn("ai:notes_updated", () => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === "notes") {
         const body = modal.querySelector(".aisuite-body");
         if (body) body.innerHTML = this.renderAISuiteTabContent();
       }
     });
-    eventBus.on("ai:micro_note", () => {
+    this._trackedOn("ai:micro_note", () => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === "notes") {
         const body = modal.querySelector(".aisuite-body");
         if (body) body.innerHTML = this.renderAISuiteTabContent();
@@ -20351,7 +20775,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         this.updateModalContent(root);
       }
     });
-    eventBus.on("telemetry:updated", (stats) => {
+    this._trackedOn("telemetry:updated", (stats) => {
       const pill = modal.querySelector("#aisuite-header-sla-pill");
       if (pill && stats) {
         pill.innerHTML = `
@@ -20378,10 +20802,14 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         if (botEl && stats.bottleneck) botEl.textContent = stats.bottleneck;
       }
     });
-    eventBus.on("studio:open_ai_suite", () => {
+    this._trackedOn("studio:open_ai_suite", () => {
       _StudioView.openAISuiteModal(document);
     });
-    eventBus.on("ai:transcript_added", (seg) => {
+    if (liveStore2.pendingAiSuiteOpen) {
+      liveStore2.pendingAiSuiteOpen = false;
+      _StudioView.openAISuiteModal(document);
+    }
+    this._trackedOn("ai:transcript_added", (seg) => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === "transcription") {
         const box = modal.querySelector("#aisuite-transcript-box");
         const interimRow = modal.querySelector("#aisuite-interim-row");
@@ -20403,7 +20831,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         }
       }
     });
-    eventBus.on("ai:scripture_detected", () => {
+    this._trackedOn("ai:scripture_detected", () => {
       if (this.isAISuiteModalOpen && this.activeAISuiteTab === "detector") {
         const body = modal.querySelector(".aisuite-body");
         if (body) body.innerHTML = this.renderAISuiteTabContent();
@@ -21364,6 +21792,11 @@ var AppRouter = class _AppRouter {
       if (activeView === "Admin" && !PermissionsEngine.hasPermission(currentUser, "can_access_admin")) {
         requirePermission("can_access_admin", "open Admin");
         activeView = "Dashboard";
+        try {
+          appStore.activeView = "Dashboard";
+          appStore.saveToStorage();
+        } catch (e) {
+        }
       }
       const liveState = liveStore2.getState() || {};
       const userName = currentUser.name || "Workspace Owner";
@@ -21424,7 +21857,7 @@ var AppRouter = class _AppRouter {
               ${activeView === "Studio" ? MegaMenuController.renderBar() : `
               <div class="slim-workspace-name" title="Active Church Workspace">
                 <span class="slim-ws-label">Workspace</span>
-                <strong>${church.name || "Your Church"}</strong>
+                <strong>${esc(church.name || "Your Church")}</strong>
               </div>
               <div class="slim-live-status ${liveState.currentLive && liveState.currentLive.type !== "standby" ? "is-onair" : "is-standby"}" title="Output status">
                 <span class="slim-live-dot"></span>
@@ -21458,7 +21891,7 @@ var AppRouter = class _AppRouter {
                 </button>
 
                 <!-- User Profile Avatar Circle (Matching Reference) -->
-                <div class="topbar-avatar-btn" id="top-btn-user-avatar" title="Switch Operator Role: ${userName}">
+                <div class="topbar-avatar-btn" id="top-btn-user-avatar" title="Switch Operator Role: ${esc(userName)}">
                   <span>${userInitials}</span>
                   <span class="avatar-online-dot"></span>
                 </div>
@@ -21474,7 +21907,7 @@ var AppRouter = class _AppRouter {
                   <div class="ws-icon-box">\u2726</div>
                   <div class="ws-info">
                     <small>Church Workspace</small>
-                    <strong title="${church.name || "Your Church"}">${church.name || "Your Church"}</strong>
+                    <strong title="${esc(church.name || "Your Church")}">${esc(church.name || "Your Church")}</strong>
                   </div>
                   <span class="ws-chevron">\u25BE</span>
                 </div>
@@ -21510,11 +21943,11 @@ var AppRouter = class _AppRouter {
                 <div class="aeux-user-section">
                   <div class="aeux-user-card" id="sidebar-role-btn" title="Click to switch operator role">
                     <div class="aeux-avatar-wrapper">
-                      <span class="aeux-avatar-initials">${userInitials}</span>
+                      <span class="aeux-avatar-initials">${esc(userInitials)}</span>
                       <span class="aeux-status-ring"></span>
                     </div>
                     <div class="aeux-user-meta">
-                      <strong class="aeux-user-name">${userName}</strong>
+                      <strong class="aeux-user-name">${esc(userName)}</strong>
                       <small class="aeux-user-handle">${esc(appRoleLabel(currentUser.role))}</small>
                     </div>
                     <button class="aeux-more-btn">\u22EE</button>
@@ -21547,7 +21980,7 @@ var AppRouter = class _AppRouter {
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
             <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${esc(renderError.message)}</p>
-            <button onclick="localStorage.clear(); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Local Storage &amp; Reload</button>
+            <button onclick="localStorage.removeItem('scrinus.app.state.v2'); localStorage.removeItem('keryx.app.state.v2'); localStorage.removeItem('keryx.app.state.v1'); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Workspace State &amp; Reload</button>
           </div>
         </div>
       `;
@@ -21645,6 +22078,26 @@ var AppRouter = class _AppRouter {
     });
     root.querySelector("#sidebar-role-btn")?.addEventListener("click", () => {
       const current = appStore.getState().currentUser;
+      let accountSession = null;
+      try {
+        accountSession = AccountsClient.getSession();
+      } catch (e) {
+        accountSession = null;
+      }
+      if (accountSession) {
+        Modal.open({
+          title: "Your Operator Role",
+          content: `
+            <div class="role-switcher-modal-content">
+              <p>You are signed in to a church account, so your role comes from your workspace membership: <strong>${esc(appRoleLabel(current.role))}</strong>.</p>
+              <p>Only your workspace Admin can change roles \u2014 they manage the team under <strong>Admin \u2192 Account &amp; Team</strong>. To work as a different operator, sign in with that operator's own account instead.</p>
+            </div>
+          `,
+          confirmText: "Done",
+          cancelText: null
+        });
+        return;
+      }
       Modal.open({
         title: "Switch Operator Role (RBAC)",
         content: `
@@ -21674,7 +22127,7 @@ var AppRouter = class _AppRouter {
             role: roleId,
             title: roleDef.name
           });
-          document.querySelector(".scrinus-modal-backdrop")?.remove();
+          Modal.close();
           this.render();
         });
       });

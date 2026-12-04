@@ -118,11 +118,15 @@ export class PreviewLiveBar {
     });
     container.querySelector('#bar-btn-aisuite')?.addEventListener('click', () => {
       if (appStore.getState().activeView !== 'Studio') {
+        // Record the request BEFORE navigating: the old code emitted the
+        // open event after a fixed 80ms timeout, and if Studio's attach
+        // had not registered its listener yet the event was lost and the
+        // suite silently never opened (audit 2026-12-04). Studio consumes
+        // this flag when it attaches.
+        liveStore.pendingAiSuiteOpen = true;
         appStore.setActiveView('Studio');
       }
-      setTimeout(() => {
-        eventBus.emit('studio:open_ai_suite');
-      }, 80);
+      eventBus.emit('studio:open_ai_suite');
     });
   }
 }

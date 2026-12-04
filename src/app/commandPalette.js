@@ -69,13 +69,30 @@ export class CommandPalette {
       { type: 'tool', title: 'Run Pre-Flight Check', desc: 'Verify displays, audio, Bible, streaming, and AI', action: () => eventBus.emit('preflight:open') }
     ];
 
+    // Search sequencing: bibleStore.search is async (two full store scans),
+    // so a slow earlier query could resolve after a newer one and overwrite
+    // its results. Each render takes a token; only the latest may paint
+    // (audit 2026-12-04).
+    let searchSeq = 0;
+    let lastSearchedQuery = null;
+    let lastBibleMatches = [];
+
     const renderResults = async () => {
+      const seq = ++searchSeq;
       const q = input.value.trim().toLowerCase();
       let matched = [];
 
       // Check if user is searching for a scripture reference or keyword
       if (q.length > 1) {
-        const bibleMatches = await bibleStore.search(q);
+        let bibleMatches;
+        if (q === lastSearchedQuery) {
+          bibleMatches = lastBibleMatches;
+        } else {
+          bibleMatches = await bibleStore.search(q);
+          if (seq !== searchSeq) return; // superseded by a newer keystroke
+          lastSearchedQuery = q;
+          lastBibleMatches = bibleMatches;
+        }
         if (bibleMatches.length > 0) {
           bibleMatches.slice(0, 4).forEach((bm) => {
             matched.push({

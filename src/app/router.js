@@ -20,7 +20,6 @@ import { toastManager } from '../components/toast.js';
 import { Modal } from '../components/modal.js';
 import { DEFAULT_ROLES, appRoleLabel } from '../database/schema.js';
 import { AICopilot } from '../features/ai/aiCopilot.js';
-import { timerWidget } from '../features/tools/timerWidget.js';
 
 // Feature Views
 import { DashboardView } from '../features/dashboard/dashboardView.js';
@@ -127,6 +126,14 @@ export class AppRouter {
       if (activeView === 'Admin' && !PermissionsEngine.hasPermission(currentUser, 'can_access_admin')) {
         requirePermission('can_access_admin', 'open Admin');
         activeView = 'Dashboard';
+        // Persist the correction (without notify — this render already uses
+        // the corrected value): previously only the local variable changed,
+        // so appStore kept activeView='Admin' and EVERY later render
+        // re-fired the denial toast + audit entry (audit 2026-12-04).
+        try {
+          appStore.activeView = 'Dashboard';
+          appStore.saveToStorage();
+        } catch (e) { /* storage unavailable — the local correction still applies */ }
       }
       const liveState = liveStore.getState() || {};
 
@@ -205,7 +212,7 @@ export class AppRouter {
               ${activeView === 'Studio' ? MegaMenuController.renderBar() : `
               <div class="slim-workspace-name" title="Active Church Workspace">
                 <span class="slim-ws-label">Workspace</span>
-                <strong>${church.name || 'Your Church'}</strong>
+                <strong>${esc(church.name || 'Your Church')}</strong>
               </div>
               <div class="slim-live-status ${liveState.currentLive && liveState.currentLive.type !== 'standby' ? 'is-onair' : 'is-standby'}" title="Output status">
                 <span class="slim-live-dot"></span>
@@ -243,7 +250,7 @@ export class AppRouter {
                 </button>
 
                 <!-- User Profile Avatar Circle (Matching Reference) -->
-                <div class="topbar-avatar-btn" id="top-btn-user-avatar" title="Switch Operator Role: ${userName}">
+                <div class="topbar-avatar-btn" id="top-btn-user-avatar" title="Switch Operator Role: ${esc(userName)}">
                   <span>${userInitials}</span>
                   <span class="avatar-online-dot"></span>
                 </div>
@@ -259,7 +266,7 @@ export class AppRouter {
                   <div class="ws-icon-box">✦</div>
                   <div class="ws-info">
                     <small>Church Workspace</small>
-                    <strong title="${church.name || 'Your Church'}">${church.name || 'Your Church'}</strong>
+                    <strong title="${esc(church.name || 'Your Church')}">${esc(church.name || 'Your Church')}</strong>
                   </div>
                   <span class="ws-chevron">▾</span>
                 </div>
@@ -295,11 +302,11 @@ export class AppRouter {
                 <div class="aeux-user-section">
                   <div class="aeux-user-card" id="sidebar-role-btn" title="Click to switch operator role">
                     <div class="aeux-avatar-wrapper">
-                      <span class="aeux-avatar-initials">${userInitials}</span>
+                      <span class="aeux-avatar-initials">${esc(userInitials)}</span>
                       <span class="aeux-status-ring"></span>
                     </div>
                     <div class="aeux-user-meta">
-                      <strong class="aeux-user-name">${userName}</strong>
+                      <strong class="aeux-user-name">${esc(userName)}</strong>
                       <small class="aeux-user-handle">${esc(appRoleLabel(currentUser.role))}</small>
                     </div>
                     <button class="aeux-more-btn">⋮</button>
@@ -333,7 +340,7 @@ export class AppRouter {
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
             <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${esc(renderError.message)}</p>
-            <button onclick="localStorage.clear(); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Local Storage &amp; Reload</button>
+            <button onclick="localStorage.removeItem('scrinus.app.state.v2'); localStorage.removeItem('keryx.app.state.v2'); localStorage.removeItem('keryx.app.state.v1'); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Workspace State &amp; Reload</button>
           </div>
         </div>
       `;
@@ -451,6 +458,30 @@ export class AppRouter {
     // Operator Role Switcher Modal
     root.querySelector('#sidebar-role-btn')?.addEventListener('click', () => {
       const current = appStore.getState().currentUser;
+      // ACCOUNT MODE: the operator's role comes from their server-side
+      // workspace membership — it decides what they may do AND what account
+      // sync accepts from this device. A local switcher that rewrites it
+      // would silently override the membership role until the next sign-in
+      // (self-promotion to Admin included), so in account mode the switcher
+      // explains instead of switching. Device-only mode has no server
+      // membership — local operator profiles are that mode's model, and the
+      // switcher works there exactly as before (audit 2026-12-04).
+      let accountSession = null;
+      try { accountSession = AccountsClient.getSession(); } catch (e) { accountSession = null; }
+      if (accountSession) {
+        Modal.open({
+          title: 'Your Operator Role',
+          content: `
+            <div class="role-switcher-modal-content">
+              <p>You are signed in to a church account, so your role comes from your workspace membership: <strong>${esc(appRoleLabel(current.role))}</strong>.</p>
+              <p>Only your workspace Admin can change roles — they manage the team under <strong>Admin → Account &amp; Team</strong>. To work as a different operator, sign in with that operator's own account instead.</p>
+            </div>
+          `,
+          confirmText: 'Done',
+          cancelText: null
+        });
+        return;
+      }
       Modal.open({
         title: 'Switch Operator Role (RBAC)',
         content: `
@@ -481,7 +512,7 @@ export class AppRouter {
             role: roleId,
             title: roleDef.name
           });
-          document.querySelector('.scrinus-modal-backdrop')?.remove();
+          Modal.close();
           this.render();
         });
       });

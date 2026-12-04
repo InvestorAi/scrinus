@@ -11,6 +11,22 @@ import { eventBus } from '../../core/eventBus.js';
 
 export class SongDetector {
   /**
+   * The library's section model is { name, lyrics: string } (Songs view,
+   * intake filer, Studio). An older { label, lines: [] } shape is still
+   * tolerated so synced/legacy rows can't crash detection — this detector
+   * previously read sec.lines unguarded and threw on every real song.
+   */
+  static sectionLines(sec) {
+    if (!sec) return [];
+    if (Array.isArray(sec.lines)) return sec.lines.map((l) => String(l || ''));
+    return String(sec.lyrics || '').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  }
+
+  static sectionLabel(sec) {
+    return (sec && (sec.name || sec.label)) || 'Lyrics';
+  }
+
+  /**
    * Scans a text snippet against the song library.
    * @param {string} text
    * @returns {Promise<Object|null>} Detected song match or null
@@ -27,19 +43,20 @@ export class SongDetector {
 
     for (const song of songs) {
       // 1. Direct title match
-      if (lower.includes(song.title.toLowerCase())) {
+      const title = String(song.title || '');
+      if (title && lower.includes(title.toLowerCase())) {
         return {
           song,
           confidence: 99.2,
-          matchedPhrase: song.title,
-          matchedSection: song.sections[0] || null
+          matchedPhrase: title,
+          matchedSection: (song.sections || [])[0] || null
         };
       }
 
       // 2. Lyrics stanzas scanning
       if (song.sections && Array.isArray(song.sections)) {
         for (const sec of song.sections) {
-          const lines = sec.lines.map((l) => l.toLowerCase());
+          const lines = this.sectionLines(sec).map((l) => l.toLowerCase());
           for (const line of lines) {
             if (line.length >= 10 && (lower.includes(line) || this.calculateSimilarity(lower, line) > 0.75)) {
               const score = lower.includes(line) ? 97.8 : 88.5;
@@ -83,14 +100,16 @@ export class SongDetector {
     if (!songMatch || !songMatch.song) return;
 
     const s = songMatch.song;
-    const sec = songMatch.matchedSection || s.sections[0] || { label: 'Lyrics', lines: [] };
+    const sec = songMatch.matchedSection || (s.sections || [])[0] || { name: 'Lyrics', lyrics: '' };
+    const label = this.sectionLabel(sec);
+    const lines = this.sectionLines(sec);
 
     liveStore.setPreview({
       type: 'song',
       title: s.title,
-      subtitle: `${s.artist || 'Worship'} · ${sec.label}`,
-      content: sec.lines.join('\n'),
-      reference: `${s.title} (${sec.label})`,
+      subtitle: `${s.artist || 'Worship'} · ${label}`,
+      content: lines.join('\n'),
+      reference: `${s.title} (${label})`,
       songId: s.id,
       sectionIndex: 0
     });
@@ -98,7 +117,7 @@ export class SongDetector {
     eventBus.emit('toast:notify', {
       type: 'success',
       title: 'Worship Song Cued',
-      message: `Cued "${s.title}" (${sec.label}) in Preview Stage.`
+      message: `Cued "${s.title}" (${label}) in Preview Stage.`
     });
   }
 }

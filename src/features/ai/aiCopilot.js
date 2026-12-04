@@ -11,6 +11,7 @@ import { AIPresentationBuilder } from './aiPresentationBuilder.js';
 import { TranslationEngine } from './translationEngine.js';
 import { GeminiClient } from './geminiClient.js';
 import { eventBus } from '../../core/eventBus.js';
+import { timerWidget } from '../tools/timerWidget.js';
 import { esc } from '../../core/html.js';
 
 export class AICopilot {
@@ -123,8 +124,15 @@ export class AICopilot {
       }
     }
 
+    // Production commands (branches 2–6) are IMPERATIVES: they must START
+    // the prompt (optionally after "please"). Bare substring matching meant
+    // a question like "what does living water mean?" fired goLive() because
+    // it contains "live" — an innocent question could send content live or
+    // black the screen mid-service (audit 2026-12-04).
+    const imperative = (re) => re.test(lower.trim());
+
     // 2. Go Live command ("Send it live", "Go live")
-    if (lower.includes('live') || lower.includes('send it live') || lower.includes('project')) {
+    if (imperative(/^(please\s+)?(go live|send (it |this |the preview )?live|project( it| this)?|put (it |this )?live)\b/)) {
       liveStore.goLive(null, 'AI Copilot Tool');
       return {
         message: 'Successfully sent the current Preview item to the live auditorium display screen!',
@@ -133,7 +141,7 @@ export class AICopilot {
     }
 
     // 3. Blackout command ("Black screen", "Cut to black")
-    if (lower.includes('black')) {
+    if (imperative(/^(please\s+)?(black\s?out|cut to black|black screen|go black|screen black)\b/)) {
       liveStore.toggleBlackout();
       return {
         message: `Black screen output has been ${liveStore.isBlackout ? 'engaged (screen is black)' : 'disabled (screen restored)'}.`,
@@ -142,7 +150,7 @@ export class AICopilot {
     }
 
     // 4. Clear screen command ("Clear screen", "Clear text")
-    if (lower.includes('clear')) {
+    if (imperative(/^(please\s+)?(clear( the)? (screen|text|output|overlays?)|clear screen|clear text)\b/)) {
       liveStore.toggleClear();
       return {
         message: `Clear screen output has been ${liveStore.isClear ? 'engaged (typography hidden, background active)' : 'disabled'}.`,
@@ -151,14 +159,14 @@ export class AICopilot {
     }
 
     // 5. Next slide / Prev slide
-    if (lower.includes('next slide') || lower.includes('next')) {
+    if (imperative(/^(please\s+)?(next slide|next|advance( slide)?)\b/)) {
       presentationStore.nextSlide();
       return {
         message: 'Advanced to the next presentation slide and projected on live screen.',
         toolExecuted: 'presentationStore.nextSlide()'
       };
     }
-    if (lower.includes('prev slide') || lower.includes('previous')) {
+    if (imperative(/^(please\s+)?(prev(ious)? slide|previous|go back)\b/)) {
       presentationStore.previousSlide();
       return {
         message: 'Returned to the previous slide.',
@@ -167,16 +175,15 @@ export class AICopilot {
     }
 
     // 6. Countdown Timer ("Start a 5-minute countdown", "Start countdown")
-    if (lower.includes('countdown') || lower.includes('timer')) {
-      liveStore.setCountdown({
-        remainingSeconds: 300,
-        label: 'Pre-Service Countdown',
-        isRunning: true
-      });
-      eventBus.emit('timer:started', 300);
+    if (imperative(/^(please\s+)?(start|begin|set|put on|launch)\b[^.]*\b(countdown|timer)\b/) || imperative(/^(countdown|timer)\b/)) {
+      // The real timer widget drives liveStore's countdown display via its
+      // own notify(); the old branch set a static liveStore countdown that
+      // never ticked and claimed a timerWidget.startCountdown() call that
+      // does not exist (audit 2026-12-04).
+      timerWidget.start(300, 'Pre-Service Countdown', 'countdown');
       return {
         message: 'Started 5-minute pre-service countdown on Downstage Stage Monitors and Auditorium screens.',
-        toolExecuted: 'timerWidget.startCountdown(300)'
+        toolExecuted: 'timerWidget.start(300)'
       };
     }
 
@@ -218,13 +225,31 @@ export class AICopilot {
     }
 
     // 8. Translation ("Translate to French", "Translate current slide")
-    if (lower.includes('translate') || lower.includes('french') || lower.includes('spanish')) {
+    // Triggered by an actual translate request only (a bare mention of
+    // "french"/"spanish" in a question used to fire it), uses the async
+    // engine (dictionary, then the church's Gemini key), and reports
+    // honestly when no translation exists — the old branch claimed a sync
+    // to a "Translator Output Screen" that never happened (audit 2026-12-04).
+    if (imperative(/^(please\s+)?translate\b/) || /\btranslate\b[^.]*\bto\s+(french|spanish)\b/.test(lower)) {
       const targetLang = lower.includes('spanish') ? 'Spanish' : 'French';
       const live = liveStore.getState().currentLive;
-      const translated = TranslationEngine.translate(live.title || live.text, targetLang);
+      const sourceText = (live && (live.title || live.text)) || '';
+      if (!sourceText) {
+        return {
+          message: 'There is nothing on the live output to translate yet — send a slide live first, then ask again.',
+          toolExecuted: 'TranslationEngine.translateAsync (no live content)'
+        };
+      }
+      const translated = await TranslationEngine.translateAsync(sourceText, targetLang);
+      if (!translated) {
+        return {
+          message: `I don't have a ${targetLang} translation for that text in the offline dictionary, and no Gemini key is configured for live translation (Admin → AI Provider Keys). The slide itself was not changed.`,
+          toolExecuted: 'TranslationEngine.translateAsync (no translation available)'
+        };
+      }
       return {
-        message: `Translated active slide to **${targetLang}**: "${translated}". Synced to Translator Output Screen.`,
-        toolExecuted: `TranslationEngine.translate("${targetLang}")`
+        message: `Translated active slide to **${targetLang}**: "${translated}".`,
+        toolExecuted: `TranslationEngine.translateAsync("${targetLang}")`
       };
     }
 

@@ -35,6 +35,14 @@ export class KeyboardShortcuts {
 
       if (isInput) return;
 
+      // Single-key broadcast shortcuts must not fire while the operator is
+      // interacting with a control or using a modifier chord: Space/Enter
+      // on a focused button already activates it natively (so the handler
+      // double-fired and hijacked the button), and Ctrl+B / Alt+C etc.
+      // belong to the browser/OS, not the broadcast desk (audit 2026-12-04).
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (tag === 'button' || tag === 'select' || tag === 'a') return;
+
       // Broadcast single-key control room shortcuts
       if (e.code === 'Space') {
         e.preventDefault();

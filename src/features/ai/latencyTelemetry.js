@@ -128,7 +128,17 @@ export class LatencyTelemetry {
   }
 
   recalculateStats() {
-    if (this.history.length === 0) return;
+    if (this.history.length === 0) {
+      // Reset must actually clear the displayed stats: the early return
+      // previously left the pre-reset numbers in place, so the Reset Stats
+      // button appeared to do nothing (audit 2026-12-04).
+      this.stats = {
+        p50: 0, p90: 0, p95: 0, p99: 0, max: 0, min: 0, avg: 0, current: 0, count: 0,
+        slaBreached: false, bottleneck: 'None', queueDepth: 0, droppedEvents: 0,
+        breakdown: { asrArrival: 0, parser: 0, context: 0, lookup: 0, confidence: 0, event: 0, ui: 0 }
+      };
+      return;
+    }
 
     const latencies = this.history.map((r) => r.totalProcessingMs).sort((a, b) => a - b);
     const count = latencies.length;
@@ -146,7 +156,9 @@ export class LatencyTelemetry {
     const p99 = parseFloat(getPercentile(99).toFixed(2));
     const max = parseFloat(latencies[count - 1].toFixed(2));
     const min = parseFloat(latencies[0].toFixed(2));
-    const current = latencies[latencies.length - 1];
+    // "Current" is the most recent sample — it was read from the SORTED
+    // array, which made it identical to max (audit 2026-12-04).
+    const current = this.history[this.history.length - 1].totalProcessingMs;
 
     // Calculate component breakdown averages over the window
     const breakdown = {

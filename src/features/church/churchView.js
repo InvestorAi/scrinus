@@ -4,6 +4,7 @@
  */
 
 import { appStore } from '../../stores/appStore.js';
+import { esc } from '../../core/html.js';
 import { eventBus } from '../../core/eventBus.js';
 import { Modal } from '../../components/modal.js';
 
@@ -37,38 +38,38 @@ export class ChurchView {
             <div class="church-form-content">
               <div class="form-grid">
                 <label>Church Legal / Ministry Name
-                  <input id="ch-name" value="${church.name}" />
+                  <input id="ch-name" value="${esc(church.name || '')}" />
                 </label>
                 <label>Senior Pastor / Primary Leader
-                  <input id="ch-pastor" value="${church.pastor}" />
+                  <input id="ch-pastor" value="${esc(church.pastor || '')}" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>Official Email
-                  <input id="ch-email" type="email" value="${church.email}" />
+                  <input id="ch-email" type="email" value="${esc(church.email || '')}" />
                 </label>
                 <label>Phone Number
-                  <input id="ch-phone" value="${church.phone}" />
+                  <input id="ch-phone" value="${esc(church.phone || '')}" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>City & State
-                  <input id="ch-city" value="${church.city}" />
+                  <input id="ch-city" value="${esc(church.city || '')}" />
                 </label>
                 <label>Country
-                  <input id="ch-country" value="${church.country}" />
+                  <input id="ch-country" value="${esc(church.country || '')}" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>Website
-                  <input id="ch-website" value="${church.website}" />
+                  <input id="ch-website" value="${esc(church.website || '')}" />
                 </label>
                 <label>Default Timezone
                   <select id="ch-timezone">
-                    <option selected>${church.timezone}</option>
+                    <option selected>${esc(church.timezone || '')}</option>
                     <option>West Africa Time (WAT)</option>
                     <option>Greenwich Mean Time (GMT)</option>
                     <option>Eastern Time (ET)</option>
@@ -80,7 +81,7 @@ export class ChurchView {
               <div class="form-grid">
                 <label>Primary Language
                   <select id="ch-language">
-                    <option selected>${church.language}</option>
+                    <option selected>${esc(church.language || '')}</option>
                     <option>English</option>
                     <option>French</option>
                     <option>Portuguese</option>
@@ -89,7 +90,7 @@ export class ChurchView {
                 </label>
                 <label>Default Bible Translation
                   <select id="ch-translation">
-                    <option selected>${church.bibleTranslation}</option>
+                    <option selected>${esc(church.bibleTranslation || '')}</option>
                     <option>World English Bible (WEB)</option>
                     <option>King James Version (KJV)</option>
                   </select>
@@ -117,8 +118,8 @@ export class ChurchView {
                   <div class="campus-card">
                     <div class="campus-icon">🏛</div>
                     <div class="campus-info">
-                      <strong>${c.name}</strong>
-                      <small>${c.address}</small>
+                      <strong>${esc(c.name || '')}</strong>
+                      <small>${esc(c.address || '')}</small>
                     </div>
                     ${idx === 0 ? '<span class="status-pill online">Primary</span>' : ''}
                   </div>
@@ -137,18 +138,18 @@ export class ChurchView {
               <div class="branding-swatches">
                 <label>Primary Accent
                   <div class="color-picker-row">
-                    <input type="color" id="brand-color-primary" value="${church.branding.primaryColor}" />
-                    <span>${church.branding.primaryColor}</span>
+                    <input type="color" id="brand-color-primary" value="${esc(church.branding.primaryColor || '#000000')}" />
+                    <span>${esc(church.branding.primaryColor || '')}</span>
                   </div>
                 </label>
                 <label>Broadcast Dark Base
                   <div class="color-picker-row">
-                    <input type="color" id="brand-color-sec" value="${church.branding.secondaryColor}" />
-                    <span>${church.branding.secondaryColor}</span>
+                    <input type="color" id="brand-color-sec" value="${esc(church.branding.secondaryColor || '#000000')}" />
+                    <span>${esc(church.branding.secondaryColor || '')}</span>
                   </div>
                 </label>
                 <label>Screen Watermark / Lower Third Prefix
-                  <input id="brand-watermark" value="${church.branding.watermark}" />
+                  <input id="brand-watermark" value="${esc(church.branding.watermark || '')}" />
                 </label>
               </div>
             </div>
@@ -186,6 +187,10 @@ export class ChurchView {
         language,
         bibleTranslation,
         branding: {
+          // Merge over the existing branding: font and showWatermark live
+          // here too (edited in Settings) and were silently deleted by
+          // every Church Profile save (audit 2026-12-04).
+          ...(appStore.getState().church.branding || {}),
           primaryColor,
           secondaryColor,
           watermark

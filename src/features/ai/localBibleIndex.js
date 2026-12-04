@@ -273,14 +273,17 @@ export class LocalBibleIndex {
       }
 
       if (book && chapter && verse) {
-        const text = transMap.WEB || transMap.NIV || transMap.KJV || Object.values(transMap)[0];
+        // The record's translation label must name the translation its
+        // text actually came from — it was hard-coded 'WEB' even when the
+        // text fell back to NIV/KJV (audit 2026-12-04).
+        const sourceKey = transMap.WEB ? 'WEB' : transMap.NIV ? 'NIV' : transMap.KJV ? 'KJV' : Object.keys(transMap)[0];
         this.indexVerse({
           book,
           chapter,
           verse,
           reference: ref,
-          translation: 'WEB',
-          text,
+          translation: sourceKey,
+          text: transMap[sourceKey],
           translations: transMap
         });
       }
@@ -366,11 +369,20 @@ export class LocalBibleIndex {
     const canonicalBook = BOOK_ALIASES[book.toLowerCase()] || book;
     const key = `${canonicalBook.toLowerCase()} ${chapter}:${verse}`;
 
+    // Honour the requested translation when the record carries it: the
+    // parameter was previously ignored entirely (audit 2026-12-04).
+    const present = (rec) => {
+      if (rec && rec.translations && translation && rec.translations[translation] && rec.translation !== translation) {
+        return { ...rec, text: rec.translations[translation], translation };
+      }
+      return rec;
+    };
+
     // 1. Hot predictive cache check
     if (this.predictiveCache.has(key)) {
       const cached = this.predictiveCache.get(key);
       this.recordHit(key, cached);
-      return cached;
+      return present(cached);
     }
 
     // 2. Primary in-memory index
@@ -383,7 +395,7 @@ export class LocalBibleIndex {
       // Pre-cache neighboring verses (verse - 1 and verse + 1)
       this.preCacheNeighbors(canonicalBook, chapter, verse);
       this.recordHit(key, hit);
-      return hit;
+      return present(hit);
     }
 
     // 3. Not in the index: return null. SCRINUS never synthesizes

@@ -138,10 +138,14 @@ class AppStore {
         }
         if (parsed.settings) this.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
       }
-      // Check if URL specifies a view via hash, e.g. #Studio
+      // Check if URL specifies a view via hash, e.g. #Studio. The hash goes
+      // through the same normalisation as every other navigation path —
+      // it was previously stored raw, so #bible-show / #ai booted into an
+      // unmatched view name and fell through to an unhighlighted Dashboard
+      // (audit 2026-12-04).
       let hash = typeof window !== 'undefined' && window.location.hash ? window.location.hash.replace(/^#\/?/, '').trim() : '';
       if (hash && hash !== '/') {
-        this.activeView = hash;
+        this.setActiveView(hash);
       } else {
         this.activeView = 'Dashboard';
       }
@@ -276,7 +280,10 @@ class AppStore {
       }
     } catch (e) {}
     this.notify();
-    eventBus.emit('view:navigate', target);
+    // NOTE: no separate 'view:navigate' emit — notify() already emits
+    // 'app:changed', which the router renders on. Emitting both made every
+    // navigation render the whole shell (and attach every view) twice
+    // (audit 2026-12-04).
   }
 
   setView(view) {

@@ -66,6 +66,7 @@ class SpeechEngine {
         this.recognition.lang = 'en-US';
 
         this.recognition.onresult = (event) => {
+          this._errorStreak = 0;
           const asrEmitTime = performance.now();
           let interimText = '';
 
@@ -103,15 +104,35 @@ class SpeechEngine {
           if (err.error !== 'no-speech') {
             console.warn('[SCRINUS Speech] Web Speech notice:', err.error);
           }
-          if (aiStore.isListening && err.error !== 'not-allowed') {
-            setTimeout(() => {
-              if (aiStore.isListening) {
-                try {
-                  this.recognition.start();
-                } catch (e) {}
-              }
-            }, 300);
+          if (!aiStore.isListening) return;
+          if (err.error === 'not-allowed') {
+            // Permission denied: the recogniser is dead but the listening
+            // flag used to stay on, so the UI claimed capture that could
+            // never happen. Turn listening off honestly (audit 2026-12-04).
+            aiStore.setListening(false);
+            return;
           }
+          // Persistent errors (audio-capture, network, service-not-allowed)
+          // previously retried every 300ms forever. Cap consecutive
+          // retries, then stop and say so.
+          this._errorStreak = (this._errorStreak || 0) + 1;
+          if (this._errorStreak >= 10) {
+            this._errorStreak = 0;
+            aiStore.setListening(false);
+            eventBus.emit('toast:notify', {
+              type: 'warning',
+              title: 'Speech Recognition Stopped',
+              message: 'The speech service kept failing, so listening was turned off. Check the microphone and connection, then start listening again.'
+            });
+            return;
+          }
+          setTimeout(() => {
+            if (aiStore.isListening) {
+              try {
+                this.recognition.start();
+              } catch (e) {}
+            }
+          }, 300);
         };
       } catch (e) {
         console.warn('[SCRINUS Speech] SpeechRecognition initialization notice:', e);
@@ -234,7 +255,39 @@ class SpeechEngine {
     }, 1200); // 1.2s debounce to preserve UI responsiveness
   }
 
+  // Releases any previously acquired mic stream / AudioContext. start()
+  // paths call this before acquiring fresh ones, so a restart can never
+  // leak the old stream or stack AudioContexts (audit 2026-12-04).
+  _releaseMicResources() {
+    if (this.micStream) {
+      try {
+        this.micStream.getTracks().forEach((track) => track.stop());
+      } catch (e) {}
+      this.micStream = null;
+    }
+    if (this.audioContext) {
+      try {
+        this.audioContext.close();
+      } catch (e) {}
+      this.audioContext = null;
+    }
+    this.analyser = null;
+  }
+
   async start() {
+    // Re-entrancy guard: overlapping start() calls previously overwrote the
+    // mic stream / AudioContext without releasing the previous ones and
+    // stacked extra VU loops (audit 2026-12-04).
+    if (this._starting) return;
+    this._starting = true;
+    try {
+      await this._start();
+    } finally {
+      this._starting = false;
+    }
+  }
+
+  async _start() {
     // Operator-selectable transcription provider (Settings → AI & Intelligence).
     // 'groq' captures via GroqTranscriber; anything else uses the browser path below.
     if (TranscriptionSettings.getProvider() === 'groq') {
@@ -258,6 +311,7 @@ class SpeechEngine {
     let hasMicStream = false;
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        this._releaseMicResources();
         const stream = await this._getMicStream();
         this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
@@ -323,6 +377,7 @@ class SpeechEngine {
       });
       return false;
     }
+    this._releaseMicResources();
     this.micStream = stream;
 
     // Live VU visualizer on the same stream (same as the browser path).
@@ -340,6 +395,10 @@ class SpeechEngine {
     this.groq = new GroqTranscriber({
       apiKey,
       onFinalText: (text) => {
+        // A chunk uploaded before the operator stopped can resolve after
+        // stop(); its text must not land in the transcript (or duplicate
+        // the browser-engine fallback) once listening is off.
+        if (!aiStore.isListening) return;
         // Same ingestion path as a browser-engine final result.
         this.handleFinalTranscript(text, undefined, performance.now());
       },
@@ -424,8 +483,13 @@ class SpeechEngine {
 
   startVUPolling() {
     if (!this.analyser) return;
+    // Generation guard: each start supersedes the previous loop, so
+    // restarts can't stack multiple VU loops all emitting levels
+    // (audit 2026-12-04).
+    const generation = (this._vuGeneration = (this._vuGeneration || 0) + 1);
     const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
     const update = () => {
+      if (generation !== this._vuGeneration) return;
       if (!aiStore.isListening) return;
       this.analyser.getByteFrequencyData(dataArray);
       let sum = 0;
@@ -440,3 +504,17 @@ class SpeechEngine {
 }
 
 export const speechEngine = new SpeechEngine();
+
+// The listening flag lives in aiStore and EVERY toggle in the app flips it
+// (Dashboard mic button, Studio toggles, AI Center, command palette, mega
+// menu) — but only the AI Center used to start/stop the actual engine, so
+// other toggles showed "listening" while nothing was captured, and turning
+// listening off elsewhere left the microphone running. The engine now
+// follows the flag itself (audit 2026-12-04).
+eventBus.on('ai:listening_changed', (on) => {
+  if (on) {
+    speechEngine.start().catch((e) => console.warn('[SCRINUS Speech] start failed:', e));
+  } else {
+    speechEngine.stop();
+  }
+});

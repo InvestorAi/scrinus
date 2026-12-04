@@ -120,6 +120,10 @@ class AIStore {
       }).catch(() => {});
     }, 0);
 
+    // The speech engine follows this flag (it subscribes to this event):
+    // every listening toggle in the app flips the flag, so every toggle now
+    // genuinely starts/stops capture (audit 2026-12-04).
+    eventBus.emit('ai:listening_changed', newState);
     this.notify();
   }
 
@@ -163,9 +167,34 @@ class AIStore {
     );
 
     if (exists) {
+      const wasLive = exists.status === 'live';
       exists.confidence = Math.max(exists.confidence, detection.confidence);
       exists.timestamp = detection.timestamp;
       this.notify();
+      // A re-detection that pushes confidence over the auto-approve
+      // threshold announces readiness exactly like a first detection —
+      // previously it silently updated the number and autopilot never
+      // fired for it (audit 2026-12-04).
+      if (!wasLive && this.autopilotMode === 'Automatic' && exists.confidence >= this.autoApproveThreshold) {
+        eventBus.emit('scripture:ready', {
+          event: 'SCRIPTURE_READY',
+          reference: exists.reference,
+          translation: exists.translation || 'WEB',
+          text: exists.text,
+          confidence: exists.confidence / 100,
+          action: 'LIVE',
+          latencyMs: exists.telemetry?.totalProcessingMs || 0
+        });
+        exists.status = 'live';
+        setTimeout(() => {
+          AuditLogger.log({
+            action: 'AI_SCRIPTURE_SENT_LIVE',
+            resource: exists.reference,
+            details: `Confidence: ${exists.confidence}%, Mode: ${this.autopilotMode}`
+          }).catch(() => {});
+        }, 0);
+        this.notify();
+      }
       return;
     }
 
@@ -224,7 +253,9 @@ class AIStore {
   }
 
   setNotes(newNotes) {
-    if (Array.isArray(newNotes) && newNotes.length > 0) {
+    // An empty array is a legitimate value (clear the notes) — the old
+    // length>0 guard made clearing impossible (audit 2026-12-04).
+    if (Array.isArray(newNotes)) {
       this.notes = newNotes;
       eventBus.emit('ai:notes_updated', this.notes);
       this.notify();

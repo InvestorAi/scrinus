@@ -91,7 +91,7 @@ export class SongsView {
       container.querySelector('#active-song-title').textContent = currentSong.title;
       container.querySelector('#active-song-artist').textContent = `${currentSong.artist || 'Unknown'} · Key: ${currentSong.key || 'C'} · ${currentSong.tempo || '70 BPM'}`;
 
-      sectionsContainer.innerHTML = currentSong.sections
+      sectionsContainer.innerHTML = (currentSong.sections || [])
         .map(
           (sec, idx) => `
         <div class="lyric-section-card ${idx === activeSectionIndex ? 'active-section' : ''}" data-idx="${idx}">

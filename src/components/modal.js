@@ -4,9 +4,25 @@
  */
 
 export class Modal {
+  static _current = null;
+
+  // Removes the live modal AND its document keydown listener. Every close
+  // path goes through here: previously only the Escape path removed the
+  // listener, so each modal closed by button/backdrop leaked one document
+  // keydown handler for the rest of the session (audit 2026-12-04).
+  static _teardownCurrent() {
+    if (!this._current) return;
+    document.removeEventListener('keydown', this._current.onKey);
+    this._current.backdrop.remove();
+    this._current = null;
+  }
+
+  static close() {
+    this._teardownCurrent();
+  }
+
   static open({ title, content, confirmText = 'Confirm', cancelText = 'Cancel', onConfirm, onCancel, width = '560px' }) {
-    const existing = document.querySelector('.scrinus-modal-backdrop');
-    if (existing) existing.remove();
+    this._teardownCurrent();
 
     const backdrop = document.createElement('div');
     backdrop.className = 'scrinus-modal-backdrop';
@@ -36,7 +52,10 @@ export class Modal {
     backdrop.appendChild(container);
     document.body.appendChild(backdrop);
 
+    let onKey = null;
     const close = () => {
+      if (onKey) document.removeEventListener('keydown', onKey);
+      if (Modal._current && Modal._current.backdrop === backdrop) Modal._current = null;
       backdrop.classList.add('closing');
       setTimeout(() => backdrop.remove(), 150);
     };
@@ -63,16 +82,15 @@ export class Modal {
       }
     });
 
-    const onKey = (e) => {
+    onKey = (e) => {
       if (e.key === 'Escape') {
-        document.removeEventListener('keydown', onKey);
         if (onCancel) onCancel();
         close();
       }
     };
     document.addEventListener('keydown', onKey);
+    this._current = { backdrop, onKey };
 
     return { close };
   }
 }
-

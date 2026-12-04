@@ -175,16 +175,25 @@ export class AccountSync {
     }
     await this.cycle();
     this.timer = setInterval(() => this.cycle(), CYCLE_MS);
-    window.addEventListener('online', () => this.cycle());
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') this.cycle();
-    });
+    // Named handlers, removed by stop(): anonymous listeners were added on
+    // every start() and never removed, so each sign-out/sign-in stacked
+    // another pair of sync triggers (audit 2026-12-04).
+    if (!this._onlineHandler) {
+      this._onlineHandler = () => this.cycle();
+      this._visibilityHandler = () => {
+        if (document.visibilityState === 'visible') this.cycle();
+      };
+    }
+    window.addEventListener('online', this._onlineHandler);
+    document.addEventListener('visibilitychange', this._visibilityHandler);
   }
 
   static stop() {
     this.running = false;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    if (this._onlineHandler) window.removeEventListener('online', this._onlineHandler);
+    if (this._visibilityHandler) document.removeEventListener('visibilitychange', this._visibilityHandler);
   }
 
   static async cycle() {
@@ -226,7 +235,7 @@ export class AccountSync {
     writeMeta(meta);
   }
 
-  static async push(accountId) {
+  static async push(accountId, _depth = 0) {
     const meta = readMeta();
     const accountMeta = meta[accountId] || (meta[accountId] = { lastPull: null, stores: {} });
     for (const storeKey of [...SYNCED_TABLES, SETTINGS_STORE]) {
@@ -238,12 +247,19 @@ export class AccountSync {
       const res = await AccountsClient.syncPush(accountId, storeKey, snapshot, updatedAt);
       if (res.applied) {
         accountMeta.stores[storeKey] = { updatedAt: res.updatedAt || updatedAt, hash };
+        writeMeta(meta);
       } else {
         // A newer copy exists in the account (another computer saved
-        // first): pull it down; last-write-wins settles the store.
+        // first): pull it down; last-write-wins settles the store. Then
+        // RESTART the push with fresh meta — this loop's meta object is
+        // now stale (pull just rewrote it), and continuing would write the
+        // stale copy back over pull's, resurrecting old hashes and
+        // re-pushing just-pulled stores under fresh timestamps, which
+        // could overwrite a third device's newer edit (audit 2026-12-04).
         await this.pull(accountId);
+        if (_depth < 2) return this.push(accountId, _depth + 1);
+        return;
       }
-      writeMeta(meta);
     }
   }
 }

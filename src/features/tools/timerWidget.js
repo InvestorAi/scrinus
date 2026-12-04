@@ -88,6 +88,9 @@ class TimerWidget {
 
   resume() {
     if (!this.isRunning) {
+      // An exhausted countdown has nothing to resume: starting the interval
+      // anyway leaked a timer whose body could never fire or expire.
+      if (this.timerType === 'countdown' && this.remainingSeconds <= 0) return;
       this.isRunning = true;
       this.interval = setInterval(() => {
         if (this.timerType === 'countdown' && this.remainingSeconds > 0) {

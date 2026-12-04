@@ -689,6 +689,16 @@ try {
   } catch (e) {
     check('the host is told who is waiting', false, e.message);
   }
+  // Audit 2026-12-04: a waiting peer must not enumerate the room, and
+  // lock state is an admitted-only broadcast.
+  const wList = await get(`/api/v1/meetings/participants?code=${lob.code}&peer_id=${w.peer_id}&token=${w.token}`);
+  const wListJson = JSON.parse(wList.body);
+  check('a waiting peer sees only itself in the participant list', wList.status === 200 && Array.isArray(wListJson.participants) && wListJson.participants.length === 1 && wListJson.participants[0].peer_id === w.peer_id && Array.isArray(wListJson.waiting) && wListJson.waiting.length === 0, `got ${wList.status}`);
+  await jp('/api/v1/meetings/lock', { code: lob.code, host_token: lob.host_token, locked: true });
+  await new Promise((r) => setTimeout(r, 600));
+  check('a waiting peer is not told about meeting lock state', !sseW.events.some((e) => e.event === 'lock'));
+  await jp('/api/v1/meetings/lock', { code: lob.code, host_token: lob.host_token, locked: false });
+
   const admitBad = await jp('/api/v1/meetings/admit', { code: lob.code, host_token: 'wrong', target_id: w.peer_id });
   check('admitting without host authority is a 401', admitBad.status === 401, `got ${admitBad.status}`);
   const admit = await jp('/api/v1/meetings/admit', { code: lob.code, host_token: lob.host_token, target_id: w.peer_id });
@@ -769,6 +779,39 @@ try {
   check('a removed participant\'s token is dead (401)', sigRemoved.status === 401, `got ${sigRemoved.status}`);
   sseL2.close();
   sseL1.close();
+
+  // --- Full-codebase audit 2026-12-04: server robustness regressions ---
+  const malformed = await raw('GET', '/%E0%A4%A');
+  check('a malformed URL escape gets a 400, not a server crash', malformed.status === 400, `got ${malformed.status}`);
+  const healthAfter = await get('/api/v1/health');
+  check('the server is still alive after the malformed URL', healthAfter.status === 200, `got ${healthAfter.status}`);
+  const suffixRange = await raw('GET', '/bundle.js', { Range: 'bytes=-100' });
+  check('a suffix range returns the last bytes (206)', suffixRange.status === 206 && suffixRange.headers['content-length'] === '100' && /^bytes \d+-\d+\/\d+$/.test(suffixRange.headers['content-range'] || ''), `got ${suffixRange.status} ${suffixRange.headers['content-range']}`);
+  const headRange = await raw('HEAD', '/bundle.js', { Range: 'bytes=0-99' });
+  check('HEAD with a range returns headers only', headRange.status === 206 && headRange.headers['content-length'] === '100' && headRange.body === '', `got ${headRange.status}`);
+
+  // Control relay: with TWO consoles connected, a request must be
+  // delivered to exactly one of them (it used to execute on every
+  // console, so toggles flipped once per open console).
+  const consoleA = openSse('/api/v1/console/stream');
+  const consoleB = openSse('/api/v1/console/stream');
+  await new Promise((r) => setTimeout(r, 400));
+  const relayPromise = get('/api/v1/ai/detections');
+  let relayReq = null;
+  for (let i = 0; i < 30 && !relayReq; i++) {
+    relayReq = [...consoleA.events, ...consoleB.events].find((e) => e.event === 'request') || null;
+    if (!relayReq) await new Promise((r) => setTimeout(r, 200));
+  }
+  check('a relayed control request reaches a console', !!relayReq);
+  if (relayReq) {
+    await post('/api/v1/console/respond', JSON.stringify({ id: relayReq.data.id, ok: true, data: { detections: [] } }));
+  }
+  const relayRes = await relayPromise;
+  const relayCount = [...consoleA.events, ...consoleB.events].filter((e) => e.event === 'request').length;
+  check('the request was delivered to exactly ONE console', relayCount === 1, `got ${relayCount}`);
+  check('the relayed response reaches the caller', relayRes.status === 200, `got ${relayRes.status}`);
+  consoleA.close();
+  consoleB.close();
 
   sseB.close();
   sseA.close();
@@ -971,6 +1014,16 @@ try {
   check('OCR falls back to OCR.Space and parses its text',
     ocrSpace.ok === true && ocrSpace.provider === 'ocrspace' && ocrSpace.text === 'Church picnic\nSaturday 10am');
 
+  const ocrGroqDown = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: 'gsk_smoke_test_key', ocrSpaceKey: 'ocrspace-smoke-key',
+    fetchImpl: async (url) => {
+      if (String(url).includes('api.groq.com')) return { ok: false, status: 500, json: async () => ({ error: { message: 'boom' } }) };
+      return { ok: true, status: 200, json: async () => ({ IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: 'Backup read this' }] }) };
+    }
+  });
+  check('OCR backup actually engages when the Groq provider fails',
+    ocrGroqDown.ok === true && ocrGroqDown.provider === 'ocrspace' && ocrGroqDown.text === 'Backup read this');
+
   const { IntakeFiler } = await import(new URL('features/remote/intakeFiler.js', srcRoot));
   const filedSong = await IntakeFiler.fileAsSong({ title: '', text: 'Amazing grace\nhow sweet the sound\n\nThat saved a wretch\nlike me' });
   check('intake filing: text becomes a real song with sectioned lyrics',
@@ -1056,6 +1109,74 @@ try {
     const state = appStore.getState();
     return state.church?.id === 'acc_smoke' && state.church?.name === 'Smoke Church' && state.currentUser?.role === 'role_owner';
   })());
+  localStorage.removeItem('scrinus.accounts.session');
+
+  // ---- Full-codebase audit 2026-12-04: client regressions ----
+  const { SEED_BIBLES, SEED_VERSES } = await import(new URL('database/seedData.js', srcRoot));
+  const { DEFAULT_ROLES } = await import(new URL('database/schema.js', srcRoot));
+  check('every seed row carries the id its IndexedDB keyPath requires',
+    SEED_BIBLES.every((b) => b.id && b.id === b.code) && SEED_VERSES.every((v) => !!v.id) && DEFAULT_ROLES.every((r) => !!r.id) &&
+    (await db.getAll(TABLE_NAMES.BIBLE_TRANSLATIONS)).length === SEED_BIBLES.length);
+  const { getBookChapterCount } = await import(new URL('features/bible/scriptureEngine.js', srcRoot));
+  const jude5 = ScriptureEngine.parseReference('Jude 5');
+  const johnRange = ScriptureEngine.parseReference('John 3:16-18');
+  check('reference parsing: single-chapter books, bounds, ranges, aliases',
+    jude5.valid === true && jude5.chapter === 1 && jude5.verse === 5 &&
+    ScriptureEngine.parseReference('John 99:1').valid === false &&
+    ScriptureEngine.parseReference('Genesis 51:1').valid === false &&
+    johnRange.valid === true && johnRange.verse === 16 && johnRange.verseEnd === 18 && johnRange.formatted === 'John 3:16-18' &&
+    ScriptureEngine.parseReference('Jud 7:1').book === 'Judges' &&
+    getBookChapterCount('Not A Book') === null);
+  const { TranslationEngine } = await import(new URL('features/ai/translationEngine.js', srcRoot));
+  check('translation never dresses English up as a translation',
+    TranslationEngine.translate('A sentence that appears in no dictionary', 'Spanish') === null &&
+    typeof TranslationEngine.translate('And we know that all things work together for good to them that love God.', 'Mandarin') === 'string' &&
+    (await TranslationEngine.translateAsync('Another sentence in no dictionary', 'Spanish')) === null);
+  const { SongDetector } = await import(new URL('features/ai/songDetector.js', srcRoot));
+  await db.set(TABLE_NAMES.SONGS, {
+    id: 'song_smoke_audit', title: 'Audit Song', artist: 'Team',
+    sections: [{ id: 'sec_1', name: 'Verse 1', type: 'verse', lyrics: 'Shine your light upon this place\nLet every heart be open' }]
+  });
+  const detSong = await SongDetector.detectSongFromText('Shine your light upon this place');
+  check('song detection matches the real { name, lyrics } section model', !!detSong && detSong.song.id === 'song_smoke_audit');
+  const { liveStore } = await import(new URL('stores/liveStore.js', srcRoot));
+  if (detSong) SongDetector.cueSong(detSong);
+  check('cueing a detected song stages it in preview', liveStore.getState().currentPreview?.songId === 'song_smoke_audit');
+  await db.delete(TABLE_NAMES.SONGS, 'song_smoke_audit');
+  const { RealtimeContextResolver } = await import(new URL('features/ai/realtimeContextResolver.js', srcRoot));
+  const freshCtx = new RealtimeContextResolver().getContext();
+  check('a fresh AI context has no phantom sermon in it', freshCtx.currentBook === null && freshCtx.currentChapter === null && freshCtx.recentScriptures.length === 0);
+  liveStore.triggerEmergency();
+  liveStore.setCountdown({ remainingSeconds: 42, label: 'Audit', isRunning: true });
+  liveStore.queuedItems = [{ type: 'scripture', title: 'Queued' }];
+  const snap = liveStore._snapshot();
+  check('the live snapshot carries emergency, countdown and queue (undo + recovery)',
+    snap.isEmergency === true && snap.activeCountdown?.remainingSeconds === 42 && Array.isArray(snap.queuedItems) && snap.queuedItems.length === 1);
+  liveStore.clearEmergency();
+  liveStore.clearCountdown();
+  liveStore.queuedItems = [];
+  // BibleView's module graph includes the toast singleton, whose
+  // constructor touches document at import time — give it a minimal stub
+  // for these two checks, then remove it again.
+  globalThis.document = {
+    getElementById: () => ({ appendChild() {}, querySelector: () => null }),
+    createElement: () => ({ appendChild() {}, querySelector: () => null, classList: { add() {}, toggle() {} }, style: {} }),
+    body: { appendChild() {} },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {}
+  };
+  const { BibleView } = await import(new URL('features/bible/bibleView.js', srcRoot));
+  const lr36 = BibleView.loadReference('John', 3, 36, 'WEB');
+  check('a substituted verse is labelled as the verse it actually is',
+    lr36.verse !== 36 && lr36.reference.includes(`:${lr36.verse} (`) && lr36.text === ScriptureEngine.getVerseText('John', 3, lr36.verse, 'WEB'));
+  check('an exact verse keeps its own label', BibleView.loadReference('John', 3, 16, 'WEB').reference.includes('3:16'));
+  delete globalThis.document;
+  localStorage.setItem('scrinus.accounts.session', JSON.stringify({
+    token: 'expired-token', expiresAt: new Date(Date.now() - 60000).toISOString(),
+    user: { id: 'u_exp', name: 'Expired', email: 'expired@smoke.church' }, memberships: [], activeAccountId: ''
+  }));
+  check('an expired saved session is treated as signed out', AccountsClient.getSession() === null);
   localStorage.removeItem('scrinus.accounts.session');
 }
 

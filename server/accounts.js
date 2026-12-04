@@ -106,6 +106,14 @@ function isPlausibleEmail(email) {
 const authAttempts = new Map();
 function authThrottle(ip) {
   const now = Date.now();
+  // Prune dead windows opportunistically: entries were previously kept
+  // forever, so the map grew by one entry per distinct IP indefinitely
+  // (audit 2026-12-04).
+  if (authAttempts.size > 1000) {
+    for (const [key, e] of authAttempts) {
+      if (now - e.windowStart > AUTH_WINDOW_MS) authAttempts.delete(key);
+    }
+  }
   const entry = authAttempts.get(ip) || { count: 0, windowStart: now };
   if (now - entry.windowStart > AUTH_WINDOW_MS) {
     entry.count = 0;
@@ -257,6 +265,11 @@ async function authenticate(req) {
 async function createSession(userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+  // Sweep expired sessions opportunistically: they were never deleted, so
+  // the table (and every token lookup's index) grew forever. Expired rows
+  // can never authenticate — authenticate() already filters on expiry
+  // (audit 2026-12-04).
+  await pool.query('DELETE FROM sessions WHERE expires_at <= now()');
   await pool.query(
     'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)',
     [sha256Hex(token), userId, expiresAt]
@@ -466,8 +479,22 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         } else {
           const passwordHash = await hashPassword(memberPassword);
           member = { id: crypto.randomUUID(), email: memberEmail, name: memberName };
-          await pool.query('INSERT INTO users (id, email, password_hash, name) VALUES ($1,$2,$3,$4)', [member.id, memberEmail, passwordHash, memberName]);
-          await pool.query('INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,$3)', [member.id, accountId, memberRole]);
+          // One transaction, like signup: the two inserts previously ran
+          // separately, so a failed membership insert left an orphan user
+          // with a password the admin chose but no workspace access
+          // (audit 2026-12-04).
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query('INSERT INTO users (id, email, password_hash, name) VALUES ($1,$2,$3,$4)', [member.id, memberEmail, passwordHash, memberName]);
+            await client.query('INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,$3)', [member.id, accountId, memberRole]);
+            await client.query('COMMIT');
+          } catch (e) {
+            await client.query('ROLLBACK');
+            throw e;
+          } finally {
+            client.release();
+          }
         }
         return json(res, 201, { ok: true, member: { id: member.id, email: memberEmail, name: memberName, role: memberRole } }), true;
       }
@@ -602,6 +629,10 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   } catch (err) {
     if (err && err.message === 'body_too_large') return json(res, 413, { ok: false, error: 'body_too_large' }), true;
     if (err && err.message === 'invalid_json') return json(res, 400, { ok: false, error: 'invalid_json' }), true;
+    // A unique-violation race (two signups / team-adds with the same email
+    // passing the existence check together) is a conflict, not a server
+    // fault (audit 2026-12-04).
+    if (err && err.code === '23505') return json(res, 409, { ok: false, error: 'already_exists' }), true;
     console.error('[SCRINUS Accounts] request failed:', err.message);
     return json(res, 500, { ok: false, error: 'accounts_error' }), true;
   }

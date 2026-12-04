@@ -150,6 +150,7 @@
   recordBtn.addEventListener('click', () => {
     if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
     if (!stream) { log('Camera is not ready yet.'); return; }
+    if (!window.MediaRecorder) { log('This browser cannot record video (MediaRecorder is not available).'); return; }
     recordedChunks = [];
     const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
     recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);

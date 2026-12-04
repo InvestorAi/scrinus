@@ -655,8 +655,8 @@ export class AdminView {
     container.querySelector('#sa-file-import-backup')?.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (file) {
-        const text = await file.text();
         try {
+          const text = await file.text();
           await db.importBackup(text);
           notify('success', 'Backup Restored', 'All church assets and settings restored.');
           setTimeout(() => location.reload(), 1200);
@@ -687,7 +687,14 @@ export class AdminView {
     // ---- Data: reset local settings ----
     container.querySelector('#sa-btn-factory-reset')?.addEventListener('click', () => {
       if (confirm('Reset all local settings on this workstation to defaults? Your media library files in the local database are kept.')) {
-        localStorage.clear();
+        // Scoped reset: localStorage.clear() also wiped the account
+        // session (signing the operator out), every saved API key, the
+        // Control API key and the intake records — far beyond "settings"
+        // (audit 2026-12-04). Only workstation settings keys are removed.
+        const RESET_PREFIXES = ['scrinus.app.state', 'keryx.app.state', 'scrinus.sessionRecovery', 'keryx.sessionRecovery', 'scrinus.shell.'];
+        for (const key of Object.keys(localStorage)) {
+          if (RESET_PREFIXES.some((p) => key.startsWith(p))) localStorage.removeItem(key);
+        }
         notify('info', 'Reset Complete', 'Reloading default workspace...');
         setTimeout(() => location.reload(), 1000);
       }
@@ -722,7 +729,7 @@ export class AdminView {
           const lines = [`${label}`, `Result: ${passed ? 'PASSED' : 'see details'}`, ''];
           const reports = res.results || [res];
           for (const r of reports) {
-            lines.push(`• ${r.name || r.test || 'Test'} — ${r.passed === undefined ? '' : r.passed ? 'PASSED' : 'FAILED'}`);
+            lines.push(`• ${r.title || r.name || r.test || 'Test'} — ${r.passed === undefined ? '' : r.passed ? 'PASSED' : 'FAILED'}`);
             if (r.stats) lines.push(`  avg ${Math.round(r.stats.avg || 0)}ms · p95 ${Math.round(r.stats.p95 || 0)}ms · max ${Math.round(r.stats.max || 0)}ms`);
             if (r.message) lines.push(`  ${r.message}`);
           }
