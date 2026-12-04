@@ -4,6 +4,7 @@
  */
 
 import { eventBus } from '../core/eventBus.js';
+import { esc } from '../core/html.js';
 
 class ToastManager {
   constructor() {
@@ -35,8 +36,8 @@ class ToastManager {
     toast.innerHTML = `
       <div class="scrinus-toast-icon">${icon}</div>
       <div class="scrinus-toast-content">
-        ${title ? `<strong>${title}</strong>` : ''}
-        <span>${message}</span>
+        ${title ? `<strong>${esc(title)}</strong>` : ''}
+        <span>${esc(message)}</span>
       </div>
       <button class="scrinus-toast-close">&times;</button>
     `;

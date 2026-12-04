@@ -20,6 +20,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { toastManager } from '../../components/toast.js';
 import { Modal } from '../../components/modal.js';
 import { ScriptureEngine, BIBLE_BOOKS } from './scriptureEngine.js';
+import { esc, escHighlight } from '../../core/html.js';
 
 export class BibleView {
   static activeVersion = 'NIV';
@@ -918,17 +919,17 @@ export class BibleView {
 
       if (browser) {
         if (results.length === 0) {
-          browser.innerHTML = `<div style="padding: 20px; text-align: center; color: #64748b;">No verses matching "${q}"</div>`;
+          browser.innerHTML = `<div style="padding: 20px; text-align: center; color: #64748b;">No verses matching "${esc(q)}"</div>`;
         } else {
           browser.innerHTML = results.map(r => `
-            <div class="bshow-verse-row" data-search-book="${r.book}" data-search-ch="${r.chapter}" data-verse-num="${r.verse}" data-verse-text="${(r.text || '').replace(/"/g, '&quot;')}">
+            <div class="bshow-verse-row" data-search-book="${esc(r.book)}" data-search-ch="${esc(r.chapter)}" data-verse-num="${esc(r.verse)}" data-verse-text="${esc(r.text || '')}">
               <div class="bshow-verse-header">
-                <span class="bshow-vnum-badge">${r.ref}</span>
+                <span class="bshow-vnum-badge">${esc(r.ref)}</span>
                 <button class="bshow-vact-btn bshow-vplay" title="Send Live">▶</button>
                 <button class="bshow-vact-btn bshow-vplus" title="Add to Program">+</button>
               </div>
               <div class="bshow-verse-text" style="font-size: ${this.verseFontSize}px;">
-                ${r.text.replace(new RegExp(`(${q})`, 'gi'), `<span class="bshow-highlight-word">$1</span>`)}
+                ${escHighlight(r.text || '', q)}
               </div>
             </div>
           `).join('');
@@ -1171,8 +1172,8 @@ export class BibleView {
     const list = root.querySelector('#bshow-program-list');
     if (!list) return;
     list.innerHTML = this.programList.map((item, idx) => `
-      <div class="bshow-rundown-item ${item.ref.includes(this.activeBook) && item.ref.includes(this.activeChapter + ':') ? 'active' : ''}" data-prog-ref="${item.ref}" data-prog-text="${(item.text || '').replace(/"/g, '&quot;')}" data-prog-idx="${idx}">
-        <span>${item.ref} (${item.trans})</span>
+      <div class="bshow-rundown-item ${item.ref.includes(this.activeBook) && item.ref.includes(this.activeChapter + ':') ? 'active' : ''}" data-prog-ref="${esc(item.ref)}" data-prog-text="${esc(item.text || '')}" data-prog-idx="${idx}">
+        <span>${esc(item.ref)} (${esc(item.trans)})</span>
         <button class="bshow-vact-btn bshow-prog-del" data-prog-del="${idx}" style="font-size: 8px;" title="Remove">✕</button>
       </div>
     `).join('');
@@ -1205,8 +1206,8 @@ export class BibleView {
     const box = root.querySelector('#bshow-history-list');
     if (!box) return;
     box.innerHTML = this.historyList.map(h => `
-      <div class="bshow-history-item" data-hist-ref="${h.ref}">
-        ${h.ref} (${h.trans})
+      <div class="bshow-history-item" data-hist-ref="${esc(h.ref)}">
+        ${esc(h.ref)} (${esc(h.trans)})
       </div>
     `).join('');
     this.attachHistoryEvents(root);
@@ -1219,8 +1220,8 @@ export class BibleView {
     const box = root.querySelector('#bshow-autoplay-list');
     if (!box) return;
     box.innerHTML = this.autoplayQueue.map((item, idx) => `
-      <div class="bshow-rundown-item ${idx === 0 ? 'active' : ''}" data-queue-ref="${item.ref}" data-queue-text="${(item.text || '').replace(/"/g, '&quot;')}">
-        <span>${item.ref}</span>
+      <div class="bshow-rundown-item ${idx === 0 ? 'active' : ''}" data-queue-ref="${esc(item.ref)}" data-queue-text="${esc(item.text || '')}">
+        <span>${esc(item.ref)}</span>
         <small style="color: #64748b; font-size: 9px;">${this.autoPlayDuration}s</small>
       </div>
     `).join('');

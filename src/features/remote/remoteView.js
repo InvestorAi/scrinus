@@ -12,6 +12,7 @@ import { qrSvg } from '../../core/qrcode.js';
 import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { esc } from '../../core/html.js';
+import { controlKeyHeaders } from '../../core/controlKey.js';
 import { Modal } from '../../components/modal.js';
 import { MeetingSettings } from './meetingSettings.js';
 import { OcrEngine } from '../ai/ocrEngine.js';
@@ -472,7 +473,7 @@ export class RemoteView {
     const startPcSession = async () => {
       if (pcStatus) pcStatus.textContent = 'Generating a fresh pairing code…';
       try {
-        const res = await fetch('/api/v1/pairing/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const res = await fetch('/api/v1/pairing/start', { method: 'POST', headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() }, body: '{}' });
         if (!res.ok) throw new Error('server_unavailable');
         pcSession = await res.json();
         const pairUrl = `${location.origin}${pcSession.pair_path}`;

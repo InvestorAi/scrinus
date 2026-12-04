@@ -39,6 +39,7 @@ import { GeminiClient } from '../ai/geminiClient.js';
 import { TranscriptionSettings } from '../ai/groqTranscriber.js';
 import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
+import { getControlKey, setControlKey } from '../../core/controlKey.js';
 import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
@@ -262,6 +263,15 @@ export class AdminView {
               <div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
                 <button class="primary-button small" id="sa-btn-check-api" type="button">Check API on this server</button>
                 <span id="sa-api-health-result" style="font-size:12.5px; color:#94a3b8;">Not checked yet.</span>
+              </div>
+
+              <div style="margin-top:16px;">
+                <label style="display:block; font-size:12.5px; color:#e2e8f0; margin-bottom:6px;">Control API Key (only needed when the server sets one)</label>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <input type="password" id="sa-control-key" value="${esc(getControlKey())}" placeholder="Matches SCRINUS_CONTROL_KEY on the server" style="flex:1; min-width:240px;" autocomplete="off" />
+                  <button class="primary-button small" id="sa-btn-save-control-key" type="button">Save Key</button>
+                </div>
+                <p style="color:#94a3b8; font-size:12.5px; margin-top:8px;">If the SCRINUS server is reachable beyond your church network, set <code>SCRINUS_CONTROL_KEY</code> in the server's environment and the same value here: the console channel, the control endpoints and pairing start will then refuse anyone without the key. Leave both unset on a trusted church network. Reload the app after saving so the console reconnects with the key.</p>
               </div>
 
               <div class="users-roles-table-wrap" style="overflow-x:auto; margin-top:16px;">
@@ -620,10 +630,16 @@ export class AdminView {
         const res = await fetch('/api/v1/health', { signal: AbortSignal.timeout(4000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (out) out.textContent = `Reachable — service: ${data.service || 'scrinus'}, console connected: ${data.console_connected ? 'yes' : 'no'}.`;
+        if (out) out.textContent = `Reachable — service: ${data.service || 'scrinus'}, console connected: ${data.console_connected ? 'yes' : 'no'}, control key: ${data.control_auth === 'key' ? 'required by this server' : 'not required (LAN mode)'}.`;
       } catch (err) {
         if (out) out.textContent = 'Not reachable from here. The Control API runs on the SCRINUS server on your church network / local install — it is not exposed on the public website.';
       }
+    });
+
+    container.querySelector('#sa-btn-save-control-key')?.addEventListener('click', () => {
+      const value = container.querySelector('#sa-control-key')?.value || '';
+      setControlKey(value);
+      notify('success', 'Control API Key Saved', value.trim() ? 'This console will present the key to the server. Reload the app to reconnect the console channel.' : 'Control API key cleared.');
     });
 
     // ---- Data: backup export / import ----

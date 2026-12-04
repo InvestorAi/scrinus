@@ -185,10 +185,12 @@
         });
         const kind = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : 'file';
         await api('/api/v1/phone/media', { method: 'POST', body: JSON.stringify({ kind, data_url: dataUrl, name: file.name }) });
-        li.innerHTML = `<span class="ok">✓ Sent ${file.name} — it is in the SCRINUS Intake now.</span>`;
+        li.innerHTML = '<span class="ok"></span>';
+        li.querySelector('.ok').textContent = `✓ Sent ${file.name} — it is in the SCRINUS Intake now.`;
         log(`File sent: ${file.name} ✓`);
       } catch (err) {
-        li.innerHTML = `<span class="err">✗ ${file.name} failed: ${err.message}</span>`;
+        li.innerHTML = '<span class="err"></span>';
+        li.querySelector('.err').textContent = `✗ ${file.name} failed: ${err.message}`;
         log(`File failed (${file.name}): ${err.message}`);
       }
     }

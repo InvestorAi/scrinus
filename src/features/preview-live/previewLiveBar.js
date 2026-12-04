@@ -7,6 +7,7 @@ import { liveStore } from '../../stores/liveStore.js';
 import { presentationStore } from '../../stores/presentationStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
+import { esc } from '../../core/html.js';
 
 export class PreviewLiveBar {
   static render() {
@@ -29,12 +30,12 @@ export class PreviewLiveBar {
         <div class="broadcast-monitor-card preview-card">
           <div class="monitor-header">
             <span class="monitor-label preview-label">PREVIEW</span>
-            <span class="monitor-sub">${preview.type === 'standby' ? '' : (preview.subtitle || preview.reference || '')}</span>
+            <span class="monitor-sub">${preview.type === 'standby' ? '' : esc(preview.subtitle || preview.reference || '')}</span>
           </div>
           <div class="monitor-screen-preview${preview.type === 'scripture' ? ' is-scripture' : ''}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${preview.type === 'standby' ? '' : (preview.title || '')}</strong>
-              <p class="screen-text">${previewText.slice(0, 140)}${previewText.length > 140 ? '...' : ''}</p>
+              <strong class="screen-title">${preview.type === 'standby' ? '' : esc(preview.title || '')}</strong>
+              <p class="screen-text">${esc(previewText.slice(0, 140))}${previewText.length > 140 ? '...' : ''}</p>
             </div>
           </div>
         </div>
@@ -55,12 +56,12 @@ export class PreviewLiveBar {
         <div class="broadcast-monitor-card live-card ${state.isBlackout ? 'is-blackout' : ''} ${state.isEmergency ? 'is-emergency' : ''}">
           <div class="monitor-header">
             <span class="monitor-label live-label"><i></i> LIVE ON-AIR</span>
-            <span class="monitor-sub">${state.isEmergency ? 'OVERRIDE' : live.type === 'standby' ? '' : (live.subtitle || live.reference || '')}</span>
+            <span class="monitor-sub">${state.isEmergency ? 'OVERRIDE' : live.type === 'standby' ? '' : esc(live.subtitle || live.reference || '')}</span>
           </div>
           <div class="monitor-screen-preview ${state.isFrozen ? 'frozen-glow' : ''}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${state.isEmergency ? 'Emergency Backup' : state.isBlackout ? 'Screen Black' : live.type === 'standby' ? '' : (live.title || '')}</strong>
-              <p class="screen-text">${liveText.slice(0, 140)}${liveText.length > 140 ? '...' : ''}</p>
+              <strong class="screen-title">${state.isEmergency ? 'Emergency Backup' : state.isBlackout ? 'Screen Black' : live.type === 'standby' ? '' : esc(live.title || '')}</strong>
+              <p class="screen-text">${esc(liveText.slice(0, 140))}${liveText.length > 140 ? '...' : ''}</p>
             </div>
           </div>
         </div>

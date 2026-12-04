@@ -11,6 +11,7 @@ import { AIPresentationBuilder } from './aiPresentationBuilder.js';
 import { TranslationEngine } from './translationEngine.js';
 import { GeminiClient } from './geminiClient.js';
 import { eventBus } from '../../core/eventBus.js';
+import { esc } from '../../core/html.js';
 
 export class AICopilot {
   static open() {
@@ -88,8 +89,8 @@ export class AICopilot {
       el.className = `copilot-msg copilot-${role}`;
       el.innerHTML = `
         <span class="${role === 'agent' ? 'agent-badge' : 'user-badge'}">${role === 'agent' ? 'SCRINUS AI' : 'Operator'}</span>
-        <p>${msg}</p>
-        ${tool ? `<span class="tool-tag">⚡ Executed Tool: <code>${tool}</code></span>` : ''}
+        <p>${esc(msg)}</p>
+        ${tool ? `<span class="tool-tag">⚡ Executed Tool: <code>${esc(tool)}</code></span>` : ''}
       `;
       chatBox.appendChild(el);
       chatBox.scrollTop = chatBox.scrollHeight;

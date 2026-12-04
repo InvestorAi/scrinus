@@ -10,6 +10,7 @@ import { appStore } from '../stores/appStore.js';
 import { liveStore } from '../stores/liveStore.js';
 import { aiStore } from '../stores/aiStore.js';
 import { eventBus } from '../core/eventBus.js';
+import { esc } from '../core/html.js';
 import { MegaMenuController } from './megaMenu.js';
 import { CommandPalette } from './commandPalette.js';
 import { KeyboardShortcuts } from './keyboardShortcuts.js';
@@ -331,7 +332,7 @@ export class AppRouter {
         <div style="background:#0d1417; color:#fff; padding:40px; font-family:sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
-            <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${renderError.message}</p>
+            <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${esc(renderError.message)}</p>
             <button onclick="localStorage.clear(); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Local Storage &amp; Reload</button>
           </div>
         </div>

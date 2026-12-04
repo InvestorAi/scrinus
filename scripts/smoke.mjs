@@ -269,7 +269,7 @@ try {
     ['bar-btn-golive', 'bar-btn-prev', 'bar-btn-next', 'bar-btn-black', 'bar-btn-clear', 'bar-btn-freeze', 'bar-btn-logo', 'bar-btn-emergency', 'bar-btn-aisuite', 'GO LIVE', 'LIVE ON-AIR'].every((marker) => appPage.body.includes(marker)));
 
   // S1 regression probes — every one of these must be refused.
-  for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/README.md', '/scripts/build_standalone.js']) {
+  for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {
     const r = await get(p);
     check(`S1 deny ${p}`, r.status === 403, `got ${r.status}`);
   }
@@ -283,6 +283,105 @@ try {
   check('valid Range -> 206', range.status === 206, `got ${range.status}`);
   const badRange = await get('/bundle.js', { Range: 'bytes=99999999-100' });
   check('invalid Range -> 416', badRange.status === 416, `got ${badRange.status}`);
+
+  // --- Security audit regressions (2026-12-04) ---
+  const appHeaders = await raw('GET', '/app.html');
+  check('app is served with nosniff + frame protection', appHeaders.headers['x-content-type-options'] === 'nosniff' && appHeaders.headers['x-frame-options'] === 'SAMEORIGIN');
+  const healthSec = JSON.parse((await get('/api/v1/health')).body);
+  check('health reports the control-key mode (open on this instance)', healthSec.control_auth === 'open');
+
+  // Uploaded files must never execute in the server origin, and meeting
+  // chat files must not outlive their room.
+  const htmlB64 = Buffer.from('<script>alert(1)</script>').toString('base64');
+  const secRoom = JSON.parse((await post('/api/v1/meetings/create', JSON.stringify({ name: 'Security Probe Room' }))).body);
+  const secJoin = JSON.parse((await post('/api/v1/meetings/join', JSON.stringify({ code: secRoom.code, peer_name: 'Probe' }))).body);
+  const secFile = JSON.parse((await post('/api/v1/meetings/chat-file', JSON.stringify({ code: secRoom.code, peer_id: secJoin.peer_id, token: secJoin.token, file_name: 'probe.html', data_url: `data:text/html;base64,${htmlB64}` }))).body);
+  const secFileUrl = secFile.message && secFile.message.file && secFile.message.file.url;
+  check('meeting chat accepts an HTML-named file for the header probe', !!secFileUrl);
+  if (secFileUrl) {
+    const served = await raw('GET', secFileUrl);
+    check('uploaded HTML file is served sandboxed + as an attachment', served.status === 200 && served.headers['content-security-policy'] === 'sandbox' && String(served.headers['content-disposition'] || '').includes('attachment'), `csp=${served.headers['content-security-policy']} cd=${served.headers['content-disposition']}`);
+    const endRes = await post('/api/v1/meetings/end', JSON.stringify({ code: secRoom.code, host_token: secRoom.host_token }));
+    check('host ends the probe room', endRes.status === 200, `got ${endRes.status}`);
+    const afterEnd = await raw('GET', secFileUrl);
+    check('meeting chat files are deleted when the room ends', afterEnd.status === 404, `got ${afterEnd.status}`);
+  }
+  const pairSec = JSON.parse((await post('/api/v1/pairing/start')).body);
+  const claimSec = JSON.parse((await post('/api/v1/pairing/claim', JSON.stringify({ code: pairSec.code, phone_name: 'Smoke Phone' }))).body);
+  const phoneUp = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'file', name: 'probe.html', data_url: `data:text/html;base64,${htmlB64}` }), { 'x-phone-token': claimSec.token });
+  const phoneUpJson = JSON.parse(phoneUp.body);
+  check('phone upload accepts an HTML-named file for the header probe', phoneUp.status === 201 && !!phoneUpJson.url, `got ${phoneUp.status}`);
+  if (phoneUpJson.url) {
+    const servedPhone = await raw('GET', phoneUpJson.url);
+    check('phone-uploaded HTML is served sandboxed + as an attachment', servedPhone.status === 200 && servedPhone.headers['content-security-policy'] === 'sandbox' && String(servedPhone.headers['content-disposition'] || '').includes('attachment'));
+  }
+
+  // Escaping regressions at the source level (the same style as the other
+  // bundle/source assertions in this suite).
+  const outputsSrc = readFileSync(path.join(root, 'src/features/outputs/outputsView.js'), 'utf8');
+  check('output windows escape live content before document.write', outputsSrc.includes('esc(state.currentLive.title') && outputsSrc.includes('esc(liveText)') && outputsSrc.includes('esc(notes)'));
+  const toastSrc = readFileSync(path.join(root, 'src/components/toast.js'), 'utf8');
+  check('toasts escape title and message', toastSrc.includes('esc(title)') && toastSrc.includes('esc(message)'));
+  const serviceSrc = readFileSync(path.join(root, 'src/features/service/serviceView.js'), 'utf8');
+  check('service timeline escapes item fields', serviceSrc.includes('esc(item.title)') && serviceSrc.includes('esc(item.notes)'));
+  const barSrc = readFileSync(path.join(root, 'src/features/preview-live/previewLiveBar.js'), 'utf8');
+  check('broadcast bar monitors escape live content', barSrc.includes('esc(preview.title') && barSrc.includes('esc(live.title'));
+  const bibleSrc = readFileSync(path.join(root, 'src/features/bible/bibleView.js'), 'utf8');
+  check('Bible search renders via escHighlight, never a RegExp built from the query', bibleSrc.includes('escHighlight(r.text') && !bibleSrc.includes('new RegExp(`(${q})`'));
+  const studioSrcSec = readFileSync(path.join(root, 'src/features/studio/studioView.js'), 'utf8');
+  check('Studio screen renderer escapes content text', studioSrcSec.includes("esc(text || '').replace") && studioSrcSec.includes('escHighlight(r.text'));
+  const geminiSrc = readFileSync(path.join(root, 'src/features/ai/geminiClient.js'), 'utf8');
+  check('Gemini key is kept in localStorage only (never pushed into synced app state)', !geminiSrc.includes('appStore.update'));
+
+  // Control-key enforcement + rate limiting on a second, keyed instance.
+  const KEY_PORT = 8935;
+  const keyServer = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(KEY_PORT), SCRINUS_CONTROL_KEY: 'smoke-control-key' },
+    stdio: 'ignore'
+  });
+  const kreq = (method, pathname, { headers = {}, body } = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: KEY_PORT, path: pathname, method, headers: { 'Content-Type': 'application/json', ...headers }, setHost: true }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    r.on('error', reject);
+    if (body) r.write(body);
+    r.end();
+  });
+  try {
+    let kup = false;
+    for (let i = 0; i < 40 && !kup; i++) {
+      try {
+        const r = await kreq('GET', '/api/v1/health');
+        if (r.status === 200) {
+          kup = true;
+          check('keyed server reports control_auth: key', JSON.parse(r.body).control_auth === 'key');
+        }
+      } catch { /* not up yet */ }
+      if (!kup) await new Promise((r) => setTimeout(r, 250));
+    }
+    check('keyed server instance came up', kup);
+    if (kup) {
+      const noKey = await kreq('POST', '/api/v1/pairing/start', { body: '{}' });
+      check('keyed server refuses pairing start without the control key', noKey.status === 401, `got ${noKey.status}`);
+      const withKey = await kreq('POST', '/api/v1/pairing/start', { headers: { 'x-scrinus-control-key': 'smoke-control-key' }, body: '{}' });
+      check('keyed server accepts pairing start with the control key', withKey.status === 201, `got ${withKey.status}`);
+      const relayNoKey = await kreq('POST', '/api/v1/live/black', { body: '{}' });
+      check('keyed server refuses the control relay without the key', relayNoKey.status === 401, `got ${relayNoKey.status}`);
+      const mtKeyed = await kreq('POST', '/api/v1/meetings/create', { body: JSON.stringify({ name: 'Keyed Meeting' }) });
+      check('meetings keep their own token system (no control key needed)', mtKeyed.status === 201, `got ${mtKeyed.status}`);
+      let saw429 = false;
+      for (let i = 0; i < 70 && !saw429; i++) {
+        const r = await kreq('POST', '/api/v1/meetings/create', { body: JSON.stringify({ name: 'Flood Probe' }) });
+        if (r.status === 429) saw429 = true;
+      }
+      check('meeting creation is rate-limited per caller', saw429);
+    }
+  } finally {
+    keyServer.kill();
+  }
 
   // --- Control API (v1) ---
   const apiHealth = await get('/api/v1/health');

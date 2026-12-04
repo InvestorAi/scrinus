@@ -10,6 +10,7 @@
  * this module stays completely inert — zero effect on the app.
  */
 
+import { controlKeyHeaders, withControlKey } from '../../core/controlKey.js';
 import { eventBus } from '../../core/eventBus.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { bibleStore } from '../../stores/bibleStore.js';
@@ -22,7 +23,7 @@ let started = false;
 function post(path, body) {
   fetch(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() },
     body: JSON.stringify(body || {})
   }).catch(() => {});
 }
@@ -185,7 +186,7 @@ export async function initControlClient() {
     return; // Not served by the SCRINUS broadcast server — stay inert.
   }
 
-  const stream = new EventSource('/api/v1/console/stream');
+  const stream = new EventSource(withControlKey('/api/v1/console/stream'));
   stream.addEventListener('request', async (event) => {
     let message;
     try {

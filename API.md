@@ -4,6 +4,8 @@
 
 SCRINUS exposes an event-driven automation interface for external hardware, companion mobile apps, stream switchers (Stream Deck, Companion, OBS), and church management systems.
 
+> **Control API key (added 2026-12-04):** the console channel (`/api/v1/console/*`), the control relay (`/api/v1/live/*`, `/api/v1/bible/*`, `/api/v1/ai/*`), the public event stream (`/api/v1/events`) and `POST /api/v1/pairing/start` are open on a trusted church LAN. If the server is reachable beyond the LAN, set the environment variable `SCRINUS_CONTROL_KEY` on the server and the same value in the console (Admin → HTTP Control API): those routes then require the key — header `x-scrinus-control-key` on requests, or `?key=` on the SSE streams — and refuse everyone else with `401 control_key_required`. `GET /api/v1/health` reports the active mode as `control_auth: "key" | "open"`. Meeting and phone routes keep their own per-room/per-pairing tokens and are unaffected. Pairing, meeting create/join and upload routes are also rate-limited per caller address.
+
 ### Phone Companion (implemented 2026-12-03)
 A phone pairs with an installation by scanning the QR code the console generates (Remote → Phone Companion) — the pairing is per-installation, created by the local server, with no cloud account. Endpoints:
 - `POST /api/v1/pairing/start`: Creates a pairing `{ code, token, pair_path, expires_in_seconds }` (code expires in 10 minutes if unclaimed).

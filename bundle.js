@@ -2188,6 +2188,36 @@ var init_bibleStore = __esm({
   }
 });
 
+// src/core/controlKey.js
+function getControlKey() {
+  try {
+    return (localStorage.getItem(CONTROL_KEY_STORAGE) || "").trim();
+  } catch (e) {
+    return "";
+  }
+}
+function setControlKey(value) {
+  try {
+    localStorage.setItem(CONTROL_KEY_STORAGE, (value || "").trim());
+  } catch (e) {
+  }
+}
+function controlKeyHeaders() {
+  const key = getControlKey();
+  return key ? { "x-scrinus-control-key": key } : {};
+}
+function withControlKey(url) {
+  const key = getControlKey();
+  if (!key) return url;
+  return url + (url.includes("?") ? "&" : "?") + "key=" + encodeURIComponent(key);
+}
+var CONTROL_KEY_STORAGE;
+var init_controlKey = __esm({
+  "src/core/controlKey.js"() {
+    CONTROL_KEY_STORAGE = "scrinus.control.apiKey";
+  }
+});
+
 // src/features/remote/controlClient.js
 var controlClient_exports = {};
 __export(controlClient_exports, {
@@ -2196,7 +2226,7 @@ __export(controlClient_exports, {
 function post(path, body) {
   fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...controlKeyHeaders() },
     body: JSON.stringify(body || {})
   }).catch(() => {
   });
@@ -2345,7 +2375,7 @@ async function initControlClient() {
   } catch (e) {
     return;
   }
-  const stream = new EventSource("/api/v1/console/stream");
+  const stream = new EventSource(withControlKey("/api/v1/console/stream"));
   stream.addEventListener("request", async (event) => {
     let message;
     try {
@@ -2385,6 +2415,7 @@ async function initControlClient() {
 var started, lastLiveTitle, lastEmergency, lastDetectionCount, pushTimer;
 var init_controlClient = __esm({
   "src/features/remote/controlClient.js"() {
+    init_controlKey();
     init_eventBus();
     init_liveStore();
     init_bibleStore();
@@ -2407,6 +2438,30 @@ init_appStore();
 init_liveStore();
 init_aiStore();
 init_eventBus();
+
+// src/core/html.js
+function esc(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escHighlight(value, query) {
+  const src = String(value ?? "");
+  const needle = String(query ?? "").trim();
+  if (!needle) return esc(src);
+  const lower = src.toLowerCase();
+  const nLower = needle.toLowerCase();
+  let out = "";
+  let i = 0;
+  for (; ; ) {
+    const idx = lower.indexOf(nLower, i);
+    if (idx === -1) {
+      out += esc(src.slice(i));
+      break;
+    }
+    out += esc(src.slice(i, idx)) + '<span class="bshow-highlight-word">' + esc(src.slice(idx, idx + needle.length)) + "</span>";
+    i = idx + needle.length;
+  }
+  return out;
+}
 
 // src/app/megaMenu.js
 init_appStore();
@@ -2542,13 +2597,13 @@ var OutputsView = class {
             <div class="stage-sim-main">
               <span class="sim-label">PRESENTER NOTES</span>
               <div class="stage-notes-box" id="sim-notes-val">
-                ${liveStore2.getState().currentLive.type === "standby" ? "" : liveStore2.getState().currentLive.speakerNotes || liveStore2.getState().currentLive.text || ""}
+                ${liveStore2.getState().currentLive.type === "standby" ? "" : esc(liveStore2.getState().currentLive.speakerNotes || liveStore2.getState().currentLive.text || "")}
               </div>
             </div>
             <div class="stage-sim-bottom">
               <div class="stage-next-preview">
                 <span class="sim-label">NEXT SLIDE IN QUEUE</span>
-                <p id="sim-next-val">${liveStore2.getState().currentPreview.title || ""}</p>
+                <p id="sim-next-val">${esc(liveStore2.getState().currentPreview.title || "")}</p>
               </div>
             </div>
           </div>
@@ -2610,13 +2665,13 @@ var OutputsView = class {
         <div class="top">
           <div>
             <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
-            <div><strong id="stage-title" style="font-size:24px;">${state.currentLive.title || ""}</strong></div>
+            <div><strong id="stage-title" style="font-size:24px;">${esc(state.currentLive.title || "")}</strong></div>
           </div>
           <div class="clock" id="clock">--:--:--</div>
         </div>
-        <div class="notes" id="notes">${notes}</div>
+        <div class="notes" id="notes">${esc(notes)}</div>
         <div class="bottom">
-          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${state.currentPreview.title}` : ""}</span>
+          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${esc(state.currentPreview.title)}` : ""}</span>
           <span style="color:#3d8a6b;">\u25CF Hardware Sync Active</span>
         </div>
         <script>
@@ -2669,8 +2724,8 @@ var OutputsView = class {
       </head>
       <body class="${state.currentLive.type === "scripture" ? "scripture-mode" : ""}">
         <div class="slide-box ${state.isBlackout ? "blackout" : ""}" id="slide-box">
-          <h1 id="screen-title">${state.isBlackout ? "" : state.currentLive.title || ""}</h1>
-          <p id="screen-text">${liveText}</p>
+          <h1 id="screen-title">${state.isBlackout ? "" : esc(state.currentLive.title || "")}</h1>
+          <p id="screen-text">${esc(liveText)}</p>
         </div>
         <script>
           // Real-time synchronization bus
@@ -3139,13 +3194,6 @@ init_liveStore();
 init_bibleStore();
 init_aiStore();
 init_eventBus();
-
-// src/core/html.js
-function esc(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-// src/app/commandPalette.js
 var CommandPalette = class {
   static open() {
     const existing = document.getElementById("scrinus-command-palette-backdrop");
@@ -3643,7 +3691,6 @@ var GeminiClient = class {
   static setApiKey(key) {
     const cleanKey = (key || "").trim();
     localStorage.setItem("scrinus.gemini.apiKey", cleanKey);
-    appStore.update({ geminiApiKey: cleanKey });
     eventBus.emit("gemini:key_changed", cleanKey);
   }
   static getModel() {
@@ -3651,7 +3698,6 @@ var GeminiClient = class {
   }
   static setModel(model) {
     localStorage.setItem("scrinus.gemini.model", model);
-    appStore.update({ aiModel: model });
   }
   static isAvailable() {
     const key = this.getApiKey();
@@ -3876,12 +3922,12 @@ var PreviewLiveBar = class {
         <div class="broadcast-monitor-card preview-card">
           <div class="monitor-header">
             <span class="monitor-label preview-label">PREVIEW</span>
-            <span class="monitor-sub">${preview.type === "standby" ? "" : preview.subtitle || preview.reference || ""}</span>
+            <span class="monitor-sub">${preview.type === "standby" ? "" : esc(preview.subtitle || preview.reference || "")}</span>
           </div>
           <div class="monitor-screen-preview${preview.type === "scripture" ? " is-scripture" : ""}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${preview.type === "standby" ? "" : preview.title || ""}</strong>
-              <p class="screen-text">${previewText.slice(0, 140)}${previewText.length > 140 ? "..." : ""}</p>
+              <strong class="screen-title">${preview.type === "standby" ? "" : esc(preview.title || "")}</strong>
+              <p class="screen-text">${esc(previewText.slice(0, 140))}${previewText.length > 140 ? "..." : ""}</p>
             </div>
           </div>
         </div>
@@ -3902,12 +3948,12 @@ var PreviewLiveBar = class {
         <div class="broadcast-monitor-card live-card ${state.isBlackout ? "is-blackout" : ""} ${state.isEmergency ? "is-emergency" : ""}">
           <div class="monitor-header">
             <span class="monitor-label live-label"><i></i> LIVE ON-AIR</span>
-            <span class="monitor-sub">${state.isEmergency ? "OVERRIDE" : live.type === "standby" ? "" : live.subtitle || live.reference || ""}</span>
+            <span class="monitor-sub">${state.isEmergency ? "OVERRIDE" : live.type === "standby" ? "" : esc(live.subtitle || live.reference || "")}</span>
           </div>
           <div class="monitor-screen-preview ${state.isFrozen ? "frozen-glow" : ""}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${state.isEmergency ? "Emergency Backup" : state.isBlackout ? "Screen Black" : live.type === "standby" ? "" : live.title || ""}</strong>
-              <p class="screen-text">${liveText.slice(0, 140)}${liveText.length > 140 ? "..." : ""}</p>
+              <strong class="screen-title">${state.isEmergency ? "Emergency Backup" : state.isBlackout ? "Screen Black" : live.type === "standby" ? "" : esc(live.title || "")}</strong>
+              <p class="screen-text">${esc(liveText.slice(0, 140))}${liveText.length > 140 ? "..." : ""}</p>
             </div>
           </div>
         </div>
@@ -3998,8 +4044,8 @@ var ToastManager = class {
     toast.innerHTML = `
       <div class="scrinus-toast-icon">${icon}</div>
       <div class="scrinus-toast-content">
-        ${title ? `<strong>${title}</strong>` : ""}
-        <span>${message}</span>
+        ${title ? `<strong>${esc(title)}</strong>` : ""}
+        <span>${esc(message)}</span>
       </div>
       <button class="scrinus-toast-close">&times;</button>
     `;
@@ -4426,8 +4472,8 @@ var AICopilot = class _AICopilot {
       el.className = `copilot-msg copilot-${role}`;
       el.innerHTML = `
         <span class="${role === "agent" ? "agent-badge" : "user-badge"}">${role === "agent" ? "SCRINUS AI" : "Operator"}</span>
-        <p>${msg}</p>
-        ${tool ? `<span class="tool-tag">\u26A1 Executed Tool: <code>${tool}</code></span>` : ""}
+        <p>${esc(msg)}</p>
+        ${tool ? `<span class="tool-tag">\u26A1 Executed Tool: <code>${esc(tool)}</code></span>` : ""}
       `;
       chatBox.appendChild(el);
       chatBox.scrollTop = chatBox.scrollHeight;
@@ -5013,22 +5059,22 @@ var ServiceView = class {
         (item, idx) => `
         <div class="service-timeline-row" data-idx="${idx}">
           <div class="timeline-time-col">
-            <strong>${item.time}</strong>
-            <small>${item.duration || "10m"}</small>
+            <strong>${esc(item.time)}</strong>
+            <small>${esc(item.duration || "10m")}</small>
           </div>
           <div class="timeline-dot-col">
             <div class="timeline-circle ${idx === 0 ? "first" : ""}"></div>
             <div class="timeline-line"></div>
           </div>
           <div class="timeline-card-col panel">
-            <div class="timeline-card-type-icon ${item.type.toLowerCase()}">
+            <div class="timeline-card-type-icon ${esc(String(item.type || "").toLowerCase())}">
               ${item.type === "Songs" ? "\u266B" : item.type === "Media" ? "\u25A3" : item.type === "Presentation" ? "\u25EB" : item.type === "Countdown" ? "\u23F1" : "\u25CC"}
             </div>
             <div class="timeline-card-info">
-              <strong>${item.title}</strong>
+              <strong>${esc(item.title)}</strong>
               <div class="timeline-tags">
-                <span class="type-pill">${item.type}</span>
-                ${item.notes ? `<span class="notes-preview">\u{1F4DD} ${item.notes}</span>` : ""}
+                <span class="type-pill">${esc(item.type)}</span>
+                ${item.notes ? `<span class="notes-preview">\u{1F4DD} ${esc(item.notes)}</span>` : ""}
               </div>
             </div>
             <div class="timeline-card-actions">
@@ -7140,17 +7186,17 @@ var BibleView = class {
       if (header) header.textContent = `Search: "${q}" (${results.length} found)`;
       if (browser) {
         if (results.length === 0) {
-          browser.innerHTML = `<div style="padding: 20px; text-align: center; color: #64748b;">No verses matching "${q}"</div>`;
+          browser.innerHTML = `<div style="padding: 20px; text-align: center; color: #64748b;">No verses matching "${esc(q)}"</div>`;
         } else {
           browser.innerHTML = results.map((r) => `
-            <div class="bshow-verse-row" data-search-book="${r.book}" data-search-ch="${r.chapter}" data-verse-num="${r.verse}" data-verse-text="${(r.text || "").replace(/"/g, "&quot;")}">
+            <div class="bshow-verse-row" data-search-book="${esc(r.book)}" data-search-ch="${esc(r.chapter)}" data-verse-num="${esc(r.verse)}" data-verse-text="${esc(r.text || "")}">
               <div class="bshow-verse-header">
-                <span class="bshow-vnum-badge">${r.ref}</span>
+                <span class="bshow-vnum-badge">${esc(r.ref)}</span>
                 <button class="bshow-vact-btn bshow-vplay" title="Send Live">\u25B6</button>
                 <button class="bshow-vact-btn bshow-vplus" title="Add to Program">+</button>
               </div>
               <div class="bshow-verse-text" style="font-size: ${this.verseFontSize}px;">
-                ${r.text.replace(new RegExp(`(${q})`, "gi"), `<span class="bshow-highlight-word">$1</span>`)}
+                ${escHighlight(r.text || "", q)}
               </div>
             </div>
           `).join("");
@@ -7371,8 +7417,8 @@ var BibleView = class {
     const list = root.querySelector("#bshow-program-list");
     if (!list) return;
     list.innerHTML = this.programList.map((item, idx) => `
-      <div class="bshow-rundown-item ${item.ref.includes(this.activeBook) && item.ref.includes(this.activeChapter + ":") ? "active" : ""}" data-prog-ref="${item.ref}" data-prog-text="${(item.text || "").replace(/"/g, "&quot;")}" data-prog-idx="${idx}">
-        <span>${item.ref} (${item.trans})</span>
+      <div class="bshow-rundown-item ${item.ref.includes(this.activeBook) && item.ref.includes(this.activeChapter + ":") ? "active" : ""}" data-prog-ref="${esc(item.ref)}" data-prog-text="${esc(item.text || "")}" data-prog-idx="${idx}">
+        <span>${esc(item.ref)} (${esc(item.trans)})</span>
         <button class="bshow-vact-btn bshow-prog-del" data-prog-del="${idx}" style="font-size: 8px;" title="Remove">\u2715</button>
       </div>
     `).join("");
@@ -7403,8 +7449,8 @@ var BibleView = class {
     const box = root.querySelector("#bshow-history-list");
     if (!box) return;
     box.innerHTML = this.historyList.map((h) => `
-      <div class="bshow-history-item" data-hist-ref="${h.ref}">
-        ${h.ref} (${h.trans})
+      <div class="bshow-history-item" data-hist-ref="${esc(h.ref)}">
+        ${esc(h.ref)} (${esc(h.trans)})
       </div>
     `).join("");
     this.attachHistoryEvents(root);
@@ -7416,8 +7462,8 @@ var BibleView = class {
     const box = root.querySelector("#bshow-autoplay-list");
     if (!box) return;
     box.innerHTML = this.autoplayQueue.map((item, idx) => `
-      <div class="bshow-rundown-item ${idx === 0 ? "active" : ""}" data-queue-ref="${item.ref}" data-queue-text="${(item.text || "").replace(/"/g, "&quot;")}">
-        <span>${item.ref}</span>
+      <div class="bshow-rundown-item ${idx === 0 ? "active" : ""}" data-queue-ref="${esc(item.ref)}" data-queue-text="${esc(item.text || "")}">
+        <span>${esc(item.ref)}</span>
         <small style="color: #64748b; font-size: 9px;">${this.autoPlayDuration}s</small>
       </div>
     `).join("");
@@ -7864,7 +7910,7 @@ var SongsView = class {
         (sec, idx) => `
         <div class="lyric-section-card ${idx === activeSectionIndex ? "active-section" : ""}" data-idx="${idx}">
           <div class="lyric-section-tag">
-            <span class="section-type ${sec.type}">${esc(sec.name)}</span>
+            <span class="section-type ${esc(sec.type)}">${esc(sec.name)}</span>
             <kbd>${idx + 1}</kbd>
           </div>
           <div class="lyric-lines">${esc(sec.lyrics).replace(/\n/g, "<br />")}</div>
@@ -7964,7 +8010,7 @@ var SongsView = class {
       }
       catalogList.innerHTML = filtered.map(
         (s) => `
-        <div class="song-item-row ${currentSong && currentSong.id === s.id ? "selected" : ""}" data-id="${s.id}">
+        <div class="song-item-row ${currentSong && currentSong.id === s.id ? "selected" : ""}" data-id="${esc(s.id)}">
           <div class="song-icon">\u266B</div>
           <div class="song-item-info">
             <strong>${esc(s.title)}</strong>
@@ -10949,11 +10995,11 @@ var AICenterView = class {
       card.className = `note-card panel micro-event-card ${event.type.toLowerCase()}`;
       card.innerHTML = `
         <div class="micro-card-top">
-          <span class="note-category">${event.type}</span>
-          <span class="micro-state-tag ${event.status.toLowerCase()}">${event.status}</span>
-          <span class="micro-timestamp">${event.timestamp}</span>
+          <span class="note-category">${esc(event.type)}</span>
+          <span class="micro-state-tag ${esc(String(event.status || "").toLowerCase())}">${esc(event.status)}</span>
+          <span class="micro-timestamp">${esc(event.timestamp)}</span>
         </div>
-        <p class="note-text">${event.text}</p>
+        <p class="note-text">${esc(event.text)}</p>
       `;
       grid.prepend(card);
     });
@@ -10962,9 +11008,9 @@ var AICenterView = class {
       const entry = document.createElement("div");
       entry.className = "transcript-entry";
       entry.innerHTML = `
-        <span class="transcript-time">[${seg.timestamp}]</span>
-        <strong class="transcript-speaker">${seg.speaker}:</strong>
-        <span class="transcript-text">${seg.text}</span>
+        <span class="transcript-time">[${esc(seg.timestamp)}]</span>
+        <strong class="transcript-speaker">${esc(seg.speaker)}:</strong>
+        <span class="transcript-text">${esc(seg.text)}</span>
       `;
       if (interimRow) {
         transcriptBox.insertBefore(entry, interimRow);
@@ -10985,18 +11031,18 @@ var AICenterView = class {
         <div class="detection-top">
           <div class="detection-ref-wrap">
             <span class="conf-dot">\u25CF</span>
-            <strong>${det.reference}</strong>
+            <strong>${esc(det.reference)}</strong>
             <span class="conf-percent">${det.confidence.toFixed(1)}%</span>
             ${det.status === "live" ? '<span class="live-badge">ON AIR</span>' : ""}
           </div>
-          <span class="detection-strategy-badge">${det.type || det.method}</span>
-          <span class="detection-time">${det.timestamp}</span>
+          <span class="detection-strategy-badge">${esc(det.type || det.method)}</span>
+          <span class="detection-time">${esc(det.timestamp)}</span>
         </div>
-        <p class="detection-verse-body">\u201C${det.text}\u201D</p>
+        <p class="detection-verse-body">\u201C${esc(det.text)}\u201D</p>
         <div class="detection-actions">
-          <button class="secondary-button small det-btn-preview" data-id="${det.id}">Preview</button>
-          <button class="primary-button small det-btn-live" data-id="${det.id}">Go Live <span>\u2192</span></button>
-          <button class="icon-button det-btn-reject" data-id="${det.id}" title="Reject suggestion">\u2715</button>
+          <button class="secondary-button small det-btn-preview" data-id="${esc(det.id)}">Preview</button>
+          <button class="primary-button small det-btn-live" data-id="${esc(det.id)}">Go Live <span>\u2192</span></button>
+          <button class="icon-button det-btn-reject" data-id="${esc(det.id)}" title="Reject suggestion">\u2715</button>
         </div>
       `;
       card.querySelector(".det-btn-preview")?.addEventListener("click", () => aiStore.previewScripture(det.id));
@@ -11046,12 +11092,12 @@ var AICenterView = class {
         }, 2e3);
       }
       grid.innerHTML = updatedNotes.map((n) => `
-        <div class="note-card panel note-card-fresh" data-note-id="${n.id}">
+        <div class="note-card panel note-card-fresh" data-note-id="${esc(n.id)}">
           <div class="note-card-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-            <span class="note-category">${n.category.toUpperCase()}</span>
-            <button class="secondary-button small btn-push-note-lower-third" data-cat="${n.category}" data-content="${(n.content || "").replace(/"/g, "&quot;")}" style="font-size: 10px; padding: 2px 8px;">\u25A4 Push to Lower-Third</button>
+            <span class="note-category">${esc(String(n.category || "").toUpperCase())}</span>
+            <button class="secondary-button small btn-push-note-lower-third" data-cat="${esc(n.category)}" data-content="${esc(n.content || "")}" style="font-size: 10px; padding: 2px 8px;">\u25A4 Push to Lower-Third</button>
           </div>
-          <p class="note-text">${n.content}</p>
+          <p class="note-text">${esc(n.content)}</p>
         </div>
       `).join("");
       bindNoteCardButtons(grid);
@@ -11063,7 +11109,7 @@ var AICenterView = class {
       const oneLinerEl = sumTab.querySelector(".summary-oneliner");
       const detailedEl = sumTab.querySelector(".summary-detailed p");
       if (titleEl) titleEl.textContent = summary.title || "";
-      if (oneLinerEl) oneLinerEl.innerHTML = `<strong>One-Liner:</strong> ${summary.oneLiner || ""}`;
+      if (oneLinerEl) oneLinerEl.innerHTML = `<strong>One-Liner:</strong> ${esc(summary.oneLiner || "")}`;
       if (detailedEl) detailedEl.textContent = summary.detailed || "";
     });
     const runTestSpeech = async () => {
@@ -11761,6 +11807,9 @@ var MeetingSettings = class {
     return this.getTurn().url.length > 0;
   }
 };
+
+// src/features/admin/adminView.js
+init_controlKey();
 
 // src/features/accounts/accountsClient.js
 var SESSION_KEY = "scrinus.accounts.session";
@@ -12645,6 +12694,15 @@ var AdminView = class _AdminView {
                 <span id="sa-api-health-result" style="font-size:12.5px; color:#94a3b8;">Not checked yet.</span>
               </div>
 
+              <div style="margin-top:16px;">
+                <label style="display:block; font-size:12.5px; color:#e2e8f0; margin-bottom:6px;">Control API Key (only needed when the server sets one)</label>
+                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                  <input type="password" id="sa-control-key" value="${esc(getControlKey())}" placeholder="Matches SCRINUS_CONTROL_KEY on the server" style="flex:1; min-width:240px;" autocomplete="off" />
+                  <button class="primary-button small" id="sa-btn-save-control-key" type="button">Save Key</button>
+                </div>
+                <p style="color:#94a3b8; font-size:12.5px; margin-top:8px;">If the SCRINUS server is reachable beyond your church network, set <code>SCRINUS_CONTROL_KEY</code> in the server's environment and the same value here: the console channel, the control endpoints and pairing start will then refuse anyone without the key. Leave both unset on a trusted church network. Reload the app after saving so the console reconnects with the key.</p>
+              </div>
+
               <div class="users-roles-table-wrap" style="overflow-x:auto; margin-top:16px;">
                 <table class="scrinus-table" style="width:100%; border-collapse:collapse; font-size:12.5px;">
                   <thead>
@@ -12994,10 +13052,15 @@ var AdminView = class _AdminView {
         const res = await fetch("/api/v1/health", { signal: AbortSignal.timeout(4e3) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (out) out.textContent = `Reachable \u2014 service: ${data.service || "scrinus"}, console connected: ${data.console_connected ? "yes" : "no"}.`;
+        if (out) out.textContent = `Reachable \u2014 service: ${data.service || "scrinus"}, console connected: ${data.console_connected ? "yes" : "no"}, control key: ${data.control_auth === "key" ? "required by this server" : "not required (LAN mode)"}.`;
       } catch (err) {
         if (out) out.textContent = "Not reachable from here. The Control API runs on the SCRINUS server on your church network / local install \u2014 it is not exposed on the public website.";
       }
+    });
+    container.querySelector("#sa-btn-save-control-key")?.addEventListener("click", () => {
+      const value = container.querySelector("#sa-control-key")?.value || "";
+      setControlKey(value);
+      notify("success", "Control API Key Saved", value.trim() ? "This console will present the key to the server. Reload the app to reconnect the console channel." : "Control API key cleared.");
     });
     container.querySelector("#sa-btn-export-backup")?.addEventListener("click", async () => {
       try {
@@ -14213,6 +14276,7 @@ function qrSvg(text, { moduleSize = 6, dark = "#111827", light = "#ffffff" } = {
 // src/features/remote/remoteView.js
 init_db();
 init_schema();
+init_controlKey();
 
 // src/features/remote/intakeFiler.js
 init_db();
@@ -14739,7 +14803,7 @@ var RemoteView = class {
     const startPcSession = async () => {
       if (pcStatus) pcStatus.textContent = "Generating a fresh pairing code\u2026";
       try {
-        const res = await fetch("/api/v1/pairing/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        const res = await fetch("/api/v1/pairing/start", { method: "POST", headers: { "Content-Type": "application/json", ...controlKeyHeaders() }, body: "{}" });
         if (!res.ok) throw new Error("server_unavailable");
         pcSession = await res.json();
         const pairUrl = `${location.origin}${pcSession.pair_path}`;
@@ -16212,8 +16276,8 @@ var StudioView = class _StudioView {
         <div class="vmix-cam-screen-view">
           <div class="cam-center-box">
             <span class="cam-svg-icon">\u{1F4F9}</span>
-            <h3>${input.title}</h3>
-            <p>${input.sub}</p>
+            <h3>${esc(input.title)}</h3>
+            <p>${esc(input.sub)}</p>
           </div>
         </div>
       `;
@@ -16225,12 +16289,12 @@ var StudioView = class _StudioView {
         return `
           <div class="vmix-screen-media-container ${isImg ? "image-container" : "video-container"}">
             ${isImg ? `
-              <img src="${mediaUrl}" alt="${input.title}" class="screen-full-media-img" />
+              <img src="${esc(mediaUrl)}" alt="${esc(input.title)}" class="screen-full-media-img" />
             ` : `
-              <video src="${mediaUrl}" autoplay loop ${isLive && input.audio ? "" : "muted"} playsinline class="screen-full-media-video"></video>
+              <video src="${esc(mediaUrl)}" autoplay loop ${isLive && input.audio ? "" : "muted"} playsinline class="screen-full-media-video"></video>
             `}
             <div class="screen-media-watermark">
-              ${isImg ? "\u{1F5BC}" : "\u{1F3AC}"} ${input.title} ${isImg ? "\xB7 STILL" : "\xB7 LIVE VIDEO"}
+              ${isImg ? "\u{1F5BC}" : "\u{1F3AC}"} ${esc(input.title)} ${isImg ? "\xB7 STILL" : "\xB7 LIVE VIDEO"}
             </div>
           </div>
         `;
@@ -16239,19 +16303,19 @@ var StudioView = class _StudioView {
         <div class="vmix-cam-screen-view" style="background: ${input.bg || (isImg ? "radial-gradient(circle at center, #0c2d3a 0%, #030e13 100%)" : "radial-gradient(circle at center, #082026 0%, #030a0d 100%)")};">
           <div class="cam-center-box">
             <span class="cam-svg-icon" style="color:${isImg ? "#10b981" : "#06b6d4"}; font-size:40px;">${isImg ? "\u{1F5BC}" : "\u{1F3AC}"}</span>
-            <h3 style="margin:10px 0 4px 0;font-size:18px;color:#fff;">${input.title}</h3>
-            <p style="margin:0;font-size:12px;color:#8fa598;">${input.sub || (isImg ? "1080p Image Still Graphic" : "1080p Video Loop")} ${isImg ? "\xB7 Still Art" : "\xB7 Playing"}</p>
+            <h3 style="margin:10px 0 4px 0;font-size:18px;color:#fff;">${esc(input.title)}</h3>
+            <p style="margin:0;font-size:12px;color:#8fa598;">${esc(input.sub || (isImg ? "1080p Image Still Graphic" : "1080p Video Loop"))} ${isImg ? "\xB7 Still Art" : "\xB7 Playing"}</p>
             <span style="display:inline-block;margin-top:10px;padding:3px 10px;border-radius:9999px;font-size:10px;font-weight:800;background:${isImg ? "rgba(16,185,129,0.2)" : "rgba(6,182,212,0.2)"};color:${isImg ? "#34d399" : "#22d3ee"};border:1px solid ${isImg ? "rgba(16,185,129,0.4)" : "rgba(6,182,212,0.4)"};">
               ${isImg ? "\u25CF IMAGE STILL ACTIVE" : "\u25CF VIDEO LOOP PLAYING"}
             </span>
           </div>
           <div class="screen-reference-tag" style="background:${isImg ? "rgba(16,185,129,0.85)" : "rgba(6,182,212,0.85)"};color:#fff;">
-            ${isImg ? "\u{1F5BC}" : "\u{1F3AC}"} ${input.title}
+            ${isImg ? "\u{1F5BC}" : "\u{1F3AC}"} ${esc(input.title)}
           </div>
         </div>
       `;
     }
-    const formattedText = (text || "").replace(/\n/g, "<br/>");
+    const formattedText = esc(text || "").replace(/\n/g, "<br/>");
     const isScripture = input.type === "scripture" || input.category === "scriptures";
     const st = appStore.getState().settings || {};
     const layout = isScripture ? st.bibleLayout || "hero" : "hero";
@@ -16262,7 +16326,7 @@ var StudioView = class _StudioView {
           "${formattedText}"
         </blockquote>
         <div class="screen-reference-tag">
-          ${sub || input.sub || ""}
+          ${esc(sub || input.sub || "")}
         </div>
       </div>
     `;
@@ -19405,12 +19469,12 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       if (header) header.textContent = `Search: "${q}" (${results.length} found)`;
       if (browser) {
         if (results.length === 0) {
-          browser.innerHTML = `<div style="padding: 24px; text-align: center; color: #64748b; font-size: 13px;">No verses matching "${q}"</div>`;
+          browser.innerHTML = `<div style="padding: 24px; text-align: center; color: #64748b; font-size: 13px;">No verses matching "${esc(q)}"</div>`;
         } else {
           browser.innerHTML = results.map((r) => `
-            <div class="bshow-verse-row" data-search-book="${r.book}" data-search-ch="${r.chapter}" data-verse-num="${r.verse}" data-verse-text="${(r.text || "").replace(/"/g, "&quot;")}">
+            <div class="bshow-verse-row" data-search-book="${esc(r.book)}" data-search-ch="${esc(r.chapter)}" data-verse-num="${esc(r.verse)}" data-verse-text="${esc(r.text || "")}">
               <div class="bshow-verse-header">
-                <span class="bshow-vnum-badge">${r.ref}</span>
+                <span class="bshow-vnum-badge">${esc(r.ref)}</span>
                 <div class="bshow-verse-actions-dock">
                   <button class="bshow-vact-btn sb-vprev" title="Stage to Preview">\u{1F441} Preview</button>
                   <button class="bshow-vact-btn sb-vplay" title="Send Live">\u26A1 Live</button>
@@ -19418,7 +19482,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
                 </div>
               </div>
               <div class="bshow-verse-text" style="font-size: ${this.bibleShowVerseFontSize || 14}px;">
-                ${r.text.replace(new RegExp(`(${q})`, "gi"), `<span class="bshow-highlight-word">$1</span>`)}
+                ${escHighlight(r.text || "", q)}
               </div>
             </div>
           `).join("");
@@ -19488,8 +19552,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const box = root.querySelector("#sb-autoplay-list");
       if (box) {
         box.innerHTML = BibleView.autoplayQueue.map((item, idx) => `
-          <div class="bshow-rundown-item ${idx === 0 ? "active" : ""}" data-queue-ref="${item.ref}" data-queue-text="${(item.text || "").replace(/"/g, "&quot;")}">
-            <span>${item.ref}</span>
+          <div class="bshow-rundown-item ${idx === 0 ? "active" : ""}" data-queue-ref="${esc(item.ref)}" data-queue-text="${esc(item.text || "")}">
+            <span>${esc(item.ref)}</span>
             <small style="color: #64748b; font-size: 9.5px;">${BibleView.autoPlayDuration}s</small>
           </div>
         `).join("");
@@ -19647,8 +19711,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     const list = root.querySelector("#sb-program-list");
     if (!list) return;
     list.innerHTML = BibleView.programList.map((item, idx) => `
-      <div class="bshow-rundown-item ${item.ref.includes(BibleView.activeBook) && item.ref.includes(BibleView.activeChapter + ":") ? "active" : ""}" data-prog-ref="${item.ref}" data-prog-text="${(item.text || "").replace(/"/g, "&quot;")}" data-prog-idx="${idx}">
-        <span class="bshow-rundown-title">${item.ref} (${item.trans})</span>
+      <div class="bshow-rundown-item ${item.ref.includes(BibleView.activeBook) && item.ref.includes(BibleView.activeChapter + ":") ? "active" : ""}" data-prog-ref="${esc(item.ref)}" data-prog-text="${esc(item.text || "")}" data-prog-idx="${idx}">
+        <span class="bshow-rundown-title">${esc(item.ref)} (${esc(item.trans)})</span>
         <button class="bshow-vact-btn sb-prog-del" data-prog-del="${idx}" title="Remove">\u2715</button>
       </div>
     `).join("");
@@ -19673,8 +19737,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     const box = root.querySelector("#sb-history-list");
     if (!box) return;
     box.innerHTML = BibleView.historyList.map((h) => `
-      <div class="bshow-history-item" data-hist-ref="${h.ref}">
-        ${h.ref} (${h.trans})
+      <div class="bshow-history-item" data-hist-ref="${esc(h.ref)}">
+        ${esc(h.ref)} (${esc(h.trans)})
       </div>
     `).join("");
     this.attachStudioHistoryEvents(root);
@@ -19683,7 +19747,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     BibleView.activeReference = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse} (${BibleView.activeVersion})`;
     const titleBanner = root.querySelector("#studio-bshow-titlebar-banner");
     if (titleBanner) {
-      titleBanner.innerHTML = `<span class="bshow-active-pulse-dot"></span><span>${BibleView.activeReference}</span>`;
+      titleBanner.innerHTML = `<span class="bshow-active-pulse-dot"></span><span>${esc(BibleView.activeReference)}</span>`;
     }
     const qjPill = root.querySelector("#sb-manual-scripture-pill");
     if (qjPill) {
@@ -21458,7 +21522,7 @@ var AppRouter = class _AppRouter {
         <div style="background:#0d1417; color:#fff; padding:40px; font-family:sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
-            <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${renderError.message}</p>
+            <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${esc(renderError.message)}</p>
             <button onclick="localStorage.clear(); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Local Storage &amp; Reload</button>
           </div>
         </div>

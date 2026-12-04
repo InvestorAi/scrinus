@@ -1,5 +1,13 @@
 # SCRINUS Security & Privacy Architecture
 
+## 0. Server & Content Hardening (audit 2026-12-04)
+
+- **Static access policy**: the broadcast server never serves the project internals — `.git`, dotfiles, `src/`, `scripts/`, `node_modules/`, `server/` (including `server/accounts.js`), server code, package files and Markdown docs are all refused (403).
+- **Uploaded files** (Phone Companion media, meeting chat files) are served with a sandboxed Content-Security-Policy and `X-Content-Type-Options: nosniff`; active types (HTML/SVG/scripts) are forced to download, never rendered in the server's origin. Meeting chat files are deleted from disk when their room ends.
+- **Control plane**: the console channel and HTTP Control API relay are LAN-trusted by design; setting `SCRINUS_CONTROL_KEY` on the server (and the same key in Admin → HTTP Control API) makes them key-gated for internet-exposed servers. Pairing, meeting create/join and upload routes carry per-address rate limits, and all token comparisons are timing-safe.
+- **Rendering**: all user-, guest-, speech- and sync-supplied content is escaped before it reaches `innerHTML` anywhere in the console, the output windows and the broadcast bar.
+- **Response hygiene**: every server response carries `nosniff`, `X-Frame-Options: SAMEORIGIN` and a strict referrer policy (the public site sends the same via its host configuration); API failures never include internal error text.
+
 ## 1. Church Data Privacy & Sanctuary Sovereignty
 
 Church teachings, prayers, confidential leadership notes, and altar moments are sacred and private. SCRINUS enforces:

@@ -7,6 +7,7 @@ import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
+import { esc } from '../../core/html.js';
 
 export class OutputsView {
   static render() {
@@ -134,13 +135,13 @@ export class OutputsView {
             <div class="stage-sim-main">
               <span class="sim-label">PRESENTER NOTES</span>
               <div class="stage-notes-box" id="sim-notes-val">
-                ${liveStore.getState().currentLive.type === 'standby' ? '' : (liveStore.getState().currentLive.speakerNotes || liveStore.getState().currentLive.text || '')}
+                ${liveStore.getState().currentLive.type === 'standby' ? '' : esc(liveStore.getState().currentLive.speakerNotes || liveStore.getState().currentLive.text || '')}
               </div>
             </div>
             <div class="stage-sim-bottom">
               <div class="stage-next-preview">
                 <span class="sim-label">NEXT SLIDE IN QUEUE</span>
-                <p id="sim-next-val">${liveStore.getState().currentPreview.title || ''}</p>
+                <p id="sim-next-val">${esc(liveStore.getState().currentPreview.title || '')}</p>
               </div>
             </div>
           </div>
@@ -212,13 +213,13 @@ export class OutputsView {
         <div class="top">
           <div>
             <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
-            <div><strong id="stage-title" style="font-size:24px;">${state.currentLive.title || ''}</strong></div>
+            <div><strong id="stage-title" style="font-size:24px;">${esc(state.currentLive.title || '')}</strong></div>
           </div>
           <div class="clock" id="clock">--:--:--</div>
         </div>
-        <div class="notes" id="notes">${notes}</div>
+        <div class="notes" id="notes">${esc(notes)}</div>
         <div class="bottom">
-          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${state.currentPreview.title}` : ''}</span>
+          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${esc(state.currentPreview.title)}` : ''}</span>
           <span style="color:#3d8a6b;">● Hardware Sync Active</span>
         </div>
         <script>
@@ -274,8 +275,8 @@ export class OutputsView {
       </head>
       <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''}">
         <div class="slide-box ${state.isBlackout ? 'blackout' : ''}" id="slide-box">
-          <h1 id="screen-title">${state.isBlackout ? '' : (state.currentLive.title || '')}</h1>
-          <p id="screen-text">${liveText}</p>
+          <h1 id="screen-title">${state.isBlackout ? '' : esc(state.currentLive.title || '')}</h1>
+          <p id="screen-text">${esc(liveText)}</p>
         </div>
         <script>
           // Real-time synchronization bus

@@ -96,7 +96,7 @@ export class SongsView {
           (sec, idx) => `
         <div class="lyric-section-card ${idx === activeSectionIndex ? 'active-section' : ''}" data-idx="${idx}">
           <div class="lyric-section-tag">
-            <span class="section-type ${sec.type}">${esc(sec.name)}</span>
+            <span class="section-type ${esc(sec.type)}">${esc(sec.name)}</span>
             <kbd>${idx + 1}</kbd>
           </div>
           <div class="lyric-lines">${esc(sec.lyrics).replace(/\n/g, '<br />')}</div>
@@ -210,7 +210,7 @@ export class SongsView {
       catalogList.innerHTML = filtered
         .map(
           (s) => `
-        <div class="song-item-row ${currentSong && currentSong.id === s.id ? 'selected' : ''}" data-id="${s.id}">
+        <div class="song-item-row ${currentSong && currentSong.id === s.id ? 'selected' : ''}" data-id="${esc(s.id)}">
           <div class="song-icon">♫</div>
           <div class="song-item-info">
             <strong>${esc(s.title)}</strong>

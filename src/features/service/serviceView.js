@@ -8,6 +8,7 @@ import { TABLE_NAMES } from '../../database/schema.js';
 import { eventBus } from '../../core/eventBus.js';
 import { Modal } from '../../components/modal.js';
 import { liveStore } from '../../stores/liveStore.js';
+import { esc } from '../../core/html.js';
 
 export class ServiceView {
   static render() {
@@ -88,22 +89,22 @@ export class ServiceView {
           (item, idx) => `
         <div class="service-timeline-row" data-idx="${idx}">
           <div class="timeline-time-col">
-            <strong>${item.time}</strong>
-            <small>${item.duration || '10m'}</small>
+            <strong>${esc(item.time)}</strong>
+            <small>${esc(item.duration || '10m')}</small>
           </div>
           <div class="timeline-dot-col">
             <div class="timeline-circle ${idx === 0 ? 'first' : ''}"></div>
             <div class="timeline-line"></div>
           </div>
           <div class="timeline-card-col panel">
-            <div class="timeline-card-type-icon ${item.type.toLowerCase()}">
+            <div class="timeline-card-type-icon ${esc(String(item.type || '').toLowerCase())}">
               ${item.type === 'Songs' ? '♫' : item.type === 'Media' ? '▣' : item.type === 'Presentation' ? '◫' : item.type === 'Countdown' ? '⏱' : '◌'}
             </div>
             <div class="timeline-card-info">
-              <strong>${item.title}</strong>
+              <strong>${esc(item.title)}</strong>
               <div class="timeline-tags">
-                <span class="type-pill">${item.type}</span>
-                ${item.notes ? `<span class="notes-preview">📝 ${item.notes}</span>` : ''}
+                <span class="type-pill">${esc(item.type)}</span>
+                ${item.notes ? `<span class="notes-preview">📝 ${esc(item.notes)}</span>` : ''}
               </div>
             </div>
             <div class="timeline-card-actions">

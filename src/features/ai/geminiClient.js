@@ -22,7 +22,8 @@ export class GeminiClient {
   static setApiKey(key) {
     const cleanKey = (key || '').trim();
     localStorage.setItem('scrinus.gemini.apiKey', cleanKey);
-    appStore.update({ geminiApiKey: cleanKey });
+    // The key lives in localStorage only — it is never written into the
+    // app store (whose settings sync to the account) or anywhere else.
     eventBus.emit('gemini:key_changed', cleanKey);
   }
 
@@ -32,7 +33,6 @@ export class GeminiClient {
 
   static setModel(model) {
     localStorage.setItem('scrinus.gemini.model', model);
-    appStore.update({ aiModel: model });
   }
 
   static isAvailable() {

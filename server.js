@@ -92,6 +92,61 @@ function apiSse(res, event, payload) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
 }
 
+// --- Security hardening (audit 2026-12-04) -----------------------------------
+// Timing-safe string comparison for every token check (peer tokens, host
+// tokens, phone tokens, the control key). Length is checked first because
+// timingSafeEqual requires equal-length buffers.
+function safeEqual(a, b) {
+  const ba = Buffer.from(String(a ?? ''));
+  const bb = Buffer.from(String(b ?? ''));
+  return ba.length > 0 && ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+
+// Per-IP fixed-window rate limiting for the unauthenticated surfaces
+// (pairing, meeting create/join, uploads, control relay). In-memory and
+// deliberately generous — legitimate church use never comes close; it
+// exists to blunt code guessing and resource exhaustion, nothing more.
+const rateBuckets = new Map(); // `${bucket}|${ip}` -> { count, windowStart }
+function rateLimited(req, bucket, limit, windowMs = 60_000) {
+  const fwd = req.headers['x-forwarded-for'];
+  const ip = (typeof fwd === 'string' && fwd.length ? fwd.split(',')[0].trim() : '') || req.socket?.remoteAddress || 'unknown';
+  const key = `${bucket}|${ip}`;
+  const now = Date.now();
+  let entry = rateBuckets.get(key);
+  if (!entry || now - entry.windowStart > windowMs) {
+    entry = { count: 0, windowStart: now };
+    rateBuckets.set(key, entry);
+    if (rateBuckets.size > 5000) {
+      for (const [k, v] of rateBuckets) if (now - v.windowStart > windowMs) rateBuckets.delete(k);
+    }
+  }
+  entry.count += 1;
+  return entry.count > limit;
+}
+
+// HTTP Control API key (opt-in enforcement). The console channel and the
+// control relay were designed for a trusted church LAN, where any device
+// on the network may drive the console. When this same server is exposed
+// to the internet (the public meetings deployment), the operator can set
+// SCRINUS_CONTROL_KEY on the server and the same value in the console
+// (Admin → HTTP Control API): console/control routes and pairing start
+// then refuse every caller that does not present the key. Unset = the
+// original LAN behaviour, and /api/v1/health reports which mode is live.
+const CONTROL_KEY = process.env.SCRINUS_CONTROL_KEY || '';
+function controlKeyOk(req, parsedUrl) {
+  if (!CONTROL_KEY) return true;
+  const provided = req.headers['x-scrinus-control-key'] || (parsedUrl && parsedUrl.searchParams.get('key')) || '';
+  return safeEqual(provided, CONTROL_KEY);
+}
+const CONTROL_GATED_PREFIXES = [
+  '/api/v1/console/',
+  '/api/v1/events',
+  '/api/v1/live/',
+  '/api/v1/bible/',
+  '/api/v1/ai/',
+  '/api/v1/pairing/start'
+];
+
 // Larger body reader for Phone Companion media uploads (photos/videos as
 // base64 data URLs). The standard apiReadBody cap (1 MB) stays in force
 // for every control-API route.
@@ -194,6 +249,12 @@ const phoneMediaDir = path.join(__dirname, 'phone-media');
 try { fs.mkdirSync(phoneMediaDir, { recursive: true }); } catch { /* read-only fs: media save will report honestly */ }
 
 function newPairingSession() {
+  // Cap live sessions so unauthenticated session minting cannot grow
+  // memory without bound; the oldest sessions are evicted first.
+  if (pairingSessions.size >= 200) {
+    const oldest = [...pairingSessions.values()].sort((a, b) => a.createdAt - b.createdAt);
+    for (const s of oldest.slice(0, pairingSessions.size - 199)) pairingSessions.delete(s.code);
+  }
   let code = '';
   do {
     code = Array.from(crypto.randomBytes(6)).map((b) => PAIRING_ALPHABET[b % PAIRING_ALPHABET.length]).join('');
@@ -213,7 +274,7 @@ function getPairingSession(code) {
 }
 function pairingByToken(token) {
   if (!token) return null;
-  for (const session of pairingSessions.values()) if (session.token === token) return session;
+  for (const session of pairingSessions.values()) if (safeEqual(session.token, token)) return session;
   return null;
 }
 function notifyPhoneEvent(event, payload) {
@@ -400,8 +461,21 @@ function removeMeetingPeer(room, peer, reason = 'left') {
   }
   if (room.everHadPeers && room.peers.size === 0) {
     endMeetingHostStreams(room);
+    cleanupMeetingFiles(room);
     meetingRooms.delete(room.code);
   }
+}
+// Chat files are the only meeting data written to disk; they belong to
+// the room, so they are deleted when the room is destroyed instead of
+// outliving the meeting at a guessable URL (audit 2026-12-04).
+function cleanupMeetingFiles(room) {
+  try {
+    for (const name of fs.readdirSync(meetingMediaDir)) {
+      if (name.startsWith(room.code + '-')) {
+        try { fs.unlinkSync(path.join(meetingMediaDir, name)); } catch { /* already gone */ }
+      }
+    }
+  } catch { /* media dir unavailable — nothing to clean */ }
 }
 function closeMeetingRoom(room) {
   for (const peer of room.peers.values()) {
@@ -411,11 +485,12 @@ function closeMeetingRoom(room) {
   }
   room.peers.clear();
   endMeetingHostStreams(room);
+  cleanupMeetingFiles(room);
   meetingRooms.delete(room.code);
 }
 function meetingAuthPeer(room, peerId, token) {
   const peer = room.peers.get(peerId);
-  if (!peer || !token || peer.token !== token) return null;
+  if (!peer || !token || !safeEqual(peer.token, token)) return null;
   return peer;
 }
 // Host authority comes in two forms: the console's host_token (the Remote
@@ -423,7 +498,7 @@ function meetingAuthPeer(room, peerId, token) {
 // WITH that token and is therefore a host peer. Returns { peer } (peer is
 // null for the console form) or null when neither checks out.
 function meetingAuthHost(room, body) {
-  if (body.host_token && body.host_token === room.hostToken) return { peer: null };
+  if (body.host_token && safeEqual(body.host_token, room.hostToken)) return { peer: null };
   const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
   if (peer && peer.isHost) return { peer };
   return null;
@@ -437,12 +512,26 @@ async function handleApi(req, res, pathname, parsedUrl) {
         api: 'v1',
         console_connected: apiConsoles.size > 0,
         pending_requests: apiPending.size,
+        control_auth: CONTROL_KEY ? 'key' : 'open',
         accounts: accountsStatus()
       });
     }
 
+    // Control-key enforcement (audit 2026-12-04): when the operator has
+    // set SCRINUS_CONTROL_KEY on the server, the console channel, the
+    // control relay, the public event stream and pairing start all
+    // require it. Meetings and phone routes keep their own tokens and
+    // are not affected.
+    if (CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p)) && !controlKeyOk(req, parsedUrl)) {
+      return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key for console and control routes. Set the same key in the console (Admin → HTTP Control API).' });
+    }
+    if (CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p)) && rateLimited(req, 'control-relay', 300)) {
+      return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many control requests — wait a moment and try again.' });
+    }
+
     // --- Phone Companion ---
     if (req.method === 'POST' && pathname === '/api/v1/pairing/start') {
+      if (rateLimited(req, 'pairing-start', 30)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many pairing requests — wait a moment and try again.' });
       const session = newPairingSession();
       return apiJson(res, 201, {
         code: session.code,
@@ -452,6 +541,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       });
     }
     if (req.method === 'POST' && pathname === '/api/v1/pairing/claim') {
+      if (rateLimited(req, 'pairing-claim', 30)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many pairing attempts — wait a moment and try again.' });
       const body = await apiReadBody(req).catch(() => ({}));
       const session = getPairingSession(String(body.code || ''));
       if (!session) return apiJson(res, 404, { error: 'pairing_not_found', message: 'This pairing code is unknown or expired. Generate a new QR code in SCRINUS (Remote → Phone Companion).' });
@@ -461,6 +551,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return apiJson(res, 200, { ok: true, token: session.token, code: session.code });
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/media') {
+      if (rateLimited(req, 'phone-media', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many uploads — wait a moment and try again.' });
       const session = pairingByToken(req.headers['x-phone-token']);
       if (!session) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown phone token. Re-pair from the QR code.' });
       const body = await apiReadBodyLarge(req, 40 * 1024 * 1024).catch(() => ({}));
@@ -515,7 +606,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
     if (req.method === 'GET' && pathname === '/api/v1/phone/feed.jpg') {
       const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
-      if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      if (!session || !safeEqual(parsedUrl.searchParams.get('token') || '', session.token)) return apiJson(res, 401, { error: 'unauthorized' });
       const frame = latestPhoneFrames.get(session.code);
       if (!frame) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('No frame yet'); }
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
@@ -523,7 +614,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
     if (req.method === 'GET' && pathname === '/api/v1/phone/feed.mjpeg') {
       const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
-      if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      if (!session || !safeEqual(parsedUrl.searchParams.get('token') || '', session.token)) return apiJson(res, 401, { error: 'unauthorized' });
       res.writeHead(200, { 'Content-Type': 'multipart/x-mixed-replace; boundary=scrinusframe', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       if (!mjpegClients.has(session.code)) mjpegClients.set(session.code, new Set());
       mjpegClients.get(session.code).add(res);
@@ -534,13 +625,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
     if (req.method === 'GET' && pathname === '/api/v1/phone/media-list') {
       const session = getPairingSession(parsedUrl.searchParams.get('code') || '');
-      if (!session || parsedUrl.searchParams.get('token') !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      if (!session || !safeEqual(parsedUrl.searchParams.get('token') || '', session.token)) return apiJson(res, 401, { error: 'unauthorized' });
       return apiJson(res, 200, { media: phoneMediaIndex.filter((m) => m.code === session.code) });
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/frame-live') {
       const body = await apiReadBody(req).catch(() => ({}));
       const session = getPairingSession(String(body.code || ''));
-      if (!session || body.token !== session.token) return apiJson(res, 401, { error: 'unauthorized' });
+      if (!session || !safeEqual(body.token || '', session.token)) return apiJson(res, 401, { error: 'unauthorized' });
       const frame = latestPhoneFrames.get(session.code);
       if (!frame) return apiJson(res, 404, { error: 'no_frame', message: 'No live frame received from the phone yet.' });
       const id = `ph_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
@@ -558,6 +649,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     // --- Meetings ---
     if (req.method === 'POST' && pathname === '/api/v1/meetings/create') {
+      if (rateLimited(req, 'meetings-create', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
       const body = await apiReadBody(req).catch(() => ({}));
       const room = newMeetingRoom(body.name, body.lobby === true);
       return apiJson(res, 201, {
@@ -570,12 +662,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
       });
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/join') {
+      if (rateLimited(req, 'meetings-join', 120)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many join attempts — wait a moment and try again.' });
       const body = await apiReadBody(req).catch(() => ({}));
       const room = getMeetingRoom(String(body.code || ''));
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting code is unknown or the meeting has ended. Ask the operator for a fresh code.' });
       // Presenting the room's host_token makes this join a host join: the
       // host is admitted immediately and bypasses lobby and lock.
-      const isHost = !!body.host_token && body.host_token === room.hostToken;
+      const isHost = !!body.host_token && safeEqual(body.host_token, room.hostToken);
       if (room.locked && !isHost) {
         return apiJson(res, 403, { error: 'meeting_locked', message: 'The host has locked this meeting — no new participants can join right now.' });
       }
@@ -671,7 +764,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     if (req.method === 'GET' && pathname === '/api/v1/meetings/host-stream') {
       const room = getMeetingRoom(parsedUrl.searchParams.get('code') || '');
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
-      if (parsedUrl.searchParams.get('host_token') !== room.hostToken) {
+      if (!safeEqual(parsedUrl.searchParams.get('host_token') || '', room.hostToken)) {
         return apiJson(res, 401, { error: 'unauthorized', message: 'A valid host token is required for the host stream.' });
       }
       res.writeHead(200, {
@@ -827,6 +920,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return apiJson(res, 201, { ok: true, message });
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/chat-file') {
+      if (rateLimited(req, 'meetings-chat-file', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many file uploads — wait a moment and try again.' });
       const body = await apiReadBodyLarge(req, MEETING_FILE_MAX_BYTES * 1.5 + 1024 * 1024).catch(() => ({}));
       const room = getMeetingRoom(String(body.code || ''));
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
@@ -979,7 +1073,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     if (req.method === 'GET' && pathname === '/api/v1/meetings/participants') {
       const room = getMeetingRoom(parsedUrl.searchParams.get('code') || '');
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
-      const hostOk = parsedUrl.searchParams.get('host_token') === room.hostToken;
+      const hostOk = safeEqual(parsedUrl.searchParams.get('host_token') || '', room.hostToken);
       const peer = meetingAuthPeer(room, parsedUrl.searchParams.get('peer_id') || '', parsedUrl.searchParams.get('token') || '');
       if (!hostOk && !peer) return apiJson(res, 401, { error: 'unauthorized', message: 'A host or participant token is required.' });
       return apiJson(res, 200, {
@@ -1097,7 +1191,10 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     return apiJson(res, 404, { ok: false, error: 'unknown_api_route' });
   } catch (err) {
-    return apiJson(res, 500, { ok: false, error: err.message || 'api_error' });
+    // Never leak internal error text (driver messages, paths) to callers;
+    // the detail belongs in the server log only (audit 2026-12-04).
+    console.error('[SCRINUS API] request failed:', err && err.message);
+    return apiJson(res, 500, { ok: false, error: 'api_error' });
   }
 }
 
@@ -1126,6 +1223,12 @@ function handleRequest(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || '*');
   res.setHeader('Access-Control-Max-Age', '86400');
+  // Baseline hardening on every response (audit 2026-12-04): no MIME
+  // sniffing, no cross-origin framing of the console/meeting pages, and
+  // no referrer leakage of meeting/pairing URLs to third parties.
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
@@ -1215,7 +1318,7 @@ function handleRequest(req, res) {
   // whole project directory — including .git — was previously web-readable.)
   const segments = pathname.split('/').filter(Boolean);
   const baseName = segments.length ? segments[segments.length - 1] : '';
-  const DENIED_DIRS = new Set(['src', 'scripts', 'node_modules']);
+  const DENIED_DIRS = new Set(['src', 'scripts', 'node_modules', 'server']);
   const DENIED_FILES = new Set([
     'server.js', 'server.ps1', 'start-server.bat',
     'package.json', 'package-lock.json',
@@ -1266,6 +1369,22 @@ function handleRequest(req, res) {
       const contentType = MIME_TYPES[ext] || 'application/octet-stream';
       const fileSize = finalStats.size;
 
+      // Uploaded content (phone companion + meeting chat files) is
+      // user-supplied and keeps the uploader's extension, so it is never
+      // trusted as active content in this origin: a sandboxed CSP makes
+      // the browser treat any HTML/SVG stored there as inert when
+      // navigated to, and active types are forced to download instead of
+      // rendering (audit 2026-12-04). Inline previews via <img>/<video>
+      // subresource loads are unaffected.
+      const isUpload = pathname.startsWith('/phone-media/') || pathname.startsWith('/meeting-media/');
+      const extraHeaders = {};
+      if (isUpload) {
+        extraHeaders['Content-Security-Policy'] = 'sandbox';
+        if (['.html', '.htm', '.xhtml', '.svg', '.xml', '.js', '.mjs'].includes(ext)) {
+          extraHeaders['Content-Disposition'] = 'attachment';
+        }
+      }
+
       // Range request handling for video and audio playback
       const range = req.headers.range;
       if (range) {
@@ -1287,14 +1406,16 @@ function handleRequest(req, res) {
           'Content-Range': `bytes ${start}-${clampedEnd}/${fileSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': chunksize,
-          'Content-Type': contentType
+          'Content-Type': contentType,
+          ...extraHeaders
         });
         fileStream.pipe(res);
       } else {
         res.writeHead(200, {
           'Content-Length': fileSize,
           'Content-Type': contentType,
-          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600'
+          'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+          ...extraHeaders
         });
 
         if (req.method === 'HEAD') {

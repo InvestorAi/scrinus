@@ -28,6 +28,7 @@ import { presentationStore } from '../../stores/presentationStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { aiStore } from '../../stores/aiStore.js';
 import { eventBus } from '../../core/eventBus.js';
+import { esc, escHighlight } from '../../core/html.js';
 import { speechEngine } from '../ai/speechEngine.js';
 import { AICopilot } from '../ai/aiCopilot.js';
 import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
@@ -1041,8 +1042,8 @@ export class StudioView {
         <div class="vmix-cam-screen-view">
           <div class="cam-center-box">
             <span class="cam-svg-icon">📹</span>
-            <h3>${input.title}</h3>
-            <p>${input.sub}</p>
+            <h3>${esc(input.title)}</h3>
+            <p>${esc(input.sub)}</p>
           </div>
         </div>
       `;
@@ -1056,12 +1057,12 @@ export class StudioView {
         return `
           <div class="vmix-screen-media-container ${isImg ? 'image-container' : 'video-container'}">
             ${isImg ? `
-              <img src="${mediaUrl}" alt="${input.title}" class="screen-full-media-img" />
+              <img src="${esc(mediaUrl)}" alt="${esc(input.title)}" class="screen-full-media-img" />
             ` : `
-              <video src="${mediaUrl}" autoplay loop ${isLive && input.audio ? '' : 'muted'} playsinline class="screen-full-media-video"></video>
+              <video src="${esc(mediaUrl)}" autoplay loop ${isLive && input.audio ? '' : 'muted'} playsinline class="screen-full-media-video"></video>
             `}
             <div class="screen-media-watermark">
-              ${isImg ? '🖼' : '🎬'} ${input.title} ${isImg ? '· STILL' : '· LIVE VIDEO'}
+              ${isImg ? '🖼' : '🎬'} ${esc(input.title)} ${isImg ? '· STILL' : '· LIVE VIDEO'}
             </div>
           </div>
         `;
@@ -1071,20 +1072,20 @@ export class StudioView {
         <div class="vmix-cam-screen-view" style="background: ${input.bg || (isImg ? 'radial-gradient(circle at center, #0c2d3a 0%, #030e13 100%)' : 'radial-gradient(circle at center, #082026 0%, #030a0d 100%)')};">
           <div class="cam-center-box">
             <span class="cam-svg-icon" style="color:${isImg ? '#10b981' : '#06b6d4'}; font-size:40px;">${isImg ? '🖼' : '🎬'}</span>
-            <h3 style="margin:10px 0 4px 0;font-size:18px;color:#fff;">${input.title}</h3>
-            <p style="margin:0;font-size:12px;color:#8fa598;">${input.sub || (isImg ? '1080p Image Still Graphic' : '1080p Video Loop')} ${isImg ? '· Still Art' : '· Playing'}</p>
+            <h3 style="margin:10px 0 4px 0;font-size:18px;color:#fff;">${esc(input.title)}</h3>
+            <p style="margin:0;font-size:12px;color:#8fa598;">${esc(input.sub || (isImg ? '1080p Image Still Graphic' : '1080p Video Loop'))} ${isImg ? '· Still Art' : '· Playing'}</p>
             <span style="display:inline-block;margin-top:10px;padding:3px 10px;border-radius:9999px;font-size:10px;font-weight:800;background:${isImg ? 'rgba(16,185,129,0.2)' : 'rgba(6,182,212,0.2)'};color:${isImg ? '#34d399' : '#22d3ee'};border:1px solid ${isImg ? 'rgba(16,185,129,0.4)' : 'rgba(6,182,212,0.4)'};">
               ${isImg ? '● IMAGE STILL ACTIVE' : '● VIDEO LOOP PLAYING'}
             </span>
           </div>
           <div class="screen-reference-tag" style="background:${isImg ? 'rgba(16,185,129,0.85)' : 'rgba(6,182,212,0.85)'};color:#fff;">
-            ${isImg ? '🖼' : '🎬'} ${input.title}
+            ${isImg ? '🖼' : '🎬'} ${esc(input.title)}
           </div>
         </div>
       `;
     }
 
-    const formattedText = (text || '').replace(/\n/g, '<br/>');
+    const formattedText = esc(text || '').replace(/\n/g, '<br/>');
     const isScripture = input.type === 'scripture' || input.category === 'scriptures';
     const st = appStore.getState().settings || {};
     const layout = isScripture ? (st.bibleLayout || 'hero') : 'hero';
@@ -1096,7 +1097,7 @@ export class StudioView {
           "${formattedText}"
         </blockquote>
         <div class="screen-reference-tag">
-          ${sub || input.sub || ''}
+          ${esc(sub || input.sub || '')}
         </div>
       </div>
     `;
@@ -4694,12 +4695,12 @@ export class StudioView {
 
       if (browser) {
         if (results.length === 0) {
-          browser.innerHTML = `<div style="padding: 24px; text-align: center; color: #64748b; font-size: 13px;">No verses matching "${q}"</div>`;
+          browser.innerHTML = `<div style="padding: 24px; text-align: center; color: #64748b; font-size: 13px;">No verses matching "${esc(q)}"</div>`;
         } else {
           browser.innerHTML = results.map(r => `
-            <div class="bshow-verse-row" data-search-book="${r.book}" data-search-ch="${r.chapter}" data-verse-num="${r.verse}" data-verse-text="${(r.text || '').replace(/"/g, '&quot;')}">
+            <div class="bshow-verse-row" data-search-book="${esc(r.book)}" data-search-ch="${esc(r.chapter)}" data-verse-num="${esc(r.verse)}" data-verse-text="${esc(r.text || '')}">
               <div class="bshow-verse-header">
-                <span class="bshow-vnum-badge">${r.ref}</span>
+                <span class="bshow-vnum-badge">${esc(r.ref)}</span>
                 <div class="bshow-verse-actions-dock">
                   <button class="bshow-vact-btn sb-vprev" title="Stage to Preview">👁 Preview</button>
                   <button class="bshow-vact-btn sb-vplay" title="Send Live">⚡ Live</button>
@@ -4707,7 +4708,7 @@ export class StudioView {
                 </div>
               </div>
               <div class="bshow-verse-text" style="font-size: ${this.bibleShowVerseFontSize || 14}px;">
-                ${r.text.replace(new RegExp(`(${q})`, 'gi'), `<span class="bshow-highlight-word">$1</span>`)}
+                ${escHighlight(r.text || '', q)}
               </div>
             </div>
           `).join('');
@@ -4786,8 +4787,8 @@ export class StudioView {
       const box = root.querySelector('#sb-autoplay-list');
       if (box) {
         box.innerHTML = BibleView.autoplayQueue.map((item, idx) => `
-          <div class="bshow-rundown-item ${idx === 0 ? 'active' : ''}" data-queue-ref="${item.ref}" data-queue-text="${(item.text || '').replace(/"/g, '&quot;')}">
-            <span>${item.ref}</span>
+          <div class="bshow-rundown-item ${idx === 0 ? 'active' : ''}" data-queue-ref="${esc(item.ref)}" data-queue-text="${esc(item.text || '')}">
+            <span>${esc(item.ref)}</span>
             <small style="color: #64748b; font-size: 9.5px;">${BibleView.autoPlayDuration}s</small>
           </div>
         `).join('');
@@ -4973,8 +4974,8 @@ export class StudioView {
     const list = root.querySelector('#sb-program-list');
     if (!list) return;
     list.innerHTML = BibleView.programList.map((item, idx) => `
-      <div class="bshow-rundown-item ${item.ref.includes(BibleView.activeBook) && item.ref.includes(BibleView.activeChapter + ':') ? 'active' : ''}" data-prog-ref="${item.ref}" data-prog-text="${(item.text || '').replace(/"/g, '&quot;')}" data-prog-idx="${idx}">
-        <span class="bshow-rundown-title">${item.ref} (${item.trans})</span>
+      <div class="bshow-rundown-item ${item.ref.includes(BibleView.activeBook) && item.ref.includes(BibleView.activeChapter + ':') ? 'active' : ''}" data-prog-ref="${esc(item.ref)}" data-prog-text="${esc(item.text || '')}" data-prog-idx="${idx}">
+        <span class="bshow-rundown-title">${esc(item.ref)} (${esc(item.trans)})</span>
         <button class="bshow-vact-btn sb-prog-del" data-prog-del="${idx}" title="Remove">✕</button>
       </div>
     `).join('');
@@ -5001,8 +5002,8 @@ export class StudioView {
     const box = root.querySelector('#sb-history-list');
     if (!box) return;
     box.innerHTML = BibleView.historyList.map(h => `
-      <div class="bshow-history-item" data-hist-ref="${h.ref}">
-        ${h.ref} (${h.trans})
+      <div class="bshow-history-item" data-hist-ref="${esc(h.ref)}">
+        ${esc(h.ref)} (${esc(h.trans)})
       </div>
     `).join('');
     this.attachStudioHistoryEvents(root);
@@ -5014,7 +5015,7 @@ export class StudioView {
     // Titlebar banner
     const titleBanner = root.querySelector('#studio-bshow-titlebar-banner');
     if (titleBanner) {
-      titleBanner.innerHTML = `<span class="bshow-active-pulse-dot"></span><span>${BibleView.activeReference}</span>`;
+      titleBanner.innerHTML = `<span class="bshow-active-pulse-dot"></span><span>${esc(BibleView.activeReference)}</span>`;
     }
 
     // Quick Jump pill

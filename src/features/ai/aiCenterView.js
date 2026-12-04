@@ -11,6 +11,7 @@ import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
 import { requirePermission } from '../../core/permissions.js';
+import { esc } from '../../core/html.js';
 
 export class AICenterView {
   static render() {
@@ -497,11 +498,11 @@ export class AICenterView {
       card.className = `note-card panel micro-event-card ${event.type.toLowerCase()}`;
       card.innerHTML = `
         <div class="micro-card-top">
-          <span class="note-category">${event.type}</span>
-          <span class="micro-state-tag ${event.status.toLowerCase()}">${event.status}</span>
-          <span class="micro-timestamp">${event.timestamp}</span>
+          <span class="note-category">${esc(event.type)}</span>
+          <span class="micro-state-tag ${esc(String(event.status || '').toLowerCase())}">${esc(event.status)}</span>
+          <span class="micro-timestamp">${esc(event.timestamp)}</span>
         </div>
-        <p class="note-text">${event.text}</p>
+        <p class="note-text">${esc(event.text)}</p>
       `;
       grid.prepend(card);
     });
@@ -512,9 +513,9 @@ export class AICenterView {
       const entry = document.createElement('div');
       entry.className = 'transcript-entry';
       entry.innerHTML = `
-        <span class="transcript-time">[${seg.timestamp}]</span>
-        <strong class="transcript-speaker">${seg.speaker}:</strong>
-        <span class="transcript-text">${seg.text}</span>
+        <span class="transcript-time">[${esc(seg.timestamp)}]</span>
+        <strong class="transcript-speaker">${esc(seg.speaker)}:</strong>
+        <span class="transcript-text">${esc(seg.text)}</span>
       `;
       if (interimRow) {
         transcriptBox.insertBefore(entry, interimRow);
@@ -538,18 +539,18 @@ export class AICenterView {
         <div class="detection-top">
           <div class="detection-ref-wrap">
             <span class="conf-dot">●</span>
-            <strong>${det.reference}</strong>
+            <strong>${esc(det.reference)}</strong>
             <span class="conf-percent">${det.confidence.toFixed(1)}%</span>
             ${det.status === 'live' ? '<span class="live-badge">ON AIR</span>' : ''}
           </div>
-          <span class="detection-strategy-badge">${det.type || det.method}</span>
-          <span class="detection-time">${det.timestamp}</span>
+          <span class="detection-strategy-badge">${esc(det.type || det.method)}</span>
+          <span class="detection-time">${esc(det.timestamp)}</span>
         </div>
-        <p class="detection-verse-body">“${det.text}”</p>
+        <p class="detection-verse-body">“${esc(det.text)}”</p>
         <div class="detection-actions">
-          <button class="secondary-button small det-btn-preview" data-id="${det.id}">Preview</button>
-          <button class="primary-button small det-btn-live" data-id="${det.id}">Go Live <span>→</span></button>
-          <button class="icon-button det-btn-reject" data-id="${det.id}" title="Reject suggestion">✕</button>
+          <button class="secondary-button small det-btn-preview" data-id="${esc(det.id)}">Preview</button>
+          <button class="primary-button small det-btn-live" data-id="${esc(det.id)}">Go Live <span>→</span></button>
+          <button class="icon-button det-btn-reject" data-id="${esc(det.id)}" title="Reject suggestion">✕</button>
         </div>
       `;
 
@@ -608,12 +609,12 @@ export class AICenterView {
       }
 
       grid.innerHTML = updatedNotes.map(n => `
-        <div class="note-card panel note-card-fresh" data-note-id="${n.id}">
+        <div class="note-card panel note-card-fresh" data-note-id="${esc(n.id)}">
           <div class="note-card-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-            <span class="note-category">${n.category.toUpperCase()}</span>
-            <button class="secondary-button small btn-push-note-lower-third" data-cat="${n.category}" data-content="${(n.content || '').replace(/"/g, '&quot;')}" style="font-size: 10px; padding: 2px 8px;">▤ Push to Lower-Third</button>
+            <span class="note-category">${esc(String(n.category || '').toUpperCase())}</span>
+            <button class="secondary-button small btn-push-note-lower-third" data-cat="${esc(n.category)}" data-content="${esc(n.content || '')}" style="font-size: 10px; padding: 2px 8px;">▤ Push to Lower-Third</button>
           </div>
-          <p class="note-text">${n.content}</p>
+          <p class="note-text">${esc(n.content)}</p>
         </div>
       `).join('');
 
@@ -628,7 +629,7 @@ export class AICenterView {
       const oneLinerEl = sumTab.querySelector('.summary-oneliner');
       const detailedEl = sumTab.querySelector('.summary-detailed p');
       if (titleEl) titleEl.textContent = summary.title || '';
-      if (oneLinerEl) oneLinerEl.innerHTML = `<strong>One-Liner:</strong> ${summary.oneLiner || ''}`;
+      if (oneLinerEl) oneLinerEl.innerHTML = `<strong>One-Liner:</strong> ${esc(summary.oneLiner || '')}`;
       if (detailedEl) detailedEl.textContent = summary.detailed || '';
     });
 
