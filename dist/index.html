@@ -317,6 +317,18 @@
     .nav-actions a.nav-signin{display:none}
   }
 
+  /* glow-form-system (2026-12-04) — the join box joins the same design
+     language as the console forms: neon focus ring on the code field, a
+     soft glow on the open panel, glowing primary buttons, visible
+     keyboard focus everywhere. */
+  .join-form input{transition:border-color .15s ease, box-shadow .15s ease}
+  .join-form input:focus{outline:none;border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.7),0 0 0 4px rgba(124,58,237,.22),0 0 18px rgba(56,130,246,.4)}
+  .js .join-panel.open{box-shadow:var(--shadow),0 0 46px -10px rgba(56,130,246,.45)}
+  .btn{transition:box-shadow .15s ease, filter .15s ease, background .15s ease, border-color .15s ease}
+  .btn-primary,.btn-meet{box-shadow:0 8px 26px -10px rgba(56,130,246,.8),0 0 18px -4px rgba(124,58,237,.5)}
+  .btn-primary:hover,.btn-meet:hover{filter:brightness(1.1)}
+  a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid rgba(56,189,248,.75);outline-offset:2px}
+
   /* Reduced motion: everything settles to a calm, static page */
   @media (prefers-reduced-motion: reduce){
     html{scroll-behavior:auto}

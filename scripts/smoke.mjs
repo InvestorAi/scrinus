@@ -209,6 +209,9 @@ try {
   check('bundle contains the Phase 7 shell (slim bar + grouped nav)', bundleBody.includes('slim-live-status') && bundleBody.includes('PRODUCTION') && bundleBody.includes('Meetings'));
   check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
   check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
+  check('styles carry the neon form system (gate + console field families)', stylesBody.includes('--neon-gradient') && stylesBody.includes('--neon-ring') && stylesBody.includes('.account-gate-form[hidden]'));
+  check('bundle calls no phantom live-store/drawer methods (blackout/clear/overlay/cut/drawer regressions)', !bundleBody.includes('.setBlackout(') && !bundleBody.includes('.setClear(') && !bundleBody.includes('.setOverlay(') && !bundleBody.includes('.sendPreviewToLive(') && !bundleBody.includes('.attachDrawerEvents('));
+  check('landing join box carries the neon form treatment', landing.body.includes('glow-form-system') && landing.body.includes('.join-form input:focus'));
 
   check('GET /styles.css', (await get('/styles.css')).status === 200);
   for (const asset of ['scrinus-lockup-white.png', 'scrinus-lockup-transparent.png', 'scrinus-mark-transparent.png', 'scrinus-app-icon.png']) {
@@ -227,6 +230,7 @@ try {
   check('app ships the account gate (sign in / create / device-only)', appPage.body.includes('Continue on this device only') && appPage.body.includes('Create free account') && appPage.body.includes('scrinus.accounts.session') && appPage.body.includes('Account & Team'));
   const adminPage = await get('/admin');
   check('GET /admin serves the SCRINUS Super Admin console (the one platform seat)', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
+  check('admin console carries the neon form treatment', adminPage.body.includes('glow-form-system'));
   const accStatus = await get('/api/v1/accounts/status');
   let accStatusJson = {};
   try { accStatusJson = JSON.parse(accStatus.body); } catch (e) { /* handled below */ }
@@ -412,6 +416,7 @@ try {
   const pairPage = await get(`/pair/${pairJson.code}`);
   check('pairing page serves with the code baked in', pairPage.status === 200 && pairPage.body.includes(pairJson.code) && pairPage.body.includes('Phone Companion') && pairPage.body.includes('/assets/scrinus-app-icon.png') && !pairPage.body.includes('F5C451'), `got ${pairPage.status}`);
   check('pairing page offers sending any file (not just camera media)', pairPage.body.includes('filesInput') && pairPage.body.includes('Choose Files to Send') && pairPage.body.includes('Send files to SCRINUS'), `got ${pairPage.status}`);
+  check('pairing page carries the neon form treatment', pairPage.body.includes('glow-form-system'));
 
   const claim = await post('/api/v1/pairing/claim', JSON.stringify({ code: pairJson.code, phone_name: 'Smoke Phone' }));
   let claimJson = {};
@@ -467,6 +472,7 @@ try {
 
   const mtPage = await get(`/meeting/${mt.code}`);
   check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS Meeting') && mtPage.body.includes('/assets/scrinus-app-icon.png') && !mtPage.body.includes('F5C451'), `got ${mtPage.status}`);
+  check('meeting page carries the neon form treatment', mtPage.body.includes('glow-form-system'));
 
   const mtJoinUnknown = await post('/api/v1/meetings/join', JSON.stringify({ code: 'ZZZZZZ', peer_name: 'Nobody' }));
   check('joining an unknown meeting is a 404', mtJoinUnknown.status === 404, `got ${mtJoinUnknown.status}`);

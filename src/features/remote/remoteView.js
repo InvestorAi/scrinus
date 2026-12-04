@@ -233,11 +233,19 @@ export class RemoteView {
       this.refreshStatus(container);
     });
 
-    // Cut Live
+    // Cut Live — sends the staged preview to the live screen via the
+    // store's goLive(). (The old call named a sendPreviewToLive method
+    // that never existed, and its success toast fired even when nothing
+    // was staged; both fixed 2026-12-04 — goLive emits the real success
+    // toast itself, and an empty preview now says so honestly.)
     container.querySelector('#remote-btn-cut')?.addEventListener('click', () => {
-      liveStore.sendPreviewToLive();
+      const preview = liveStore.currentPreview;
+      if (!preview || preview.type === 'standby') {
+        eventBus.emit('toast:notify', { type: 'info', title: 'Nothing Staged', message: 'Stage something in preview first — CUT sends the preview to the live screen.' });
+        return;
+      }
+      liveStore.goLive();
       this.refreshStatus(container);
-      eventBus.emit('toast:notify', { type: 'success', title: 'Cut Live', message: 'Sent staged preview to live display.' });
     });
 
     // Prev / Next

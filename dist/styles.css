@@ -13066,3 +13066,313 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    bottom) and the Present page (normal flow, breathing room above). */
 .studio-broadcast-dock { flex: 0 0 auto; }
 .present-broadcast-dock { margin-top: 14px; }
+/* ============================================================================
+   NEON FORM SYSTEM (owner directive, 2026-12-04)
+   One form design language for the whole software, riding on the logo's
+   blue -> sky -> violet gradient family. The account gate is the reference
+   surface; every form family in the console inherits the same chrome:
+   dark-glass fields, neon focus ring (sky edge + violet halo + soft glow),
+   gradient primary buttons with a glow, glass secondary buttons, neon
+   toggles and accents. Presentation OUTPUT rendering is untouched — this
+   section styles operator controls only.
+   ============================================================================ */
+:root {
+  --neon-blue: #2563eb;
+  --neon-sky: #38bdf8;
+  --neon-violet: #7c3aed;
+  --neon-gradient: linear-gradient(120deg, #2563eb 0%, #38bdf8 58%, #7c3aed 135%);
+  --neon-field-bg: rgba(11, 17, 29, 0.78);
+  --neon-field-border: rgba(148, 163, 184, 0.32);
+  --neon-field-border-hover: rgba(56, 189, 248, 0.5);
+  --neon-ring: 0 0 0 1px rgba(56, 189, 248, 0.75), 0 0 0 4px rgba(124, 58, 237, 0.22), 0 0 18px rgba(56, 130, 246, 0.35);
+  --neon-btn-shadow: 0 8px 26px -8px rgba(56, 130, 246, 0.75), 0 0 18px -2px rgba(124, 58, 237, 0.45);
+  --neon-label: #93a5bb;
+}
+
+/* --- The gate bug fix: a [hidden] form must actually hide. The flex
+   display on .account-gate-form outranked the UA [hidden] rule, so the
+   inactive sign-in/create form stayed visible under the active one and
+   the tabs appeared to do nothing. --- */
+.account-gate-form[hidden] { display: none !important; }
+
+/* ---------- Shared field chrome ---------- */
+.account-gate-form input,
+#onboarding-church-form input,
+#onboarding-church-form select,
+.settings-form-grid input,
+.settings-form-grid select,
+.settings-form-grid textarea,
+.form-grid input,
+.form-grid select,
+.form-grid textarea,
+.branding-swatches input[type='text'],
+.vmodal-input,
+.vmodal-select,
+.vmodal-textarea,
+.vdest-input,
+.vmedia-input,
+.vmedia-search-input,
+.bibleshow-input,
+.bibleshow-select,
+.bibleshow-manual-textarea,
+.bshow-qj-input,
+.bshow-search-input,
+.bshow-book-search-input,
+.bshow-spinner-input,
+.output-route-select,
+.vpane-select,
+.song-create-form input,
+.song-create-form select,
+.song-create-form textarea,
+.service-moment-form input,
+.service-moment-form select,
+.service-moment-form textarea,
+.inspector-form input,
+.inspector-form select,
+.inspector-form textarea,
+.scrinus-modal-body input[type='text'],
+.scrinus-modal-body input[type='email'],
+.scrinus-modal-body input[type='password'],
+.scrinus-modal-body input[type='number'],
+.scrinus-modal-body input[type='search'],
+.scrinus-modal-body input[type='url'],
+.scrinus-modal-body select,
+.scrinus-modal-body textarea,
+#main-content-viewport input[type='text'],
+#main-content-viewport input[type='email'],
+#main-content-viewport input[type='password'],
+#main-content-viewport input[type='search'],
+#main-content-viewport input[type='url'],
+#main-content-viewport input[type='number'],
+#main-content-viewport input[type='tel'],
+#main-content-viewport input[type='date'],
+#main-content-viewport input[type='time'],
+#main-content-viewport input:not([type]),
+#main-content-viewport textarea,
+#main-content-viewport select {
+  background: var(--neon-field-bg);
+  border: 1px solid var(--neon-field-border);
+  border-radius: 10px;
+  color: #f2f6fc;
+  color-scheme: dark;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.account-gate-form input::placeholder,
+#onboarding-church-form input::placeholder,
+.settings-form-grid input::placeholder,
+.form-grid input::placeholder,
+#main-content-viewport input::placeholder,
+#main-content-viewport textarea::placeholder,
+.scrinus-modal-body input::placeholder,
+.scrinus-modal-body textarea::placeholder {
+  color: rgba(174, 184, 198, 0.5);
+}
+.account-gate-form input:hover,
+#onboarding-church-form input:hover,
+#onboarding-church-form select:hover,
+.settings-form-grid input:hover,
+.settings-form-grid select:hover,
+.settings-form-grid textarea:hover,
+.form-grid input:hover,
+.form-grid select:hover,
+.form-grid textarea:hover,
+.vmodal-input:hover,
+.vmodal-select:hover,
+.vmodal-textarea:hover,
+#main-content-viewport input[type='text']:hover,
+#main-content-viewport input[type='email']:hover,
+#main-content-viewport input[type='password']:hover,
+#main-content-viewport input[type='search']:hover,
+#main-content-viewport input[type='number']:hover,
+#main-content-viewport textarea:hover,
+#main-content-viewport select:hover {
+  border-color: var(--neon-field-border-hover);
+}
+.account-gate-form input:focus,
+#onboarding-church-form input:focus,
+#onboarding-church-form select:focus,
+.settings-form-grid input:focus,
+.settings-form-grid select:focus,
+.settings-form-grid textarea:focus,
+.form-grid input:focus,
+.form-grid select:focus,
+.form-grid textarea:focus,
+.branding-swatches input[type='text']:focus,
+.vmodal-input:focus,
+.vmodal-select:focus,
+.vmodal-textarea:focus,
+.vdest-input:focus,
+.vmedia-input:focus,
+.vmedia-search-input:focus,
+.bibleshow-input:focus,
+.bibleshow-select:focus,
+.bibleshow-manual-textarea:focus,
+.bshow-qj-input:focus,
+.bshow-search-input:focus,
+.bshow-book-search-input:focus,
+.bshow-spinner-input:focus,
+.output-route-select:focus,
+.vpane-select:focus,
+.song-create-form input:focus,
+.song-create-form select:focus,
+.song-create-form textarea:focus,
+.service-moment-form input:focus,
+.service-moment-form select:focus,
+.service-moment-form textarea:focus,
+.inspector-form input:focus,
+.inspector-form select:focus,
+.inspector-form textarea:focus,
+.scrinus-modal-body input:focus,
+.scrinus-modal-body select:focus,
+.scrinus-modal-body textarea:focus,
+#main-content-viewport input[type='text']:focus,
+#main-content-viewport input[type='email']:focus,
+#main-content-viewport input[type='password']:focus,
+#main-content-viewport input[type='search']:focus,
+#main-content-viewport input[type='url']:focus,
+#main-content-viewport input[type='number']:focus,
+#main-content-viewport input[type='tel']:focus,
+#main-content-viewport input[type='date']:focus,
+#main-content-viewport input[type='time']:focus,
+#main-content-viewport input:not([type]):focus,
+#main-content-viewport textarea:focus,
+#main-content-viewport select:focus {
+  border-color: rgba(56, 189, 248, 0.85);
+  box-shadow: var(--neon-ring);
+  outline: none;
+}
+/* Selects get a neon chevron so the closed control reads as designed. */
+.settings-form-grid select,
+.form-grid select,
+#onboarding-church-form select,
+.vmodal-select,
+.bibleshow-select,
+.output-route-select,
+.vpane-select,
+#main-content-viewport select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2338bdf8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 32px;
+}
+/* Checkboxes, radios and ranges take the neon accent colour. */
+#main-content-viewport input[type='checkbox'],
+#main-content-viewport input[type='radio'],
+#main-content-viewport input[type='range'],
+.scrinus-modal-body input[type='checkbox'],
+.scrinus-modal-body input[type='radio'] {
+  accent-color: #2f7df6;
+}
+/* Brighter form labels across the console form families. */
+.account-gate-form label,
+#onboarding-church-form label,
+.settings-form-grid label,
+.form-grid label {
+  color: var(--neon-label);
+}
+
+/* ---------- Buttons ---------- */
+.primary-button {
+  background: var(--neon-gradient);
+  color: #ffffff;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: var(--neon-btn-shadow);
+}
+.primary-button:hover {
+  background: var(--neon-gradient);
+  filter: brightness(1.12);
+  box-shadow: 0 10px 30px -8px rgba(56, 130, 246, 0.9), 0 0 24px -2px rgba(124, 58, 237, 0.6);
+}
+.primary-button:disabled { opacity: 0.55; filter: none; box-shadow: none; cursor: wait; }
+.secondary-button {
+  background: rgba(148, 163, 184, 0.08);
+  color: var(--ink);
+  border: 1px solid var(--neon-field-border);
+}
+.secondary-button:hover {
+  background: rgba(56, 189, 248, 0.1);
+  border-color: var(--neon-field-border-hover);
+}
+.outline-button { border: 1px solid var(--neon-field-border); color: var(--ink); background: transparent; }
+.outline-button:hover { border-color: var(--neon-field-border-hover); box-shadow: 0 0 14px rgba(56, 130, 246, 0.25); }
+.ghost-button:hover { color: var(--neon-sky); background: rgba(56, 189, 248, 0.08); }
+.remote-btn { transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
+.remote-btn:hover { border-color: var(--neon-field-border-hover); box-shadow: 0 0 14px rgba(56, 130, 246, 0.22); }
+/* Keyboard focus is visible everywhere in the console. */
+.scrinus-desktop-root button:focus-visible,
+.scrinus-desktop-root a:focus-visible,
+.account-gate button:focus-visible,
+#onboarding-church-form button:focus-visible {
+  outline: 2px solid rgba(56, 189, 248, 0.75);
+  outline-offset: 2px;
+}
+/* Toggle switches: neon gradient when on. */
+.toggle-switch.on {
+  background: linear-gradient(90deg, #2563eb, #7c3aed);
+  box-shadow: 0 0 12px rgba(56, 130, 246, 0.5), inset 0 0 0 1px rgba(56, 189, 248, 0.4);
+}
+/* Command palette + Copilot + header search inputs join the system. */
+.scrinus-palette-input-wrap { border-color: rgba(56, 189, 248, 0.4); box-shadow: var(--neon-ring); }
+.copilot-input-bar:focus-within,
+.header-center-search-pill:focus-within,
+.brain-search-row:focus-within,
+.chatgpt-prompt-box:focus-within {
+  border-color: rgba(56, 189, 248, 0.7);
+  box-shadow: var(--neon-ring);
+}
+/* Role choice cards (onboarding): neon selected state. */
+.role-choice-card { background: rgba(11, 17, 29, 0.6); border-color: var(--neon-field-border); color: var(--ink); }
+.role-choice-card small { color: var(--muted-light); }
+.role-choice-card:hover,
+.role-choice-card.active-role {
+  background: rgba(56, 130, 246, 0.12);
+  border-color: rgba(56, 189, 248, 0.65);
+  box-shadow: 0 0 16px rgba(56, 130, 246, 0.3);
+}
+
+/* ---------- Account gate: the reference neon surface ---------- */
+.account-gate .onboarding-form {
+  position: relative;
+  background:
+    radial-gradient(640px 420px at 85% -5%, rgba(124, 58, 237, 0.12), transparent 60%),
+    radial-gradient(720px 520px at -10% 105%, rgba(37, 99, 235, 0.12), transparent 60%),
+    var(--paper);
+}
+.account-gate .onboarding-aside {
+  box-shadow: 1px 0 0 rgba(56, 189, 248, 0.22), 32px 0 70px -32px rgba(56, 130, 246, 0.55);
+}
+.account-gate .form-body {
+  max-width: 584px;
+  border: 1px solid rgba(100, 160, 225, 0.2);
+  border-radius: 20px;
+  padding: 30px 32px;
+  background: rgba(15, 20, 31, 0.66);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), 0 0 46px -12px rgba(56, 130, 246, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.account-gate-tab {
+  background: rgba(148, 163, 184, 0.06);
+  border-color: var(--neon-field-border);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
+}
+.account-gate-tab:hover { border-color: var(--neon-field-border-hover); color: var(--ink); }
+.account-gate-tab.active {
+  background: var(--neon-gradient);
+  box-shadow: var(--neon-btn-shadow);
+}
+.account-gate-status {
+  background: rgba(56, 130, 246, 0.07);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+.account-gate-status.is-ok { box-shadow: 0 0 16px -4px rgba(52, 211, 153, 0.55); }
+.account-gate-status.is-warn { box-shadow: 0 0 16px -4px rgba(245, 196, 81, 0.5); }
+.account-gate-form input { padding: 12px 14px; font-size: 14px; border-radius: 10px; }
+.account-gate-device-btn { color: var(--neon-sky); }
+.account-gate-device-btn:hover { text-shadow: 0 0 12px rgba(56, 189, 248, 0.8); }
+@media (max-width: 640px) {
+  .account-gate .form-body { padding: 22px 18px; border-radius: 16px; }
+}

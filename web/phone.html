@@ -30,6 +30,13 @@
   .live-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--err); margin-right:6px; animation:pulse 1.1s infinite; }
   @keyframes pulse { 50% { opacity:.35; } }
   ul.log { list-style:none; font-size:13px; color:var(--muted); line-height:1.7; }
+  /* glow-form-system (2026-12-04) — same design language as the console. */
+  input[type="text"] { transition:border-color .15s ease, box-shadow .15s ease; }
+  input[type="text"]:focus { outline:none; border-color:#38bdf8; box-shadow:0 0 0 1px rgba(56,189,248,.7), 0 0 0 4px rgba(139,92,246,.22), 0 0 18px rgba(99,102,241,.4); }
+  .btn-primary { box-shadow:0 8px 26px -8px rgba(139,92,246,.85), 0 0 18px -2px rgba(99,102,241,.5); }
+  .btn-primary:hover { filter:brightness(1.1); }
+  .btn-ghost:hover { border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(99,102,241,.3); }
+  button:focus-visible, input:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
 </style>
 </head>
 <body>

@@ -2467,18 +2467,19 @@ export class StudioView {
       this.openModal('output_settings', root);
     });
 
-    // Instant Blackout
+    // Instant Blackout (the store owns this state — toggle it there and
+    // mirror the result locally; there is no setBlackout setter.)
     root.querySelector('#btn-live-blackout')?.addEventListener('click', () => {
-      this.isBlackout = !this.isBlackout;
-      liveStore.setBlackout(this.isBlackout);
+      liveStore.toggleBlackout();
+      this.isBlackout = liveStore.isBlackout;
       this.updateMonitors(root);
       toastManager.show(this.isBlackout ? '■ Master Blackout Engaged' : 'Master Blackout Released');
     });
 
-    // Clear Overlays
+    // Clear Overlays (same store-toggle pattern as Blackout.)
     root.querySelector('#btn-live-clear')?.addEventListener('click', () => {
-      this.isClear = !this.isClear;
-      liveStore.setClear(this.isClear);
+      liveStore.toggleClear();
+      this.isClear = liveStore.isClear;
       this.updateMonitors(root);
       toastManager.show(this.isClear ? '⎚ Overlays Cleared from Program' : 'Overlays Restored to Program');
     });
@@ -3014,13 +3015,13 @@ export class StudioView {
         e.preventDefault();
         this.executeTransition('fade', root);
       } else if (e.key === 'b' || e.key === 'B') {
-        this.isBlackout = !this.isBlackout;
-        liveStore.setBlackout(this.isBlackout);
+        liveStore.toggleBlackout();
+        this.isBlackout = liveStore.isBlackout;
         this.updateMonitors(root);
         toastManager.show(this.isBlackout ? '■ Master Blackout Active' : 'Master Blackout Released');
       } else if (e.key === 'c' || e.key === 'C') {
-        this.isClear = !this.isClear;
-        liveStore.setClear(this.isClear);
+        liveStore.toggleClear();
+        this.isClear = liveStore.isClear;
         this.updateMonitors(root);
         toastManager.show(this.isClear ? '⎚ Overlays Cleared' : 'Overlays Restored');
       } else if (['1', '2', '3', '4'].includes(e.key)) {
@@ -3382,8 +3383,11 @@ export class StudioView {
     const contentArea = root.querySelector('.vmodal-content-area');
     if (contentArea) {
       contentArea.innerHTML = this.renderDrawerTabContent();
+      // Inner controls are (re)wired here; the drawer shell's own controls
+      // (nav tabs, close) are wired once by attachModalEvents and survive
+      // content swaps. (A phantom attachDrawerEvents call used to crash
+      // every drawer open — removed 2026-12-04.)
       this.attachDrawerInnerEvents(root);
-      this.attachDrawerEvents(root);
     }
   }
 

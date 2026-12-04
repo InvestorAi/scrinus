@@ -20,6 +20,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { toastManager } from '../../components/toast.js';
 import { Modal } from '../../components/modal.js';
 import { ScriptureEngine, BIBLE_BOOKS } from './scriptureEngine.js';
+import { IntakeFiler } from '../remote/intakeFiler.js';
 import { esc, escHighlight } from '../../core/html.js';
 
 export class BibleView {
@@ -826,7 +827,10 @@ export class BibleView {
     root.querySelector('#bshow-btn-show-tally')?.addEventListener('click', () => triggerLive());
 
     root.querySelector('#bshow-btn-studio-overlay')?.addEventListener('click', () => {
-      liveStore.setOverlay(1, {
+      // The live store's overlay API is setLowerThird(overlay) — the old
+      // setOverlay(1, ...) call named a method that never existed, so this
+      // button threw on every click (fixed 2026-12-04).
+      liveStore.setLowerThird({
         type: 'lowerThird',
         title: this.activeReference,
         subtitle: this.activeVerseText
@@ -834,8 +838,17 @@ export class BibleView {
       toastManager.show(`BibleShow [OVERLAY]: Staged ${this.activeReference} as Lower Third`);
     });
 
-    root.querySelector('#bshow-btn-mon-save')?.addEventListener('click', () => {
-      toastManager.show(`Saved snapshot of ${this.activeReference}`);
+    root.querySelector('#bshow-btn-mon-save')?.addEventListener('click', async () => {
+      // "Save as..." files the current verse onto the service timeline (the
+      // same SERVICE_ITEMS record the planner and intake filing create), so
+      // the saved verse is really there in the Service view afterwards.
+      // It used to only show a "Saved snapshot" toast and save nothing.
+      try {
+        await IntakeFiler.fileAsAnnouncement({ title: this.activeReference, text: this.activeVerseText });
+        toastManager.show(`Saved ${this.activeReference} to the Service plan`);
+      } catch (err) {
+        toastManager.show(`Could not save ${this.activeReference}: ${err?.message || 'storage unavailable'}`);
+      }
     });
 
     root.querySelector('#bshow-zoom-slider')?.addEventListener('input', (e) => {

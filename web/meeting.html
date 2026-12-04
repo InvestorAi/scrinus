@@ -89,6 +89,15 @@
   .swatches button { width:34px; height:34px; border-radius:50%; padding:0; border:2px solid transparent; }
   .swatches button.sel { border-color:#fff; }
   @media (max-width:560px) { .grid { grid-template-columns:1fr 1fr; } .tile { aspect-ratio:3/4; } #stageArea .tile { aspect-ratio:16/10; } body.speaker .grid .tile { flex-basis:150px; } }
+  /* glow-form-system (2026-12-04) — same design language as the console:
+     dark-glass fields, neon focus ring (sky edge + violet halo), glowing
+     primary buttons, visible keyboard focus. */
+  input[type="text"], textarea { transition:border-color .15s ease, box-shadow .15s ease; }
+  input[type="text"]:focus, textarea:focus { outline:none; border-color:#38bdf8; box-shadow:0 0 0 1px rgba(56,189,248,.7), 0 0 0 4px rgba(139,92,246,.22), 0 0 18px rgba(99,102,241,.4); }
+  .btn-primary { box-shadow:0 8px 26px -8px rgba(139,92,246,.85), 0 0 18px -2px rgba(99,102,241,.5); }
+  .btn-primary:hover { filter:brightness(1.1); }
+  .btn-ghost:hover { border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(99,102,241,.3); }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
 </style>
 </head>
 <body>

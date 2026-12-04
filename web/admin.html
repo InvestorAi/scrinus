@@ -46,6 +46,14 @@
   td .row-actions button{padding:6px 11px;font-size:12px}
   .hidden{display:none!important}
   .who{color:var(--muted);font-size:13px}
+  /* glow-form-system (2026-12-04) — same design language as the console. */
+  input{transition:border-color .15s ease, box-shadow .15s ease}
+  input:focus{outline:none;border-color:#38bdf8;box-shadow:0 0 0 1px rgba(56,189,248,.7),0 0 0 4px rgba(139,92,246,.22),0 0 18px rgba(99,102,241,.4)}
+  button.primary{box-shadow:0 8px 26px -8px rgba(139,92,246,.85),0 0 18px -2px rgba(99,102,241,.5)}
+  button.primary:hover{filter:brightness(1.1)}
+  button:hover{border-color:rgba(56,189,248,.55)}
+  button:focus-visible,input:focus-visible{outline:2px solid rgba(56,189,248,.75);outline-offset:2px}
+  .card{box-shadow:0 0 46px -18px rgba(99,102,241,.45)}
 </style>
 </head>
 <body>

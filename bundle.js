@@ -6367,6 +6367,78 @@ var ScriptureEngine = class {
   }
 };
 
+// src/features/remote/intakeFiler.js
+init_db();
+init_schema();
+function suggestIntakeTitle(text, fallback = "Untitled") {
+  const first = String(text || "").split("\n").map((line) => line.trim()).find((line) => line.length > 0);
+  if (!first) return fallback;
+  return first.length > 80 ? `${first.slice(0, 77)}\u2026` : first;
+}
+function splitIntakeSections(text) {
+  const blocks = String(text || "").split(/\n\s*\n/).map((block) => block.trim()).filter((block) => block.length > 0);
+  const usable = blocks.length > 0 ? blocks : [String(text || "").trim()].filter(Boolean);
+  return usable.map((lyrics, idx) => ({
+    id: `sec_${Date.now()}_${idx + 1}`,
+    name: idx === 0 ? "Verse 1" : `Verse ${idx + 1}`,
+    type: "verse",
+    lyrics
+  }));
+}
+function cleanTitle(title, text, fallback) {
+  const t = String(title || "").trim();
+  return t || suggestIntakeTitle(text, fallback);
+}
+var IntakeFiler = class {
+  /** File the text as a new, sectioned song in the Songs library. */
+  static async fileAsSong({ title, text }) {
+    const finalTitle = cleanTitle(title, text, "Untitled Song");
+    const song = {
+      id: "song_" + Date.now(),
+      title: finalTitle,
+      artist: "Church Worship Team",
+      key: "C",
+      tempo: "70 BPM",
+      tags: ["Worship"],
+      sections: splitIntakeSections(text)
+    };
+    await db.set(TABLE_NAMES.SONGS, song);
+    return song;
+  }
+  /** File the text as a lyrics entry (one whole Lyrics block) in the library. */
+  static async fileAsLyrics({ title, text }) {
+    const finalTitle = cleanTitle(title, text, "Untitled Lyrics");
+    const entry = {
+      id: "song_" + Date.now(),
+      title: finalTitle,
+      artist: "Church Worship Team",
+      key: "C",
+      tempo: "70 BPM",
+      tags: ["Lyrics"],
+      sections: [{ id: `sec_${Date.now()}_1`, name: "Lyrics", type: "verse", lyrics: String(text || "").trim() }]
+    };
+    await db.set(TABLE_NAMES.SONGS, entry);
+    return entry;
+  }
+  /** File the text as an announcement moment on the service timeline. */
+  static async fileAsAnnouncement({ title, text }) {
+    const finalTitle = cleanTitle(title, text, "Announcement");
+    const now = /* @__PURE__ */ new Date();
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const item = {
+      id: "item_" + Date.now(),
+      title: finalTitle,
+      time,
+      type: "Service moment",
+      duration: "5m",
+      notes: String(text || "").trim(),
+      status: "Ready"
+    };
+    await db.set(TABLE_NAMES.SERVICE_ITEMS, item);
+    return item;
+  }
+};
+
 // src/features/bible/bibleView.js
 var BibleView = class {
   static activeVersion = "NIV";
@@ -7108,15 +7180,20 @@ var BibleView = class {
     });
     root.querySelector("#bshow-btn-show-tally")?.addEventListener("click", () => triggerLive());
     root.querySelector("#bshow-btn-studio-overlay")?.addEventListener("click", () => {
-      liveStore2.setOverlay(1, {
+      liveStore2.setLowerThird({
         type: "lowerThird",
         title: this.activeReference,
         subtitle: this.activeVerseText
       });
       toastManager.show(`BibleShow [OVERLAY]: Staged ${this.activeReference} as Lower Third`);
     });
-    root.querySelector("#bshow-btn-mon-save")?.addEventListener("click", () => {
-      toastManager.show(`Saved snapshot of ${this.activeReference}`);
+    root.querySelector("#bshow-btn-mon-save")?.addEventListener("click", async () => {
+      try {
+        await IntakeFiler.fileAsAnnouncement({ title: this.activeReference, text: this.activeVerseText });
+        toastManager.show(`Saved ${this.activeReference} to the Service plan`);
+      } catch (err) {
+        toastManager.show(`Could not save ${this.activeReference}: ${err?.message || "storage unavailable"}`);
+      }
     });
     root.querySelector("#bshow-zoom-slider")?.addEventListener("input", (e) => {
       const zoom = Number(e.target.value) / 100;
@@ -14278,78 +14355,6 @@ init_db();
 init_schema();
 init_controlKey();
 
-// src/features/remote/intakeFiler.js
-init_db();
-init_schema();
-function suggestIntakeTitle(text, fallback = "Untitled") {
-  const first = String(text || "").split("\n").map((line) => line.trim()).find((line) => line.length > 0);
-  if (!first) return fallback;
-  return first.length > 80 ? `${first.slice(0, 77)}\u2026` : first;
-}
-function splitIntakeSections(text) {
-  const blocks = String(text || "").split(/\n\s*\n/).map((block) => block.trim()).filter((block) => block.length > 0);
-  const usable = blocks.length > 0 ? blocks : [String(text || "").trim()].filter(Boolean);
-  return usable.map((lyrics, idx) => ({
-    id: `sec_${Date.now()}_${idx + 1}`,
-    name: idx === 0 ? "Verse 1" : `Verse ${idx + 1}`,
-    type: "verse",
-    lyrics
-  }));
-}
-function cleanTitle(title, text, fallback) {
-  const t = String(title || "").trim();
-  return t || suggestIntakeTitle(text, fallback);
-}
-var IntakeFiler = class {
-  /** File the text as a new, sectioned song in the Songs library. */
-  static async fileAsSong({ title, text }) {
-    const finalTitle = cleanTitle(title, text, "Untitled Song");
-    const song = {
-      id: "song_" + Date.now(),
-      title: finalTitle,
-      artist: "Church Worship Team",
-      key: "C",
-      tempo: "70 BPM",
-      tags: ["Worship"],
-      sections: splitIntakeSections(text)
-    };
-    await db.set(TABLE_NAMES.SONGS, song);
-    return song;
-  }
-  /** File the text as a lyrics entry (one whole Lyrics block) in the library. */
-  static async fileAsLyrics({ title, text }) {
-    const finalTitle = cleanTitle(title, text, "Untitled Lyrics");
-    const entry = {
-      id: "song_" + Date.now(),
-      title: finalTitle,
-      artist: "Church Worship Team",
-      key: "C",
-      tempo: "70 BPM",
-      tags: ["Lyrics"],
-      sections: [{ id: `sec_${Date.now()}_1`, name: "Lyrics", type: "verse", lyrics: String(text || "").trim() }]
-    };
-    await db.set(TABLE_NAMES.SONGS, entry);
-    return entry;
-  }
-  /** File the text as an announcement moment on the service timeline. */
-  static async fileAsAnnouncement({ title, text }) {
-    const finalTitle = cleanTitle(title, text, "Announcement");
-    const now = /* @__PURE__ */ new Date();
-    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const item = {
-      id: "item_" + Date.now(),
-      title: finalTitle,
-      time,
-      type: "Service moment",
-      duration: "5m",
-      notes: String(text || "").trim(),
-      status: "Ready"
-    };
-    await db.set(TABLE_NAMES.SERVICE_ITEMS, item);
-    return item;
-  }
-};
-
 // src/features/remote/intakeStore.js
 var KEY_PREFIX = "scrinus.intake.";
 var LEGACY_KEY_PREFIX = "keryx.intake.";
@@ -14601,9 +14606,13 @@ var RemoteView = class {
       this.refreshStatus(container);
     });
     container.querySelector("#remote-btn-cut")?.addEventListener("click", () => {
-      liveStore2.sendPreviewToLive();
+      const preview = liveStore2.currentPreview;
+      if (!preview || preview.type === "standby") {
+        eventBus.emit("toast:notify", { type: "info", title: "Nothing Staged", message: "Stage something in preview first \u2014 CUT sends the preview to the live screen." });
+        return;
+      }
+      liveStore2.goLive();
       this.refreshStatus(container);
-      eventBus.emit("toast:notify", { type: "success", title: "Cut Live", message: "Sent staged preview to live display." });
     });
     container.querySelector("#remote-btn-prev")?.addEventListener("click", () => {
       eventBus.emit("slide:prev");
@@ -17573,14 +17582,14 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.openModal("output_settings", root);
     });
     root.querySelector("#btn-live-blackout")?.addEventListener("click", () => {
-      this.isBlackout = !this.isBlackout;
-      liveStore2.setBlackout(this.isBlackout);
+      liveStore2.toggleBlackout();
+      this.isBlackout = liveStore2.isBlackout;
       this.updateMonitors(root);
       toastManager.show(this.isBlackout ? "\u25A0 Master Blackout Engaged" : "Master Blackout Released");
     });
     root.querySelector("#btn-live-clear")?.addEventListener("click", () => {
-      this.isClear = !this.isClear;
-      liveStore2.setClear(this.isClear);
+      liveStore2.toggleClear();
+      this.isClear = liveStore2.isClear;
       this.updateMonitors(root);
       toastManager.show(this.isClear ? "\u239A Overlays Cleared from Program" : "Overlays Restored to Program");
     });
@@ -18008,13 +18017,13 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         e.preventDefault();
         this.executeTransition("fade", root);
       } else if (e.key === "b" || e.key === "B") {
-        this.isBlackout = !this.isBlackout;
-        liveStore2.setBlackout(this.isBlackout);
+        liveStore2.toggleBlackout();
+        this.isBlackout = liveStore2.isBlackout;
         this.updateMonitors(root);
         toastManager.show(this.isBlackout ? "\u25A0 Master Blackout Active" : "Master Blackout Released");
       } else if (e.key === "c" || e.key === "C") {
-        this.isClear = !this.isClear;
-        liveStore2.setClear(this.isClear);
+        liveStore2.toggleClear();
+        this.isClear = liveStore2.isClear;
         this.updateMonitors(root);
         toastManager.show(this.isClear ? "\u239A Overlays Cleared" : "Overlays Restored");
       } else if (["1", "2", "3", "4"].includes(e.key)) {
@@ -18321,7 +18330,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     if (contentArea) {
       contentArea.innerHTML = this.renderDrawerTabContent();
       this.attachDrawerInnerEvents(root);
-      this.attachDrawerEvents(root);
     }
   }
   /**
