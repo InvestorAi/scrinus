@@ -1,0 +1,194 @@
+/**
+ * SCRINUS Account Gate — the account-first front door of the hosted app.
+ *
+ * Shown by the router whenever there is no account session and the device
+ * has not chosen device-only mode. Two honest paths in:
+ *   1. Sign in / create a free church account (hosted; library syncs to
+ *      the church's other computers).
+ *   2. "Continue on this device only" — the long-standing local mode,
+ *      clearly labelled: everything stays on this computer, nothing syncs.
+ *
+ * Password honesty: there is NO email password-reset flow (SCRINUS email
+ * sending is not wired yet), and this screen says so — a locked-out team
+ * member asks their church admin, who resets it from the team panel; a
+ * locked-out church owner contacts the platform owner.
+ */
+
+import { AccountsClient } from './accountsClient.js';
+import { AccountSync } from './syncEngine.js';
+import { eventBus } from '../../core/eventBus.js';
+
+export class AccountGateView {
+  static render() {
+    return `
+      <div class="onboarding-container account-gate">
+        <aside class="onboarding-aside">
+          <div class="brand-lockup light">
+            <img class="brand-mark" src="/assets/scrinus-mark-transparent.png" width="42" height="42" alt="SCRINUS logo" />
+            <div>
+              <strong>SCRINUS</strong>
+              <span>MINISTRY OS</span>
+            </div>
+          </div>
+
+          <div class="onboarding-message">
+            <span class="eyebrow">ONE CHURCH · EVERY SCREEN</span>
+            <h1>Your church,<br /><em>on every computer</em><br />your team touches.</h1>
+            <p>Sign in with your church account and your songs, services and settings are simply there — on the media desk, the pastor's laptop, and the backup machine. Mid-service, everything still runs fully offline.</p>
+          </div>
+
+          <div class="quote">
+            “AI assists. Humans control. The presentation never fails.”
+            <span>SCRINUS Operating Principle</span>
+          </div>
+        </aside>
+
+        <main class="onboarding-form">
+          <div class="form-body">
+            <div class="account-gate-tabs" role="tablist">
+              <button type="button" class="account-gate-tab active" id="gate-tab-signin">Sign in</button>
+              <button type="button" class="account-gate-tab" id="gate-tab-signup">Create free account</button>
+            </div>
+
+            <p class="account-gate-status" id="gate-status">Checking the accounts server…</p>
+
+            <form id="gate-signin-form" class="account-gate-form">
+              <span class="eyebrow">WELCOME BACK</span>
+              <h2>Sign in to your church</h2>
+              <label>Email
+                <input name="email" type="email" required autocomplete="username" placeholder="you@yourchurch.org" />
+              </label>
+              <label>Password
+                <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" />
+              </label>
+              <p class="account-gate-error" id="gate-signin-error"></p>
+              <button class="primary-button" type="submit">Sign in <span>→</span></button>
+              <p class="account-gate-note">Forgot your password? There is no email reset yet — ask your church admin to reset it from the team panel, or, if you are the church owner, contact the SCRINUS platform owner.</p>
+            </form>
+
+            <form id="gate-signup-form" class="account-gate-form" hidden>
+              <span class="eyebrow">FREE TO START</span>
+              <h2>Create your church account</h2>
+              <label>Church name
+                <input name="churchName" required placeholder="e.g. Grace Community Church" />
+              </label>
+              <label>Your name
+                <input name="name" required autocomplete="name" placeholder="Your full name" />
+              </label>
+              <label>Your email
+                <input name="email" type="email" required autocomplete="email" placeholder="you@yourchurch.org" />
+              </label>
+              <label>Password (8+ characters)
+                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a password" />
+              </label>
+              <p class="account-gate-error" id="gate-signup-error"></p>
+              <button class="primary-button" type="submit">Create free account <span>→</span></button>
+              <p class="account-gate-note">You become the owner of this church account and can invite your media team afterwards from Super Admin → Account &amp; Team. Premium is switched on by the platform owner — no payment is taken here.</p>
+            </form>
+
+            <div class="account-gate-device">
+              <button type="button" class="account-gate-device-btn" id="gate-device-btn">Continue on this device only →</button>
+              <p class="account-gate-note">Device-only mode: SCRINUS works fully on this computer, but nothing syncs and there is no team sign-in. You can switch to an account later.</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    `;
+  }
+
+  static attachEvents(container) {
+    const signinForm = container.querySelector('#gate-signin-form');
+    const signupForm = container.querySelector('#gate-signup-form');
+    const tabSignin = container.querySelector('#gate-tab-signin');
+    const tabSignup = container.querySelector('#gate-tab-signup');
+    const status = container.querySelector('#gate-status');
+
+    const showTab = (which) => {
+      const signin = which === 'signin';
+      signinForm.hidden = !signin;
+      signupForm.hidden = signin;
+      tabSignin.classList.toggle('active', signin);
+      tabSignup.classList.toggle('active', !signin);
+    };
+    tabSignin?.addEventListener('click', () => showTab('signin'));
+    tabSignup?.addEventListener('click', () => showTab('signup'));
+
+    // Honest server probe: if hosted accounts are not configured on the
+    // resolved server, say so and point at device mode instead of letting
+    // the forms fail mysteriously.
+    AccountsClient.status().then((s) => {
+      if (!status) return;
+      if (s.configured) {
+        status.textContent = 'Accounts server connected. Your library will sync to this church account.';
+        status.classList.add('is-ok');
+      } else {
+        status.textContent = 'Hosted accounts are not switched on for SCRINUS yet — sign-in is unavailable right now. You can still run everything on this device below.';
+        status.classList.add('is-warn');
+      }
+    });
+
+    const finishSignIn = async () => {
+      AccountSync.applyIdentity();
+      await AccountSync.start();
+      eventBus.emit('toast:notify', {
+        type: 'success',
+        title: 'Signed in',
+        message: 'Your church workspace is ready. Your library is syncing in the background.'
+      });
+      eventBus.emit('view:refresh');
+    };
+
+    const wire = (form, errorEl, action) => {
+      form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorEl.textContent = '';
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          await action(new FormData(form));
+          await finishSignIn();
+        } catch (err) {
+          errorEl.textContent = friendlyError(err);
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    };
+
+    wire(signinForm, container.querySelector('#gate-signin-error'), async (fd) => {
+      await AccountsClient.login({ email: fd.get('email'), password: fd.get('password') });
+    });
+    wire(signupForm, container.querySelector('#gate-signup-error'), async (fd) => {
+      await AccountsClient.signup({
+        churchName: fd.get('churchName'),
+        name: fd.get('name'),
+        email: fd.get('email'),
+        password: fd.get('password')
+      });
+    });
+
+    container.querySelector('#gate-device-btn')?.addEventListener('click', () => {
+      AccountsClient.setMode('device');
+      eventBus.emit('view:refresh');
+    });
+  }
+}
+
+function friendlyError(err) {
+  switch (err?.code) {
+    case 'invalid_credentials':
+      return 'That email and password do not match. Check them and try again.';
+    case 'email_already_registered':
+      return 'That email already has a SCRINUS account. Sign in instead.';
+    case 'accounts_not_configured':
+      return 'Hosted accounts are not switched on yet. Please use “Continue on this device only” below.';
+    case 'network_error':
+      return 'Could not reach the accounts server. Check your connection — or continue on this device only.';
+    case 'password_too_short':
+      return 'Please use a password of at least 8 characters.';
+    case 'too_many_attempts':
+      return 'Too many attempts in a short time. Wait a few minutes and try again.';
+    default:
+      // Assigned via textContent by the caller, so the raw message is safe.
+      return err?.message || 'Something went wrong. Please try again.';
+  }
+}

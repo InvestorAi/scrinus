@@ -33,6 +33,8 @@ import { GeminiClient } from '../ai/geminiClient.js';
 import { TranscriptionSettings } from '../ai/groqTranscriber.js';
 import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
+import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
 
@@ -72,6 +74,7 @@ export class SuperAdminView {
             <button class="settings-nav-btn sa-nav-btn" data-tab="streaming">📡 Stream Keys & NDI</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="controlapi">🔌 HTTP Control API</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="users">👥 Users & Roles</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="account">☁ Account & Team</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="data">💾 Data Management</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="diagnostics">🩺 Diagnostics</button>
           </div>
@@ -281,6 +284,13 @@ export class SuperAdminView {
               </div>
             </div>
 
+            <!-- ACCOUNT & TEAM (hosted accounts phase) -->
+            <div class="settings-pane sa-pane" id="sa-pane-account" style="display:none;">
+              <span class="eyebrow">HOSTED ACCOUNT · TEAM & SYNC</span>
+              <h3>Account &amp; Team</h3>
+              ${SuperAdminView.renderAccountPane()}
+            </div>
+
             <!-- DATA MANAGEMENT -->
             <div class="settings-pane sa-pane" id="sa-pane-data" style="display:none;">
               <span class="eyebrow">DATA · BACKUP &amp; RECOVERY</span>
@@ -353,6 +363,73 @@ export class SuperAdminView {
           </div>
         </div>
       </section>
+    `;
+  }
+
+  /**
+   * The Account & Team pane body. With an account session it shows the
+   * church account (plan/status from the platform), the signed-in user and
+   * the team manager (list is loaded live in attachEvents). In device-only
+   * mode it explains the difference and offers the sign-in route — team
+   * management is an account feature and is never faked locally.
+   */
+  static renderAccountPane() {
+    const session = AccountsClient.getSession();
+    const membership = AccountsClient.activeMembership();
+    if (!session?.user || !membership?.account) {
+      return `
+        <p>This workstation is in <strong>device-only mode</strong>: everything runs and stays on this computer, and there is no team sign-in or cloud sync.</p>
+        <p style="color:#94a3b8; font-size:12.5px;">Create a free church account (or sign in to yours) to sync this library to your church's other computers and to invite your media team with their own logins and roles.</p>
+        <button class="primary-button small" id="sa-btn-goto-signin" type="button">Sign in / Create account <span>→</span></button>
+      `;
+    }
+    const account = membership.account;
+    const canManage = membership.role === 'owner' || membership.role === 'admin';
+    return `
+      <div class="setting-toggle-row" style="margin-top: 8px;">
+        <div>
+          <strong>${esc(account.name)}</strong>
+          <small>Signed in as ${esc(session.user.name || '')} (${esc(session.user.email || '')}) · your role: ${esc(membership.role)} · accounts server: ${esc(resolveAccountsBaseUrl() || 'this server')}</small>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="sa-plan-pill ${account.plan === 'premium' ? 'premium' : 'free'}">${account.plan === 'premium' ? 'PREMIUM' : 'FREE'}</span>
+          ${account.status === 'suspended' ? '<span class="sa-plan-pill suspended">SUSPENDED</span>' : ''}
+          <button class="secondary-button small" id="sa-btn-sign-out" type="button">Sign out</button>
+        </div>
+      </div>
+      ${account.status === 'suspended'
+        ? '<p style="color:#f87171; font-size:12.5px;">This account is suspended by the platform owner: cloud sync and team changes are paused. Everything on this device keeps working.</p>'
+        : '<p style="color:#94a3b8; font-size:12.5px;">Songs, service plans, media library, custom scriptures and settings sync to this account whenever this device is online. During a service everything runs locally — sync never blocks the live output.</p>'}
+
+      <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 6px;">Team members</h4>
+      <p style="color:#94a3b8; font-size:12.5px;">Owners and admins manage the team. Operators run services; viewers can look but not change the library. A member who already has a SCRINUS account is added with their existing password.</p>
+      <div id="sa-team-list"><p style="color:#94a3b8; font-size:12.5px;">Loading the team…</p></div>
+
+      ${canManage ? `
+      <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 6px;">Add a team member</h4>
+      <form id="sa-team-add-form" class="settings-form-grid">
+        <label>Full name
+          <input name="name" required placeholder="Team member's name" />
+        </label>
+        <label>Email
+          <input name="email" type="email" required placeholder="them@yourchurch.org" />
+        </label>
+        <label>Temporary password (8+ characters)
+          <input name="password" type="text" required minlength="8" placeholder="Share this with them privately" />
+        </label>
+        <label>Role
+          <select name="role">
+            <option value="operator" selected>Operator — runs services</option>
+            <option value="admin">Admin — manages team & settings</option>
+            <option value="viewer">Viewer — read-only</option>
+          </select>
+        </label>
+        <div>
+          <button class="primary-button small" type="submit">Add member</button>
+        </div>
+      </form>
+      <p style="color:#94a3b8; font-size:12.5px;">There is no email invite yet: give the member their password yourself (in person or by phone). They sign in with it on the app's sign-in screen. If they forget it, remove and re-add them here — email password reset arrives when SCRINUS email sending is switched on.</p>
+      ` : '<p style="color:#94a3b8; font-size:12.5px;">Your role can use the library and run services, but only the church owner or an admin can change the team.</p>'}
     `;
   }
 
@@ -620,6 +697,94 @@ export class SuperAdminView {
         if (benchOut) benchOut.textContent = `${label} failed: ${err.message}`;
       }
     };
+    // ---- Account & Team (hosted accounts phase) ----
+    const teamListEl = container.querySelector('#sa-team-list');
+    const membership = AccountsClient.activeMembership();
+    const accountId = membership?.account?.id;
+    const canManageTeam = membership && (membership.role === 'owner' || membership.role === 'admin');
+
+    const renderTeam = async () => {
+      if (!teamListEl || !accountId) return;
+      try {
+        const data = await AccountsClient.listTeam(accountId);
+        const session = AccountsClient.getSession();
+        const rows = (data.members || []).map((m) => {
+          const isOwner = m.role === 'owner';
+          const isSelf = session?.user?.id === m.id;
+          const roleCell = canManageTeam && !isOwner
+            ? `<select class="sa-team-role" data-user-id="${esc(m.id)}">
+                 ${['admin', 'operator', 'viewer'].map((r) => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+               </select>`
+            : esc(m.role);
+          const removeCell = canManageTeam && !isOwner && !isSelf
+            ? `<button class="secondary-button small sa-team-remove" data-user-id="${esc(m.id)}" type="button">Remove</button>`
+            : (isOwner ? '<span style="color:#94a3b8;">account owner</span>' : '');
+          return `<tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+            <td style="padding: 10px 12px;"><strong style="color:#fff;">${esc(m.name)}</strong><br /><small style="color:#94a3b8;">${esc(m.email)}</small></td>
+            <td style="padding: 10px 12px;">${roleCell}</td>
+            <td style="padding: 10px 12px;">${removeCell}</td>
+          </tr>`;
+        }).join('');
+        teamListEl.innerHTML = `<table class="sa-team-table"><thead><tr><th>Member</th><th>Role</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+        teamListEl.querySelectorAll('.sa-team-role').forEach((sel) => {
+          sel.addEventListener('change', async () => {
+            try {
+              await AccountsClient.setTeamMemberRole(accountId, sel.dataset.userId, sel.value);
+              notify('success', 'Role updated', 'The team member\u2019s role now takes effect at their next sign-in.');
+            } catch (err) {
+              notify('danger', 'Role change failed', err.message);
+              renderTeam();
+            }
+          });
+        });
+        teamListEl.querySelectorAll('.sa-team-remove').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            try {
+              await AccountsClient.removeTeamMember(accountId, btn.dataset.userId);
+              notify('success', 'Member removed', 'They can no longer sign in to this church account.');
+              renderTeam();
+            } catch (err) {
+              notify('danger', 'Remove failed', err.message);
+            }
+          });
+        });
+      } catch (err) {
+        teamListEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load the team: ${esc(err.message)}${err.code === 'network_error' ? ' You may be offline — team management needs the accounts server.' : ''}</p>`;
+      }
+    };
+    if (teamListEl && accountId) renderTeam();
+
+    container.querySelector('#sa-team-add-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget);
+      try {
+        await AccountsClient.addTeamMember(accountId, {
+          name: fd.get('name'),
+          email: fd.get('email'),
+          password: fd.get('password'),
+          role: fd.get('role')
+        });
+        notify('success', 'Team member added', 'Share the temporary password with them privately — they sign in with it.');
+        e.currentTarget.reset();
+        renderTeam();
+      } catch (err) {
+        notify('danger', 'Could not add member', err.message);
+      }
+    });
+
+    container.querySelector('#sa-btn-sign-out')?.addEventListener('click', async () => {
+      AccountSync.stop();
+      await AccountsClient.logout();
+      notify('info', 'Signed out', 'This device is signed out of the church account. Local data on this device is unchanged.');
+      eventBus.emit('view:refresh');
+    });
+
+    container.querySelector('#sa-btn-goto-signin')?.addEventListener('click', () => {
+      AccountsClient.setMode('');
+      try { window.location.hash = '#account'; } catch (e) { /* ignore */ }
+      eventBus.emit('view:refresh');
+    });
+
     container.querySelector('#sa-btn-bench-all')?.addEventListener('click', () => runBench('Complete 5-Test Acceptance Suite', () => BenchmarkSuite.runAll()));
     container.querySelector('#sa-btn-bench-1')?.addEventListener('click', () => runBench('Test 1: Romans 8:28 (1,000 Iterations)', () => BenchmarkSuite.runTest1_Romans828(1000)));
     container.querySelector('#sa-btn-bench-2')?.addEventListener('click', () => runBench('Test 2: Psalm 23:1 Local Quotation (200 Iterations)', () => BenchmarkSuite.runTest2_QuotationMatch(200)));

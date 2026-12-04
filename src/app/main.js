@@ -5,6 +5,7 @@
 
 import { db } from '../database/db.js';
 import { AppRouter } from './router.js';
+import { AccountSync } from '../features/accounts/syncEngine.js';
 import { toastManager } from '../components/toast.js';
 import { SafeBoundary } from '../core/errors.js';
 import { liveStore } from '../stores/liveStore.js';
@@ -27,6 +28,15 @@ async function bootstrap() {
     }
   } catch (err) { /* preferences must never block boot */ }
 
+  // 0b. Account identity (accounts phase): with a saved session, the
+  // workspace/church and the current user come from the church account —
+  // applied synchronously from the cached session so the very first render
+  // already carries the right identity. Validation + library sync happen
+  // in the background below; neither may block the boot.
+  try {
+    AccountSync.applyIdentity();
+  } catch (err) { /* identity must never block boot */ }
+
   // 1. Initialize main application router IMMEDIATELY so the entire workspace renders
   try {
     AppRouter.init();
@@ -42,6 +52,15 @@ async function bootstrap() {
   } catch (err) {
     console.warn('[SCRINUS DB] Storage initialized with warnings:', err);
   }
+
+  // 2b. Account sync — validates the saved session against the accounts
+  // server, pulls the church's synced stores, then keeps them in step in
+  // the background. Fully optional: no session, no sync; offline, the app
+  // runs on local data exactly as before.
+  // Fire-and-forget: a slow accounts server must never delay the boot.
+  AccountSync.start().catch((err) => {
+    console.warn('[SCRINUS Accounts] Sync unavailable at boot:', err);
+  });
 
   // 3. Control API console — activates only when served by the SCRINUS
   // broadcast server (it probes /api/v1/health and stays inert elsewhere).

@@ -12846,6 +12846,102 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    background with near-white text — active item was unreadable. */
 .settings-nav-btn.active { color: #0f172a !important; }
 
+/* ---------------------------------------------------------------------------
+   Accounts phase (2026-12-04): the account gate (sign in / create account)
+   and the Super Admin "Account & Team" pane. The gate reuses the onboarding
+   two-column shell; brand moments use the logo colours, the form side stays
+   in the neutral console palette.
+   --------------------------------------------------------------------------- */
+.account-gate-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.account-gate-tab {
+  flex: 1;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.account-gate-tab.active {
+  background: linear-gradient(90deg, #2563eb, #7c3aed);
+  border-color: transparent;
+  color: #ffffff;
+}
+.account-gate-status {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0 0 20px;
+}
+.account-gate-status.is-ok { border-color: rgba(52, 211, 153, 0.45); color: #34d399; }
+.account-gate-status.is-warn { border-color: rgba(245, 196, 81, 0.5); color: #f5c451; }
+.account-gate-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+.account-gate-form h2 { font-size: 26px; margin: 6px 0 4px; }
+.account-gate-form label {
+  font: 10px 'DM Mono', monospace;
+  color: #637578;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.account-gate-form input {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+  background: #fff;
+  color: #0f172a;
+}
+.account-gate-error {
+  color: #f87171;
+  font-size: 12.5px;
+  min-height: 16px;
+  margin: 0;
+}
+.account-gate-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 2px 0 0;
+}
+.account-gate-device {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--line);
+}
+.account-gate-device-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #38bdf8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.account-gate-device-btn:hover { text-decoration: underline; }
+
+/* Super Admin — Account & Team pane */
+.sa-team-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sa-team-table td, .sa-team-table th { padding: 10px 12px; text-align: left; }
+.sa-team-table th { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.sa-plan-pill { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.sa-plan-pill.free { background: rgba(148, 163, 184, .18); color: #cbd5e1; }
+.sa-plan-pill.premium { background: rgba(245, 196, 81, .18); color: #f5c451; }
+.sa-plan-pill.suspended { background: rgba(248, 113, 113, .16); color: #f87171; }
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen
@@ -24574,6 +24670,414 @@ var MeetingSettings = class {
   }
 };
 
+// src/features/accounts/accountsClient.js
+var SESSION_KEY = "scrinus.accounts.session";
+var MODE_KEY = "scrinus.accounts.mode";
+var SERVER_URL_KEY = "scrinus.accounts.serverUrl";
+var PRODUCTION_ACCOUNTS_SERVER = "https://scrinus.onrender.com";
+var ACCOUNT_ROLE_TO_APP_ROLE = {
+  owner: "role_owner",
+  admin: "role_super_admin",
+  operator: "role_presentation_operator",
+  viewer: "role_volunteer"
+};
+function resolveAccountsBaseUrl() {
+  try {
+    const override = (localStorage.getItem(SERVER_URL_KEY) || "").trim().replace(/\/+$/, "");
+    if (override) return override;
+  } catch (e) {
+  }
+  try {
+    const host = window.location.hostname || "";
+    if (host === "scrinus.vercel.app" || host.endsWith(".vercel.app")) {
+      return PRODUCTION_ACCOUNTS_SERVER;
+    }
+  } catch (e) {
+  }
+  const meetingsUrl = MeetingSettings.getPublicUrl();
+  if (meetingsUrl) return meetingsUrl;
+  return "";
+}
+function readSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && parsed.token ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+function writeSession(session) {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) {
+  }
+}
+var AccountsClient = class {
+  static getSession() {
+    return readSession();
+  }
+  static getMode() {
+    try {
+      return localStorage.getItem(MODE_KEY) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+  static setMode(mode) {
+    try {
+      if (mode) localStorage.setItem(MODE_KEY, mode);
+      else localStorage.removeItem(MODE_KEY);
+    } catch (e) {
+    }
+  }
+  /** True when the router should show the account gate before the app. */
+  static needsGate() {
+    if (typeof window !== "undefined" && window.location.hash.replace("#", "").trim() === "account") {
+      return !readSession();
+    }
+    if (this.getMode() === "device") return false;
+    return !readSession();
+  }
+  static activeMembership() {
+    const session = readSession();
+    if (!session || !Array.isArray(session.memberships) || !session.memberships.length) return null;
+    return session.memberships.find((m) => m.account && m.account.id === session.activeAccountId) || session.memberships[0];
+  }
+  static async request(path, { method = "GET", body = null, auth = true } = {}) {
+    const session = readSession();
+    const headers = { "Content-Type": "application/json" };
+    if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`;
+    let res;
+    try {
+      res = await fetch(`${resolveAccountsBaseUrl()}/api/v1${path}`, {
+        method,
+        headers,
+        body: body === null ? void 0 : JSON.stringify(body)
+      });
+    } catch (e) {
+      const err = new Error("Could not reach the SCRINUS accounts server. Check your connection and try again.");
+      err.code = "network_error";
+      throw err;
+    }
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (e) {
+    }
+    if (!res.ok) {
+      const err = new Error(data.message || data.error || `Request failed (${res.status})`);
+      err.code = data.error || `http_${res.status}`;
+      err.status = res.status;
+      if (res.status === 401 && auth) {
+        writeSession(null);
+      }
+      throw err;
+    }
+    return data;
+  }
+  /** Probe: is the accounts API configured on the resolved server? */
+  static async status() {
+    try {
+      const data = await this.request("/accounts/status", { auth: false });
+      return data;
+    } catch (e) {
+      return { configured: false, error: e.code || "unreachable" };
+    }
+  }
+  static async signup({ churchName, name, email, password }) {
+    const data = await this.request("/accounts/signup", {
+      method: "POST",
+      auth: false,
+      body: { churchName, name, email, password }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+  static async login({ email, password }) {
+    const data = await this.request("/accounts/login", {
+      method: "POST",
+      auth: false,
+      body: { email, password }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+  static adoptSession(data) {
+    if (!data?.session?.token) return;
+    const memberships = Array.isArray(data.memberships) ? data.memberships : [];
+    writeSession({
+      token: data.session.token,
+      expiresAt: data.session.expiresAt || null,
+      user: data.user || null,
+      memberships,
+      activeAccountId: memberships[0]?.account?.id || null
+    });
+    this.setMode("account");
+  }
+  static async refreshMe() {
+    const data = await this.request("/accounts/me");
+    const session = readSession();
+    if (session && data?.user) {
+      session.user = data.user;
+      session.memberships = Array.isArray(data.memberships) ? data.memberships : [];
+      if (!session.memberships.some((m) => m.account?.id === session.activeAccountId)) {
+        session.activeAccountId = session.memberships[0]?.account?.id || null;
+      }
+      writeSession(session);
+    }
+    return data;
+  }
+  static async switchAccount(accountId) {
+    const data = await this.request("/accounts/switch", { method: "POST", body: { accountId } });
+    const session = readSession();
+    if (session) {
+      session.activeAccountId = accountId;
+      writeSession(session);
+    }
+    return data;
+  }
+  static async logout() {
+    try {
+      await this.request("/accounts/logout", { method: "POST", body: {} });
+    } catch (e) {
+    }
+    writeSession(null);
+    this.setMode("");
+  }
+  // ---- Team (church owner/admin; enforced again server-side) ----
+  static async listTeam(accountId) {
+    return this.request(`/accounts/team?accountId=${encodeURIComponent(accountId)}`);
+  }
+  static async addTeamMember(accountId, member) {
+    return this.request("/accounts/team", { method: "POST", body: { accountId, ...member } });
+  }
+  static async setTeamMemberRole(accountId, userId, role) {
+    return this.request(`/accounts/team/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      body: { accountId, role }
+    });
+  }
+  static async removeTeamMember(accountId, userId) {
+    return this.request(`/accounts/team/${encodeURIComponent(userId)}?accountId=${encodeURIComponent(accountId)}`, {
+      method: "DELETE"
+    });
+  }
+  // ---- Sync ----
+  static async syncPull(accountId, sinceIso) {
+    const since = sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : "";
+    return this.request(`/accounts/sync?accountId=${encodeURIComponent(accountId)}${since}`);
+  }
+  static async syncPush(accountId, storeKey, payload, updatedAtIso) {
+    return this.request("/accounts/sync", {
+      method: "PUT",
+      body: { accountId, storeKey, payload, updatedAt: updatedAtIso }
+    });
+  }
+};
+
+// src/features/accounts/syncEngine.js
+init_db();
+init_schema();
+init_appStore();
+var META_KEY = "scrinus.accounts.syncMeta";
+var SYNCED_TABLES = [
+  TABLE_NAMES.SONGS,
+  TABLE_NAMES.SERVICE_ITEMS,
+  TABLE_NAMES.MEDIA_ASSETS,
+  TABLE_NAMES.CUSTOM_SCRIPTURES
+];
+var SETTINGS_STORE = "settings";
+var HEAVY_FIELD_LIMIT = 64 * 1024;
+var CYCLE_MS = 45 * 1e3;
+function hashString(str) {
+  let h1 = 3735928559, h2 = 1103547991;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ h1 >>> 16, 2246822507) ^ Math.imul(h2 ^ h2 >>> 13, 3266489909);
+  h2 = Math.imul(h2 ^ h2 >>> 16, 2246822507) ^ Math.imul(h1 ^ h1 >>> 13, 3266489909);
+  return (h2 >>> 0).toString(16) + (h1 >>> 0).toString(16);
+}
+function readMeta() {
+  try {
+    return JSON.parse(localStorage.getItem(META_KEY) || "{}") || {};
+  } catch (e) {
+    return {};
+  }
+}
+function writeMeta(meta) {
+  try {
+    localStorage.setItem(META_KEY, JSON.stringify(meta));
+  } catch (e) {
+  }
+}
+function stripHeavyFields(row) {
+  const out = { ...row };
+  const omitted = [];
+  for (const [key, value] of Object.entries(out)) {
+    if (typeof value === "string" && value.length > HEAVY_FIELD_LIMIT) {
+      out[key] = null;
+      omitted.push(key);
+    }
+  }
+  if (omitted.length) out.__syncOmitted = omitted;
+  return out;
+}
+async function snapshotStore(storeKey) {
+  if (storeKey === SETTINGS_STORE) {
+    return { appSettings: { ...appStore.getState().settings } };
+  }
+  const rows = await db.getAll(storeKey);
+  return storeKey === TABLE_NAMES.MEDIA_ASSETS ? rows.map(stripHeavyFields) : rows;
+}
+function snapshotHash(snapshot) {
+  return hashString(JSON.stringify(snapshot));
+}
+async function applyStore(storeKey, payload) {
+  if (storeKey === SETTINGS_STORE) {
+    if (payload && typeof payload === "object" && payload.appSettings) {
+      appStore.setSettings(payload.appSettings);
+    }
+    return;
+  }
+  const incoming = Array.isArray(payload) ? payload : [];
+  const existing = await db.getAll(storeKey);
+  const existingById = new Map(existing.map((r) => [r.id, r]));
+  const incomingIds = /* @__PURE__ */ new Set();
+  for (const rawRow of incoming) {
+    const row = { ...rawRow };
+    incomingIds.add(row.id);
+    if (Array.isArray(row.__syncOmitted)) {
+      const local = existingById.get(row.id);
+      for (const field of row.__syncOmitted) {
+        if (local && typeof local[field] === "string" && local[field]) row[field] = local[field];
+      }
+      delete row.__syncOmitted;
+    }
+    await db.set(storeKey, row);
+  }
+  for (const row of existing) {
+    if (!incomingIds.has(row.id)) await db.delete(storeKey, row.id);
+  }
+}
+var AccountSync = class {
+  static timer = null;
+  static running = false;
+  static cycling = false;
+  /**
+   * Point the app shell at the signed-in account: the workspace/church
+   * identity and the current user both come from the account, and the
+   * membership role maps onto the in-app RBAC roles (owner → Owner,
+   * admin → Super Admin, operator → Presentation Operator, viewer →
+   * Volunteer). Returns false when there is no session.
+   */
+  static applyIdentity() {
+    const session = AccountsClient.getSession();
+    const membership = AccountsClient.activeMembership();
+    if (!session?.user || !membership?.account) return false;
+    const { account } = membership;
+    appStore.church = {
+      ...appStore.church,
+      id: account.id,
+      name: account.name || appStore.church.name,
+      email: account.email || appStore.church.email
+    };
+    appStore.currentUser = {
+      id: session.user.id,
+      name: session.user.name || "Account User",
+      email: session.user.email || "",
+      role: ACCOUNT_ROLE_TO_APP_ROLE[membership.role] || "role_volunteer",
+      title: membership.role.charAt(0).toUpperCase() + membership.role.slice(1)
+    };
+    appStore.notify();
+    return true;
+  }
+  static async start() {
+    if (this.running) return;
+    if (!AccountsClient.getSession()) return;
+    this.running = true;
+    try {
+      await AccountsClient.refreshMe();
+      this.applyIdentity();
+    } catch (e) {
+      if (!AccountsClient.getSession()) {
+        this.running = false;
+        return;
+      }
+    }
+    await this.cycle();
+    this.timer = setInterval(() => this.cycle(), CYCLE_MS);
+    window.addEventListener("online", () => this.cycle());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") this.cycle();
+    });
+  }
+  static stop() {
+    this.running = false;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+  static async cycle() {
+    if (this.cycling || !this.running) return;
+    const session = AccountsClient.getSession();
+    const membership = AccountsClient.activeMembership();
+    if (!session || !membership?.account) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    this.cycling = true;
+    const accountId = membership.account.id;
+    try {
+      await this.pull(accountId);
+      if (membership.account.status !== "suspended" && membership.role !== "viewer") {
+        await this.push(accountId);
+      }
+    } catch (e) {
+      console.warn("[SCRINUS Sync] cycle deferred:", e.message);
+    } finally {
+      this.cycling = false;
+    }
+  }
+  static async pull(accountId) {
+    const meta = readMeta();
+    const accountMeta = meta[accountId] || (meta[accountId] = { lastPull: null, stores: {} });
+    const res = await AccountsClient.syncPull(accountId, accountMeta.lastPull);
+    for (const store of res.stores || []) {
+      const known = accountMeta.stores[store.storeKey];
+      if (!known || store.updatedAt > known.updatedAt) {
+        await applyStore(store.storeKey, store.payload);
+        const applied = await snapshotStore(store.storeKey);
+        accountMeta.stores[store.storeKey] = {
+          updatedAt: store.updatedAt,
+          hash: snapshotHash(applied)
+        };
+      }
+    }
+    if (res.serverTime) accountMeta.lastPull = res.serverTime;
+    writeMeta(meta);
+  }
+  static async push(accountId) {
+    const meta = readMeta();
+    const accountMeta = meta[accountId] || (meta[accountId] = { lastPull: null, stores: {} });
+    for (const storeKey of [...SYNCED_TABLES, SETTINGS_STORE]) {
+      const snapshot = await snapshotStore(storeKey);
+      const hash = snapshotHash(snapshot);
+      const known = accountMeta.stores[storeKey];
+      if (known && known.hash === hash) continue;
+      const updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      const res = await AccountsClient.syncPush(accountId, storeKey, snapshot, updatedAt);
+      if (res.applied) {
+        accountMeta.stores[storeKey] = { updatedAt: res.updatedAt || updatedAt, hash };
+      } else {
+        await this.pull(accountId);
+      }
+      writeMeta(meta);
+    }
+  }
+};
+
 // src/features/ai/benchmarkSuite.js
 init_latencyTelemetry();
 init_aiStore();
@@ -24834,7 +25338,7 @@ if (typeof window !== "undefined") {
 
 // src/features/admin/superAdminView.js
 var STREAM_CONFIG_ID = "stream_config";
-var SuperAdminView = class {
+var SuperAdminView = class _SuperAdminView {
   static render() {
     const { church, currentUser } = appStore.getState();
     const transcriptionProvider = TranscriptionSettings.getProvider();
@@ -24866,6 +25370,7 @@ var SuperAdminView = class {
             <button class="settings-nav-btn sa-nav-btn" data-tab="streaming">\u{1F4E1} Stream Keys & NDI</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="controlapi">\u{1F50C} HTTP Control API</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="users">\u{1F465} Users & Roles</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="account">\u2601 Account & Team</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="data">\u{1F4BE} Data Management</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="diagnostics">\u{1FA7A} Diagnostics</button>
           </div>
@@ -25075,6 +25580,13 @@ var SuperAdminView = class {
               </div>
             </div>
 
+            <!-- ACCOUNT & TEAM (hosted accounts phase) -->
+            <div class="settings-pane sa-pane" id="sa-pane-account" style="display:none;">
+              <span class="eyebrow">HOSTED ACCOUNT \xB7 TEAM & SYNC</span>
+              <h3>Account &amp; Team</h3>
+              ${_SuperAdminView.renderAccountPane()}
+            </div>
+
             <!-- DATA MANAGEMENT -->
             <div class="settings-pane sa-pane" id="sa-pane-data" style="display:none;">
               <span class="eyebrow">DATA \xB7 BACKUP &amp; RECOVERY</span>
@@ -25147,6 +25659,70 @@ var SuperAdminView = class {
           </div>
         </div>
       </section>
+    `;
+  }
+  /**
+   * The Account & Team pane body. With an account session it shows the
+   * church account (plan/status from the platform), the signed-in user and
+   * the team manager (list is loaded live in attachEvents). In device-only
+   * mode it explains the difference and offers the sign-in route — team
+   * management is an account feature and is never faked locally.
+   */
+  static renderAccountPane() {
+    const session = AccountsClient.getSession();
+    const membership = AccountsClient.activeMembership();
+    if (!session?.user || !membership?.account) {
+      return `
+        <p>This workstation is in <strong>device-only mode</strong>: everything runs and stays on this computer, and there is no team sign-in or cloud sync.</p>
+        <p style="color:#94a3b8; font-size:12.5px;">Create a free church account (or sign in to yours) to sync this library to your church's other computers and to invite your media team with their own logins and roles.</p>
+        <button class="primary-button small" id="sa-btn-goto-signin" type="button">Sign in / Create account <span>\u2192</span></button>
+      `;
+    }
+    const account = membership.account;
+    const canManage = membership.role === "owner" || membership.role === "admin";
+    return `
+      <div class="setting-toggle-row" style="margin-top: 8px;">
+        <div>
+          <strong>${esc(account.name)}</strong>
+          <small>Signed in as ${esc(session.user.name || "")} (${esc(session.user.email || "")}) \xB7 your role: ${esc(membership.role)} \xB7 accounts server: ${esc(resolveAccountsBaseUrl() || "this server")}</small>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <span class="sa-plan-pill ${account.plan === "premium" ? "premium" : "free"}">${account.plan === "premium" ? "PREMIUM" : "FREE"}</span>
+          ${account.status === "suspended" ? '<span class="sa-plan-pill suspended">SUSPENDED</span>' : ""}
+          <button class="secondary-button small" id="sa-btn-sign-out" type="button">Sign out</button>
+        </div>
+      </div>
+      ${account.status === "suspended" ? '<p style="color:#f87171; font-size:12.5px;">This account is suspended by the platform owner: cloud sync and team changes are paused. Everything on this device keeps working.</p>' : '<p style="color:#94a3b8; font-size:12.5px;">Songs, service plans, media library, custom scriptures and settings sync to this account whenever this device is online. During a service everything runs locally \u2014 sync never blocks the live output.</p>'}
+
+      <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 6px;">Team members</h4>
+      <p style="color:#94a3b8; font-size:12.5px;">Owners and admins manage the team. Operators run services; viewers can look but not change the library. A member who already has a SCRINUS account is added with their existing password.</p>
+      <div id="sa-team-list"><p style="color:#94a3b8; font-size:12.5px;">Loading the team\u2026</p></div>
+
+      ${canManage ? `
+      <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 6px;">Add a team member</h4>
+      <form id="sa-team-add-form" class="settings-form-grid">
+        <label>Full name
+          <input name="name" required placeholder="Team member's name" />
+        </label>
+        <label>Email
+          <input name="email" type="email" required placeholder="them@yourchurch.org" />
+        </label>
+        <label>Temporary password (8+ characters)
+          <input name="password" type="text" required minlength="8" placeholder="Share this with them privately" />
+        </label>
+        <label>Role
+          <select name="role">
+            <option value="operator" selected>Operator \u2014 runs services</option>
+            <option value="admin">Admin \u2014 manages team & settings</option>
+            <option value="viewer">Viewer \u2014 read-only</option>
+          </select>
+        </label>
+        <div>
+          <button class="primary-button small" type="submit">Add member</button>
+        </div>
+      </form>
+      <p style="color:#94a3b8; font-size:12.5px;">There is no email invite yet: give the member their password yourself (in person or by phone). They sign in with it on the app's sign-in screen. If they forget it, remove and re-add them here \u2014 email password reset arrives when SCRINUS email sending is switched on.</p>
+      ` : '<p style="color:#94a3b8; font-size:12.5px;">Your role can use the library and run services, but only the church owner or an admin can change the team.</p>'}
     `;
   }
   static attachEvents(container) {
@@ -25400,6 +25976,87 @@ var SuperAdminView = class {
         if (benchOut) benchOut.textContent = `${label} failed: ${err.message}`;
       }
     };
+    const teamListEl = container.querySelector("#sa-team-list");
+    const membership = AccountsClient.activeMembership();
+    const accountId = membership?.account?.id;
+    const canManageTeam = membership && (membership.role === "owner" || membership.role === "admin");
+    const renderTeam = async () => {
+      if (!teamListEl || !accountId) return;
+      try {
+        const data = await AccountsClient.listTeam(accountId);
+        const session = AccountsClient.getSession();
+        const rows = (data.members || []).map((m) => {
+          const isOwner = m.role === "owner";
+          const isSelf = session?.user?.id === m.id;
+          const roleCell = canManageTeam && !isOwner ? `<select class="sa-team-role" data-user-id="${esc(m.id)}">
+                 ${["admin", "operator", "viewer"].map((r) => `<option value="${r}" ${m.role === r ? "selected" : ""}>${r}</option>`).join("")}
+               </select>` : esc(m.role);
+          const removeCell = canManageTeam && !isOwner && !isSelf ? `<button class="secondary-button small sa-team-remove" data-user-id="${esc(m.id)}" type="button">Remove</button>` : isOwner ? '<span style="color:#94a3b8;">account owner</span>' : "";
+          return `<tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
+            <td style="padding: 10px 12px;"><strong style="color:#fff;">${esc(m.name)}</strong><br /><small style="color:#94a3b8;">${esc(m.email)}</small></td>
+            <td style="padding: 10px 12px;">${roleCell}</td>
+            <td style="padding: 10px 12px;">${removeCell}</td>
+          </tr>`;
+        }).join("");
+        teamListEl.innerHTML = `<table class="sa-team-table"><thead><tr><th>Member</th><th>Role</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+        teamListEl.querySelectorAll(".sa-team-role").forEach((sel) => {
+          sel.addEventListener("change", async () => {
+            try {
+              await AccountsClient.setTeamMemberRole(accountId, sel.dataset.userId, sel.value);
+              notify("success", "Role updated", "The team member\u2019s role now takes effect at their next sign-in.");
+            } catch (err) {
+              notify("danger", "Role change failed", err.message);
+              renderTeam();
+            }
+          });
+        });
+        teamListEl.querySelectorAll(".sa-team-remove").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            try {
+              await AccountsClient.removeTeamMember(accountId, btn.dataset.userId);
+              notify("success", "Member removed", "They can no longer sign in to this church account.");
+              renderTeam();
+            } catch (err) {
+              notify("danger", "Remove failed", err.message);
+            }
+          });
+        });
+      } catch (err) {
+        teamListEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load the team: ${esc(err.message)}${err.code === "network_error" ? " You may be offline \u2014 team management needs the accounts server." : ""}</p>`;
+      }
+    };
+    if (teamListEl && accountId) renderTeam();
+    container.querySelector("#sa-team-add-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.currentTarget);
+      try {
+        await AccountsClient.addTeamMember(accountId, {
+          name: fd.get("name"),
+          email: fd.get("email"),
+          password: fd.get("password"),
+          role: fd.get("role")
+        });
+        notify("success", "Team member added", "Share the temporary password with them privately \u2014 they sign in with it.");
+        e.currentTarget.reset();
+        renderTeam();
+      } catch (err) {
+        notify("danger", "Could not add member", err.message);
+      }
+    });
+    container.querySelector("#sa-btn-sign-out")?.addEventListener("click", async () => {
+      AccountSync.stop();
+      await AccountsClient.logout();
+      notify("info", "Signed out", "This device is signed out of the church account. Local data on this device is unchanged.");
+      eventBus.emit("view:refresh");
+    });
+    container.querySelector("#sa-btn-goto-signin")?.addEventListener("click", () => {
+      AccountsClient.setMode("");
+      try {
+        window.location.hash = "#account";
+      } catch (e) {
+      }
+      eventBus.emit("view:refresh");
+    });
     container.querySelector("#sa-btn-bench-all")?.addEventListener("click", () => runBench("Complete 5-Test Acceptance Suite", () => BenchmarkSuite.runAll()));
     container.querySelector("#sa-btn-bench-1")?.addEventListener("click", () => runBench("Test 1: Romans 8:28 (1,000 Iterations)", () => BenchmarkSuite.runTest1_Romans828(1e3)));
     container.querySelector("#sa-btn-bench-2")?.addEventListener("click", () => runBench("Test 2: Psalm 23:1 Local Quotation (200 Iterations)", () => BenchmarkSuite.runTest2_QuotationMatch(200)));
@@ -33236,6 +33893,171 @@ var AuthView = class {
   }
 };
 
+// src/features/accounts/accountGateView.js
+init_eventBus();
+var AccountGateView = class {
+  static render() {
+    return `
+      <div class="onboarding-container account-gate">
+        <aside class="onboarding-aside">
+          <div class="brand-lockup light">
+            <img class="brand-mark" src="/assets/scrinus-mark-transparent.png" width="42" height="42" alt="SCRINUS logo" />
+            <div>
+              <strong>SCRINUS</strong>
+              <span>MINISTRY OS</span>
+            </div>
+          </div>
+
+          <div class="onboarding-message">
+            <span class="eyebrow">ONE CHURCH \xB7 EVERY SCREEN</span>
+            <h1>Your church,<br /><em>on every computer</em><br />your team touches.</h1>
+            <p>Sign in with your church account and your songs, services and settings are simply there \u2014 on the media desk, the pastor's laptop, and the backup machine. Mid-service, everything still runs fully offline.</p>
+          </div>
+
+          <div class="quote">
+            \u201CAI assists. Humans control. The presentation never fails.\u201D
+            <span>SCRINUS Operating Principle</span>
+          </div>
+        </aside>
+
+        <main class="onboarding-form">
+          <div class="form-body">
+            <div class="account-gate-tabs" role="tablist">
+              <button type="button" class="account-gate-tab active" id="gate-tab-signin">Sign in</button>
+              <button type="button" class="account-gate-tab" id="gate-tab-signup">Create free account</button>
+            </div>
+
+            <p class="account-gate-status" id="gate-status">Checking the accounts server\u2026</p>
+
+            <form id="gate-signin-form" class="account-gate-form">
+              <span class="eyebrow">WELCOME BACK</span>
+              <h2>Sign in to your church</h2>
+              <label>Email
+                <input name="email" type="email" required autocomplete="username" placeholder="you@yourchurch.org" />
+              </label>
+              <label>Password
+                <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" />
+              </label>
+              <p class="account-gate-error" id="gate-signin-error"></p>
+              <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
+              <p class="account-gate-note">Forgot your password? There is no email reset yet \u2014 ask your church admin to reset it from the team panel, or, if you are the church owner, contact the SCRINUS platform owner.</p>
+            </form>
+
+            <form id="gate-signup-form" class="account-gate-form" hidden>
+              <span class="eyebrow">FREE TO START</span>
+              <h2>Create your church account</h2>
+              <label>Church name
+                <input name="churchName" required placeholder="e.g. Grace Community Church" />
+              </label>
+              <label>Your name
+                <input name="name" required autocomplete="name" placeholder="Your full name" />
+              </label>
+              <label>Your email
+                <input name="email" type="email" required autocomplete="email" placeholder="you@yourchurch.org" />
+              </label>
+              <label>Password (8+ characters)
+                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a password" />
+              </label>
+              <p class="account-gate-error" id="gate-signup-error"></p>
+              <button class="primary-button" type="submit">Create free account <span>\u2192</span></button>
+              <p class="account-gate-note">You become the owner of this church account and can invite your media team afterwards from Super Admin \u2192 Account &amp; Team. Premium is switched on by the platform owner \u2014 no payment is taken here.</p>
+            </form>
+
+            <div class="account-gate-device">
+              <button type="button" class="account-gate-device-btn" id="gate-device-btn">Continue on this device only \u2192</button>
+              <p class="account-gate-note">Device-only mode: SCRINUS works fully on this computer, but nothing syncs and there is no team sign-in. You can switch to an account later.</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    `;
+  }
+  static attachEvents(container) {
+    const signinForm = container.querySelector("#gate-signin-form");
+    const signupForm = container.querySelector("#gate-signup-form");
+    const tabSignin = container.querySelector("#gate-tab-signin");
+    const tabSignup = container.querySelector("#gate-tab-signup");
+    const status = container.querySelector("#gate-status");
+    const showTab = (which) => {
+      const signin = which === "signin";
+      signinForm.hidden = !signin;
+      signupForm.hidden = signin;
+      tabSignin.classList.toggle("active", signin);
+      tabSignup.classList.toggle("active", !signin);
+    };
+    tabSignin?.addEventListener("click", () => showTab("signin"));
+    tabSignup?.addEventListener("click", () => showTab("signup"));
+    AccountsClient.status().then((s) => {
+      if (!status) return;
+      if (s.configured) {
+        status.textContent = "Accounts server connected. Your library will sync to this church account.";
+        status.classList.add("is-ok");
+      } else {
+        status.textContent = "Hosted accounts are not switched on for SCRINUS yet \u2014 sign-in is unavailable right now. You can still run everything on this device below.";
+        status.classList.add("is-warn");
+      }
+    });
+    const finishSignIn = async () => {
+      AccountSync.applyIdentity();
+      await AccountSync.start();
+      eventBus.emit("toast:notify", {
+        type: "success",
+        title: "Signed in",
+        message: "Your church workspace is ready. Your library is syncing in the background."
+      });
+      eventBus.emit("view:refresh");
+    };
+    const wire = (form, errorEl, action) => {
+      form?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        errorEl.textContent = "";
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        try {
+          await action(new FormData(form));
+          await finishSignIn();
+        } catch (err) {
+          errorEl.textContent = friendlyError(err);
+          if (submitBtn) submitBtn.disabled = false;
+        }
+      });
+    };
+    wire(signinForm, container.querySelector("#gate-signin-error"), async (fd) => {
+      await AccountsClient.login({ email: fd.get("email"), password: fd.get("password") });
+    });
+    wire(signupForm, container.querySelector("#gate-signup-error"), async (fd) => {
+      await AccountsClient.signup({
+        churchName: fd.get("churchName"),
+        name: fd.get("name"),
+        email: fd.get("email"),
+        password: fd.get("password")
+      });
+    });
+    container.querySelector("#gate-device-btn")?.addEventListener("click", () => {
+      AccountsClient.setMode("device");
+      eventBus.emit("view:refresh");
+    });
+  }
+};
+function friendlyError(err) {
+  switch (err?.code) {
+    case "invalid_credentials":
+      return "That email and password do not match. Check them and try again.";
+    case "email_already_registered":
+      return "That email already has a SCRINUS account. Sign in instead.";
+    case "accounts_not_configured":
+      return "Hosted accounts are not switched on yet. Please use \u201CContinue on this device only\u201D below.";
+    case "network_error":
+      return "Could not reach the accounts server. Check your connection \u2014 or continue on this device only.";
+    case "password_too_short":
+      return "Please use a password of at least 8 characters.";
+    case "too_many_attempts":
+      return "Too many attempts in a short time. Wait a few minutes and try again.";
+    default:
+      return err?.message || "Something went wrong. Please try again.";
+  }
+}
+
 // src/app/router.js
 var AppRouter = class _AppRouter {
   static init() {
@@ -33306,6 +34128,11 @@ var AppRouter = class _AppRouter {
       const liveState = liveStore2.getState() || {};
       const userName = currentUser.name || "Godswill Johnson";
       const userInitials = (userName.slice(0, 2) || "GJ").toUpperCase();
+      if (AccountsClient.needsGate()) {
+        root.innerHTML = AccountGateView.render();
+        AccountGateView.attachEvents(root);
+        return;
+      }
       if (!church || !church.name) {
         root.innerHTML = AuthView.renderOnboarding();
         AuthView.attachEvents(root);
@@ -33719,6 +34546,10 @@ async function bootstrap() {
   } catch (err) {
   }
   try {
+    AccountSync.applyIdentity();
+  } catch (err) {
+  }
+  try {
     AppRouter.init();
     console.log("[SCRINUS Router] Shell and navigation mounted.");
   } catch (err) {
@@ -33730,6 +34561,9 @@ async function bootstrap() {
   } catch (err) {
     console.warn("[SCRINUS DB] Storage initialized with warnings:", err);
   }
+  AccountSync.start().catch((err) => {
+    console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
+  });
   try {
     const { initControlClient: initControlClient2 } = await Promise.resolve().then(() => (init_controlClient(), controlClient_exports));
     await initControlClient2();

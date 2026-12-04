@@ -1,0 +1,257 @@
+/**
+ * SCRINUS Accounts Client — hosted church accounts in the browser.
+ *
+ * The accounts API lives on a SCRINUS server (the same deployment that
+ * hosts internet meetings). This client resolves that server's base URL,
+ * keeps the session in localStorage, and exposes the API the gate screen,
+ * the Super Admin team panel and the sync engine build on.
+ *
+ * Base URL resolution order:
+ *   1. `scrinus.accounts.serverUrl` — an explicit operator override.
+ *   2. On the public website (scrinus.vercel.app / any *.vercel.app
+ *      preview) the production accounts server is scrinus.onrender.com.
+ *   3. The meetings public URL the operator configured (Super Admin →
+ *      Meeting Network) — a self-hosted SCRINUS server runs both.
+ *   4. Same origin (the app served by the SCRINUS server itself, e.g. on
+ *      the church LAN or a single-host deployment).
+ *
+ * Session shape in `scrinus.accounts.session`:
+ *   { token, user: {id,email,name,isPlatformAdmin},
+ *     memberships: [{role, account:{...}}], activeAccountId }
+ * The token is a bearer credential; the server stores only its hash.
+ *
+ * Mode (`scrinus.accounts.mode`): 'account' once a session exists,
+ * 'device' when the operator chose "continue on this device only". The
+ * router's account gate keys off these two keys — see accountGateView.js.
+ */
+
+import { MeetingSettings } from '../remote/meetingSettings.js';
+
+const SESSION_KEY = 'scrinus.accounts.session';
+const MODE_KEY = 'scrinus.accounts.mode';
+const SERVER_URL_KEY = 'scrinus.accounts.serverUrl';
+const PRODUCTION_ACCOUNTS_SERVER = 'https://scrinus.onrender.com';
+
+/** Membership role (accounts API) → in-app RBAC role id (schema.js). */
+export const ACCOUNT_ROLE_TO_APP_ROLE = {
+  owner: 'role_owner',
+  admin: 'role_super_admin',
+  operator: 'role_presentation_operator',
+  viewer: 'role_volunteer'
+};
+
+export function resolveAccountsBaseUrl() {
+  try {
+    const override = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
+    if (override) return override;
+  } catch (e) { /* storage unavailable */ }
+  try {
+    const host = window.location.hostname || '';
+    if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app')) {
+      return PRODUCTION_ACCOUNTS_SERVER;
+    }
+  } catch (e) { /* not in a browser */ }
+  const meetingsUrl = MeetingSettings.getPublicUrl();
+  if (meetingsUrl) return meetingsUrl;
+  return '';
+}
+
+function readSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && parsed.token ? parsed : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeSession(session) {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) { /* storage unavailable */ }
+}
+
+export class AccountsClient {
+  static getSession() {
+    return readSession();
+  }
+
+  static getMode() {
+    try {
+      return localStorage.getItem(MODE_KEY) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  static setMode(mode) {
+    try {
+      if (mode) localStorage.setItem(MODE_KEY, mode);
+      else localStorage.removeItem(MODE_KEY);
+    } catch (e) { /* ignore */ }
+  }
+
+  /** True when the router should show the account gate before the app. */
+  static needsGate() {
+    if (typeof window !== 'undefined' && window.location.hash.replace('#', '').trim() === 'account') {
+      // Arriving from a "Sign in / Create account" link always shows the
+      // gate, even on a device that previously chose device-only mode.
+      return !readSession();
+    }
+    if (this.getMode() === 'device') return false;
+    return !readSession();
+  }
+
+  static activeMembership() {
+    const session = readSession();
+    if (!session || !Array.isArray(session.memberships) || !session.memberships.length) return null;
+    return (
+      session.memberships.find((m) => m.account && m.account.id === session.activeAccountId) ||
+      session.memberships[0]
+    );
+  }
+
+  static async request(path, { method = 'GET', body = null, auth = true } = {}) {
+    const session = readSession();
+    const headers = { 'Content-Type': 'application/json' };
+    if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`;
+    let res;
+    try {
+      res = await fetch(`${resolveAccountsBaseUrl()}/api/v1${path}`, {
+        method,
+        headers,
+        body: body === null ? undefined : JSON.stringify(body)
+      });
+    } catch (e) {
+      const err = new Error('Could not reach the SCRINUS accounts server. Check your connection and try again.');
+      err.code = 'network_error';
+      throw err;
+    }
+    let data = {};
+    try { data = await res.json(); } catch (e) { /* non-JSON body */ }
+    if (!res.ok) {
+      const err = new Error(data.message || data.error || `Request failed (${res.status})`);
+      err.code = data.error || `http_${res.status}`;
+      err.status = res.status;
+      if (res.status === 401 && auth) {
+        // The server no longer knows this session (expired / signed out
+        // elsewhere): drop it so the gate can offer a fresh sign-in.
+        writeSession(null);
+      }
+      throw err;
+    }
+    return data;
+  }
+
+  /** Probe: is the accounts API configured on the resolved server? */
+  static async status() {
+    try {
+      const data = await this.request('/accounts/status', { auth: false });
+      return data;
+    } catch (e) {
+      return { configured: false, error: e.code || 'unreachable' };
+    }
+  }
+
+  static async signup({ churchName, name, email, password }) {
+    const data = await this.request('/accounts/signup', {
+      method: 'POST',
+      auth: false,
+      body: { churchName, name, email, password }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+
+  static async login({ email, password }) {
+    const data = await this.request('/accounts/login', {
+      method: 'POST',
+      auth: false,
+      body: { email, password }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+
+  static adoptSession(data) {
+    if (!data?.session?.token) return;
+    const memberships = Array.isArray(data.memberships) ? data.memberships : [];
+    writeSession({
+      token: data.session.token,
+      expiresAt: data.session.expiresAt || null,
+      user: data.user || null,
+      memberships,
+      activeAccountId: memberships[0]?.account?.id || null
+    });
+    this.setMode('account');
+  }
+
+  static async refreshMe() {
+    const data = await this.request('/accounts/me');
+    const session = readSession();
+    if (session && data?.user) {
+      session.user = data.user;
+      session.memberships = Array.isArray(data.memberships) ? data.memberships : [];
+      if (!session.memberships.some((m) => m.account?.id === session.activeAccountId)) {
+        session.activeAccountId = session.memberships[0]?.account?.id || null;
+      }
+      writeSession(session);
+    }
+    return data;
+  }
+
+  static async switchAccount(accountId) {
+    const data = await this.request('/accounts/switch', { method: 'POST', body: { accountId } });
+    const session = readSession();
+    if (session) {
+      session.activeAccountId = accountId;
+      writeSession(session);
+    }
+    return data;
+  }
+
+  static async logout() {
+    try {
+      await this.request('/accounts/logout', { method: 'POST', body: {} });
+    } catch (e) { /* the local session is dropped regardless */ }
+    writeSession(null);
+    this.setMode('');
+  }
+
+  // ---- Team (church owner/admin; enforced again server-side) ----
+  static async listTeam(accountId) {
+    return this.request(`/accounts/team?accountId=${encodeURIComponent(accountId)}`);
+  }
+
+  static async addTeamMember(accountId, member) {
+    return this.request('/accounts/team', { method: 'POST', body: { accountId, ...member } });
+  }
+
+  static async setTeamMemberRole(accountId, userId, role) {
+    return this.request(`/accounts/team/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: { accountId, role }
+    });
+  }
+
+  static async removeTeamMember(accountId, userId) {
+    return this.request(`/accounts/team/${encodeURIComponent(userId)}?accountId=${encodeURIComponent(accountId)}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // ---- Sync ----
+  static async syncPull(accountId, sinceIso) {
+    const since = sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : '';
+    return this.request(`/accounts/sync?accountId=${encodeURIComponent(accountId)}${since}`);
+  }
+
+  static async syncPush(accountId, storeKey, payload, updatedAtIso) {
+    return this.request('/accounts/sync', {
+      method: 'PUT',
+      body: { accountId, storeKey, payload, updatedAt: updatedAtIso }
+    });
+  }
+}

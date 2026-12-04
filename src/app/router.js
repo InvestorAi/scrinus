@@ -39,6 +39,8 @@ import { SettingsView } from '../features/settings/settingsView.js';
 import { RemoteView } from '../features/remote/remoteView.js';
 import { StudioView } from '../features/studio/studioView.js';
 import { AuthView } from '../features/auth/authView.js';
+import { AccountsClient } from '../features/accounts/accountsClient.js';
+import { AccountGateView } from '../features/accounts/accountGateView.js';
 
 export class AppRouter {
   static init() {
@@ -125,6 +127,17 @@ export class AppRouter {
 
       const userName = currentUser.name || 'Godswill Johnson';
       const userInitials = (userName.slice(0, 2) || 'GJ').toUpperCase();
+
+      // ACCOUNT GATE (accounts phase, 2026-12-04): the hosted app opens
+      // account-first. With no account session — and no device-only choice
+      // on record — the sign-in / create-account screen comes before
+      // everything, including first-run onboarding. Device-only mode and
+      // signed-in sessions pass straight through.
+      if (AccountsClient.needsGate()) {
+        root.innerHTML = AccountGateView.render();
+        AccountGateView.attachEvents(root);
+        return;
+      }
 
       // If church has not been setup, show onboarding
       if (!church || !church.name) {
