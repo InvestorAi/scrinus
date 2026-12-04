@@ -5,6 +5,7 @@
 
 import { eventBus } from '../core/eventBus.js';
 import { migrateRoleId, appRoleLabel } from '../database/schema.js';
+import { ShellPrefs } from '../app/shellPrefs.js';
 
 const APP_STATE_KEY = 'scrinus.app.state.v2';
 
@@ -247,6 +248,8 @@ class AppStore {
       'present': 'Present',
       'bible': 'Bible',
       'bibleshow': 'Bible',
+      'versestage': 'Bible',
+      'scripturestage': 'Bible',
       'customscripture': 'CustomScripture',
       'scriptures': 'CustomScripture',
       'songs': 'Songs',
@@ -264,6 +267,13 @@ class AppStore {
       'admin': 'Admin'
     };
     const target = map[clean] || view;
+    // Sidebar auto-collapse rule (owner, 2026-12-04): entering ANY page
+    // returns the sidebar to the collapsed icon rail. The user may expand
+    // it with the shell toggle while working on a page, but navigation
+    // always writes collapsed=true again.
+    if (target !== this.activeView) {
+      try { ShellPrefs.setSidebarCollapsed(true); } catch (e) {}
+    }
     this.activeView = target;
     try {
       if (typeof window !== 'undefined' && window.location) {

@@ -50,6 +50,20 @@ export class AppRouter {
     KeyboardShortcuts.init();
     PreflightDiagnostics.init();
 
+    // Sidebar boot rule (owner, 2026-12-04): a logged-in user always
+    // lands with the sidebar ALREADY COLLAPSED (icon rail), regardless
+    // of any previously persisted expanded preference. Navigation also
+    // re-collapses (see AppStore.setActiveView); the shell toggle still
+    // expands it freely within a page.
+    try { ShellPrefs.setSidebarCollapsed(true); } catch (e) {}
+
+    // Instant rail labels (owner, 2026-12-04): hovering an icon in the
+    // collapsed rail must reveal its name IMMEDIATELY — the browser's
+    // native title tooltip takes ~1s and renders pale/unreadable. One
+    // shared custom tip element, delegated at document level (the shell
+    // re-renders on navigation, so per-element wiring would be lost).
+    AppRouter.initRailTips();
+
     // Re-render on app state change, live change, or explicit refresh
     eventBus.on('app:changed', () => this.render());
     eventBus.on('live:changed', () => this.updateBroadcastBar());
@@ -79,6 +93,47 @@ export class AppRouter {
     this.render();
   }
 
+  static initRailTips() {
+    if (AppRouter._railTipsReady) return;
+    AppRouter._railTipsReady = true;
+    const tip = document.createElement('div');
+    tip.className = 'scrinus-rail-tip';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+
+    const labelFor = (el) => {
+      if (!el) return '';
+      if (el.dataset && el.dataset.navLabel) return el.dataset.navLabel;
+      if (el.id === 'sidebar-collapse-toggle') return ShellPrefs.isSidebarCollapsed() ? 'Expand the navigation bar' : 'Collapse the navigation bar';
+      if (el.id === 'sidebar-workspace-switcher') return 'Active Church Workspace';
+      if (el.id === 'sidebar-role-btn') return 'Switch operator role';
+      return '';
+    };
+    const targetFor = (node) => {
+      if (!node || !node.closest) return null;
+      return node.closest('.nav-item, #sidebar-collapse-toggle, #sidebar-workspace-switcher, #sidebar-role-btn');
+    };
+    const hide = () => { tip.classList.remove('is-visible'); };
+    document.addEventListener('mouseover', (e) => {
+      // Tips only matter when the rail is collapsed and names are hidden.
+      if (!ShellPrefs.isSidebarCollapsed()) { hide(); return; }
+      const el = targetFor(e.target);
+      const label = labelFor(el);
+      if (!el || !label) { hide(); return; }
+      const rect = el.getBoundingClientRect();
+      tip.textContent = label;
+      tip.style.left = `${Math.round(rect.right + 10)}px`;
+      tip.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
+      tip.classList.add('is-visible');
+    });
+    document.addEventListener('mouseout', (e) => {
+      const el = targetFor(e.target);
+      if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) hide();
+    });
+    document.addEventListener('click', hide, true);
+    window.addEventListener('scroll', hide, true);
+  }
+
   static normalizeViewName(raw) {
     if (!raw) return 'Dashboard';
     const clean = raw.toLowerCase().replace(/[-_/]/g, '');
@@ -89,6 +144,8 @@ export class AppRouter {
       'present': 'Present',
       'bible': 'Bible',
       'bibleshow': 'Bible',
+      'versestage': 'Bible',
+      'scripturestage': 'Bible',
       'customscripture': 'CustomScripture',
       'scriptures': 'CustomScripture',
       'songs': 'Songs',
@@ -177,7 +234,7 @@ export class AppRouter {
           { id: 'AI Center', icon: '✳', label: 'AI Center', sub: true, ...(aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {}) },
           { id: 'Service', icon: '◫', label: 'Service' },
           { id: 'Present', icon: '▶', label: 'Present' },
-          { id: 'Bible', icon: '📖', label: 'Bible Show', sub: true },
+          { id: 'Bible', icon: '📖', label: 'Verse Stage', sub: true },
           { id: 'CustomScripture', icon: '✎', label: 'Scriptures', sub: true },
           { id: 'Outputs', icon: '🖥', label: 'Outputs', sub: true },
           { id: 'Stream', icon: '◉', label: 'Stream', sub: true },
@@ -276,7 +333,7 @@ export class AppRouter {
                   ${navGroups.map((group) => `
                     <span class="aeux-nav-section-title">${group.title}</span>
                     ${group.items.map((item) => `
-                    <button class="nav-item aeux-nav-item ${item.sub ? 'aeux-nav-subitem' : ''} ${activeView === item.id ? 'active' : ''} ${item.id === 'Studio' ? 'studio-nav-highlight' : ''}" data-nav-target="${item.id}" title="${item.label}">
+                    <button class="nav-item aeux-nav-item ${item.sub ? 'aeux-nav-subitem' : ''} ${activeView === item.id ? 'active' : ''} ${item.id === 'Studio' ? 'studio-nav-highlight' : ''}" data-nav-target="${item.id}" data-nav-label="${item.label}">
                       <span class="nav-icon">${item.icon}</span>
                       <span class="nav-text">${item.label}</span>
                       ${item.badge ? `<span class="aeux-nav-badge ${item.id === 'Studio' ? 'badge-live' : 'badge-count'}">${item.badge}</span>` : ''}

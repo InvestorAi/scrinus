@@ -46,6 +46,7 @@ export class CustomScriptureView {
             <p class="panel-intro">Pre-staged passages ready for the operator. Click Preview or Live to project instantaneously.</p>
 
             <div class="scripture-queue-list" id="scripture-queue-list">
+              ${queue.length === 0 ? '<div class="empty-notice">Nothing staged yet — add scriptures from the repository to build the broadcast queue.</div>' : ''}
               ${queue
                 .map(
                   (item, idx) => `
@@ -169,6 +170,11 @@ export class CustomScriptureView {
     const renderQueue = () => {
       const queueList = container.querySelector('#scripture-queue-list');
       const queue = bibleStore.localQueue;
+
+      if (queue.length === 0) {
+        queueList.innerHTML = '<div class="empty-notice">Nothing staged yet — add scriptures from the repository to build the broadcast queue.</div>';
+        return;
+      }
 
       queueList.innerHTML = queue
         .map(

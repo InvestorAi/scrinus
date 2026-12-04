@@ -18,13 +18,13 @@ class BibleStore {
     this.selectedVerse = 28;
     this.searchQuery = '';
     this.searchResults = [];
-    this.localQueue = [
-      { id: 'q_1', reference: 'Romans 8:28', translation: 'WEB', text: 'We know that all things work together for good for those who love God, to those who are called according to his purpose.' },
-      { id: 'q_2', reference: 'Psalm 23:1', translation: 'WEB', text: 'The Lord is my shepherd; I shall lack nothing.' },
-      { id: 'q_3', reference: 'John 3:16', translation: 'WEB', text: 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.' },
-      { id: 'q_4', reference: 'Hebrews 11:1', translation: 'WEB', text: 'Now faith is the assurance of things hoped for, proof of things not seen.' },
-      { id: 'q_5', reference: 'Philippians 4:13', translation: 'WEB', text: 'I can do all things through Christ, who strengthens me.' }
-    ];
+    // The broadcast queue starts EMPTY. It previously carried five
+    // hard-coded demo verses (Romans 8:28, Psalm 23:1, John 3:16,
+    // Hebrews 11:1, Philippians 4:13) that reappeared on every load and
+    // that the owner did not stage — removed 2026-12-04. The queue is
+    // in-memory only (never persisted), so no user content can be lost:
+    // anything an operator stages is added by addToQueue at runtime.
+    this.localQueue = [];
     this.favorites = ['Romans 8:28', 'Psalm 23:1', 'John 3:16', 'Hebrews 11:1'];
     this.listeners = new Set();
   }

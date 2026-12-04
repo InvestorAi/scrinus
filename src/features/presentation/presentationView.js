@@ -8,7 +8,6 @@ import { esc } from '../../core/html.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
-import { PreviewLiveBar } from '../preview-live/previewLiveBar.js';
 
 export class PresentationView {
   static render() {
@@ -42,6 +41,13 @@ export class PresentationView {
           </div>
 
           <div class="toolbar-right">
+            <div class="pres-live-overrides" role="group" aria-label="Live output overrides">
+              <button class="secondary-button small pres-override-btn ${liveStore.getState().isBlackout ? 'is-active' : ''}" id="pres-btn-black" title="Black Screen (B)">■ Black</button>
+              <button class="secondary-button small pres-override-btn ${liveStore.getState().isClear ? 'is-active' : ''}" id="pres-btn-clear" title="Clear Screen (C)">⎚ Clear</button>
+              <button class="secondary-button small pres-override-btn ${liveStore.getState().isFrozen ? 'is-active' : ''}" id="pres-btn-freeze" title="Freeze Screen (F)">❄ Freeze</button>
+              <button class="secondary-button small pres-override-btn ${liveStore.getState().isLogo ? 'is-active' : ''}" id="pres-btn-logo" title="Logo Screen (L)">◆ Logo</button>
+              <button class="secondary-button small pres-override-btn ${liveStore.getState().isEmergency ? 'is-active' : ''}" id="pres-btn-emergency" title="Emergency Override (Esc)">⚠ Emergency</button>
+            </div>
             <button class="secondary-button small" id="pres-btn-preview-deck">Preview</button>
             <button class="primary-button small" id="pres-btn-live-deck">Go Live <span>→</span></button>
           </div>
@@ -127,14 +133,12 @@ export class PresentationView {
           </div>
         </div>
 
-        <!-- Broadcast Controller Bar — Present is the other live-running
-             surface, so it hosts the same strip as Church Studio
-             (preview/live monitors, GO LIVE, Prev/Next, overrides).
-             Moved out of the app shell 2026-12-04; the strip keeps its
-             well-known id for the router's live:changed refresh. -->
-        <footer class="scrinus-bottom-broadcast-strip present-broadcast-dock" id="scrinus-bottom-broadcast-strip">
-          ${PreviewLiveBar.render()}
-        </footer>
+        <!-- Broadcast Controller Bar REMOVED (owner reversal,
+             2026-12-04): the relocated strip duplicated this view's
+             native controls. Its actions live on natively: Go Live =
+             the toolbar Go Live button, Prev/Next = thumbnail staging
+             + global Space / Shift+Space, Black/Clear/Freeze/Logo/
+             Emergency = the toolbar override cluster beside Go Live. -->
       </section>
     `;
   }
@@ -179,10 +183,6 @@ export class PresentationView {
   }
 
   static attachEvents(container) {
-    // Broadcast controller bar (hosted by this view since 2026-12-04).
-    const broadcastStrip = container.querySelector('#scrinus-bottom-broadcast-strip');
-    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
-
     const thumbList = container.querySelector('#slides-thumbnail-list');
     const aspectSelect = container.querySelector('#pres-select-aspect');
     const titleInput = container.querySelector('#insp-slide-title');
@@ -285,6 +285,29 @@ export class PresentationView {
     container.querySelector('#pres-btn-live-deck')?.addEventListener('click', () => {
       presentationStore.sendSlideLive(presentationStore.getActiveSlide());
     });
+
+    // Live output overrides (folded into this native toolbar when the
+    // relocated broadcast bar was removed, owner reversal 2026-12-04 —
+    // the same liveStore toggles the bar called; the view re-renders on
+    // app:changed, so active states stay mirrored.)
+    // (This view does not re-render on live:changed, so each handler
+    // mirrors its button's active class from the store after toggling —
+    // the same pattern the Studio's native Program footer uses.)
+    const wireOverride = (sel, toggle, stateKey) => {
+      const btn = container.querySelector(sel);
+      btn?.addEventListener('click', () => {
+        toggle();
+        btn.classList.toggle('is-active', !!liveStore.getState()[stateKey]);
+      });
+    };
+    wireOverride('#pres-btn-black', () => liveStore.toggleBlackout(), 'isBlackout');
+    wireOverride('#pres-btn-clear', () => liveStore.toggleClear(), 'isClear');
+    wireOverride('#pres-btn-freeze', () => liveStore.toggleFreeze(), 'isFrozen');
+    wireOverride('#pres-btn-logo', () => liveStore.toggleLogo(), 'isLogo');
+    wireOverride('#pres-btn-emergency', () => {
+      if (liveStore.isEmergency) liveStore.clearEmergency();
+      else liveStore.triggerEmergency();
+    }, 'isEmergency');
 
     const refreshView = () => {
       eventBus.emit('view:refresh');

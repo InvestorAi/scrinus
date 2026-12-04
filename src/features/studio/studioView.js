@@ -43,7 +43,6 @@ import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ScriptureDetector } from '../ai/scriptureDetector.js';
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
-import { PreviewLiveBar } from '../preview-live/previewLiveBar.js';
 
 export class StudioView {
 
@@ -84,7 +83,7 @@ export class StudioView {
   static outputAspect = '16:9'; // '16:9' | '9:16' | '4:3' — applied to the program monitor
   static outputGrade = 'neutral'; // 'neutral' | 'warm' | 'vivid' — CSS filter on the program monitor
 
-  // Bible Show Manual Scripture State
+  // Verse Stage Manual Scripture State
   static isBibleShowModalOpen = false;
   static bibleShowBook = 'John';
   static bibleShowChapter = 3;
@@ -633,6 +632,8 @@ export class StudioView {
                 <div class="vfooter-controls">
                   <button class="mini-tool-btn danger ${this.isBlackout ? 'active-blackout' : ''}" id="btn-live-blackout" title="Instant Blackout (B)">■ Blackout</button>
                   <button class="mini-tool-btn warning ${this.isClear ? 'active-clear' : ''}" id="btn-live-clear" title="Clear Overlays (C)">⎚ Clear</button>
+                  <button class="mini-tool-btn ${liveStore.getState().isFrozen ? 'active-freeze' : ''}" id="btn-live-freeze" title="Freeze Output (F)">❄ Freeze</button>
+                  <button class="mini-tool-btn ${liveStore.getState().isLogo ? 'active-logo' : ''}" id="btn-live-logo" title="Logo Screen (L)">◆ Logo</button>
                 </div>
               </div>
             </div>
@@ -669,8 +670,8 @@ export class StudioView {
           </div>
 
           <div class="vcat-quick-actions">
-            <button class="vcat-action-btn" id="btn-open-bibleshow" title="Bible Show Scripture Software Console">
-              <span>📖</span> Bible Show
+            <button class="vcat-action-btn" id="btn-open-bibleshow" title="Verse Stage Scripture Software Console">
+              <span>📖</span> Verse Stage
             </button>
             <button class="vcat-action-btn" id="btn-open-aisuite" title="AI Scripture Detector, Notes, Translator & Transcription">
               <span>✳</span> AI Studio Tools
@@ -815,16 +816,14 @@ export class StudioView {
           </div>
         </footer>
 
-        <!-- 5b. Broadcast Controller Bar — the live transfer/override
-             strip (preview monitor, GO LIVE, Prev/Next, LIVE ON-AIR,
-             Black/Clear/Freeze/Logo/Emergency, AI Suite). It lives here
-             in Church Studio, its proper home — it used to be fixed
-             shell chrome on every view (moved 2026-12-04). The strip
-             keeps its well-known id: the router's live:changed wiring
-             refreshes it in place. -->
-        <footer class="scrinus-bottom-broadcast-strip studio-broadcast-dock" id="scrinus-bottom-broadcast-strip">
-          ${PreviewLiveBar.render()}
-        </footer>
+        <!-- 5b. Broadcast Controller Bar REMOVED (owner reversal,
+             2026-12-04): the relocated strip sat in this fixed console
+             as a foreign, stuck-on bar duplicating the Studio's native
+             live controls. Its actions live on natively: GO LIVE =
+             transition column (Quick Play / Cut), Black/Clear/Freeze/
+             Logo = the Program monitor footer buttons, Emergency = the
+             bottom-row EMERGENCY override, AI Suite = AI Studio Tools,
+             Prev/Next = global Space / Shift+Space slide stepping. -->
 
         <!-- 6. Church Asset Drawer / Modal -->
         ${this.renderAddInputModal()}
@@ -2249,17 +2248,11 @@ export class StudioView {
   static attachEvents(container) {
     const root = container || document.querySelector('#scrinus-studio-workspace') || document;
 
-    // Broadcast controller bar (hosted by this view since 2026-12-04):
-    // wire its controls; liveStore changes re-render it via the router's
-    // live:changed → updateBroadcastBar path, which re-attaches too.
-    const broadcastStrip = root.querySelector('#scrinus-bottom-broadcast-strip');
-    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
-
     this.initGlobalEvents();
     this.startClockTimer(root);
     this.startAudioMeters(root);
 
-    // 0. Bible Show & AI Suite Modals
+    // 0. Verse Stage & AI Suite Modals
     this.attachBibleShowModalEvents(root);
     this.attachAISuiteModalEvents(root);
 
@@ -2499,6 +2492,20 @@ export class StudioView {
       this.updateMonitors(root);
       toastManager.show(this.isClear ? '⎚ Overlays Cleared from Program' : 'Overlays Restored to Program');
     });
+
+    // Freeze + Logo (folded into this native Program footer when the
+    // relocated broadcast bar was removed, owner reversal 2026-12-04 —
+    // same store toggles the bar called, so no action was dropped.)
+    root.querySelector('#btn-live-freeze')?.addEventListener('click', () => {
+      liveStore.toggleFreeze();
+      this.updateMonitors(root);
+      toastManager.show(liveStore.getState().isFrozen ? '❄ Output Frozen' : 'Output Unfrozen');
+    });
+    root.querySelector('#btn-live-logo')?.addEventListener('click', () => {
+      liveStore.toggleLogo();
+      this.updateMonitors(root);
+      toastManager.show(liveStore.getState().isLogo ? '◆ Logo Screen On Air' : 'Logo Screen Released');
+    });
   }
 
   /**
@@ -2597,7 +2604,7 @@ export class StudioView {
       });
     });
 
-    // Open Bible Show Console
+    // Open Verse Stage Console
     root.querySelector('#btn-open-bibleshow')?.addEventListener('click', () => {
       this.isBibleShowModalOpen = true;
       const modal = root.querySelector('#vmix-bibleshow-modal');
@@ -3303,6 +3310,12 @@ export class StudioView {
     if (clearBtn) {
       clearBtn.classList.toggle('active-clear', this.isClear);
     }
+
+    // Freeze / Logo active-state mirrors (native Program footer buttons)
+    const freezeBtn = root.querySelector('#btn-live-freeze');
+    if (freezeBtn) freezeBtn.classList.toggle('active-freeze', !!liveStore.getState().isFrozen);
+    const logoBtn = root.querySelector('#btn-live-logo');
+    if (logoBtn) logoBtn.classList.toggle('active-logo', !!liveStore.getState().isLogo);
 
     // Overlay 1: Lower Third
     const ol1Input = this.inputsList.find(i => i.id === this.overlayInputs[1]) || liveInput;
@@ -4026,7 +4039,7 @@ export class StudioView {
             <div class="bshow-titlebar">
               <div class="bshow-logo-title">
                 <span class="bshow-sunburst-icon">☀️</span>
-                <span class="bshow-logo-text">BIBLESHOW 2026 BROADCAST</span>
+                <span class="bshow-logo-text">VERSE STAGE 2026 BROADCAST</span>
               </div>
               <div class="bshow-active-verse-banner" id="studio-bshow-titlebar-banner">
                 <span class="bshow-active-pulse-dot"></span>
@@ -4036,7 +4049,7 @@ export class StudioView {
                 <button class="bshow-tool-btn" id="studio-bshow-btn-fullscreen" title="Toggle Fullscreen / Scaled Mode">
                   ${isFullscreen ? '⛶ Normal Window' : '⛶ Fullscreen'}
                 </button>
-                <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close BibleShow">✕</button>
+                <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close Verse Stage">✕</button>
               </div>
             </div>
 
@@ -4359,7 +4372,7 @@ export class StudioView {
       dialog?.classList.toggle('is-fullscreen', this.bibleShowIsFullscreen);
       const fsBtn = root.querySelector('#studio-bshow-btn-fullscreen');
       if (fsBtn) fsBtn.textContent = this.bibleShowIsFullscreen ? '⛶ Normal Window' : '⛶ Fullscreen';
-      toastManager.show(this.bibleShowIsFullscreen ? 'BibleShow: Fullscreen Broadcast Mode' : 'BibleShow: Standard Window');
+      toastManager.show(this.bibleShowIsFullscreen ? 'Verse Stage: Fullscreen Broadcast Mode' : 'Verse Stage: Standard Window');
     });
 
     // 2. Ribbon Menu Bar Navigation
@@ -4448,7 +4461,7 @@ export class StudioView {
         text: text
       }, root, { toPreview: true });
 
-      toastManager.show(`BibleShow [PREVIEW]: Staged ${ref}`);
+      toastManager.show(`Verse Stage [PREVIEW]: Staged ${ref}`);
     };
 
     const triggerLive = () => {
@@ -4474,7 +4487,7 @@ export class StudioView {
       const headerTag = root.querySelector('#bshow-header-verse-tag');
       if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
 
-      toastManager.show(`BibleShow [PROGRAM LIVE]: Projected ${ref}`);
+      toastManager.show(`Verse Stage [PROGRAM LIVE]: Projected ${ref}`);
     };
 
     const triggerAddInputCard = () => {
@@ -4497,7 +4510,7 @@ export class StudioView {
         text: text
       }, root);
 
-      toastManager.show(`BibleShow: Charged Scripture Input [${card.num}] "${ref}"`);
+      toastManager.show(`Verse Stage: Charged Scripture Input [${card.num}] "${ref}"`);
     };
 
     manualInput?.addEventListener('keydown', (e) => {
@@ -4631,7 +4644,7 @@ export class StudioView {
         text: text
       }, root, { toOl1: true });
 
-      toastManager.show(`BibleShow [OVERLAY 1]: Superimposed ${ref} Lower Third`);
+      toastManager.show(`Verse Stage [OVERLAY 1]: Superimposed ${ref} Lower Third`);
     });
 
     // Overlay 3: Pill
@@ -4648,7 +4661,7 @@ export class StudioView {
         text: text
       }, root, { toOl3: true });
 
-      toastManager.show(`BibleShow [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
+      toastManager.show(`Verse Stage [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
     });
 
     // Add Input Card
@@ -4667,7 +4680,7 @@ export class StudioView {
         if (screen && themeObj) {
           screen.style.background = themeObj.bg;
         }
-        toastManager.show(`BibleShow Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
+        toastManager.show(`Verse Stage Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
       });
     });
 
@@ -4702,7 +4715,7 @@ export class StudioView {
         const presets = existing?.presets || {};
         presets[name] = [...BibleView.programList];
         await db.set(TABLES.SETTINGS, { id: 'bible_pl_presets', presets, updatedAt: new Date().toISOString() });
-        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) — load it from Bible Show → Program.`);
+        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) — load it from Verse Stage → Program.`);
       } catch (e) {
         toastManager.show('Could not save the rundown: ' + e.message);
       }
@@ -4906,7 +4919,7 @@ export class StudioView {
           text: BibleView.activeVerseText
         }, root, { toPreview: true });
 
-        toastManager.show(`BibleShow [PREVIEW]: Staged ${BibleView.activeReference}`);
+        toastManager.show(`Verse Stage [PREVIEW]: Staged ${BibleView.activeReference}`);
       });
 
       // Live button
@@ -4930,7 +4943,7 @@ export class StudioView {
         const headerTag = root.querySelector('#bshow-header-verse-tag');
         if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
 
-        toastManager.show(`BibleShow [PROGRAM LIVE]: Projected ${BibleView.activeReference}`);
+        toastManager.show(`Verse Stage [PROGRAM LIVE]: Projected ${BibleView.activeReference}`);
       });
 
       // + Card button
@@ -4949,7 +4962,7 @@ export class StudioView {
           text: vText
         }, root);
 
-        toastManager.show(`BibleShow: Charged Scripture Input [${card.num}] "${ref}"`);
+        toastManager.show(`Verse Stage: Charged Scripture Input [${card.num}] "${ref}"`);
       });
 
       // Copy button

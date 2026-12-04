@@ -250,27 +250,75 @@ try {
     appPage.body.includes('sidebar-collapse-toggle') && appPage.body.includes('scrinus.shell.sidebarCollapsed') && appPage.body.includes('sidebar-is-collapsed'));
   const routerSrc = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
   const navSlice = routerSrc.slice(routerSrc.indexOf('const navGroups'), routerSrc.indexOf('];', routerSrc.indexOf('const navGroups')));
-  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Bible Show', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
+  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Verse Stage', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
   const navIdx = navOrder.map((label) => navSlice.indexOf(`'${label}'`));
   check('nav grouping/order matches the approved shell arrangement',
     navIdx.every((idx) => idx >= 0) && navIdx.every((idx, i) => i === 0 || idx > navIdx[i - 1]),
     `indices: ${navIdx.join(',')}`);
 
+  // ---- Owner pass 2026-12-04 (evening): gate reveal, sidebar auto-collapse,
+  // rail tips, Verse Stage rename, demo-queue removal, density standard ----
+  const appStoreSrc = readFileSync(new URL('../src/stores/appStore.js', import.meta.url), 'utf8');
+  const bibleStoreSrc = readFileSync(new URL('../src/stores/bibleStore.js', import.meta.url), 'utf8');
+  const gateSrc = readFileSync(new URL('../src/features/accounts/accountGateView.js', import.meta.url), 'utf8');
+  const aiCenterSrc = readFileSync(new URL('../src/features/ai/aiCenterView.js', import.meta.url), 'utf8');
+  const preflightSrc = readFileSync(new URL('../src/app/preflight.js', import.meta.url), 'utf8');
+  check('account gate ships show/hide password toggles on BOTH forms (type=button, aria-pressed)',
+    (gateSrc.match(/data-password-reveal/g) || []).length >= 2 &&
+    gateSrc.includes('type="button" class="password-reveal-btn"') &&
+    gateSrc.includes('aria-pressed="false"') &&
+    gateSrc.includes("input.type = showing ? 'text' : 'password'") &&
+    stylesCss.body.includes('.password-field'));
+  check('sidebar auto-collapse: boot writes collapsed=true and navigation re-collapses',
+    routerSrc.includes('ShellPrefs.setSidebarCollapsed(true)') &&
+    appStoreSrc.slice(appStoreSrc.indexOf('setActiveView(view)'), appStoreSrc.indexOf('setView(view)')).includes('ShellPrefs.setSidebarCollapsed(true)'));
+  check('collapsed rail has INSTANT custom hover labels (no native title on nav items)',
+    routerSrc.includes('initRailTips') && routerSrc.includes('scrinus-rail-tip') &&
+    routerSrc.includes('data-nav-label=') && !routerSrc.includes('data-nav-target="${item.id}" title='));
+  check('Verse Stage rename: nav + console strings renamed, route aliases kept',
+    routerSrc.includes("label: 'Verse Stage'") && routerSrc.includes("'versestage': 'Bible'") &&
+    appStoreSrc.includes("'versestage': 'Bible'") && appStoreSrc.includes("'bibleshow': 'Bible'"));
+  check('broadcast queue starts EMPTY — the five hard-coded demo verses are gone',
+    bibleStoreSrc.includes('this.localQueue = [];') && !bibleStoreSrc.includes("id: 'q_1'") && !bibleStoreSrc.includes("id: 'q_5'"));
+  check('content-driven sizing: no fixed 480px AI panels, capped queues/lists ship',
+    !stylesCss.body.includes('min-height: 480px') &&
+    stylesCss.body.includes('max-height: 428px') && stylesCss.body.includes('max-height: 560px'));
+  check('active states are dark-glass + neon (no pale fills on settings nav / media tabs)',
+    (stylesCss.body.match(/Active state readability \(owner, 2026-12-04\)/g) || []).length >= 2 &&
+    !stylesCss.body.includes('background: #e4eceb'));
+  check('Studio pro-console standard ships (green preview / red program tally, squared controls)',
+    stylesCss.body.includes('PRO BROADCAST CONSOLE STANDARD') &&
+    stylesCss.body.includes('.vmix-screen-card.is-preview') && stylesCss.body.includes('#22c55e') &&
+    stylesCss.body.includes('.vmix-screen-card.is-live') && stylesCss.body.includes('#ef4444'));
+  check('AI Center subscription helper subscribes via eventBus (no self-recursion — view renders)',
+    aiCenterSrc.includes('this._busUnsubs.push(eventBus.on(eventName, fn))') && !aiCenterSrc.includes('this._busUnsubs.push(this._trackedOn('));
+  check('pre-flight dialog renders through the shared DARK modal system',
+    preflightSrc.includes('Modal.open(') && stylesCss.body.includes('.scrinus-modal-container') &&
+    stylesCss.body.includes('linear-gradient(180deg, #141c2b, #0b111d)'));
+
   // ---- Default-persona removal (owner finding, 2026-12-04) ----
   check('the shipped app contains NO built-in named owner persona', !appPage.body.includes('Godswill Johnson') && !appPage.body.includes('Senior Pastor & System Overseer'));
   check('onboarding collects the operator\u2019s own name (first-run identity)', appPage.body.includes('operatorName') && appPage.body.includes('Your Full Name'));
 
-  // ---- Broadcast bar relocation (owner approved, 2026-12-04): out of the
-  // shell, into Church Studio + Present; every control still ships. ----
+  // ---- Broadcast bar REVERSAL (owner, 2026-12-04): the relocated strip
+  // was removed from Church Studio + Present — it duplicated their
+  // native live controls. Every bar action is preserved natively:
+  // Studio Program footer (Black/Clear/Freeze/Logo), transition column
+  // (GO LIVE), bottom-row Emergency, AI Studio Tools; Present toolbar
+  // (Go Live + the override cluster); Prev/Next via global shortcuts. ----
   check('the shell layout no longer renders the broadcast bar (live refresh wiring kept)', !routerSrc.includes('scrinus-integrated-dock-container') && routerSrc.includes('updateBroadcastBar'));
   const studioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
   const presentSrc = readFileSync(new URL('../src/features/presentation/presentationView.js', import.meta.url), 'utf8');
-  check('Church Studio renders + wires the broadcast bar in its own layout',
-    studioSrc.includes('id="scrinus-bottom-broadcast-strip"') && studioSrc.includes('PreviewLiveBar.render()') && studioSrc.includes('PreviewLiveBar.attachEvents'));
-  check('the Present view renders + wires the broadcast bar too',
-    presentSrc.includes('id="scrinus-bottom-broadcast-strip"') && presentSrc.includes('PreviewLiveBar.render()') && presentSrc.includes('PreviewLiveBar.attachEvents'));
-  check('every broadcast control still ships (GO LIVE, Prev/Next, Black/Clear/Freeze/Logo/Emergency, AI Suite)',
-    ['bar-btn-golive', 'bar-btn-prev', 'bar-btn-next', 'bar-btn-black', 'bar-btn-clear', 'bar-btn-freeze', 'bar-btn-logo', 'bar-btn-emergency', 'bar-btn-aisuite', 'GO LIVE', 'LIVE ON-AIR'].every((marker) => appPage.body.includes(marker)));
+  check('the relocated broadcast bar is GONE from Church Studio and Present',
+    !studioSrc.includes('scrinus-bottom-broadcast-strip') && !presentSrc.includes('scrinus-bottom-broadcast-strip') &&
+    !studioSrc.includes('PreviewLiveBar') && !presentSrc.includes('PreviewLiveBar'));
+  check('Studio native live strip carries Black/Clear/Freeze/Logo on the store toggles',
+    ['btn-live-blackout', 'btn-live-clear', 'btn-live-freeze', 'btn-live-logo'].every((id) => studioSrc.includes(`id="${id}"`)) &&
+    studioSrc.includes('liveStore.toggleBlackout()') && studioSrc.includes('liveStore.toggleClear()') &&
+    studioSrc.includes('liveStore.toggleFreeze()') && studioSrc.includes('liveStore.toggleLogo()'));
+  check('Present native controls carry Go Live + the full override cluster',
+    ['pres-btn-live-deck', 'pres-btn-black', 'pres-btn-clear', 'pres-btn-freeze', 'pres-btn-logo', 'pres-btn-emergency'].every((id) => presentSrc.includes(`id="${id}"`)) &&
+    presentSrc.includes('liveStore.toggleFreeze()') && presentSrc.includes('liveStore.triggerEmergency()'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {

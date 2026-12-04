@@ -21,7 +21,10 @@ export class AICenterView {
   // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
   static _trackedOn(eventName, fn) {
     if (!this._busUnsubs) this._busUnsubs = [];
-    this._busUnsubs.push(this._trackedOn(eventName, fn));
+    // Was: this._trackedOn(eventName, fn) — infinite self-recursion that
+    // threw RangeError on every attach and blanked the whole AI Center
+    // view (introduced in audit commit 981a313; fixed 2026-12-04).
+    this._busUnsubs.push(eventBus.on(eventName, fn));
   }
 
   static _resetBusSubs() {
@@ -109,6 +112,7 @@ export class AICenterView {
             </div>
 
             <div class="transcript-scroll-box" id="ai-transcript-box">
+              ${transcriptSegments.length === 0 ? '<div class="empty-notice transcript-empty-notice">Awaiting speech… the live transcript will stream here as the pulpit speaks.</div>' : ''}
               ${transcriptSegments
                 .map(
                   (seg) => `
@@ -146,6 +150,7 @@ export class AICenterView {
             </div>
 
             <div class="detection-queue-list" id="ai-detection-list">
+              ${detectedScriptures.length === 0 && detectedSongs.length === 0 ? '<div class="empty-notice detection-empty-notice">No detections yet — scriptures the AI hears will appear here for approval.</div>' : ''}
               ${
                 detectedSongs.length > 0
                   ? `
@@ -525,6 +530,7 @@ export class AICenterView {
     // Realtime Transcript Entry listener (Appends directly to DOM)
     this._trackedOn('ai:transcript_added', (seg) => {
       if (!transcriptBox || !seg) return;
+      transcriptBox.querySelector('.transcript-empty-notice')?.remove();
       const entry = document.createElement('div');
       entry.className = 'transcript-entry';
       entry.innerHTML = `
@@ -546,6 +552,7 @@ export class AICenterView {
       if (!list || !det) return;
       const existing = list.querySelector(`[data-id="${det.id}"]`);
       if (existing) return;
+      list.querySelector('.detection-empty-notice')?.remove();
 
       const card = document.createElement('div');
       card.className = `detection-card ${det.confidence >= 95 ? 'conf-high' : det.confidence >= 85 ? 'conf-med' : 'conf-low'}`;

@@ -910,12 +910,36 @@ var init_eventBus = __esm({
   }
 });
 
+// src/app/shellPrefs.js
+var SIDEBAR_COLLAPSED_KEY, ShellPrefs;
+var init_shellPrefs = __esm({
+  "src/app/shellPrefs.js"() {
+    SIDEBAR_COLLAPSED_KEY = "scrinus.shell.sidebarCollapsed";
+    ShellPrefs = {
+      isSidebarCollapsed() {
+        try {
+          return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+        } catch (err) {
+          return false;
+        }
+      },
+      setSidebarCollapsed(collapsed) {
+        try {
+          localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+        } catch (err) {
+        }
+      }
+    };
+  }
+});
+
 // src/stores/appStore.js
 var APP_STATE_KEY, LEGACY_SEED_CHURCH_NAME, LEGACY_SEED_CHURCH_EMAIL, initialChurch, initialUser, initialHealth, DEFAULT_SETTINGS, AppStore, appStore;
 var init_appStore = __esm({
   "src/stores/appStore.js"() {
     init_eventBus();
     init_schema();
+    init_shellPrefs();
     APP_STATE_KEY = "scrinus.app.state.v2";
     LEGACY_SEED_CHURCH_NAME = "Grace City Community Church";
     LEGACY_SEED_CHURCH_EMAIL = "media@gracecity.org";
@@ -1097,6 +1121,8 @@ var init_appStore = __esm({
           "present": "Present",
           "bible": "Bible",
           "bibleshow": "Bible",
+          "versestage": "Bible",
+          "scripturestage": "Bible",
           "customscripture": "CustomScripture",
           "scriptures": "CustomScripture",
           "songs": "Songs",
@@ -1114,6 +1140,12 @@ var init_appStore = __esm({
           "admin": "Admin"
         };
         const target = map[clean] || view;
+        if (target !== this.activeView) {
+          try {
+            ShellPrefs.setSidebarCollapsed(true);
+          } catch (e) {
+          }
+        }
         this.activeView = target;
         try {
           if (typeof window !== "undefined" && window.location) {
@@ -3045,13 +3077,7 @@ var init_bibleStore = __esm({
         this.selectedVerse = 28;
         this.searchQuery = "";
         this.searchResults = [];
-        this.localQueue = [
-          { id: "q_1", reference: "Romans 8:28", translation: "WEB", text: "We know that all things work together for good for those who love God, to those who are called according to his purpose." },
-          { id: "q_2", reference: "Psalm 23:1", translation: "WEB", text: "The Lord is my shepherd; I shall lack nothing." },
-          { id: "q_3", reference: "John 3:16", translation: "WEB", text: "For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life." },
-          { id: "q_4", reference: "Hebrews 11:1", translation: "WEB", text: "Now faith is the assurance of things hoped for, proof of things not seen." },
-          { id: "q_5", reference: "Philippians 4:13", translation: "WEB", text: "I can do all things through Christ, who strengthens me." }
-        ];
+        this.localQueue = [];
         this.favorites = ["Romans 8:28", "Psalm 23:1", "John 3:16", "Hebrews 11:1"];
         this.listeners = /* @__PURE__ */ new Set();
       }
@@ -6343,6 +6369,13 @@ var PresentationView = class {
           </div>
 
           <div class="toolbar-right">
+            <div class="pres-live-overrides" role="group" aria-label="Live output overrides">
+              <button class="secondary-button small pres-override-btn ${liveStore2.getState().isBlackout ? "is-active" : ""}" id="pres-btn-black" title="Black Screen (B)">\u25A0 Black</button>
+              <button class="secondary-button small pres-override-btn ${liveStore2.getState().isClear ? "is-active" : ""}" id="pres-btn-clear" title="Clear Screen (C)">\u239A Clear</button>
+              <button class="secondary-button small pres-override-btn ${liveStore2.getState().isFrozen ? "is-active" : ""}" id="pres-btn-freeze" title="Freeze Screen (F)">\u2744 Freeze</button>
+              <button class="secondary-button small pres-override-btn ${liveStore2.getState().isLogo ? "is-active" : ""}" id="pres-btn-logo" title="Logo Screen (L)">\u25C6 Logo</button>
+              <button class="secondary-button small pres-override-btn ${liveStore2.getState().isEmergency ? "is-active" : ""}" id="pres-btn-emergency" title="Emergency Override (Esc)">\u26A0 Emergency</button>
+            </div>
             <button class="secondary-button small" id="pres-btn-preview-deck">Preview</button>
             <button class="primary-button small" id="pres-btn-live-deck">Go Live <span>\u2192</span></button>
           </div>
@@ -6426,14 +6459,12 @@ var PresentationView = class {
           </div>
         </div>
 
-        <!-- Broadcast Controller Bar \u2014 Present is the other live-running
-             surface, so it hosts the same strip as Church Studio
-             (preview/live monitors, GO LIVE, Prev/Next, overrides).
-             Moved out of the app shell 2026-12-04; the strip keeps its
-             well-known id for the router's live:changed refresh. -->
-        <footer class="scrinus-bottom-broadcast-strip present-broadcast-dock" id="scrinus-bottom-broadcast-strip">
-          ${PreviewLiveBar.render()}
-        </footer>
+        <!-- Broadcast Controller Bar REMOVED (owner reversal,
+             2026-12-04): the relocated strip duplicated this view's
+             native controls. Its actions live on natively: Go Live =
+             the toolbar Go Live button, Prev/Next = thumbnail staging
+             + global Space / Shift+Space, Black/Clear/Freeze/Logo/
+             Emergency = the toolbar override cluster beside Go Live. -->
       </section>
     `;
   }
@@ -6472,8 +6503,6 @@ var PresentationView = class {
     `;
   }
   static attachEvents(container) {
-    const broadcastStrip = container.querySelector("#scrinus-bottom-broadcast-strip");
-    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
     const thumbList = container.querySelector("#slides-thumbnail-list");
     const aspectSelect = container.querySelector("#pres-select-aspect");
     const titleInput = container.querySelector("#insp-slide-title");
@@ -6560,6 +6589,21 @@ var PresentationView = class {
     container.querySelector("#pres-btn-live-deck")?.addEventListener("click", () => {
       presentationStore.sendSlideLive(presentationStore.getActiveSlide());
     });
+    const wireOverride = (sel, toggle, stateKey) => {
+      const btn = container.querySelector(sel);
+      btn?.addEventListener("click", () => {
+        toggle();
+        btn.classList.toggle("is-active", !!liveStore2.getState()[stateKey]);
+      });
+    };
+    wireOverride("#pres-btn-black", () => liveStore2.toggleBlackout(), "isBlackout");
+    wireOverride("#pres-btn-clear", () => liveStore2.toggleClear(), "isClear");
+    wireOverride("#pres-btn-freeze", () => liveStore2.toggleFreeze(), "isFrozen");
+    wireOverride("#pres-btn-logo", () => liveStore2.toggleLogo(), "isLogo");
+    wireOverride("#pres-btn-emergency", () => {
+      if (liveStore2.isEmergency) liveStore2.clearEmergency();
+      else liveStore2.triggerEmergency();
+    }, "isEmergency");
     const refreshView = () => {
       eventBus.emit("view:refresh");
     };
@@ -6757,20 +6801,20 @@ var BibleView = class {
     });
   }
   /**
-   * Render Standalone BibleShow Page View
+   * Render Standalone Verse Stage Page View
    */
   static render() {
     const activeThemeObj = this.themes.find((t) => t.id === this.activeTheme) || this.themes[0];
     return `
       <section class="page bible-page" style="padding: 6px; height: calc(100vh - 65px); display: flex; flex-direction: column;">
-        <!-- Authentic BibleShow Window Shell -->
+        <!-- Authentic Verse Stage Window Shell -->
         <div class="bibleshow-app-root" id="bibleshow-software-root">
           
           <!-- 1. Title Bar -->
           <div class="bshow-titlebar">
             <div class="bshow-logo-title">
               <span class="bshow-sunburst-icon">\u2600\uFE0F</span>
-              <span class="bshow-logo-text">BibleShow</span>
+              <span class="bshow-logo-text">Verse Stage</span>
             </div>
             <div class="bshow-active-verse-banner" id="bshow-titlebar-banner">
               ${this.activeReference}
@@ -6799,7 +6843,7 @@ var BibleView = class {
             <button class="bshow-ribbon-btn" id="bshow-btn-exit" style="color: #ef4444; font-weight: bold;">Exit</button>
           </nav>
 
-          <!-- 3. BibleShow Instant Manual Scripture Input / Quick Jump Bar -->
+          <!-- 3. Verse Stage Instant Manual Scripture Input / Quick Jump Bar -->
           <div class="bshow-quickjump-bar" id="bshow-quickjump-bar">
             <div class="bshow-qj-label">
               <span>\u{1F4D6} Scripture Quick Jump:</span>
@@ -6823,7 +6867,7 @@ var BibleView = class {
             </div>
           </div>
 
-          <!-- 4. BibleShow 5-Column Worksurface Grid -->
+          <!-- 4. Verse Stage 5-Column Worksurface Grid -->
           <div class="bshow-workspace-grid">
             
             <!-- COLUMN 1: REFERENCE -->
@@ -7124,7 +7168,7 @@ var BibleView = class {
 
           </div>
 
-          <!-- Bottom Footer Bar of BibleShow -->
+          <!-- Bottom Footer Bar of Verse Stage -->
           <footer style="height: 24px; background: #0c1511; border-top: 1px solid #182c21; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: #8fa598; flex-shrink: 0;">
             <span id="bshow-footer-status">Ready \u2014 ${this.activeReference}</span>
             <div style="display: flex; align-items: center; gap: 12px;">
@@ -7138,7 +7182,7 @@ var BibleView = class {
     `;
   }
   /**
-   * Attach All BibleShow Events — Standalone Page
+   * Attach All Verse Stage Events — Standalone Page
    */
   static async attachEvents(container) {
     const root = container.querySelector("#bibleshow-software-root") || container;
@@ -7149,10 +7193,10 @@ var BibleView = class {
       appStore.setActiveView("Studio");
     });
     root.querySelector("#bshow-tool-theme-toggle")?.addEventListener("click", () => {
-      toastManager.show("Toggled BibleShow Theme Mode");
+      toastManager.show("Toggled Verse Stage Theme Mode");
     });
     root.querySelector("#bshow-tool-settings")?.addEventListener("click", () => {
-      toastManager.show("BibleShow Configuration & Database Settings");
+      toastManager.show("Verse Stage Configuration & Database Settings");
     });
     root.querySelector("#bshow-tool-display")?.addEventListener("click", () => {
       this.isShowingLive = true;
@@ -7161,10 +7205,10 @@ var BibleView = class {
         title: this.activeReference,
         reference: this.activeReference,
         text: this.activeVerseText,
-        subtitle: `${this.activeVersion} \u2022 BibleShow`,
-        speakerNotes: `BibleShow Active: ${this.activeReference}`
-      }, "BibleShow");
-      toastManager.show(`BibleShow Output Active: ${this.activeReference}`);
+        subtitle: `${this.activeVersion} \u2022 Verse Stage`,
+        speakerNotes: `Verse Stage Active: ${this.activeReference}`
+      }, "Verse Stage");
+      toastManager.show(`Verse Stage Output Active: ${this.activeReference}`);
     });
     root.querySelector("#bshow-tool-fs")?.addEventListener("click", () => {
       if (!document.fullscreenElement) {
@@ -7244,20 +7288,20 @@ var BibleView = class {
           title: this.activeReference,
           reference: this.activeReference,
           text: this.activeVerseText,
-          subtitle: `${this.activeVersion} \u2022 BibleShow`,
-          speakerNotes: `BibleShow Preview: ${this.activeReference}`
-        }, "BibleShow");
-        toastManager.show(`BibleShow [PREVIEW]: Staged ${this.activeReference}`);
+          subtitle: `${this.activeVersion} \u2022 Verse Stage`,
+          speakerNotes: `Verse Stage Preview: ${this.activeReference}`
+        }, "Verse Stage");
+        toastManager.show(`Verse Stage [PREVIEW]: Staged ${this.activeReference}`);
       } else {
         liveStore2.setPreview({
           type: "scripture",
           title: this.activeReference,
           reference: this.activeReference,
           text: this.activeVerseText,
-          subtitle: `${this.activeVersion} \u2022 BibleShow`,
-          speakerNotes: `BibleShow Preview: ${this.activeReference}`
-        }, "BibleShow");
-        toastManager.show(`BibleShow [PREVIEW]: Staged ${this.activeReference}`);
+          subtitle: `${this.activeVersion} \u2022 Verse Stage`,
+          speakerNotes: `Verse Stage Preview: ${this.activeReference}`
+        }, "Verse Stage");
+        toastManager.show(`Verse Stage [PREVIEW]: Staged ${this.activeReference}`);
       }
     };
     const triggerLive = () => {
@@ -7273,10 +7317,10 @@ var BibleView = class {
         title: this.activeReference,
         reference: this.activeReference,
         text: this.activeVerseText,
-        subtitle: `${this.activeVersion} \u2022 BibleShow`,
-        speakerNotes: `BibleShow Active: ${this.activeReference}`
-      }, "BibleShow");
-      toastManager.show(`BibleShow [LIVE]: Projected ${this.activeReference}`);
+        subtitle: `${this.activeVersion} \u2022 Verse Stage`,
+        speakerNotes: `Verse Stage Active: ${this.activeReference}`
+      }, "Verse Stage");
+      toastManager.show(`Verse Stage [LIVE]: Projected ${this.activeReference}`);
     };
     manualInput?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -7299,10 +7343,10 @@ var BibleView = class {
       });
     });
     root.querySelector("#bshow-btn-ver-info")?.addEventListener("click", () => {
-      toastManager.show(`BibleShow DB: ${this.activeVersion} Canonical Translation loaded`);
+      toastManager.show(`Verse Stage DB: ${this.activeVersion} Canonical Translation loaded`);
     });
     root.querySelector("#bshow-btn-ver-dl")?.addEventListener("click", () => {
-      toastManager.show("BibleShow Repository: WEB, KJV, NIV and ESV are bundled offline for the well-known verse bank \u2014 nothing to download.");
+      toastManager.show("Verse Stage Repository: WEB, KJV, NIV and ESV are bundled offline for the well-known verse bank \u2014 nothing to download.");
     });
     this.attachBookListEvents(root);
     const spinCh = root.querySelector("#bshow-spin-ch");
@@ -7401,7 +7445,7 @@ var BibleView = class {
         title: this.activeReference,
         subtitle: this.activeVerseText
       });
-      toastManager.show(`BibleShow [OVERLAY]: Staged ${this.activeReference} as Lower Third`);
+      toastManager.show(`Verse Stage [OVERLAY]: Staged ${this.activeReference} as Lower Third`);
     });
     root.querySelector("#bshow-btn-mon-save")?.addEventListener("click", async () => {
       try {
@@ -7427,7 +7471,7 @@ var BibleView = class {
         }
         const tag = root.querySelector("#bshow-current-theme-tag");
         if (tag) tag.textContent = `Current: ${this.activeTheme}`;
-        toastManager.show(`BibleShow Theme: "${themeObj ? themeObj.name : this.activeTheme}"`);
+        toastManager.show(`Verse Stage Theme: "${themeObj ? themeObj.name : this.activeTheme}"`);
       });
     });
     root.querySelector("#bshow-theme-btn-config")?.addEventListener("click", () => {
@@ -7657,10 +7701,10 @@ var BibleView = class {
           title: this.activeReference,
           reference: this.activeReference,
           text: this.activeVerseText,
-          subtitle: `${this.activeVersion} \u2022 BibleShow`,
-          speakerNotes: `BibleShow Active: ${this.activeReference}`
-        }, "BibleShow");
-        toastManager.show(`BibleShow [LIVE]: Projected ${this.activeReference}`);
+          subtitle: `${this.activeVersion} \u2022 Verse Stage`,
+          speakerNotes: `Verse Stage Active: ${this.activeReference}`
+        }, "Verse Stage");
+        toastManager.show(`Verse Stage [LIVE]: Projected ${this.activeReference}`);
       });
       row.querySelector(".bshow-vplus")?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -7762,7 +7806,7 @@ var BibleView = class {
     `).join("");
   }
   /**
-   * Update all screen elements in BibleShow
+   * Update all screen elements in Verse Stage
    */
   static updateScriptureDisplay(root, reRenderBrowser = true) {
     this.activeReference = `${this.activeBook} ${this.activeChapter}:${this.activeVerse} (${this.activeVersion})`;
@@ -7819,7 +7863,7 @@ var BibleView = class {
         if (btn) btn.textContent = "\u25B6 Play";
         return;
       }
-      toastManager.show(`BibleShow AutoPlay started (${this.autoPlayDuration}s cycle)`);
+      toastManager.show(`Verse Stage AutoPlay started (${this.autoPlayDuration}s cycle)`);
       const loop = root.querySelector("#bshow-ap-loop, #sb-ap-loop")?.checked !== false;
       const shuffle = !!root.querySelector("#bshow-ap-shuffle, #sb-ap-shuffle")?.checked;
       const order = shuffle ? [...this.autoplayQueue].sort(() => Math.random() - 0.5) : [...this.autoplayQueue];
@@ -7850,13 +7894,13 @@ var BibleView = class {
           reference: item.ref,
           text: item.text,
           subtitle: `${this.activeVersion} \u2022 AutoPlay`,
-          speakerNotes: "BibleShow AutoPlay"
-        }, "BibleShow AutoPlay");
+          speakerNotes: "Verse Stage AutoPlay"
+        }, "Verse Stage AutoPlay");
       }, this.autoPlayDuration * 1e3);
     } else {
       if (this.autoPlayTimer) clearInterval(this.autoPlayTimer);
       this.autoPlayTimer = null;
-      toastManager.show("BibleShow AutoPlay paused");
+      toastManager.show("Verse Stage AutoPlay paused");
     }
   }
 };
@@ -7901,6 +7945,7 @@ var CustomScriptureView = class {
             <p class="panel-intro">Pre-staged passages ready for the operator. Click Preview or Live to project instantaneously.</p>
 
             <div class="scripture-queue-list" id="scripture-queue-list">
+              ${queue.length === 0 ? '<div class="empty-notice">Nothing staged yet \u2014 add scriptures from the repository to build the broadcast queue.</div>' : ""}
               ${queue.map(
       (item, idx) => `
                 <div class="staged-scrip-card" data-idx="${idx}">
@@ -8011,6 +8056,10 @@ var CustomScriptureView = class {
     const renderQueue = () => {
       const queueList = container.querySelector("#scripture-queue-list");
       const queue = bibleStore.localQueue;
+      if (queue.length === 0) {
+        queueList.innerHTML = '<div class="empty-notice">Nothing staged yet \u2014 add scriptures from the repository to build the broadcast queue.</div>';
+        return;
+      }
       queueList.innerHTML = queue.map(
         (item, idx) => `
         <div class="staged-scrip-card" data-idx="${idx}">
@@ -10940,7 +10989,7 @@ var AICenterView = class {
   // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
   static _trackedOn(eventName, fn) {
     if (!this._busUnsubs) this._busUnsubs = [];
-    this._busUnsubs.push(this._trackedOn(eventName, fn));
+    this._busUnsubs.push(eventBus.on(eventName, fn));
   }
   static _resetBusSubs() {
     (this._busUnsubs || []).forEach((u) => {
@@ -11030,6 +11079,7 @@ var AICenterView = class {
             </div>
 
             <div class="transcript-scroll-box" id="ai-transcript-box">
+              ${transcriptSegments.length === 0 ? '<div class="empty-notice transcript-empty-notice">Awaiting speech\u2026 the live transcript will stream here as the pulpit speaks.</div>' : ""}
               ${transcriptSegments.map(
       (seg) => `
                 <div class="transcript-entry">
@@ -11065,6 +11115,7 @@ var AICenterView = class {
             </div>
 
             <div class="detection-queue-list" id="ai-detection-list">
+              ${detectedScriptures.length === 0 && detectedSongs.length === 0 ? '<div class="empty-notice detection-empty-notice">No detections yet \u2014 scriptures the AI hears will appear here for approval.</div>' : ""}
               ${detectedSongs.length > 0 ? `
                 <div class="detected-songs-section">
                   <span class="eyebrow" style="color:var(--green); margin-bottom:8px; display:block;">AI SONG DETECTION (PRD \xA733)</span>
@@ -11405,6 +11456,7 @@ var AICenterView = class {
     });
     this._trackedOn("ai:transcript_added", (seg) => {
       if (!transcriptBox || !seg) return;
+      transcriptBox.querySelector(".transcript-empty-notice")?.remove();
       const entry = document.createElement("div");
       entry.className = "transcript-entry";
       entry.innerHTML = `
@@ -11424,6 +11476,7 @@ var AICenterView = class {
       if (!list || !det) return;
       const existing = list.querySelector(`[data-id="${det.id}"]`);
       if (existing) return;
+      list.querySelector(".detection-empty-notice")?.remove();
       const card = document.createElement("div");
       card.className = `detection-card ${det.confidence >= 95 ? "conf-high" : det.confidence >= 85 ? "conf-med" : "conf-low"}`;
       card.dataset.id = det.id;
@@ -15780,7 +15833,7 @@ var StudioView = class _StudioView {
   // '16:9' | '9:16' | '4:3' — applied to the program monitor
   static outputGrade = "neutral";
   // 'neutral' | 'warm' | 'vivid' — CSS filter on the program monitor
-  // Bible Show Manual Scripture State
+  // Verse Stage Manual Scripture State
   static isBibleShowModalOpen = false;
   static bibleShowBook = "John";
   static bibleShowChapter = 3;
@@ -16314,6 +16367,8 @@ var StudioView = class _StudioView {
                 <div class="vfooter-controls">
                   <button class="mini-tool-btn danger ${this.isBlackout ? "active-blackout" : ""}" id="btn-live-blackout" title="Instant Blackout (B)">\u25A0 Blackout</button>
                   <button class="mini-tool-btn warning ${this.isClear ? "active-clear" : ""}" id="btn-live-clear" title="Clear Overlays (C)">\u239A Clear</button>
+                  <button class="mini-tool-btn ${liveStore2.getState().isFrozen ? "active-freeze" : ""}" id="btn-live-freeze" title="Freeze Output (F)">\u2744 Freeze</button>
+                  <button class="mini-tool-btn ${liveStore2.getState().isLogo ? "active-logo" : ""}" id="btn-live-logo" title="Logo Screen (L)">\u25C6 Logo</button>
                 </div>
               </div>
             </div>
@@ -16350,8 +16405,8 @@ var StudioView = class _StudioView {
           </div>
 
           <div class="vcat-quick-actions">
-            <button class="vcat-action-btn" id="btn-open-bibleshow" title="Bible Show Scripture Software Console">
-              <span>\u{1F4D6}</span> Bible Show
+            <button class="vcat-action-btn" id="btn-open-bibleshow" title="Verse Stage Scripture Software Console">
+              <span>\u{1F4D6}</span> Verse Stage
             </button>
             <button class="vcat-action-btn" id="btn-open-aisuite" title="AI Scripture Detector, Notes, Translator & Transcription">
               <span>\u2733</span> AI Studio Tools
@@ -16496,16 +16551,14 @@ var StudioView = class _StudioView {
           </div>
         </footer>
 
-        <!-- 5b. Broadcast Controller Bar \u2014 the live transfer/override
-             strip (preview monitor, GO LIVE, Prev/Next, LIVE ON-AIR,
-             Black/Clear/Freeze/Logo/Emergency, AI Suite). It lives here
-             in Church Studio, its proper home \u2014 it used to be fixed
-             shell chrome on every view (moved 2026-12-04). The strip
-             keeps its well-known id: the router's live:changed wiring
-             refreshes it in place. -->
-        <footer class="scrinus-bottom-broadcast-strip studio-broadcast-dock" id="scrinus-bottom-broadcast-strip">
-          ${PreviewLiveBar.render()}
-        </footer>
+        <!-- 5b. Broadcast Controller Bar REMOVED (owner reversal,
+             2026-12-04): the relocated strip sat in this fixed console
+             as a foreign, stuck-on bar duplicating the Studio's native
+             live controls. Its actions live on natively: GO LIVE =
+             transition column (Quick Play / Cut), Black/Clear/Freeze/
+             Logo = the Program monitor footer buttons, Emergency = the
+             bottom-row EMERGENCY override, AI Suite = AI Studio Tools,
+             Prev/Next = global Space / Shift+Space slide stepping. -->
 
         <!-- 6. Church Asset Drawer / Modal -->
         ${this.renderAddInputModal()}
@@ -17838,8 +17891,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
    */
   static attachEvents(container) {
     const root = container || document.querySelector("#scrinus-studio-workspace") || document;
-    const broadcastStrip = root.querySelector("#scrinus-bottom-broadcast-strip");
-    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
     this.initGlobalEvents();
     this.startClockTimer(root);
     this.startAudioMeters(root);
@@ -18030,6 +18081,16 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.isClear = liveStore2.isClear;
       this.updateMonitors(root);
       toastManager.show(this.isClear ? "\u239A Overlays Cleared from Program" : "Overlays Restored to Program");
+    });
+    root.querySelector("#btn-live-freeze")?.addEventListener("click", () => {
+      liveStore2.toggleFreeze();
+      this.updateMonitors(root);
+      toastManager.show(liveStore2.getState().isFrozen ? "\u2744 Output Frozen" : "Output Unfrozen");
+    });
+    root.querySelector("#btn-live-logo")?.addEventListener("click", () => {
+      liveStore2.toggleLogo();
+      this.updateMonitors(root);
+      toastManager.show(liveStore2.getState().isLogo ? "\u25C6 Logo Screen On Air" : "Logo Screen Released");
     });
   }
   /**
@@ -18688,6 +18749,10 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     if (clearBtn) {
       clearBtn.classList.toggle("active-clear", this.isClear);
     }
+    const freezeBtn = root.querySelector("#btn-live-freeze");
+    if (freezeBtn) freezeBtn.classList.toggle("active-freeze", !!liveStore2.getState().isFrozen);
+    const logoBtn = root.querySelector("#btn-live-logo");
+    if (logoBtn) logoBtn.classList.toggle("active-logo", !!liveStore2.getState().isLogo);
     const ol1Input = this.inputsList.find((i) => i.id === this.overlayInputs[1]) || liveInput;
     if (ltBanner) {
       const showOl1 = this.activeOverlays[1] && !this.isClear && !this.isBlackout && !!ol1Input;
@@ -19299,7 +19364,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
             <div class="bshow-titlebar">
               <div class="bshow-logo-title">
                 <span class="bshow-sunburst-icon">\u2600\uFE0F</span>
-                <span class="bshow-logo-text">BIBLESHOW 2026 BROADCAST</span>
+                <span class="bshow-logo-text">VERSE STAGE 2026 BROADCAST</span>
               </div>
               <div class="bshow-active-verse-banner" id="studio-bshow-titlebar-banner">
                 <span class="bshow-active-pulse-dot"></span>
@@ -19309,7 +19374,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
                 <button class="bshow-tool-btn" id="studio-bshow-btn-fullscreen" title="Toggle Fullscreen / Scaled Mode">
                   ${isFullscreen ? "\u26F6 Normal Window" : "\u26F6 Fullscreen"}
                 </button>
-                <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close BibleShow">\u2715</button>
+                <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close Verse Stage">\u2715</button>
               </div>
             </div>
 
@@ -19625,7 +19690,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       dialog?.classList.toggle("is-fullscreen", this.bibleShowIsFullscreen);
       const fsBtn = root.querySelector("#studio-bshow-btn-fullscreen");
       if (fsBtn) fsBtn.textContent = this.bibleShowIsFullscreen ? "\u26F6 Normal Window" : "\u26F6 Fullscreen";
-      toastManager.show(this.bibleShowIsFullscreen ? "BibleShow: Fullscreen Broadcast Mode" : "BibleShow: Standard Window");
+      toastManager.show(this.bibleShowIsFullscreen ? "Verse Stage: Fullscreen Broadcast Mode" : "Verse Stage: Standard Window");
     });
     root.querySelectorAll(".bshow-ribbon-btn[data-sb-menu]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -19705,7 +19770,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         audio: false,
         text
       }, root, { toPreview: true });
-      toastManager.show(`BibleShow [PREVIEW]: Staged ${ref}`);
+      toastManager.show(`Verse Stage [PREVIEW]: Staged ${ref}`);
     };
     const triggerLive = () => {
       const parsed = handleParseAndFeedback();
@@ -19726,7 +19791,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       }, root, { toLive: true });
       const headerTag = root.querySelector("#bshow-header-verse-tag");
       if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
-      toastManager.show(`BibleShow [PROGRAM LIVE]: Projected ${ref}`);
+      toastManager.show(`Verse Stage [PROGRAM LIVE]: Projected ${ref}`);
     };
     const triggerAddInputCard = () => {
       const parsed = handleParseAndFeedback();
@@ -19745,7 +19810,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         audio: false,
         text
       }, root);
-      toastManager.show(`BibleShow: Charged Scripture Input [${card.num}] "${ref}"`);
+      toastManager.show(`Verse Stage: Charged Scripture Input [${card.num}] "${ref}"`);
     };
     manualInput?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -19846,7 +19911,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         audio: false,
         text
       }, root, { toOl1: true });
-      toastManager.show(`BibleShow [OVERLAY 1]: Superimposed ${ref} Lower Third`);
+      toastManager.show(`Verse Stage [OVERLAY 1]: Superimposed ${ref} Lower Third`);
     });
     root.querySelector("#sb-ctrl-ol3")?.addEventListener("click", () => {
       const ref = BibleView.activeReference;
@@ -19859,7 +19924,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         audio: false,
         text
       }, root, { toOl3: true });
-      toastManager.show(`BibleShow [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
+      toastManager.show(`Verse Stage [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
     });
     root.querySelector("#sb-ctrl-add-inp")?.addEventListener("click", () => triggerAddInputCard());
     root.querySelector("#sb-btn-show-tally")?.addEventListener("click", () => triggerLive());
@@ -19872,7 +19937,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         if (screen && themeObj) {
           screen.style.background = themeObj.bg;
         }
-        toastManager.show(`BibleShow Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
+        toastManager.show(`Verse Stage Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
       });
     });
     this.attachStudioProgramEvents(root);
@@ -19900,7 +19965,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         const presets = existing?.presets || {};
         presets[name] = [...BibleView.programList];
         await db2.set(TABLES.SETTINGS, { id: "bible_pl_presets", presets, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
-        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) \u2014 load it from Bible Show \u2192 Program.`);
+        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) \u2014 load it from Verse Stage \u2192 Program.`);
       } catch (e) {
         toastManager.show("Could not save the rundown: " + e.message);
       }
@@ -20077,7 +20142,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
           audio: false,
           text: BibleView.activeVerseText
         }, root, { toPreview: true });
-        toastManager.show(`BibleShow [PREVIEW]: Staged ${BibleView.activeReference}`);
+        toastManager.show(`Verse Stage [PREVIEW]: Staged ${BibleView.activeReference}`);
       });
       row.querySelector(".sb-vplay")?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -20096,7 +20161,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         }, root, { toLive: true });
         const headerTag = root.querySelector("#bshow-header-verse-tag");
         if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
-        toastManager.show(`BibleShow [PROGRAM LIVE]: Projected ${BibleView.activeReference}`);
+        toastManager.show(`Verse Stage [PROGRAM LIVE]: Projected ${BibleView.activeReference}`);
       });
       row.querySelector(".sb-vplus")?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -20111,7 +20176,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
           audio: false,
           text: vText
         }, root);
-        toastManager.show(`BibleShow: Charged Scripture Input [${card.num}] "${ref}"`);
+        toastManager.show(`Verse Stage: Charged Scripture Input [${card.num}] "${ref}"`);
       });
       row.querySelector(".sb-vcopy")?.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -21586,7 +21651,10 @@ var AccountGateView = class {
                 <input name="email" type="email" required autocomplete="username" placeholder="you@yourchurch.org" />
               </label>
               <label>Password
-                <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" />
+                <span class="password-field">
+                  <input name="password" type="password" required autocomplete="current-password" placeholder="Your password" />
+                  <button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>
+                </span>
               </label>
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
@@ -21606,7 +21674,10 @@ var AccountGateView = class {
                 <input name="email" type="email" required autocomplete="email" placeholder="you@yourchurch.org" />
               </label>
               <label>Password (8+ characters)
-                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a password" />
+                <span class="password-field">
+                  <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a password" />
+                  <button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>
+                </span>
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>\u2192</span></button>
@@ -21637,6 +21708,19 @@ var AccountGateView = class {
     };
     tabSignin?.addEventListener("click", () => showTab("signin"));
     tabSignup?.addEventListener("click", () => showTab("signup"));
+    container.querySelectorAll("[data-password-reveal]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const input = btn.closest(".password-field")?.querySelector("input");
+        if (!input) return;
+        const showing = input.type === "password";
+        input.type = showing ? "text" : "password";
+        btn.classList.toggle("is-showing", showing);
+        btn.setAttribute("aria-pressed", String(showing));
+        btn.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+        btn.title = showing ? "Hide password" : "Show password";
+        input.focus();
+      });
+    });
     AccountsClient.status().then((s) => {
       if (!status) return;
       if (s.configured) {
@@ -21708,29 +21792,17 @@ function friendlyError(err) {
   }
 }
 
-// src/app/shellPrefs.js
-var SIDEBAR_COLLAPSED_KEY = "scrinus.shell.sidebarCollapsed";
-var ShellPrefs = {
-  isSidebarCollapsed() {
-    try {
-      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
-    } catch (err) {
-      return false;
-    }
-  },
-  setSidebarCollapsed(collapsed) {
-    try {
-      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
-    } catch (err) {
-    }
-  }
-};
-
 // src/app/router.js
+init_shellPrefs();
 var AppRouter = class _AppRouter {
   static init() {
     KeyboardShortcuts.init();
     PreflightDiagnostics.init();
+    try {
+      ShellPrefs.setSidebarCollapsed(true);
+    } catch (e) {
+    }
+    _AppRouter.initRailTips();
     eventBus.on("app:changed", () => this.render());
     eventBus.on("live:changed", () => this.updateBroadcastBar());
     eventBus.on("view:navigate", () => this.render());
@@ -21753,6 +21825,52 @@ var AppRouter = class _AppRouter {
     }
     this.render();
   }
+  static initRailTips() {
+    if (_AppRouter._railTipsReady) return;
+    _AppRouter._railTipsReady = true;
+    const tip = document.createElement("div");
+    tip.className = "scrinus-rail-tip";
+    tip.setAttribute("role", "tooltip");
+    document.body.appendChild(tip);
+    const labelFor = (el) => {
+      if (!el) return "";
+      if (el.dataset && el.dataset.navLabel) return el.dataset.navLabel;
+      if (el.id === "sidebar-collapse-toggle") return ShellPrefs.isSidebarCollapsed() ? "Expand the navigation bar" : "Collapse the navigation bar";
+      if (el.id === "sidebar-workspace-switcher") return "Active Church Workspace";
+      if (el.id === "sidebar-role-btn") return "Switch operator role";
+      return "";
+    };
+    const targetFor = (node) => {
+      if (!node || !node.closest) return null;
+      return node.closest(".nav-item, #sidebar-collapse-toggle, #sidebar-workspace-switcher, #sidebar-role-btn");
+    };
+    const hide = () => {
+      tip.classList.remove("is-visible");
+    };
+    document.addEventListener("mouseover", (e) => {
+      if (!ShellPrefs.isSidebarCollapsed()) {
+        hide();
+        return;
+      }
+      const el = targetFor(e.target);
+      const label = labelFor(el);
+      if (!el || !label) {
+        hide();
+        return;
+      }
+      const rect = el.getBoundingClientRect();
+      tip.textContent = label;
+      tip.style.left = `${Math.round(rect.right + 10)}px`;
+      tip.style.top = `${Math.round(rect.top + rect.height / 2)}px`;
+      tip.classList.add("is-visible");
+    });
+    document.addEventListener("mouseout", (e) => {
+      const el = targetFor(e.target);
+      if (el && (!e.relatedTarget || !el.contains(e.relatedTarget))) hide();
+    });
+    document.addEventListener("click", hide, true);
+    window.addEventListener("scroll", hide, true);
+  }
   static normalizeViewName(raw) {
     if (!raw) return "Dashboard";
     const clean = raw.toLowerCase().replace(/[-_/]/g, "");
@@ -21763,6 +21881,8 @@ var AppRouter = class _AppRouter {
       "present": "Present",
       "bible": "Bible",
       "bibleshow": "Bible",
+      "versestage": "Bible",
+      "scripturestage": "Bible",
       "customscripture": "CustomScripture",
       "scriptures": "CustomScripture",
       "songs": "Songs",
@@ -21823,7 +21943,7 @@ var AppRouter = class _AppRouter {
           { id: "AI Center", icon: "\u2733", label: "AI Center", sub: true, ...aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {} },
           { id: "Service", icon: "\u25EB", label: "Service" },
           { id: "Present", icon: "\u25B6", label: "Present" },
-          { id: "Bible", icon: "\u{1F4D6}", label: "Bible Show", sub: true },
+          { id: "Bible", icon: "\u{1F4D6}", label: "Verse Stage", sub: true },
           { id: "CustomScripture", icon: "\u270E", label: "Scriptures", sub: true },
           { id: "Outputs", icon: "\u{1F5A5}", label: "Outputs", sub: true },
           { id: "Stream", icon: "\u25C9", label: "Stream", sub: true }
@@ -21917,7 +22037,7 @@ var AppRouter = class _AppRouter {
                   ${navGroups.map((group) => `
                     <span class="aeux-nav-section-title">${group.title}</span>
                     ${group.items.map((item) => `
-                    <button class="nav-item aeux-nav-item ${item.sub ? "aeux-nav-subitem" : ""} ${activeView === item.id ? "active" : ""} ${item.id === "Studio" ? "studio-nav-highlight" : ""}" data-nav-target="${item.id}" title="${item.label}">
+                    <button class="nav-item aeux-nav-item ${item.sub ? "aeux-nav-subitem" : ""} ${activeView === item.id ? "active" : ""} ${item.id === "Studio" ? "studio-nav-highlight" : ""}" data-nav-target="${item.id}" data-nav-label="${item.label}">
                       <span class="nav-icon">${item.icon}</span>
                       <span class="nav-text">${item.label}</span>
                       ${item.badge ? `<span class="aeux-nav-badge ${item.id === "Studio" ? "badge-live" : "badge-count"}">${item.badge}</span>` : ""}
