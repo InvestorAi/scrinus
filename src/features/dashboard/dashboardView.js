@@ -11,6 +11,7 @@ import { aiStore } from '../../stores/aiStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { AICopilot } from '../ai/aiCopilot.js';
 import { CommandPalette } from '../../app/commandPalette.js';
+import { appRoleLabel } from '../../database/schema.js';
 
 export class DashboardView {
   static render() {
@@ -134,7 +135,7 @@ export class DashboardView {
                           <span class="user-avatar-circle">👨‍💻</span>
                           <div>
                             <strong>${currentUser.name}</strong>
-                            <small>${currentUser.role || 'Operator'}</small>
+                            <small>${appRoleLabel(currentUser.role)}</small>
                           </div>
                         </div>
                       </td>

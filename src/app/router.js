@@ -18,7 +18,7 @@ import { PreflightDiagnostics } from './preflight.js';
 import { PreviewLiveBar } from '../features/preview-live/previewLiveBar.js';
 import { toastManager } from '../components/toast.js';
 import { Modal } from '../components/modal.js';
-import { DEFAULT_ROLES } from '../database/schema.js';
+import { DEFAULT_ROLES, appRoleLabel } from '../database/schema.js';
 import { AICopilot } from '../features/ai/aiCopilot.js';
 import { timerWidget } from '../features/tools/timerWidget.js';
 
@@ -300,7 +300,7 @@ export class AppRouter {
                     </div>
                     <div class="aeux-user-meta">
                       <strong class="aeux-user-name">${userName}</strong>
-                      <small class="aeux-user-handle">#${currentUser.role || 'owner'}</small>
+                      <small class="aeux-user-handle">${esc(appRoleLabel(currentUser.role))}</small>
                     </div>
                     <button class="aeux-more-btn">⋮</button>
                   </div>

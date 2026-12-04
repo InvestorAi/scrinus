@@ -147,6 +147,30 @@ export function migratePermissionId(permissionId) {
   return LEGACY_PERMISSION_ID_MAP[permissionId] || permissionId;
 }
 
+/**
+ * App RBAC role id (schema DEFAULT_ROLES) → the friendly label the product
+ * shows for it. The account owner is "Admin (Owner)" and the church admin
+ * tier is "Admin" — the same words the accounts side uses via
+ * membershipRoleLabel (adminView.js); every other role shows its plain
+ * DEFAULT_ROLES name. Raw role ids (e.g. "role_owner") must never reach the
+ * screen: route every user-visible role display through this helper.
+ * Display only — stored ids are unchanged.
+ */
+export function appRoleLabel(roleId) {
+  const id = migrateRoleId(roleId || 'role_owner');
+  switch (id) {
+    case 'role_owner': return 'Admin (Owner)';
+    case 'role_admin': return 'Admin';
+    default: {
+      const def = DEFAULT_ROLES.find((r) => r.id === id);
+      if (def) return def.name;
+      // Unknown id: prettify rather than print the raw stored value.
+      return id.replace(/^role_/, '').replace(/_/g, ' ')
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  }
+}
+
 export const ALL_PERMISSIONS = [
   { id: 'can_manage_users', label: 'Manage Users & Permissions' },
   { id: 'can_manage_church', label: 'Manage Church Profile & Campuses' },

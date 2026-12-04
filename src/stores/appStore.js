@@ -4,7 +4,7 @@
  */
 
 import { eventBus } from '../core/eventBus.js';
-import { migrateRoleId } from '../database/schema.js';
+import { migrateRoleId, appRoleLabel } from '../database/schema.js';
 
 const APP_STATE_KEY = 'scrinus.app.state.v2';
 
@@ -205,7 +205,7 @@ class AppStore {
     eventBus.emit('toast:notify', {
       type: 'info',
       title: 'Operator Switched',
-      message: `Logged in as ${user.name} (${user.role})`
+      message: `Logged in as ${user.name} (${appRoleLabel(user.role)})`
     });
   }
 

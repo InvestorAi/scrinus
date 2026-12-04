@@ -13451,6 +13451,7 @@ __export(schema_exports, {
   LEGACY_ROLE_ID_MAP: () => LEGACY_ROLE_ID_MAP,
   SCHEMA_VERSION: () => SCHEMA_VERSION,
   TABLE_NAMES: () => TABLE_NAMES,
+  appRoleLabel: () => appRoleLabel,
   migratePermissionId: () => migratePermissionId,
   migrateRoleId: () => migrateRoleId
 });
@@ -13459,6 +13460,20 @@ function migrateRoleId(roleId) {
 }
 function migratePermissionId(permissionId) {
   return LEGACY_PERMISSION_ID_MAP[permissionId] || permissionId;
+}
+function appRoleLabel(roleId) {
+  const id = migrateRoleId(roleId || "role_owner");
+  switch (id) {
+    case "role_owner":
+      return "Admin (Owner)";
+    case "role_admin":
+      return "Admin";
+    default: {
+      const def = DEFAULT_ROLES.find((r) => r.id === id);
+      if (def) return def.name;
+      return id.replace(/^role_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+  }
 }
 var SCHEMA_VERSION, TABLE_NAMES, DEFAULT_ROLES, LEGACY_ROLE_ID_MAP, LEGACY_PERMISSION_ID_MAP, ALL_PERMISSIONS;
 var init_schema = __esm({
@@ -14449,7 +14464,7 @@ var init_appStore = __esm({
         eventBus.emit("toast:notify", {
           type: "info",
           title: "Operator Switched",
-          message: `Logged in as ${user.name} (${user.role})`
+          message: `Logged in as ${user.name} (${appRoleLabel(user.role)})`
         });
       }
       setSettings(patch) {
@@ -18156,6 +18171,7 @@ init_appStore();
 init_liveStore();
 init_aiStore();
 init_eventBus();
+init_schema();
 var DashboardView = class {
   static render() {
     const { church, currentUser } = appStore.getState();
@@ -18277,7 +18293,7 @@ var DashboardView = class {
                           <span class="user-avatar-circle">\u{1F468}\u200D\u{1F4BB}</span>
                           <div>
                             <strong>${currentUser.name}</strong>
-                            <small>${currentUser.role || "Operator"}</small>
+                            <small>${appRoleLabel(currentUser.role)}</small>
                           </div>
                         </div>
                       </td>
@@ -34928,7 +34944,7 @@ var AppRouter = class _AppRouter {
                     </div>
                     <div class="aeux-user-meta">
                       <strong class="aeux-user-name">${userName}</strong>
-                      <small class="aeux-user-handle">#${currentUser.role || "owner"}</small>
+                      <small class="aeux-user-handle">${esc(appRoleLabel(currentUser.role))}</small>
                     </div>
                     <button class="aeux-more-btn">\u22EE</button>
                   </div>
