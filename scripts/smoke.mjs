@@ -8,6 +8,7 @@
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -217,6 +218,38 @@ try {
   check('accounts API refuses honestly (503) without DATABASE_URL', accMe.status === 503 && accMe.body.includes('accounts_not_configured'), `got ${accMe.status}`);
   const accSignup = await post('/api/v1/accounts/signup', JSON.stringify({ churchName: 'Smoke Church', name: 'Smoke', email: 'smoke@example.org', password: 'password123' }));
   check('signup refuses honestly (503) without DATABASE_URL', accSignup.status === 503 && accSignup.body.includes('accounts_not_configured'), `got ${accSignup.status}`);
+
+  // ---- Shell unification + collapsible nav (owner direction, 2026-12-04) ----
+  const stylesCss = await get('/styles.css');
+  check('sidebar and content share ONE surface token (--shell-surface)',
+    stylesCss.body.includes('--shell-surface: var(--paper)') &&
+    stylesCss.body.includes('.scrinus-workspace-body { background: var(--shell-surface); }') &&
+    (stylesCss.body.match(/background: var\(--shell-surface\)/g) || []).length >= 2);
+  check('app ships the sidebar collapse toggle + persisted preference',
+    appPage.body.includes('sidebar-collapse-toggle') && appPage.body.includes('scrinus.shell.sidebarCollapsed') && appPage.body.includes('sidebar-is-collapsed'));
+  const routerSrc = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
+  const navSlice = routerSrc.slice(routerSrc.indexOf('const navGroups'), routerSrc.indexOf('];', routerSrc.indexOf('const navGroups')));
+  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Bible Show', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Super Admin'];
+  const navIdx = navOrder.map((label) => navSlice.indexOf(`'${label}'`));
+  check('nav grouping/order matches the approved shell arrangement',
+    navIdx.every((idx) => idx >= 0) && navIdx.every((idx, i) => i === 0 || idx > navIdx[i - 1]),
+    `indices: ${navIdx.join(',')}`);
+
+  // ---- Default-persona removal (owner finding, 2026-12-04) ----
+  check('the shipped app contains NO built-in named owner persona', !appPage.body.includes('Godswill Johnson') && !appPage.body.includes('Senior Pastor & System Overseer'));
+  check('onboarding collects the operator\u2019s own name (first-run identity)', appPage.body.includes('operatorName') && appPage.body.includes('Your Full Name'));
+
+  // ---- Broadcast bar relocation (owner approved, 2026-12-04): out of the
+  // shell, into Church Studio + Present; every control still ships. ----
+  check('the shell layout no longer renders the broadcast bar (live refresh wiring kept)', !routerSrc.includes('scrinus-integrated-dock-container') && routerSrc.includes('updateBroadcastBar'));
+  const studioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  const presentSrc = readFileSync(new URL('../src/features/presentation/presentationView.js', import.meta.url), 'utf8');
+  check('Church Studio renders + wires the broadcast bar in its own layout',
+    studioSrc.includes('id="scrinus-bottom-broadcast-strip"') && studioSrc.includes('PreviewLiveBar.render()') && studioSrc.includes('PreviewLiveBar.attachEvents'));
+  check('the Present view renders + wires the broadcast bar too',
+    presentSrc.includes('id="scrinus-bottom-broadcast-strip"') && presentSrc.includes('PreviewLiveBar.render()') && presentSrc.includes('PreviewLiveBar.attachEvents'));
+  check('every broadcast control still ships (GO LIVE, Prev/Next, Black/Clear/Freeze/Logo/Emergency, AI Suite)',
+    ['bar-btn-golive', 'bar-btn-prev', 'bar-btn-next', 'bar-btn-black', 'bar-btn-clear', 'bar-btn-freeze', 'bar-btn-logo', 'bar-btn-emergency', 'bar-btn-aisuite', 'GO LIVE', 'LIVE ON-AIR'].every((marker) => appPage.body.includes(marker)));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/README.md', '/scripts/build_standalone.js']) {
@@ -823,10 +856,41 @@ try {
     IntakeStore.getFiled('church_default', 'item_abc')?.destination === 'songs' &&
     IntakeStore.getFiled('some_other_church', 'item_abc') === null);
 
+  // ---- Shell prefs: the sidebar collapse choice persists ----
+  const { appStore } = await import(new URL('stores/appStore.js', srcRoot));
+  const { ShellPrefs } = await import(new URL('app/shellPrefs.js', srcRoot));
+  check('sidebar collapse preference defaults to expanded', ShellPrefs.isSidebarCollapsed() === false);
+  ShellPrefs.setSidebarCollapsed(true);
+  check('sidebar collapse preference persists (survives reload via localStorage)', ShellPrefs.isSidebarCollapsed() === true && localStorage.getItem('scrinus.shell.sidebarCollapsed') === '1');
+  ShellPrefs.setSidebarCollapsed(false);
+
+  // ---- Default-persona removal: fresh state, preservation, first-run ----
+  check('fresh install has NO default named user (owner seat exists, name is blank)',
+    !appStore.getState().currentUser?.name && appStore.getState().currentUser?.role === 'role_owner');
+  localStorage.setItem('scrinus.app.state.v2', JSON.stringify({
+    church: { id: 'church_default', name: 'Existing Church', email: 'existing@church.org' },
+    currentUser: { id: 'user_admin', name: 'Existing Pastor', email: '', role: 'role_owner', title: 'Senior Pastor' },
+    settings: {}
+  }));
+  const preservedStore = await import(new URL('stores/appStore.js?preserve-check=1', srcRoot));
+  check('an existing stored owner record is preserved exactly (no forced migration)',
+    preservedStore.appStore.getState().currentUser?.name === 'Existing Pastor' && preservedStore.appStore.getState().church?.name === 'Existing Church');
+  localStorage.removeItem('scrinus.app.state.v2');
+  // Mirrors the onboarding submit handler exactly (church + operator).
+  appStore.setChurch({ name: 'First Run Church', email: 'firstrun@church.org', pastor: 'Pastor First', city: '', country: 'Nigeria', language: 'English', timezone: 'West Africa Time (WAT)' });
+  appStore.setCurrentUser({ id: 'user_local_owner', name: 'Adaeze Operator', email: '', role: 'role_owner', title: 'Workspace Owner' });
+  check('first-run setup creates the owner from the entered details',
+    appStore.getState().currentUser?.name === 'Adaeze Operator' && appStore.getState().currentUser?.role === 'role_owner' && appStore.getState().church?.name === 'First Run Church');
+
+  // ---- Broadcast bar: the rendered strip carries every control ----
+  const { PreviewLiveBar } = await import(new URL('features/preview-live/previewLiveBar.js', srcRoot));
+  const barHtml = PreviewLiveBar.render();
+  check('broadcast bar render carries monitors + every control',
+    ['PREVIEW', 'LIVE ON-AIR', 'GO LIVE', 'bar-btn-golive', 'bar-btn-prev', 'bar-btn-next', 'bar-btn-black', 'bar-btn-clear', 'bar-btn-freeze', 'bar-btn-logo', 'bar-btn-emergency', 'bar-btn-aisuite'].every((marker) => barHtml.includes(marker)));
+
   // ---- Accounts phase: gate logic + identity application (app side) ----
   const { AccountsClient, ACCOUNT_ROLE_TO_APP_ROLE } = await import(new URL('features/accounts/accountsClient.js', srcRoot));
   const { AccountSync } = await import(new URL('features/accounts/syncEngine.js', srcRoot));
-  const { appStore } = await import(new URL('stores/appStore.js', srcRoot));
   check('account gate: no session and no device choice means the gate shows', AccountsClient.needsGate() === true);
   AccountsClient.setMode('device');
   check('account gate: device-only mode passes straight through', AccountsClient.needsGate() === false);
