@@ -65,7 +65,7 @@
 
   /* Header */
   header{position:sticky;top:0;z-index:60;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-  .nav{display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
+  .nav{position:relative;display:flex;align-items:center;gap:26px;min-height:64px;flex-wrap:wrap;padding:8px 0}
   .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
   /* Logo theme swap — exactly one lockup per theme. These selectors are
@@ -78,10 +78,14 @@
   :root[data-theme="dark"] .logo-light{display:none}
   :root[data-theme="light"] .logo-light{display:block}
   :root[data-theme="light"] .logo-dark{display:none}
-  .nav-links{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
+  /* Section links sit truly centred in the header: taken out of flow and
+     centred on the header's own centre line, independent of how wide the
+     logo (left) and the actions (right) happen to be. */
+  .nav-links{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:22px;align-items:center}
   .nav-links a{color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500}
   .nav-links a:hover{color:var(--text)}
-  .nav-links a.nav-signin{color:var(--text);font-weight:600}
+  .nav-actions{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
+  .nav-actions a.nav-signin{color:var(--text);font-weight:600}
   .hero-account-link{color:#38bdf8;font-weight:600;text-decoration:none}
   .hero-account-link:hover{text-decoration:underline}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;border-radius:12px;padding:12px 22px;font-weight:600;font-size:15.5px;font-family:var(--font-display);text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .18s ease, box-shadow .18s ease, background-color .3s ease, border-color .3s ease, color .3s ease;background:none;color:var(--text)}
@@ -298,13 +302,20 @@
   .js .rv{opacity:0;transform:translateY(28px);transition:opacity .85s cubic-bezier(.19,.7,.22,1),transform .85s cubic-bezier(.19,.7,.22,1)}
   .js .rv.in{opacity:1;transform:none}
 
+  /* Below ~920px the truly-centred link group would collide with the logo
+     or the actions, so it returns to the flow as its own centred row under
+     the logo/actions row — still centred, never overlapping. */
+  @media (max-width:920px){
+    .nav-links{position:static;transform:none;order:3;flex:1 1 100%;justify-content:center}
+  }
   @media (max-width:980px){
     .hero-grid{grid-template-columns:1fr}
     .screen-wrap{max-width:560px}
   }
   @media (max-width:640px){
     .hero-cta .btn,.premium-cta .btn{flex:1 1 100%}
-    .nav-links a:not(.btn){display:none}
+    .nav-links{display:none}
+    .nav-actions a.nav-signin{display:none}
   }
 
   /* Reduced motion: everything settles to a calm, static page */
@@ -332,13 +343,15 @@
       <a href="#meet">Meet</a>
       <a href="#premium">Premium</a>
       <a href="#how">How it works</a>
+    </nav>
+    <div class="nav-actions">
       <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch between light and dark mode" title="Light / dark mode">
         <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 13.2A8.2 8.2 0 0 1 10.8 4 8.5 8.5 0 1 0 20 13.2Z" fill="currentColor"/></svg>
         <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       </button>
       <a class="nav-signin" href="/app.html#account">Sign in</a>
       <a class="btn btn-primary btn-sm" href="/app.html">Launch App</a>
-    </nav>
+    </div>
   </div>
 </header>
 
