@@ -1,6 +1,6 @@
 /**
- * SCRINUS Verse Stage Software — Authentic Broadcast Interface
- * Faithfully designed based on the iconic Verse Stage software UI reference:
+ * SCRINUS Scrinus Bible Software — Authentic Broadcast Interface
+ * Faithfully designed based on the classic Bible presentation software UI reference:
  * - Ribbon Menu: Reference, Browser, Control, Monitor, Options, Program, Search, History, AutoPlay, Help, Exit
  * - Quick Jump: Instant manual scripture parser supporting abbreviations (jn 3 16, mat 5 1, 1co 13 4, ps 23 1)
  *   and long forms (john 3 16, john 3 vs 16, matthew 5 vs 1) with instant millisecond preview and LIVE triggers.
@@ -24,7 +24,7 @@ import { BibleData, BUNDLED_TRANSLATIONS } from './bibleData.js';
 import { IntakeFiler } from '../remote/intakeFiler.js';
 import { esc, escHighlight } from '../../core/html.js';
 
-// Verse Stage theme persistence (audit §4.5, 2026-12-04): the theme
+// Scrinus Bible theme persistence (audit §4.5, 2026-12-04): the theme
 // buttons (Save as / Rename / Configure / Download) used to be toast-only —
 // "saved" themes vanished and renames never happened. Custom themes and
 // the active theme choice now persist on this device.
@@ -186,21 +186,21 @@ export class BibleView {
   }
 
   /**
-   * Render Standalone Verse Stage Page View
+   * Render Standalone Scrinus Bible Page View
    */
   static render() {
     const activeThemeObj = this.themes.find(t => t.id === this.activeTheme) || this.themes[0];
 
     return `
       <section class="page bible-page" style="padding: 6px; height: calc(100vh - 65px); display: flex; flex-direction: column;">
-        <!-- Authentic Verse Stage Window Shell -->
+        <!-- Authentic Scrinus Bible Window Shell -->
         <div class="bibleshow-app-root" id="bibleshow-software-root">
           
           <!-- 1. Title Bar -->
           <div class="bshow-titlebar">
             <div class="bshow-logo-title">
               <span class="bshow-sunburst-icon">☀️</span>
-              <span class="bshow-logo-text">Verse Stage</span>
+              <span class="bshow-logo-text">Scrinus Bible</span>
             </div>
             <div class="bshow-active-verse-banner" id="bshow-titlebar-banner">
               ${this.activeReference}
@@ -229,7 +229,7 @@ export class BibleView {
             <button class="bshow-ribbon-btn" id="bshow-btn-exit" style="color: #ef4444; font-weight: bold;">Exit</button>
           </nav>
 
-          <!-- 3. Verse Stage Instant Manual Scripture Input / Quick Jump Bar -->
+          <!-- 3. Scrinus Bible Instant Manual Scripture Input / Quick Jump Bar -->
           <div class="bshow-quickjump-bar" id="bshow-quickjump-bar">
             <div class="bshow-qj-label">
               <span>📖 Scripture Quick Jump:</span>
@@ -253,7 +253,7 @@ export class BibleView {
             </div>
           </div>
 
-          <!-- 4. Verse Stage 5-Column Worksurface Grid -->
+          <!-- 4. Scrinus Bible 5-Column Worksurface Grid -->
           <div class="bshow-workspace-grid">
             
             <!-- COLUMN 1: REFERENCE -->
@@ -554,7 +554,7 @@ export class BibleView {
 
           </div>
 
-          <!-- Bottom Footer Bar of Verse Stage -->
+          <!-- Bottom Footer Bar of Scrinus Bible -->
           <footer style="height: 24px; background: #0c1511; border-top: 1px solid #182c21; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: #8fa598; flex-shrink: 0;">
             <span id="bshow-footer-status">Ready — ${this.activeReference}</span>
             <div style="display: flex; align-items: center; gap: 12px;">
@@ -569,7 +569,7 @@ export class BibleView {
   }
 
   /**
-   * Attach All Verse Stage Events — Standalone Page
+   * Attach All Scrinus Bible Events — Standalone Page
    */
   static async attachEvents(container) {
     const root = container.querySelector('#bibleshow-software-root') || container;
@@ -596,11 +596,11 @@ export class BibleView {
     });
 
     root.querySelector('#bshow-tool-theme-toggle')?.addEventListener('click', () => {
-      toastManager.show('Toggled Verse Stage Theme Mode');
+      toastManager.show('Toggled Scrinus Bible Theme Mode');
     });
 
     root.querySelector('#bshow-tool-settings')?.addEventListener('click', () => {
-      toastManager.show('Verse Stage Configuration & Database Settings');
+      toastManager.show('Scrinus Bible Configuration & Database Settings');
     });
 
     root.querySelector('#bshow-tool-display')?.addEventListener('click', () => {
@@ -610,10 +610,10 @@ export class BibleView {
         title: this.activeReference,
         reference: this.activeReference,
         text: this.activeVerseText,
-        subtitle: `${this.activeVersion} • Verse Stage`,
-        speakerNotes: `Verse Stage Active: ${this.activeReference}`
-      }, 'Verse Stage');
-      toastManager.show(`Verse Stage Output Active: ${this.activeReference}`);
+        subtitle: `${this.activeVersion} • Scrinus Bible`,
+        speakerNotes: `Scrinus Bible Active: ${this.activeReference}`
+      }, 'Scrinus Bible');
+      toastManager.show(`Scrinus Bible Output Active: ${this.activeReference}`);
     });
 
     root.querySelector('#bshow-tool-fs')?.addEventListener('click', () => {
@@ -698,11 +698,11 @@ export class BibleView {
           title: this.activeReference,
           reference: this.activeReference,
           text: this.activeVerseText,
-          subtitle: `${this.activeVersion} • Verse Stage`,
-          speakerNotes: `Verse Stage Preview: ${this.activeReference}`
-        }, 'Verse Stage');
+          subtitle: `${this.activeVersion} • Scrinus Bible`,
+          speakerNotes: `Scrinus Bible Preview: ${this.activeReference}`
+        }, 'Scrinus Bible');
 
-        toastManager.show(`Verse Stage [PREVIEW]: Staged ${this.activeReference}`);
+        toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${this.activeReference}`);
       } else {
         // Fallback to currently selected verse
         liveStore.setPreview({
@@ -710,10 +710,10 @@ export class BibleView {
           title: this.activeReference,
           reference: this.activeReference,
           text: this.activeVerseText,
-          subtitle: `${this.activeVersion} • Verse Stage`,
-          speakerNotes: `Verse Stage Preview: ${this.activeReference}`
-        }, 'Verse Stage');
-        toastManager.show(`Verse Stage [PREVIEW]: Staged ${this.activeReference}`);
+          subtitle: `${this.activeVersion} • Scrinus Bible`,
+          speakerNotes: `Scrinus Bible Preview: ${this.activeReference}`
+        }, 'Scrinus Bible');
+        toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${this.activeReference}`);
       }
     };
 
@@ -730,10 +730,10 @@ export class BibleView {
         title: this.activeReference,
         reference: this.activeReference,
         text: this.activeVerseText,
-        subtitle: `${this.activeVersion} • Verse Stage`,
-        speakerNotes: `Verse Stage Active: ${this.activeReference}`
-      }, 'Verse Stage');
-      toastManager.show(`Verse Stage [LIVE]: Projected ${this.activeReference}`);
+        subtitle: `${this.activeVersion} • Scrinus Bible`,
+        speakerNotes: `Scrinus Bible Active: ${this.activeReference}`
+      }, 'Scrinus Bible');
+      toastManager.show(`Scrinus Bible [LIVE]: Projected ${this.activeReference}`);
     };
 
     manualInput?.addEventListener('keydown', (e) => {
@@ -906,7 +906,7 @@ export class BibleView {
         title: this.activeReference,
         subtitle: this.activeVerseText
       });
-      toastManager.show(`Verse Stage [OVERLAY]: Staged ${this.activeReference} as Lower Third`);
+      toastManager.show(`Scrinus Bible [OVERLAY]: Staged ${this.activeReference} as Lower Third`);
     });
 
     root.querySelector('#bshow-btn-mon-save')?.addEventListener('click', async () => {
@@ -941,7 +941,7 @@ export class BibleView {
         }
         const tag = root.querySelector('#bshow-current-theme-tag');
         if (tag) tag.textContent = `Current: ${this.activeTheme}`;
-        toastManager.show(`Verse Stage Theme: "${themeObj ? themeObj.name : this.activeTheme}"`);
+        toastManager.show(`Scrinus Bible Theme: "${themeObj ? themeObj.name : this.activeTheme}"`);
       });
     });
 
@@ -1055,7 +1055,7 @@ export class BibleView {
     // something real.)
     root.querySelector('#bshow-theme-btn-dl')?.addEventListener('click', () => {
       const active = this.themes.find(t => t.id === this.activeTheme) || this.themes[0];
-      const payload = JSON.stringify({ app: 'SCRINUS Verse Stage Theme', id: active.id, name: active.name, bg: active.bg, motif: active.motif }, null, 2);
+      const payload = JSON.stringify({ app: 'SCRINUS Scrinus Bible Theme', id: active.id, name: active.name, bg: active.bg, motif: active.motif }, null, 2);
       const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
@@ -1305,10 +1305,10 @@ export class BibleView {
           title: this.activeReference,
           reference: this.activeReference,
           text: this.activeVerseText,
-          subtitle: `${this.activeVersion} • Verse Stage`,
-          speakerNotes: `Verse Stage Active: ${this.activeReference}`
-        }, 'Verse Stage');
-        toastManager.show(`Verse Stage [LIVE]: Projected ${this.activeReference}`);
+          subtitle: `${this.activeVersion} • Scrinus Bible`,
+          speakerNotes: `Scrinus Bible Active: ${this.activeReference}`
+        }, 'Scrinus Bible');
+        toastManager.show(`Scrinus Bible [LIVE]: Projected ${this.activeReference}`);
       });
 
       // Quick + Add to Program button
@@ -1419,7 +1419,7 @@ export class BibleView {
   }
 
   /**
-   * Update all screen elements in Verse Stage
+   * Update all screen elements in Scrinus Bible
    */
   static updateScriptureDisplay(root, reRenderBrowser = true) {
     this.activeReference = `${this.activeBook} ${this.activeChapter}:${this.activeVerse} (${this.activeVersion})`;
@@ -1496,7 +1496,7 @@ export class BibleView {
         return;
       }
 
-      toastManager.show(`Verse Stage AutoPlay started (${this.autoPlayDuration}s cycle)`);
+      toastManager.show(`Scrinus Bible AutoPlay started (${this.autoPlayDuration}s cycle)`);
       // Honour the operator's Loop / Shuffle choices (previously these
       // checkboxes were decorative — playback always looped in order).
       const loop = root.querySelector('#bshow-ap-loop, #sb-ap-loop')?.checked !== false;
@@ -1536,13 +1536,13 @@ export class BibleView {
           reference: item.ref,
           text: item.text,
           subtitle: `${this.activeVersion} • AutoPlay`,
-          speakerNotes: 'Verse Stage AutoPlay'
-        }, 'Verse Stage AutoPlay');
+          speakerNotes: 'Scrinus Bible AutoPlay'
+        }, 'Scrinus Bible AutoPlay');
       }, this.autoPlayDuration * 1000);
     } else {
       if (this.autoPlayTimer) clearInterval(this.autoPlayTimer);
       this.autoPlayTimer = null;
-      toastManager.show('Verse Stage AutoPlay paused');
+      toastManager.show('Scrinus Bible AutoPlay paused');
     }
   }
 }

@@ -233,7 +233,7 @@ try {
     const hits = [...jsBody.matchAll(/Super Admin/g)];
     return hits.every((m) => /platform/i.test(jsBody.slice(Math.max(0, m.index - 160), m.index + 180)));
   })());
-  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', jsBody.includes('slim-live-status') && jsBody.includes('PRODUCTION') && jsBody.includes('VerseMeet'));
+  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', jsBody.includes('slim-live-status') && jsBody.includes('PRODUCTION') && jsBody.includes('ScrinusMeet'));
   check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
   check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
   check('styles carry the neon form system (gate + console field families)', stylesBody.includes('--neon-gradient') && stylesBody.includes('--neon-ring') && stylesBody.includes('.account-gate-form[hidden]'));
@@ -277,14 +277,14 @@ try {
     jsBody.includes('sidebar-collapse-toggle') && jsBody.includes('scrinus.shell.sidebarCollapsed') && jsBody.includes('sidebar-is-collapsed'));
   const routerSrc = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
   const navSlice = routerSrc.slice(routerSrc.indexOf('const navGroups'), routerSrc.indexOf('];', routerSrc.indexOf('const navGroups')));
-  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Verse Stage', 'Scriptures', 'Outputs', 'Stream', 'VERSEMEET', 'VerseMeet', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
+  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Scrinus Bible', 'Scriptures', 'Outputs', 'Stream', 'SCRINUSMEET', 'ScrinusMeet', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
   const navIdx = navOrder.map((label) => navSlice.indexOf(`'${label}'`));
   check('nav grouping/order matches the approved shell arrangement',
     navIdx.every((idx) => idx >= 0) && navIdx.every((idx, i) => i === 0 || idx > navIdx[i - 1]),
     `indices: ${navIdx.join(',')}`);
 
   // ---- Owner pass 2026-12-04 (evening): gate reveal, sidebar auto-collapse,
-  // rail tips, Verse Stage rename, demo-queue removal, density standard ----
+  // rail tips, Scrinus Bible rename, demo-queue removal, density standard ----
   const appStoreSrc = readFileSync(new URL('../src/stores/appStore.js', import.meta.url), 'utf8');
   const bibleStoreSrc = readFileSync(new URL('../src/stores/bibleStore.js', import.meta.url), 'utf8');
   const gateSrc = readFileSync(new URL('../src/features/accounts/accountGateView.js', import.meta.url), 'utf8');
@@ -302,9 +302,11 @@ try {
   check('collapsed rail has INSTANT custom hover labels (no native title on nav items)',
     routerSrc.includes('initRailTips') && routerSrc.includes('scrinus-rail-tip') &&
     routerSrc.includes('data-nav-label=') && !routerSrc.includes('data-nav-target="${item.id}" title='));
-  check('Verse Stage rename: nav + console strings renamed, route aliases kept',
-    routerSrc.includes("label: 'Verse Stage'") && routerSrc.includes("'versestage': 'Bible'") &&
-    appStoreSrc.includes("'versestage': 'Bible'") && appStoreSrc.includes("'bibleshow': 'Bible'"));
+  check('Scrinus Bible rename: nav + console strings renamed, route aliases kept',
+    routerSrc.includes("label: 'Scrinus Bible'") && routerSrc.includes("'versestage': 'Bible'") &&
+    routerSrc.includes("'scrinusbible': 'Bible'") && routerSrc.includes("'bibleshow': 'Bible'") &&
+    appStoreSrc.includes("'versestage': 'Bible'") && appStoreSrc.includes("'bibleshow': 'Bible'") &&
+    appStoreSrc.includes("'scrinusbible': 'Bible'") && appStoreSrc.includes("'scripturestage': 'Bible'"));
   check('broadcast queue starts EMPTY — the five hard-coded demo verses are gone',
     bibleStoreSrc.includes('this.localQueue = [];') && !bibleStoreSrc.includes("id: 'q_1'") && !bibleStoreSrc.includes("id: 'q_5'"));
   check('content-driven sizing: no fixed 480px AI panels, capped queues/lists ship',
@@ -319,6 +321,9 @@ try {
     stylesCss.body.includes('.vmix-screen-card.is-live') && stylesCss.body.includes('#ef4444'));
   check('AI Center subscription helper subscribes via eventBus (no self-recursion — view renders)',
     aiCenterSrc.includes('this._busUnsubs.push(eventBus.on(eventName, fn))') && !aiCenterSrc.includes('this._busUnsubs.push(this._trackedOn('));
+  const remoteSrc = readFileSync(new URL('../src/features/remote/remoteView.js', import.meta.url), 'utf8');
+  check('Remote (ScrinusMeet) subscription helper subscribes via eventBus (no self-recursion — view renders)',
+    remoteSrc.includes('this._busUnsubs.push(eventBus.on(eventName, fn))') && !remoteSrc.includes('this._busUnsubs.push(this._trackedOn('));
   check('pre-flight dialog renders through the shared DARK modal system',
     preflightSrc.includes('Modal.open(') && stylesCss.body.includes('.scrinus-modal-container') &&
     stylesCss.body.includes('linear-gradient(180deg, #141c2b, #0b111d)'));
@@ -439,7 +444,7 @@ try {
     presentationStoreSrc.includes('loadPersistedDeck') && presentationStoreSrc.includes('TABLE_NAMES.PRESENTATIONS') &&
     mainSrc.includes('presentationStore.loadPersistedDeck()'));
   const customScriptureSrc = readFileSync(path.join(root, 'src/features/custom-scripture/customScriptureView.js'), 'utf8');
-  check('Phase 2 §4.5: "Save as Set" persists a real scripture set; Verse Stage themes persist too',
+  check('Phase 2 §4.5: "Save as Set" persists a real scripture set; Scrinus Bible themes persist too',
     customScriptureSrc.includes("kind: 'scripture_set'") && bibleStoreSrc.includes('replaceQueue') &&
     bibleSrc.includes('scrinus.versestage.customThemes'));
   const benchmarkSrc = readFileSync(path.join(root, 'src/features/ai/benchmarkSuite.js'), 'utf8');
@@ -645,7 +650,7 @@ try {
   check('meeting create issues a code + host token', mtCreate.status === 201 && /^[A-Z0-9]{6}$/.test(mt.code || '') && !!mt.host_token, `got ${mtCreate.status}`);
 
   const mtPage = await get(`/meeting/${mt.code}`);
-  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS VerseMeet') && mtPage.body.includes('/assets/scrinus-app-icon.png') && !mtPage.body.includes('F5C451'), `got ${mtPage.status}`);
+  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS ScrinusMeet') && mtPage.body.includes('/assets/scrinus-app-icon.png') && !mtPage.body.includes('F5C451'), `got ${mtPage.status}`);
   check('meeting page carries the neon form treatment', mtPage.body.includes('glow-form-system'));
 
   const mtJoinUnknown = await post('/api/v1/meetings/join', JSON.stringify({ code: 'ZZZZZZ', peer_name: 'Nobody' }));

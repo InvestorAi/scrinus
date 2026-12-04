@@ -163,6 +163,7 @@ export class AppRouter {
       'bibleshow': 'Bible',
       'versestage': 'Bible',
       'scripturestage': 'Bible',
+      'scrinusbible': 'Bible',
       'customscripture': 'CustomScripture',
       'scriptures': 'CustomScripture',
       'songs': 'Songs',
@@ -251,13 +252,13 @@ export class AppRouter {
           { id: 'AI Center', icon: '✳', label: 'AI Center', sub: true, ...(aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {}) },
           { id: 'Service', icon: '◫', label: 'Service' },
           { id: 'Present', icon: '▶', label: 'Present' },
-          { id: 'Bible', icon: '📖', label: 'Verse Stage', sub: true },
+          { id: 'Bible', icon: '📖', label: 'Scrinus Bible', sub: true },
           { id: 'CustomScripture', icon: '✎', label: 'Scriptures', sub: true },
           { id: 'Outputs', icon: '🖥', label: 'Outputs', sub: true },
           { id: 'Stream', icon: '◉', label: 'Stream', sub: true },
         ]},
-        { title: 'VERSEMEET', items: [
-          { id: 'Remote', icon: '📱', label: 'VerseMeet' },
+        { title: 'SCRINUSMEET', items: [
+          { id: 'Remote', icon: '📱', label: 'ScrinusMeet' },
         ]},
         { title: 'LIBRARY', items: [
           { id: 'Songs', icon: '♫', label: 'Songs' },

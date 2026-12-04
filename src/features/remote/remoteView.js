@@ -27,7 +27,12 @@ export class RemoteView {
   // _trackedOn are drained at the start of the next attach (audit 2026-12-04).
   static _trackedOn(eventName, fn) {
     if (!this._busUnsubs) this._busUnsubs = [];
-    this._busUnsubs.push(this._trackedOn(eventName, fn));
+    // Was: this._trackedOn(eventName, fn) — infinite self-recursion that
+    // threw RangeError on every attach and blanked the whole Remote view
+    // (introduced in audit commit 981a313; same defect as the AI Center
+    // one fixed 2026-12-04; fixed here 2026-12-04 during the ScrinusMeet
+    // rename verification).
+    this._busUnsubs.push(eventBus.on(eventName, fn));
   }
 
   static _resetBusSubs() {
@@ -177,7 +182,7 @@ export class RemoteView {
                 </div>
               </div>
               <div class="qr-instructions">
-                <strong>VerseMeet — small-group video, on this network or over the internet</strong>
+                <strong>ScrinusMeet — small-group video, on this network or over the internet</strong>
                 <p id="mt-status">Create a meeting and people can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
                 <div id="mt-location" style="margin:8px 0">
                   <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
@@ -220,7 +225,7 @@ export class RemoteView {
                   <strong>Meeting chat</strong> <small>(live here; people reply from the meeting page)</small>
                   <div id="mt-chat-log" style="max-height:180px;overflow-y:auto;margin-top:8px;font-size:13.5px;line-height:1.55"></div>
                 </div>
-                <p style="margin-top:10px"><small>VerseMeet runs through a SCRINUS server — this computer's, for people on the church network, or your public server (set in Settings → Streaming), for guests joining from anywhere with the link or QR. Small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
+                <p style="margin-top:10px"><small>ScrinusMeet runs through a SCRINUS server — this computer's, for people on the church network, or your public server (set in Settings → Streaming), for guests joining from anywhere with the link or QR. Small groups (about 2–6 people) work best. A participant's video stays in their own browser; from here you can put their name card on the live output.</small></p>
               </div>
             </div>
 
@@ -677,7 +682,7 @@ export class RemoteView {
     const mtPublicUrl = MeetingSettings.getPublicUrl();
     if (mtLocInternet && !mtPublicUrl) {
       mtLocInternet.disabled = true;
-      if (mtLocHint) mtLocHint.innerHTML = '<small>Internet VerseMeet needs a public VerseMeet server — set one in Settings → Streaming → VerseMeet over the Internet.</small>';
+      if (mtLocHint) mtLocHint.innerHTML = '<small>Internet ScrinusMeet needs a public ScrinusMeet server — set one in Settings → Streaming → ScrinusMeet over the Internet.</small>';
     } else if (mtLocHint && mtPublicUrl) {
       mtLocHint.innerHTML = `<small>Internet meetings will run on <strong>${esc(mtPublicUrl)}</strong> — the join link and QR point there.</small>`;
     }
@@ -707,10 +712,10 @@ export class RemoteView {
           liveStore.goLive({
             type: 'service_moment',
             title: p.name,
-            subtitle: `Meeting Guest · ${mtSession?.name || 'SCRINUS VerseMeet'}`,
+            subtitle: `Meeting Guest · ${mtSession?.name || 'SCRINUS ScrinusMeet'}`,
             text: p.name,
             bgColor: '#8b5cf6'
-          }, 'VerseMeet');
+          }, 'ScrinusMeet');
           eventBus.emit('toast:notify', { type: 'success', title: 'Name Card Live', message: `${p.name}'s name card is on the live output.` });
         });
         const removeBtn = document.createElement('button');
@@ -858,7 +863,7 @@ export class RemoteView {
       const internet = !!container.querySelector('#mt-loc-internet')?.checked;
       mtBase = internet ? MeetingSettings.getPublicUrl() : '';
       if (internet && !mtBase) {
-        if (mtStatus) mtStatus.textContent = 'Internet VerseMeet needs a public VerseMeet server — set one in Settings → Streaming → VerseMeet over the Internet first.';
+        if (mtStatus) mtStatus.textContent = 'Internet ScrinusMeet needs a public ScrinusMeet server — set one in Settings → Streaming → ScrinusMeet over the Internet first.';
         return;
       }
       if (mtStatus) mtStatus.textContent = 'Creating the meeting room…';
@@ -911,11 +916,11 @@ export class RemoteView {
         renderMeetingParticipants([]);
         renderMeetingWaiting([]);
         openMeetingHostStream();
-        eventBus.emit('toast:notify', { type: 'success', title: 'VerseMeet Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
+        eventBus.emit('toast:notify', { type: 'success', title: 'ScrinusMeet Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
       } catch (err) {
         if (mtStatus) mtStatus.textContent = internet
           ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
-          : 'VerseMeet needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — meetings do not run on the public website.';
+          : 'ScrinusMeet needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — meetings do not run on the public website.';
         mtBase = '';
       }
     });
@@ -926,7 +931,7 @@ export class RemoteView {
         await mtHostPost('/api/v1/meetings/end', {});
       } catch (err) { /* the room also expires on its own; the panel resets either way */ }
       resetMeetingPanel('Meeting ended. Create a new one whenever you are ready.');
-      eventBus.emit('toast:notify', { type: 'info', title: 'VerseMeet Ended', message: 'The meeting room has been closed.' });
+      eventBus.emit('toast:notify', { type: 'info', title: 'ScrinusMeet Ended', message: 'The meeting room has been closed.' });
     });
 
     container.querySelector('#mt-lock')?.addEventListener('click', async (e) => {
@@ -935,7 +940,7 @@ export class RemoteView {
         const data = await mtHostPost('/api/v1/meetings/lock', { locked: !mtLocked });
         mtLocked = data.locked;
         e.target.textContent = mtLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
-        eventBus.emit('toast:notify', { type: 'info', title: mtLocked ? 'VerseMeet Locked' : 'VerseMeet Unlocked', message: mtLocked ? 'No new participants can join.' : 'New participants can join again.' });
+        eventBus.emit('toast:notify', { type: 'info', title: mtLocked ? 'ScrinusMeet Locked' : 'ScrinusMeet Unlocked', message: mtLocked ? 'No new participants can join.' : 'New participants can join again.' });
       } catch (err) {
         eventBus.emit('toast:notify', { type: 'danger', title: 'Lock Failed', message: err.message });
       }
@@ -990,7 +995,7 @@ export class RemoteView {
       const payload = message.payload || {};
       if (payload.code && payload.code !== mtSession.code) return;
       if (message.event === 'meeting.peer-joined') {
-        eventBus.emit('toast:notify', { type: 'success', title: 'VerseMeet Guest Joined', message: `${payload.name || 'Someone'} joined the meeting.` });
+        eventBus.emit('toast:notify', { type: 'success', title: 'ScrinusMeet Guest Joined', message: `${payload.name || 'Someone'} joined the meeting.` });
         if (Array.isArray(payload.participants)) renderMeetingParticipants(payload.participants);
         else refreshMeetingParticipants();
       }

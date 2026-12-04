@@ -62,7 +62,7 @@ export class CommandPalette {
       { type: 'view', title: 'Open AI Center', desc: 'Live speech transcription and scripture detection', action: () => appStore.setActiveView('AI Center') },
       { type: 'view', title: 'Multi-Screen Output Routing', desc: 'Configure Main, Stage, Confidence, and Lobby displays', action: () => appStore.setActiveView('Outputs') },
       { type: 'view', title: 'Control Room Settings', desc: 'Church profile, branding, audio, AI, and shortcuts', action: () => appStore.setActiveView('Settings') },
-      ...(PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin') ? [{ type: 'view', title: 'Admin', desc: 'API keys, integrations, VerseMeet network, data & diagnostics (workspace owner/admins)', action: () => appStore.setActiveView('Admin') }] : []),
+      ...(PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin') ? [{ type: 'view', title: 'Admin', desc: 'API keys, integrations, ScrinusMeet network, data & diagnostics (workspace owner/admins)', action: () => appStore.setActiveView('Admin') }] : []),
       { type: 'ai', title: 'Toggle AI Listening', desc: 'Start or pause real-time microphone audio processing', action: () => aiStore.toggleListening() },
       { type: 'ai', title: 'Set Autopilot: Automatic', desc: 'Auto-display scripture detections with 95%+ confidence', action: () => aiStore.setAutopilotMode('Automatic') },
       { type: 'ai', title: 'Set Autopilot: Assisted', desc: 'Recommend scriptures in queue for operator review', action: () => aiStore.setAutopilotMode('Assisted') },

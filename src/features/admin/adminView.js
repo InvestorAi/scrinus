@@ -92,7 +92,7 @@ export class AdminView {
         <div class="settings-layout-grid">
           <div class="settings-category-nav panel">
             <button class="settings-nav-btn sa-nav-btn active" data-tab="providers">✳ AI Provider Keys</button>
-            <button class="settings-nav-btn sa-nav-btn" data-tab="network">🌍 VerseMeet Network</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="network">🌍 ScrinusMeet Network</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="streaming">📡 Stream Keys & NDI</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="controlapi">🔌 HTTP Control API</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="users">👥 Users & Roles</button>
@@ -189,19 +189,19 @@ export class AdminView {
 
             <!-- MEETING NETWORK -->
             <div class="settings-pane sa-pane" id="sa-pane-network" style="display:none;">
-              <span class="eyebrow">INTEGRATIONS · VERSEMEET NETWORK</span>
-              <h3>VerseMeet over the Internet</h3>
-              <p>VerseMeet normally runs on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address and put its address here.</p>
+              <span class="eyebrow">INTEGRATIONS · SCRINUSMEET NETWORK</span>
+              <h3>ScrinusMeet over the Internet</h3>
+              <p>ScrinusMeet normally runs on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address and put its address here.</p>
 
               <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                   <div>
-                    <strong style="font-size:16px; color:#fff;">🌍 Public VerseMeet Server &amp; TURN</strong>
+                    <strong style="font-size:16px; color:#fff;">🌍 Public ScrinusMeet Server &amp; TURN</strong>
                   </div>
-                  <span id="sa-meetings-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? 'online' : 'standby'}">${MeetingSettings.hasPublicUrl() ? '● Internet VerseMeet On' : '○ Local VerseMeet Only'}</span>
+                  <span id="sa-meetings-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? 'online' : 'standby'}">${MeetingSettings.hasPublicUrl() ? '● Internet ScrinusMeet On' : '○ Local ScrinusMeet Only'}</span>
                 </div>
                 <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Public VerseMeet Server URL
+                  <label style="grid-column: span 2;">Public ScrinusMeet Server URL
                     <input type="text" id="sa-meetings-public-url" value="${esc(MeetingSettings.getPublicUrl())}" placeholder="e.g. https://meet.yourchurch.org — leave empty to disable internet meetings" style="margin-top:6px;" />
                   </label>
                   <label style="grid-column: span 2;">TURN Server URL (optional)
@@ -218,7 +218,7 @@ export class AdminView {
                   </label>
                 </div>
                 <div style="margin-top:14px;">
-                  <button class="primary-button" id="sa-btn-save-meeting-net" type="button">Save VerseMeet Network Settings</button>
+                  <button class="primary-button" id="sa-btn-save-meeting-net" type="button">Save ScrinusMeet Network Settings</button>
                 </div>
                 <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by SCRINUS, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not — that is the honest limit of a free setup. These details are saved in this browser only.</p>
               </div>
@@ -577,10 +577,10 @@ export class AdminView {
       const on = MeetingSettings.hasPublicUrl();
       if (meetingsPill) {
         meetingsPill.className = `status-pill ${on ? 'online' : 'standby'}`;
-        meetingsPill.textContent = on ? '● Internet VerseMeet On' : '○ Local VerseMeet Only';
+        meetingsPill.textContent = on ? '● Internet ScrinusMeet On' : '○ Local ScrinusMeet Only';
       }
-      notify('success', 'VerseMeet Network Settings Saved ✓',
-        on ? 'The VerseMeet panel can now hold meetings on your public server, so guests can join from anywhere.' : 'Internet VerseMeet is off. VerseMeet runs on this network only.');
+      notify('success', 'ScrinusMeet Network Settings Saved ✓',
+        on ? 'The ScrinusMeet panel can now hold meetings on your public server, so guests can join from anywhere.' : 'Internet ScrinusMeet is off. ScrinusMeet runs on this network only.');
     });
 
     // ---- Stream keys & NDI (persisted as one db SETTINGS record) ----

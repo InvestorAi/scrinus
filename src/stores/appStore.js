@@ -250,6 +250,7 @@ class AppStore {
       'bibleshow': 'Bible',
       'versestage': 'Bible',
       'scripturestage': 'Bible',
+      'scrinusbible': 'Bible',
       'customscripture': 'CustomScripture',
       'scriptures': 'CustomScripture',
       'songs': 'Songs',

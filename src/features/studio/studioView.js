@@ -88,7 +88,7 @@ export class StudioView {
   static outputAspect = '16:9'; // '16:9' | '9:16' | '4:3' — applied to the program monitor
   static outputGrade = 'neutral'; // 'neutral' | 'warm' | 'vivid' — CSS filter on the program monitor
 
-  // Verse Stage Manual Scripture State
+  // Scrinus Bible Manual Scripture State
   static isBibleShowModalOpen = false;
   static bibleShowBook = 'John';
   static bibleShowChapter = 3;
@@ -610,8 +610,8 @@ export class StudioView {
           </div>
 
           <div class="vcat-quick-actions">
-            <button class="vcat-action-btn" id="btn-open-bibleshow" title="Verse Stage Scripture Software Console">
-              <span>📖</span> Verse Stage
+            <button class="vcat-action-btn" id="btn-open-bibleshow" title="Scrinus Bible Scripture Software Console">
+              <span>📖</span> Scrinus Bible
             </button>
             <button class="vcat-action-btn" id="btn-open-aisuite" title="AI Scripture Detector, Notes, Translator & Transcription">
               <span>✳</span> AI Studio Tools
@@ -2205,7 +2205,7 @@ export class StudioView {
     this.startClockTimer(root);
     this.startAudioMeters(root);
 
-    // 0. Verse Stage & AI Suite Modals
+    // 0. Scrinus Bible & AI Suite Modals
     this.attachBibleShowModalEvents(root);
     this.attachAISuiteModalEvents(root);
 
@@ -2623,7 +2623,7 @@ export class StudioView {
       });
     });
 
-    // Open Verse Stage Console
+    // Open Scrinus Bible Console
     root.querySelector('#btn-open-bibleshow')?.addEventListener('click', () => {
       this.isBibleShowModalOpen = true;
       const modal = root.querySelector('#vmix-bibleshow-modal');
@@ -4143,7 +4143,7 @@ export class StudioView {
             <div class="bshow-titlebar">
               <div class="bshow-logo-title">
                 <span class="bshow-sunburst-icon">☀️</span>
-                <span class="bshow-logo-text">VERSE STAGE 2026 BROADCAST</span>
+                <span class="bshow-logo-text">SCRINUS BIBLE 2026 BROADCAST</span>
               </div>
               <div class="bshow-active-verse-banner" id="studio-bshow-titlebar-banner">
                 <span class="bshow-active-pulse-dot"></span>
@@ -4153,7 +4153,7 @@ export class StudioView {
                 <button class="bshow-tool-btn" id="studio-bshow-btn-fullscreen" title="Toggle Fullscreen / Scaled Mode">
                   ${isFullscreen ? '⛶ Normal Window' : '⛶ Fullscreen'}
                 </button>
-                <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close Verse Stage">✕</button>
+                <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close Scrinus Bible">✕</button>
               </div>
             </div>
 
@@ -4476,7 +4476,7 @@ export class StudioView {
       dialog?.classList.toggle('is-fullscreen', this.bibleShowIsFullscreen);
       const fsBtn = root.querySelector('#studio-bshow-btn-fullscreen');
       if (fsBtn) fsBtn.textContent = this.bibleShowIsFullscreen ? '⛶ Normal Window' : '⛶ Fullscreen';
-      toastManager.show(this.bibleShowIsFullscreen ? 'Verse Stage: Fullscreen Broadcast Mode' : 'Verse Stage: Standard Window');
+      toastManager.show(this.bibleShowIsFullscreen ? 'Scrinus Bible: Fullscreen Broadcast Mode' : 'Scrinus Bible: Standard Window');
     });
 
     // 2. Ribbon Menu Bar Navigation
@@ -4565,7 +4565,7 @@ export class StudioView {
         text: text
       }, root, { toPreview: true });
 
-      toastManager.show(`Verse Stage [PREVIEW]: Staged ${ref}`);
+      toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${ref}`);
     };
 
     const triggerLive = () => {
@@ -4591,7 +4591,7 @@ export class StudioView {
       const headerTag = root.querySelector('#bshow-header-verse-tag');
       if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
 
-      toastManager.show(`Verse Stage [PROGRAM LIVE]: Projected ${ref}`);
+      toastManager.show(`Scrinus Bible [PROGRAM LIVE]: Projected ${ref}`);
     };
 
     const triggerAddInputCard = () => {
@@ -4614,7 +4614,7 @@ export class StudioView {
         text: text
       }, root);
 
-      toastManager.show(`Verse Stage: Charged Scripture Input [${card.num}] "${ref}"`);
+      toastManager.show(`Scrinus Bible: Charged Scripture Input [${card.num}] "${ref}"`);
     };
 
     manualInput?.addEventListener('keydown', (e) => {
@@ -4748,7 +4748,7 @@ export class StudioView {
         text: text
       }, root, { toOl1: true });
 
-      toastManager.show(`Verse Stage [OVERLAY 1]: Superimposed ${ref} Lower Third`);
+      toastManager.show(`Scrinus Bible [OVERLAY 1]: Superimposed ${ref} Lower Third`);
     });
 
     // Overlay 3: Pill
@@ -4765,7 +4765,7 @@ export class StudioView {
         text: text
       }, root, { toOl3: true });
 
-      toastManager.show(`Verse Stage [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
+      toastManager.show(`Scrinus Bible [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
     });
 
     // Add Input Card
@@ -4784,7 +4784,7 @@ export class StudioView {
         if (screen && themeObj) {
           screen.style.background = themeObj.bg;
         }
-        toastManager.show(`Verse Stage Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
+        toastManager.show(`Scrinus Bible Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
       });
     });
 
@@ -4819,7 +4819,7 @@ export class StudioView {
         const presets = existing?.presets || {};
         presets[name] = [...BibleView.programList];
         await db.set(TABLES.SETTINGS, { id: 'bible_pl_presets', presets, updatedAt: new Date().toISOString() });
-        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) — load it from Verse Stage → Program.`);
+        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) — load it from Scrinus Bible → Program.`);
       } catch (e) {
         toastManager.show('Could not save the rundown: ' + e.message);
       }
@@ -5023,7 +5023,7 @@ export class StudioView {
           text: BibleView.activeVerseText
         }, root, { toPreview: true });
 
-        toastManager.show(`Verse Stage [PREVIEW]: Staged ${BibleView.activeReference}`);
+        toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${BibleView.activeReference}`);
       });
 
       // Live button
@@ -5047,7 +5047,7 @@ export class StudioView {
         const headerTag = root.querySelector('#bshow-header-verse-tag');
         if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
 
-        toastManager.show(`Verse Stage [PROGRAM LIVE]: Projected ${BibleView.activeReference}`);
+        toastManager.show(`Scrinus Bible [PROGRAM LIVE]: Projected ${BibleView.activeReference}`);
       });
 
       // + Card button
@@ -5066,7 +5066,7 @@ export class StudioView {
           text: vText
         }, root);
 
-        toastManager.show(`Verse Stage: Charged Scripture Input [${card.num}] "${ref}"`);
+        toastManager.show(`Scrinus Bible: Charged Scripture Input [${card.num}] "${ref}"`);
       });
 
       // Copy button
