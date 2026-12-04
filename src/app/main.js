@@ -9,6 +9,7 @@ import { AccountSync } from '../features/accounts/syncEngine.js';
 import { toastManager } from '../components/toast.js';
 import { SafeBoundary } from '../core/errors.js';
 import { liveStore } from '../stores/liveStore.js';
+import { presentationStore } from '../stores/presentationStore.js';
 import { appStore } from '../stores/appStore.js';
 import { aiStore } from '../stores/aiStore.js';
 import { PermissionsEngine } from '../core/permissions.js';
@@ -49,6 +50,14 @@ async function bootstrap() {
   try {
     await db.init();
     console.log('[SCRINUS DB] Relational storage ready (Bibles, Songs, Outputs, Services).');
+    // Restore the operator's saved presentation deck (decks persist to
+    // IndexedDB — a reload no longer resets the editor to a blank deck).
+    await presentationStore.loadPersistedDeck();
+    // Load the FULL bundled Bible (KJV + WEB data assets) in the
+    // background: fetches the separate data files, seeds IndexedDB and
+    // feeds the AI scripture index. Fire-and-forget — the shell is
+    // already up, and Bible views trigger the same load on demand.
+    import('../features/bible/bibleData.js').then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {});
   } catch (err) {
     console.warn('[SCRINUS DB] Storage initialized with warnings:', err);
   }

@@ -20,17 +20,44 @@ import { eventBus } from '../../core/eventBus.js';
 import { toastManager } from '../../components/toast.js';
 import { Modal } from '../../components/modal.js';
 import { ScriptureEngine, BIBLE_BOOKS } from './scriptureEngine.js';
+import { BibleData, BUNDLED_TRANSLATIONS } from './bibleData.js';
 import { IntakeFiler } from '../remote/intakeFiler.js';
 import { esc, escHighlight } from '../../core/html.js';
 
+// Verse Stage theme persistence (audit §4.5, 2026-12-04): the theme
+// buttons (Save as / Rename / Configure / Download) used to be toast-only —
+// "saved" themes vanished and renames never happened. Custom themes and
+// the active theme choice now persist on this device.
+const CUSTOM_THEMES_KEY = 'scrinus.versestage.customThemes';
+const ACTIVE_THEME_KEY = 'scrinus.versestage.activeTheme';
+
+function loadCustomThemes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CUSTOM_THEMES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((t) => t && t.id && t.bg) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function loadActiveThemeId() {
+  try {
+    return localStorage.getItem(ACTIVE_THEME_KEY) || 'ScrinusNavy01';
+  } catch (e) {
+    return 'ScrinusNavy01';
+  }
+}
+
 export class BibleView {
-  static activeVersion = 'NIV';
+  // Only translations actually bundled (KJV + WEB, public domain) can
+  // ever be active — the picker offers exactly those two.
+  static activeVersion = 'WEB';
   static activeBook = 'Mark';
   static activeChapter = 16;
   static activeVerse = 15;
-  static activeReference = 'Mark 16:15 (NIV)';
-  static activeVerseText = 'He said to them, "Go into all the world and preach the gospel to all creation."';
-  static activeTheme = 'ScrinusNavy01';
+  static activeReference = 'Mark 16:15 (WEB)';
+  static activeVerseText = 'Loading the bundled Bible…';
+  static activeTheme = loadActiveThemeId();
   static isShowingLive = true;
   static isAutoPlaying = false;
   static autoPlayDuration = 10;
@@ -48,10 +75,24 @@ export class BibleView {
     { id: 'CrossNecklace', name: 'CrossNecklace_01', bg: 'linear-gradient(135deg, #78350f 0%, #451a03 50%, #1c1917 100%)', motif: '✨ Gold Cross' },
     { id: 'OceanPraise01', name: 'OceanPraise01', bg: 'linear-gradient(180deg, #0284c7 0%, #0369a1 50%, #0c4a6e 100%)', motif: '🌊 Ocean Wave' },
     { id: 'GoldenSunrise', name: 'GoldenSunrise', bg: 'linear-gradient(135deg, #b45309 0%, #78350f 50%, #451a03 100%)', motif: '🌅 Dawn Gold' },
-    { id: 'PurpleWorship', name: 'PurpleWorship02', bg: 'linear-gradient(135deg, #6b21a8 0%, #3b0764 60%, #09090b 100%)', motif: '👑 Majesty' }
+    { id: 'PurpleWorship', name: 'PurpleWorship02', bg: 'linear-gradient(135deg, #6b21a8 0%, #3b0764 60%, #09090b 100%)', motif: '👑 Majesty' },
+    // The church's own saved themes (Save as… / Configure) — persisted on
+    // this device and merged into the gallery on every load.
+    ...loadCustomThemes()
   ];
 
-  static chapterVerses = ScriptureEngine.getChapterVerses('Mark', 16, 'NIV');
+  static persistThemeState() {
+    try {
+      localStorage.setItem(CUSTOM_THEMES_KEY, JSON.stringify(this.themes.filter((t) => t.custom)));
+      localStorage.setItem(ACTIVE_THEME_KEY, this.activeTheme);
+    } catch (e) { /* storage unavailable — theme choice is session-only */ }
+  }
+
+  static isCustomTheme(id) {
+    return this.themes.some((t) => t.id === id && t.custom);
+  }
+
+  static chapterVerses = ScriptureEngine.getChapterVerses('Mark', 16, 'WEB');
 
   static programList = [];
 
@@ -225,7 +266,7 @@ export class BibleView {
                 <div>
                   <label class="bshow-field-label">Bible Version</label>
                   <div class="bshow-versions-box" id="bshow-versions-box">
-                    ${['WEB', 'KJV', 'NIV', 'ESV'].map(v => `
+                    ${BUNDLED_TRANSLATIONS.map(v => `
                       <label class="bshow-version-item">
                         <input type="checkbox" ${v === this.activeVersion ? 'checked' : ''} data-version="${v}" />
                         <span>${v}</span>
@@ -533,6 +574,18 @@ export class BibleView {
   static async attachEvents(container) {
     const root = container.querySelector('#bibleshow-software-root') || container;
 
+    // Full-Bible data loads on demand: when it lands, reload the current
+    // reference so the real chapter text replaces the loading state.
+    if (!BibleData.isLoaded()) {
+      BibleData.onReady(() => {
+        this.loadReference(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
+        eventBus.emit('view:refresh');
+      });
+      BibleData.ensureLoaded();
+    } else if (this.chapterVerses.length === 0) {
+      this.loadReference(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
+    }
+
     // 1. Title bar tools
     root.querySelector('#bshow-tool-studio')?.addEventListener('click', () => {
       appStore.setActiveView('Studio');
@@ -708,14 +761,18 @@ export class BibleView {
     });
 
     root.querySelector('#bshow-btn-ver-info')?.addEventListener('click', () => {
-      toastManager.show(`Verse Stage DB: ${this.activeVersion} Canonical Translation loaded`);
+      // Real inventory of the bundled Bible, counted from the loaded data.
+      const s = BibleData.stats();
+      const parts = BUNDLED_TRANSLATIONS.filter((t) => s[t]).map((t) => `${t}: ${s[t].verses.toLocaleString()} verses`);
+      toastManager.show(parts.length
+        ? `Bundled offline Bible — ${parts.join(' · ')} · 66 books, 1,189 chapters. Only these two translations are included.`
+        : 'The bundled Bible is still loading…');
     });
 
     root.querySelector('#bshow-btn-ver-dl')?.addEventListener('click', () => {
-      // Truthful inventory: only WEB/KJV/NIV/ESV exist in the bundled bank.
-      // NLT/NVB/RCPV/AMP were previously offered as selectable versions and
-      // silently showed NIV text under their labels (audit 2026-12-04).
-      toastManager.show('Verse Stage Repository: WEB, KJV, NIV and ESV are bundled offline for the well-known verse bank — nothing to download.');
+      // Both bundled translations already ship with the app and load
+      // on demand — there is genuinely nothing to download.
+      toastManager.show('The full WEB and KJV Bibles are already bundled with SCRINUS — nothing to download.');
     });
 
     // 5. Book Selection in Reference Column
@@ -875,6 +932,7 @@ export class BibleView {
     root.querySelectorAll('#bshow-themes-gallery .bshow-theme-card').forEach(card => {
       card.addEventListener('click', () => {
         this.activeTheme = card.dataset.themeId;
+        this.persistThemeState();
         root.querySelectorAll('#bshow-themes-gallery .bshow-theme-card').forEach(c => c.classList.toggle('active', c === card));
         const themeObj = this.themes.find(t => t.id === this.activeTheme);
         const monitorScreen = root.querySelector('#bshow-monitor-screen');
@@ -887,20 +945,126 @@ export class BibleView {
       });
     });
 
+    // Configure: build a real custom theme from two colours and apply it.
     root.querySelector('#bshow-theme-btn-config')?.addEventListener('click', () => {
-      toastManager.show('Visual theme typography & background configurator');
+      Modal.open({
+        title: 'Configure Theme Colours',
+        content: `
+          <div class="custom-scrip-form">
+            <div class="form-grid">
+              <label>Top Colour
+                <input type="color" id="modal-theme-color-top" value="#10325e" />
+              </label>
+              <label>Bottom Colour
+                <input type="color" id="modal-theme-color-bottom" value="#050b1a" />
+              </label>
+            </div>
+            <label>Theme Name
+              <input id="modal-theme-name" value="My Theme" required />
+            </label>
+            <p style="font-size:12px; color:#8fa598; margin-top:8px;">Creates your own theme from these colours, saves it to the gallery on this device, and applies it to the monitor.</p>
+          </div>
+        `,
+        confirmText: 'Create & Apply Theme',
+        onConfirm: () => {
+          const top = document.getElementById('modal-theme-color-top')?.value || '#10325e';
+          const bottom = document.getElementById('modal-theme-color-bottom')?.value || '#050b1a';
+          const name = document.getElementById('modal-theme-name')?.value?.trim() || 'My Theme';
+          const theme = {
+            id: 'custom_' + Date.now(),
+            name,
+            bg: `linear-gradient(180deg, ${top} 0%, ${bottom} 100%)`,
+            motif: '🎨 Custom Theme',
+            custom: true
+          };
+          this.themes.push(theme);
+          this.activeTheme = theme.id;
+          this.persistThemeState();
+          eventBus.emit('view:refresh');
+          toastManager.show(`Theme "${name}" created and applied`);
+        }
+      });
     });
 
+    // Save as...: copies the ACTIVE theme into a new, persistent custom theme.
     root.querySelector('#bshow-theme-btn-save')?.addEventListener('click', () => {
-      toastManager.show(`Theme preset "${this.activeTheme}" saved`);
+      const active = this.themes.find(t => t.id === this.activeTheme) || this.themes[0];
+      Modal.open({
+        title: 'Save Theme As',
+        content: `
+          <div class="custom-scrip-form">
+            <label>New Theme Name
+              <input id="modal-theme-save-name" value="${esc(active.name)} Copy" required />
+            </label>
+            <p style="font-size:12px; color:#8fa598; margin-top:8px;">Saves a copy of "${esc(active.name)}" under your own name. It stays in the gallery on this device.</p>
+          </div>
+        `,
+        confirmText: 'Save Theme',
+        onConfirm: () => {
+          const name = document.getElementById('modal-theme-save-name')?.value?.trim();
+          if (!name) {
+            toastManager.show('Give the theme a name first');
+            return;
+          }
+          const theme = { id: 'custom_' + Date.now(), name, bg: active.bg, motif: active.motif, custom: true };
+          this.themes.push(theme);
+          this.activeTheme = theme.id;
+          this.persistThemeState();
+          eventBus.emit('view:refresh');
+          toastManager.show(`Theme preset "${name}" saved`);
+        }
+      });
     });
 
+    // Rename: custom themes only — built-in presets keep their names, and
+    // the button now says so instead of claiming a rename that never happened.
     root.querySelector('#bshow-theme-btn-rename')?.addEventListener('click', () => {
-      toastManager.show('Theme renamed successfully');
+      const active = this.themes.find(t => t.id === this.activeTheme);
+      if (!active) return;
+      if (!active.custom) {
+        toastManager.show(`"${active.name}" is a built-in preset and can't be renamed — use Save as... to make your own copy`);
+        return;
+      }
+      Modal.open({
+        title: 'Rename Theme',
+        content: `
+          <div class="custom-scrip-form">
+            <label>Theme Name
+              <input id="modal-theme-rename-name" value="${esc(active.name)}" required />
+            </label>
+          </div>
+        `,
+        confirmText: 'Rename',
+        onConfirm: () => {
+          const name = document.getElementById('modal-theme-rename-name')?.value?.trim();
+          if (!name) {
+            toastManager.show('Give the theme a name first');
+            return;
+          }
+          active.name = name;
+          this.persistThemeState();
+          eventBus.emit('view:refresh');
+          toastManager.show(`Theme renamed to "${name}"`);
+        }
+      });
     });
 
+    // Download: exports the ACTIVE theme as a JSON file on this device.
+    // (It previously claimed to download "community theme packs" — no such
+    // thing exists in SCRINUS, so the button now does a real download of
+    // something real.)
     root.querySelector('#bshow-theme-btn-dl')?.addEventListener('click', () => {
-      toastManager.show('Downloaded community theme packs');
+      const active = this.themes.find(t => t.id === this.activeTheme) || this.themes[0];
+      const payload = JSON.stringify({ app: 'SCRINUS Verse Stage Theme', id: active.id, name: active.name, bg: active.bg, motif: active.motif }, null, 2);
+      const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `scrinus-theme-${active.id}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      toastManager.show(`Theme "${active.name}" downloaded as a file`);
     });
 
     // 11. Program Rundown Actions

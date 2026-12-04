@@ -4,7 +4,7 @@
  */
 
 import { TABLE_NAMES, SCHEMA_VERSION, DEFAULT_ROLES } from './schema.js';
-import { SEED_BIBLES, SEED_VERSES } from './seedData.js';
+import { SEED_BIBLES } from './seedData.js';
 
 // DB_NAME intentionally keeps its original value: it names the on-device
 // IndexedDB database that holds the church's library. Renaming it would
@@ -35,8 +35,10 @@ function readMirror(tableName) {
 // cache small and clear of quota pressure. (Audit 2026-12-03, B6.)
 const REFERENCE_TABLES = new Set([TABLE_NAMES.BIBLE_TRANSLATIONS, TABLE_NAMES.BIBLE_VERSES]);
 const REFERENCE_SEEDS = {
-  [TABLE_NAMES.BIBLE_TRANSLATIONS]: SEED_BIBLES,
-  [TABLE_NAMES.BIBLE_VERSES]: SEED_VERSES
+  [TABLE_NAMES.BIBLE_TRANSLATIONS]: SEED_BIBLES
+  // bible_verses is intentionally NOT seeded here any more: the full
+  // KJV + WEB text is seeded by BibleData.seedDatabase() from the data
+  // assets in assets/bible/ (full-Bible project, 2026-12-04).
 };
 
 class DatabaseAdapter {
@@ -58,50 +60,23 @@ class DatabaseAdapter {
     }
 
     try {
-      this.db = await new Promise((resolve, reject) => {
-        // If the open completes AFTER the timeout already rejected, the
-        // connection must be closed again — otherwise it leaks and its
-        // versionchange can block other tabs' upgrades (audit 2026-12-04).
-        let settled = false;
-        const timeout = setTimeout(() => {
-          settled = true;
-          reject(new Error('IndexedDB open timed out after 1500ms; falling back to LocalStorage'));
-        }, 1500);
-
-        const request = indexedDB.open(DB_NAME, SCHEMA_VERSION);
-
-        request.onblocked = () => {
-          clearTimeout(timeout);
-          console.warn('[SCRINUS DB] IndexedDB open blocked by another connection.');
-          if (!settled) { settled = true; reject(new Error('IndexedDB blocked by another open tab')); }
-        };
-
-        request.onupgradeneeded = (event) => {
-          const db = event.target.result;
-          Object.values(TABLE_NAMES).forEach((tableName) => {
-            if (!db.objectStoreNames.contains(tableName)) {
-              db.createObjectStore(tableName, { keyPath: 'id' });
-            }
-          });
-        };
-
-        request.onsuccess = () => {
-          clearTimeout(timeout);
-          if (settled) {
-            try { request.result.close(); } catch (e) { /* already closed */ }
-            return;
-          }
-          settled = true;
-          resolve(request.result);
-        };
-        request.onerror = () => {
-          clearTimeout(timeout);
-          if (!settled) { settled = true; reject(request.error); }
-        };
-      });
+      // A slow open is not a missing IndexedDB: the 1500ms budget can be
+      // exceeded on a loaded machine (cold profile, big first-run work in
+      // flight), and falling back on a timeout silently flips the app into
+      // LocalStorage mode for the whole session — writes then never reach
+      // IndexedDB and the Bible's IndexedDB seeding cannot run at all
+      // (found by browser verification, 2026-12-04). Retry once with a
+      // longer budget before accepting the fallback.
+      try {
+        this.db = await this._openIndexedDB(1500);
+      } catch (firstErr) {
+        console.warn('[SCRINUS DB] IndexedDB open did not complete in 1500ms; retrying once with a longer budget:', firstErr);
+        this.db = await this._openIndexedDB(6000);
+      }
 
       await this._seedIndexedDBIfEmpty();
       await this._migrateLegacyRoleNaming();
+      await this._reconcileMirrorIntoIndexedDB();
       // Drop stale localStorage mirrors of the reference tables from older
       // versions — the data is immutable seed content, safe to regenerate.
       for (const tableName of REFERENCE_TABLES) {
@@ -123,10 +98,104 @@ class DatabaseAdapter {
     }
   }
 
+  _openIndexedDB(timeoutMs) {
+    return new Promise((resolve, reject) => {
+      // If the open completes AFTER the timeout already rejected, the
+      // connection must be closed again — otherwise it leaks and its
+      // versionchange can block other tabs' upgrades (audit 2026-12-04).
+      let settled = false;
+      const timeout = setTimeout(() => {
+        settled = true;
+        reject(new Error(`IndexedDB open timed out after ${timeoutMs}ms; falling back to LocalStorage`));
+      }, timeoutMs);
+
+      const request = indexedDB.open(DB_NAME, SCHEMA_VERSION);
+
+      request.onblocked = () => {
+        clearTimeout(timeout);
+        console.warn('[SCRINUS DB] IndexedDB open blocked by another connection.');
+        if (!settled) { settled = true; reject(new Error('IndexedDB blocked by another open tab')); }
+      };
+
+      request.onupgradeneeded = (event) => {
+        const db = event.target.result;
+        Object.values(TABLE_NAMES).forEach((tableName) => {
+          if (!db.objectStoreNames.contains(tableName)) {
+            db.createObjectStore(tableName, { keyPath: 'id' });
+          }
+        });
+      };
+
+      request.onsuccess = () => {
+        clearTimeout(timeout);
+        if (settled) {
+          try { request.result.close(); } catch (e) { /* already closed */ }
+          return;
+        }
+        settled = true;
+        resolve(request.result);
+      };
+      request.onerror = () => {
+        clearTimeout(timeout);
+        if (!settled) { settled = true; reject(request.error); }
+      };
+    });
+  }
+
+  /**
+   * Mode-flip healing. set()/delete() maintain the localStorage mirror in
+   * BOTH storage modes, but rows written during a LocalStorage-fallback
+   * session (e.g. the IndexedDB open timed out under load) never reach
+   * IndexedDB — and getAll() ignores the mirror whenever IndexedDB is
+   * open, so those rows silently vanished on the next boot (found by
+   * browser verification of the media-import persistence fix, 2026-12-04:
+   * imported media disappeared after a reload whenever the previous
+   * session had booted in fallback mode). Merge any mirror rows missing
+   * from IndexedDB back in at startup. Deletes cannot resurrect: delete()
+   * removes the row from the mirror in the same operation, so a row that
+   * is absent from the mirror stays deleted.
+   */
+  async _reconcileMirrorIntoIndexedDB() {
+    if (!this.db) return;
+    for (const tableName of Object.values(TABLE_NAMES)) {
+      if (REFERENCE_TABLES.has(tableName)) continue;
+      let mirrorRows = null;
+      try {
+        const raw = readMirror(tableName);
+        mirrorRows = raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        mirrorRows = null;
+      }
+      if (!Array.isArray(mirrorRows) || mirrorRows.length === 0) continue;
+      try {
+        const existing = await this.getAll(tableName);
+        const existingIds = new Set(existing.map((r) => r && r.id));
+        const missing = mirrorRows.filter((r) => r && r.id && !existingIds.has(r.id));
+        for (const row of missing) {
+          await new Promise((resolve) => {
+            try {
+              const tx = this.db.transaction(tableName, 'readwrite');
+              const request = tx.objectStore(tableName).put(row);
+              request.onsuccess = () => resolve();
+              request.onerror = () => resolve();
+            } catch (e) {
+              resolve();
+            }
+          });
+        }
+        if (missing.length > 0) {
+          console.info(`[SCRINUS DB] Reconciled ${missing.length} mirrored row(s) into IndexedDB for ${tableName}.`);
+        }
+      } catch (e) {
+        /* best-effort: the mirror still holds the rows for fallback reads */
+      }
+    }
+  }
+
   async _seedIndexedDBIfEmpty() {
     try {
-      const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
-      if (verses.length === 0) {
+      const translations = await this.getAll(TABLE_NAMES.BIBLE_TRANSLATIONS);
+      if (translations.length === 0) {
         // Reference data only: the bundled public-domain Bibles and the RBAC
         // role definitions. Library tables (songs, services, presentations,
         // media, custom scriptures) start EMPTY on a fresh install — the
@@ -149,7 +218,6 @@ class DatabaseAdapter {
           });
         };
         await seedTable(TABLE_NAMES.BIBLE_TRANSLATIONS, SEED_BIBLES);
-        await seedTable(TABLE_NAMES.BIBLE_VERSES, SEED_VERSES);
         await seedTable(TABLE_NAMES.ROLES, DEFAULT_ROLES);
         this._seedLocalStorageIfEmpty();
       }
@@ -210,7 +278,7 @@ class DatabaseAdapter {
       const raw = readMirror(tableName);
       if (raw) return JSON.parse(raw);
       // Reference data is served from the in-memory seeds in fallback mode.
-      if (REFERENCE_TABLES.has(tableName)) return [...REFERENCE_SEEDS[tableName]];
+      if (REFERENCE_TABLES.has(tableName)) return [...(REFERENCE_SEEDS[tableName] || [])];
       return [];
     }
 

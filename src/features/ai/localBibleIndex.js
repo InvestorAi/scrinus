@@ -5,7 +5,8 @@
  * Zero disk I/O, zero network calls, sub-millisecond execution.
  */
 
-import { WELL_KNOWN_VERSES, BOOK_ALIASES, BOOK_CHAPTER_COUNTS } from '../bible/scriptureEngine.js';
+import { BOOK_ALIASES, BOOK_CHAPTER_COUNTS } from '../bible/scriptureEngine.js';
+import { BibleData } from '../bible/bibleData.js';
 
 // Pre-seeded core biblical canonical corpus for instant local memory resolution
 const BASE_CANONICAL_VERSES = [
@@ -253,44 +254,56 @@ export class LocalBibleIndex {
   }
 
   init() {
-    // 1. Index base canonical verses
+    // 1. Index the curated base corpus WITH quotation indexing — the
+    // quotation matcher (exact fragments + 3-grams) is deliberately
+    // scoped to these distinctive verses; indexing all 31k verses'
+    // fragments would drown it in false positives.
     for (const v of BASE_CANONICAL_VERSES) {
-      this.indexVerse(v);
+      this.indexVerse(v, true);
     }
 
-    // 2. Index well-known verses bank from scriptureEngine
-    for (const [ref, transMap] of Object.entries(WELL_KNOWN_VERSES)) {
-      const parts = ref.split(/[\s:]+/);
-      let book, chapter, verse;
-      if (parts.length === 3) {
-        book = parts[0];
-        chapter = parseInt(parts[1], 10);
-        verse = parseInt(parts[2], 10);
-      } else if (parts.length >= 4) {
-        book = `${parts[0]} ${parts[1]}`;
-        chapter = parseInt(parts[2], 10);
-        verse = parseInt(parts[3], 10);
-      }
+    // 2. Index the FULL bundled Bible (reference + chapter maps only)
+    // as soon as its data assets have loaded.
+    if (BibleData.isLoaded()) {
+      this.indexFullBible();
+    } else {
+      BibleData.onReady(() => this.indexFullBible());
+      BibleData.ensureLoaded();
+    }
+  }
 
-      if (book && chapter && verse) {
-        // The record's translation label must name the translation its
-        // text actually came from — it was hard-coded 'WEB' even when the
-        // text fell back to NIV/KJV (audit 2026-12-04).
-        const sourceKey = transMap.WEB ? 'WEB' : transMap.NIV ? 'NIV' : transMap.KJV ? 'KJV' : Object.keys(transMap)[0];
-        this.indexVerse({
-          book,
-          chapter,
-          verse,
-          reference: ref,
-          translation: sourceKey,
-          text: transMap[sourceKey],
-          translations: transMap
-        });
+  /**
+   * Index every verse of the full bundled Bible for O(1) reference
+   * lookup. The primary record text is WEB (the detector's default);
+   * both bundled translations ride along on the record so lookupVerse
+   * can honour a KJV request with real KJV text. Idempotent.
+   */
+  indexFullBible() {
+    if (this._fullBibleIndexed || !BibleData.isLoaded()) return;
+    this._fullBibleIndexed = true;
+    for (const bookName of BibleData.bookNames()) {
+      const chapterCount = BibleData.getBookChapterCount(bookName);
+      for (let ch = 1; ch <= chapterCount; ch++) {
+        const webChapter = BibleData.getChapter(bookName, ch, 'WEB');
+        const kjvChapter = BibleData.getChapter(bookName, ch, 'KJV');
+        for (const v of webChapter) {
+          if (!v.text) continue;
+          const kjvText = kjvChapter[v.num - 1] ? kjvChapter[v.num - 1].text : '';
+          this.indexVerse({
+            book: bookName,
+            chapter: ch,
+            verse: v.num,
+            reference: `${bookName} ${ch}:${v.num}`,
+            translation: 'WEB',
+            text: v.text,
+            translations: { WEB: v.text, KJV: kjvText }
+          }, false);
+        }
       }
     }
   }
 
-  indexVerse(verseObj) {
+  indexVerse(verseObj, indexQuotations = true) {
     const book = BOOK_ALIASES[verseObj.book.toLowerCase()] || verseObj.book;
     const chapter = parseInt(verseObj.chapter, 10);
     const verse = parseInt(verseObj.verse, 10);
@@ -327,8 +340,8 @@ export class LocalBibleIndex {
       chapList.sort((a, b) => a.verse - b.verse);
     }
 
-    // Quotation exact map
-    const normText = LocalBibleIndex.normalizeText(record.text);
+    // Quotation exact map (curated corpus only — see init())
+    const normText = indexQuotations ? LocalBibleIndex.normalizeText(record.text) : '';
     if (normText) {
       this.quotationMap.set(normText, record);
 
@@ -410,7 +423,10 @@ export class LocalBibleIndex {
   preCacheNeighbors(book, chapter, verse) {
     const ch = parseInt(chapter, 10);
     const v = parseInt(verse, 10);
-    const maxVerses = BOOK_CHAPTER_COUNTS[book] ? 35 : 30;
+    // Real bound from the bundled text once loaded; the old fixed 35/30
+    // heuristic pre-cached verses that do not exist in short chapters.
+    const realCount = BibleData.isLoaded() ? BibleData.getChapterVerseCount(book, ch) : 0;
+    const maxVerses = realCount > 0 ? realCount : (BOOK_CHAPTER_COUNTS[book] ? 35 : 30);
 
     // Next verse (v + 1)
     if (v < maxVerses) {

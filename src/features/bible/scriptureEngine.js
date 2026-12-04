@@ -1,8 +1,14 @@
 /**
  * SCRINUS Scripture Engine
- * High-performance Bible reference parser, abbreviations lookup,
- * canonical verse repository, and dynamic chapter verse generator.
+ * High-performance Bible reference parser and abbreviations lookup.
+ * Verse text itself lives in bibleData.js — the FULL bundled KJV + WEB
+ * (public domain), loaded from separate data assets. This engine never
+ * carries or invents verse text of its own (the old well-known-verse
+ * bank, which included copyrighted-translation text and silently
+ * substituted translations, was retired with the full-Bible project,
+ * 2026-12-04).
  */
+import { BibleData, DEFAULT_TRANSLATION } from './bibleData.js';
 
 export const BIBLE_BOOKS = [
   'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy',
@@ -180,166 +186,6 @@ export const BOOK_ALIASES = {
   'revelation': 'Revelation', 'revelations': 'Revelation', 'rev': 'Revelation', 're': 'Revelation', 'rv': 'Revelation'
 };
 
-// Canonical Well-Known Verses Bank (Full Text across translations)
-export const WELL_KNOWN_VERSES = {
-  'John 3:16': {
-    NIV: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.',
-    KJV: 'For God so loved the world, that he gave his only begotten Son, that whosoever believeth in him should not perish, but have everlasting life.',
-    WEB: 'For God so loved the world, that he gave his one and only Son, that whoever believes in him should not perish, but have eternal life.',
-    ESV: 'For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life.'
-  },
-  'John 3:17': {
-    NIV: 'For God did not send his Son into the world to condemn the world, but to save the world through him.',
-    KJV: 'For God sent not his Son into the world to condemn the world; but that the world through him might be saved.',
-    WEB: 'For God didn\'t send his Son into the world to judge the world, but that the world should be saved through him.',
-    ESV: 'For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him.'
-  },
-  'John 14:6': {
-    NIV: 'Jesus answered, "I am the way and the truth and the life. No one comes to the Father except through me."',
-    KJV: 'Jesus saith unto him, I am the way, the truth, and the life: no man cometh unto the Father, but by me.',
-    WEB: 'Jesus said to him, "I am the way, the truth, and the life. No one comes to the Father, except through me."',
-    ESV: 'Jesus said to him, "I am the way, and the truth, and the life. No one comes to the Father except through me."'
-  },
-  'Romans 8:28': {
-    NIV: 'And we know that in all things God works for the good of those who love him, who have been called according to his purpose.',
-    KJV: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
-    WEB: 'We know that all things work together for good for those who love God, to those who are called according to his purpose.',
-    ESV: 'And we know that for those who love God all things work together for good, for those who are called according to his purpose.'
-  },
-  'Romans 10:9': {
-    NIV: 'If you declare with your mouth, "Jesus is Lord," and believe in your heart that God raised him from the dead, you will be saved.',
-    KJV: 'That if thou shalt confess with thy mouth the Lord Jesus, and shalt believe in thine heart that God hath raised him from the dead, thou shalt be saved.',
-    WEB: 'that if you will confess with your mouth that Jesus is Lord, and believe in your heart that God raised him from the dead, you will be saved.',
-    ESV: 'because, if you confess with your mouth that Jesus is Lord and believe in your heart that God raised him from the dead, you will be saved.'
-  },
-  'Romans 12:1': {
-    NIV: 'Therefore, I urge you, brothers and sisters, in view of God\'s mercy, to offer your bodies as a living sacrifice, holy and pleasing to God—this is your true and proper worship.',
-    KJV: 'I beseech you therefore, brethren, by the mercies of God, that ye present your bodies a living sacrifice, holy, acceptable unto God, which is your reasonable service.',
-    WEB: 'Therefore I urge you, brothers, by the mercies of God, to present your bodies a living sacrifice, holy, acceptable to God, which is your reasonable service.',
-    ESV: 'I appeal to you therefore, brothers, by the mercies of God, to present your bodies as a living sacrifice, holy and acceptable to God, which is your spiritual worship.'
-  },
-  'Romans 12:2': {
-    NIV: 'Do not conform to the pattern of this world, but be transformed by the renewing of your mind. Then you will be able to test and approve what God\'s will is—his good, pleasing and perfect will.',
-    KJV: 'And be not conformed to this world: but be ye transformed by the renewing of your mind, that ye may prove what is that good, and acceptable, and perfect, will of God.',
-    WEB: 'Don\'t be conformed to this world, but be transformed by the renewing of your mind, so that you may prove what is the good, well-pleasing, and perfect will of God.',
-    ESV: 'Do not be conformed to this world, but be transformed by the renewal of your mind, that by testing you may discern what is the will of God, what is good and acceptable and perfect.'
-  },
-  'Psalms 23:1': {
-    NIV: 'The LORD is my shepherd, I lack nothing.',
-    KJV: 'The LORD is my shepherd; I shall not want.',
-    WEB: 'The Lord is my shepherd; I shall lack nothing.',
-    ESV: 'The LORD is my shepherd; I shall not want.'
-  },
-  'Psalms 23:2': {
-    NIV: 'He makes me lie down in green pastures, he leads me beside quiet waters,',
-    KJV: 'He maketh me to lie down in green pastures: he leadeth me beside the still waters.',
-    WEB: 'He makes me lie down in green pastures. He leads me beside still waters.',
-    ESV: 'He makes me lie down in green pastures. He leads me beside still waters.'
-  },
-  'Psalms 23:3': {
-    NIV: 'he refreshes my soul. He guides me along the right paths for his name\'s sake.',
-    KJV: 'He restoreth my soul: he leadeth me in the paths of righteousness for his name\'s sake.',
-    WEB: 'He restores my soul. He guides me in the paths of righteousness for his name\'s sake.',
-    ESV: 'He restores my soul. He leads me in paths of righteousness for his name\'s sake.'
-  },
-  'Psalms 23:4': {
-    NIV: 'Even though I walk through the darkest valley, I will fear no evil, for you are with me; your rod and your staff, they comfort me.',
-    KJV: 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.',
-    WEB: 'Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me. Your rod and your staff, they comfort me.',
-    ESV: 'Even though I walk through the valley of the shadow of death, I will fear no evil, for you are with me; your rod and your staff, they comfort me.'
-  },
-  'Psalms 23:5': {
-    NIV: 'You prepare a table before me in the presence of my enemies. You anoint my head with oil; my cup overflows.',
-    KJV: 'Thou preparest a table before me in the presence of mine enemies: thou anointest my head with oil; my cup runneth over.',
-    WEB: 'You prepare a table before me in the presence of my enemies. You anoint my head with oil. My cup runs over.',
-    ESV: 'You prepare a table before me in the presence of my enemies; you anoint my head with oil; my cup overflows.'
-  },
-  'Psalms 23:6': {
-    NIV: 'Surely your goodness and love will follow me all the days of my life, and I will dwell in the house of the LORD forever.',
-    KJV: 'Surely goodness and mercy shall follow me all the days of my life: and I will dwell in the house of the LORD for ever.',
-    WEB: 'Surely goodness and loving kindness will follow me all the days of my life, and I will dwell in the Lord\'s house forever.',
-    ESV: 'Surely goodness and mercy shall follow me all the days of my life, and I shall dwell in the house of the LORD forever.'
-  },
-  'Proverbs 11:12': {
-    NIV: 'Whoever derides their neighbor has no sense, but the one who has understanding holds their tongue.',
-    KJV: 'He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.',
-    WEB: 'One who despises his neighbor is void of wisdom, but a man of understanding holds his peace.',
-    ESV: 'Whoever belittles his neighbor lacks sense, but a man of understanding remains silent.'
-  },
-  'Proverbs 3:5': {
-    NIV: 'Trust in the LORD with all your heart and lean not on your own understanding;',
-    KJV: 'Trust in the LORD with all thine heart; and lean not unto thine own understanding.',
-    WEB: 'Trust in Yahweh with all your heart, and don\'t lean on your own understanding.',
-    ESV: 'Trust in the LORD with all your heart, and do not lean on your own understanding.'
-  },
-  'Proverbs 3:6': {
-    NIV: 'in all your ways submit to him, and he will make your paths straight.',
-    KJV: 'In all thy ways acknowledge him, and he shall direct thy paths.',
-    WEB: 'In all your ways acknowledge him, and he will make your paths straight.',
-    ESV: 'In all your ways acknowledge him, and he will make straight your paths.'
-  },
-  'Matthew 5:1': {
-    NIV: 'Now when Jesus saw the crowds, he went up on a mountainside and sat down. His disciples came to him,',
-    KJV: 'And seeing the multitudes, he went up into a mountain: and when he was set, his disciples came unto him:',
-    WEB: 'Seeing the multitudes, he went up onto the mountain. When he had sat down, his disciples came to him.',
-    ESV: 'Seeing the crowds, he went up on the mountain, and when he sat down, his disciples came to him.'
-  },
-  'Matthew 5:14': {
-    NIV: 'You are the light of the world. A town built on a hill cannot be hidden.',
-    KJV: 'Ye are the light of the world. A city that is set on an hill cannot be hid.',
-    WEB: 'You are the light of the world. A city, located on a hill, can\'t be hidden.',
-    ESV: 'You are the light of the world. A city set on a hill cannot be hidden.'
-  },
-  '1 Corinthians 13:4': {
-    NIV: 'Love is patient, love is kind. It does not envy, it does not boast, it is not proud.',
-    KJV: 'Charity suffereth long, and is kind; charity envieth not; charity vaunteth not itself, is not puffed up,',
-    WEB: 'Love is patient and is kind. Love doesn\'t envy. Love doesn\'t brag, is not proud,',
-    ESV: 'Love is patient and kind; love does not envy or boast; it is not arrogant'
-  },
-  '1 Corinthians 13:13': {
-    NIV: 'And now these three remain: faith, hope and love. But the greatest of these is love.',
-    KJV: 'And now abideth faith, hope, charity, these three; but the greatest of these is charity.',
-    WEB: 'But now faith, hope, and love remain—these three. The greatest of these is love.',
-    ESV: 'So now faith, hope, and love abide, these three; but the greatest of these is love.'
-  },
-  'Philippians 4:13': {
-    NIV: 'I can do all this through him who gives me strength.',
-    KJV: 'I can do all things through Christ which strengtheneth me.',
-    WEB: 'I can do all things through Christ, who strengthens me.',
-    ESV: 'I can do all things through him who strengthens me.'
-  },
-  'Hebrews 11:1': {
-    NIV: 'Now faith is confidence in what we hope for and assurance about what we do not see.',
-    KJV: 'Now faith is the substance of things hoped for, the evidence of things not seen.',
-    WEB: 'Now faith is the assurance of things hoped for, proof of things not seen.',
-    ESV: 'Now faith is the assurance of things hoped for, the conviction of things not seen.'
-  },
-  'Genesis 1:1': {
-    NIV: 'In the beginning God created the heavens and the earth.',
-    KJV: 'In the beginning God created the heaven and the earth.',
-    WEB: 'In the beginning, God created the heavens and the earth.',
-    ESV: 'In the beginning, God created the heavens and the earth.'
-  },
-  'Revelation 21:4': {
-    NIV: '\'He will wipe every tear from their eyes. There will be no more death\' or mourning or crying or pain, for the old order of things has passed away.',
-    KJV: 'And God shall wipe away all tears from their eyes; and there shall be no more death, neither sorrow, nor crying, neither shall there be any more pain: for the former things are passed away.',
-    WEB: 'He will wipe away from them every tear from their eyes. Death will be no more; neither will there be mourning, nor crying, nor pain, any more. The first things have passed away.',
-    ESV: 'He will wipe away every tear from their eyes, and death shall be no more, neither shall there be mourning, nor crying, nor pain anymore, for the former things have passed away.'
-  },
-  'Mark 16:15': {
-    NIV: 'He said to them, "Go into all the world and preach the gospel to all creation."',
-    KJV: 'And he said unto them, Go ye into all the world, and preach the gospel to every creature.',
-    WEB: 'He said to them, "Go into all the world, and preach the Good News to the whole creation.',
-    ESV: 'And he said to them, "Go into all the world and proclaim the gospel to the whole creation.'
-  },
-  'Mark 16:16': {
-    NIV: 'Whoever believes and is baptized will be saved, but whoever does not believe will be condemned.',
-    KJV: 'He that believeth and is baptized shall be saved; but he that believeth not shall be damned.',
-    WEB: 'He who believes and is baptized will be saved; but he who disbelieves will be condemned.',
-    ESV: 'Whoever believes and is baptized will be saved, but whoever does not believe will be condemned.'
-  }
-};
-
 export class ScriptureEngine {
   /**
    * Parse user natural scripture input supporting abbreviations, long forms,
@@ -450,6 +296,14 @@ export class ScriptureEngine {
     // reference ("John 99:1", "Genesis 51:1" previously validated).
     const maxChapter = BOOK_CHAPTER_COUNTS[bookName];
     if (maxChapter && chapter > maxChapter) return { valid: false };
+    // Verse bounds from the real bundled text, once it is loaded: a verse
+    // past the chapter's actual verse count is not a reference either
+    // ("John 3:99"). Before the data loads, chapter bounds still apply.
+    if (BibleData.isLoaded()) {
+      const verseCount = BibleData.getChapterVerseCount(bookName, chapter);
+      if (verseCount > 0 && verse > verseCount) return { valid: false };
+      if (verseEnd !== null && verseEnd > verseCount) verseEnd = verseCount;
+    }
     if (verseEnd !== null && verseEnd < verse) verseEnd = null;
 
     return {
@@ -463,94 +317,46 @@ export class ScriptureEngine {
   }
 
   /**
-   * Get single verse text by book, chapter, verse, and translation
+   * Get single verse text from the FULL bundled Bible (KJV + WEB).
+   * Returns null for anything not in the bundled canon or not in the
+   * requested bundled translation — SCRINUS never invents scripture text
+   * and never substitutes another translation silently.
    */
-  static getVerseText(book, chapter, verse, translation = 'NIV') {
-    const key = `${book} ${chapter}:${verse}`;
-    const transKey = translation.toUpperCase();
-
-    // 1. Check well-known canonical bank
-    if (WELL_KNOWN_VERSES[key]) {
-      const entry = WELL_KNOWN_VERSES[key];
-      return entry[transKey] || entry['NIV'] || entry['KJV'] || entry['WEB'];
+  static getVerseText(book, chapter, verse, translation = DEFAULT_TRANSLATION) {
+    if (!BibleData.isLoaded()) {
+      // Kick off the on-demand load; callers re-render on BibleData.onReady.
+      BibleData.ensureLoaded();
+      return null;
     }
-
-    // 2. Not in the bundled offline Bible: return null. SCRINUS never
-    // invents scripture text — callers show an honest "not bundled" notice.
-    return null;  }
-
-  /**
-   * Generate or fetch full chapter verses list for Browser column
-   */
-  static getChapterVerses(book, chapter, translation = 'NIV') {
-    // Only verses that genuinely exist in the bundled verse bank are
-    // returned. Earlier versions fabricated a full chapter (invented
-    // verse counts, invented text, invented red-letter flags) — that is
-    // gone: a chapter with no bundled verses returns an empty list and
-    // the browser shows an honest empty state.
-    const prefix = `${book} ${chapter}:`;
-    const list = [];
-    for (const key of Object.keys(WELL_KNOWN_VERSES)) {
-      if (!key.startsWith(prefix)) continue;
-      const num = parseInt(key.slice(prefix.length), 10);
-      if (!Number.isFinite(num)) continue;
-      const entry = WELL_KNOWN_VERSES[key];
-      const text = entry[translation.toUpperCase()] || entry['NIV'] || entry['KJV'] || entry['WEB'];
-      if (text) list.push({ num, text, red: false });
-    }
-    return list.sort((a, b) => a.num - b.num);
+    return BibleData.getVerse(book, chapter, verse, translation);
   }
 
   /**
-   * Search verses across well-known verses bank and topical biblical corpus
+   * Full chapter verses list for the Browser column, from the real text.
    */
-  static searchVerses(query, translation = 'NIV') {
+  static getChapterVerses(book, chapter, translation = DEFAULT_TRANSLATION) {
+    if (!BibleData.isLoaded()) {
+      BibleData.ensureLoaded();
+      return [];
+    }
+    return BibleData.getChapter(book, chapter, translation);
+  }
+
+  /**
+   * Full-text search across the whole bundled Bible in one translation.
+   */
+  static searchVerses(query, translation = DEFAULT_TRANSLATION) {
     if (!query || typeof query !== 'string') return [];
-    const q = query.trim().toLowerCase();
-    const results = [];
-    const trans = (translation || 'NIV').toUpperCase();
-
-    // 1. Search in well-known verses bank
-    for (const [ref, transMap] of Object.entries(WELL_KNOWN_VERSES)) {
-      const text = transMap[trans] || transMap['NIV'] || transMap['KJV'] || transMap['WEB'] || '';
-      if (text.toLowerCase().includes(q) || ref.toLowerCase().includes(q)) {
-        const parsed = this.parseReference(ref);
-        results.push({
-          ref: ref,
-          book: parsed.book || 'Scripture',
-          chapter: parsed.chapter || 1,
-          verse: parsed.verse || 1,
-          text: text
-        });
-      }
+    if (!BibleData.isLoaded()) {
+      BibleData.ensureLoaded();
+      return [];
     }
-
-    // 2. Topical search bank fallback for comprehensive coverage
-    const topicalSearchBank = [
-      { ref: 'Genesis 1:1', book: 'Genesis', chapter: 1, verse: 1, text: 'In the beginning God created the heavens and the earth.' },
-      { ref: 'Genesis 1:3', book: 'Genesis', chapter: 1, verse: 3, text: 'And God said, "Let there be light," and there was light.' },
-      { ref: 'Psalms 119:105', book: 'Psalms', chapter: 119, verse: 105, text: 'Your word is a lamp for my feet, a light on my path.' },
-      { ref: 'Matthew 5:14', book: 'Matthew', chapter: 5, verse: 14, text: 'You are the light of the world. A town built on a hill cannot be hidden.' },
-      { ref: 'Matthew 5:16', book: 'Matthew', chapter: 5, verse: 16, text: 'In the same way, let your light shine before others, that they may see your good deeds and glorify your Father in heaven.' },
-      { ref: 'John 1:5', book: 'John', chapter: 1, verse: 5, text: 'The light shines in the darkness, and the darkness has not overcome it.' },
-      { ref: 'John 8:12', book: 'John', chapter: 8, verse: 12, text: 'When Jesus spoke again to the people, he said, "I am the light of the world. Whoever follows me will never walk in darkness, but will have the light of life."' },
-      { ref: '1 John 1:5', book: '1 John', chapter: 1, verse: 5, text: 'This is the message we have heard from him and declare to you: God is light; in him there is no darkness at all.' },
-      { ref: 'Proverbs 3:5', book: 'Proverbs', chapter: 3, verse: 5, text: 'Trust in the LORD with all your heart and lean not on your own understanding;' },
-      { ref: 'Proverbs 3:6', book: 'Proverbs', chapter: 3, verse: 6, text: 'in all your ways submit to him, and he will make your paths straight.' },
-      { ref: 'Isaiah 40:31', book: 'Isaiah', chapter: 40, verse: 31, text: 'but those who hope in the LORD will renew their strength. They will soar on wings like eagles; they will run and not grow weary, they will walk and not be faint.' },
-      { ref: 'Philippians 4:13', book: 'Philippians', chapter: 4, verse: 13, text: 'I can do all this through him who gives me strength.' },
-      { ref: '1 Corinthians 13:4', book: '1 Corinthians', chapter: 13, verse: 4, text: 'Love is patient, love is kind. It does not envy, it does not boast, it is not proud.' },
-      { ref: '1 Corinthians 13:13', book: '1 Corinthians', chapter: 13, verse: 13, text: 'And now these three remain: faith, hope and love. But the greatest of these is love.' }
-    ];
-
-    for (const item of topicalSearchBank) {
-      if (!results.some(r => r.ref === item.ref)) {
-        if (item.text.toLowerCase().includes(q) || item.ref.toLowerCase().includes(q)) {
-          results.push(item);
-        }
-      }
-    }
-
-    return results;
+    return BibleData.search(query, translation).map((r) => ({
+      ref: r.reference,
+      book: r.book,
+      chapter: r.chapter,
+      verse: r.verse,
+      text: r.text
+    }));
   }
 }
