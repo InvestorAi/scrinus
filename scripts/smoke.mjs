@@ -155,7 +155,7 @@ try {
   check('GET /index.html serves the landing page', landing.status === 200 && landing.body.includes('Go to Presenter') && landing.body.includes('Go to Meeting') && landing.body.includes('https://scrinus.onrender.com/meeting/') && landing.body.includes('/assets/scrinus-lockup-white.png') && landing.body.includes('/assets/scrinus-app-icon.png') && !landing.body.includes('F5C451'));
   const appPage = await get('/app.html');
   check('GET /app.html serves the application', appPage.status === 200 && appPage.body.includes('Initializing Ministry Presentation Engine') && appPage.body.includes('/assets/scrinus-lockup-white.png') && appPage.body.includes('/assets/scrinus-app-icon.png') && !appPage.body.includes('F5C451'));
-  check('landing footer links to the legal pages and carries the Brandavox line', landing.body.includes('/privacy.html') && landing.body.includes('/terms.html') && landing.body.includes('/cookies.html') && landing.body.includes('&copy; 2026 SCRINUS — A Brandavox Ltd product.') && !landing.body.includes('media@scrinus.org'));
+  check('landing footer links to the legal pages and carries the Brandavox line', landing.body.includes('/privacy.html') && landing.body.includes('/terms.html') && landing.body.includes('/cookies.html') && landing.body.includes('&copy; 2026 SCRINUS — A Brandavox Ltd product.') && !landing.body.includes('media@scrinus.org') && !landing.body.includes('InvestorAi/scrinus'));
   const legalTitles = { 'privacy.html': 'Privacy Policy — SCRINUS', 'terms.html': 'Terms of Use — SCRINUS', 'cookies.html': 'Cookie & Local Storage Policy — SCRINUS' };
   for (const [page, title] of Object.entries(legalTitles)) {
     const r = await get(`/${page}`);
