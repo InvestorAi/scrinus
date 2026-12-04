@@ -1,0 +1,22 @@
+# Scrinus
+
+Scrinus is an AI church presentation and ministry platform made by Brandavox Ltd. Its tagline is "Present - Meet - Worship". It is built for churches, pastors, worship teams and church media teams who run services and meetings.
+
+## What Scrinus does
+
+- Scrinus Bible: the pastor speaks a verse and the screen shows it. The complete KJV and WEB Bible are built in, and the Bible works offline.
+- Songs and lyrics presentation for worship.
+- Service planning, so the flow of a service can be prepared and run from one console.
+- Phone companion: a phone can send a photo of handwritten notes and have it turned into text, and can share photos, videos and a live camera feed with the service.
+- ScrinusMeet: video meetings that people can join by link or QR code, with a waiting room and host controls.
+
+Scrinus runs in a web browser. A church can use the Free plan, and a Premium plan is also described on the site in terms of what it adds. No prices are published on this page.
+
+Contact: godswilltechnologies49@gmail.com
+
+## Pages
+
+- Home: https://scrinus.vercel.app/
+- Privacy Policy: https://scrinus.vercel.app/privacy.html
+- Terms of Use: https://scrinus.vercel.app/terms.html
+- Cookie and Local Storage Policy: https://scrinus.vercel.app/cookies.html

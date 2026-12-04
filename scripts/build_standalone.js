@@ -116,6 +116,15 @@ for (const page of legalPages) {
   fs.writeFileSync(path.join(distDir, page), html, 'utf8');
 }
 
+// Public site files at the root (robots, sitemap and the plain site
+// description): mirror them into dist/ so every host serves the same set.
+for (const file of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
+  const srcPath = path.join(rootDir, file);
+  if (fs.existsSync(srcPath)) {
+    fs.copyFileSync(srcPath, path.join(distDir, file));
+  }
+}
+
 // Copy bundle.js and styles.css to dist/
 fs.copyFileSync(bundlePath, path.join(distDir, 'bundle.js'));
 fs.copyFileSync(cssPath, path.join(distDir, 'styles.css'));
