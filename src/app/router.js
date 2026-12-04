@@ -256,8 +256,8 @@ export class AppRouter {
           { id: 'Outputs', icon: '🖥', label: 'Outputs', sub: true },
           { id: 'Stream', icon: '◉', label: 'Stream', sub: true },
         ]},
-        { title: 'MEETINGS', items: [
-          { id: 'Remote', icon: '📱', label: 'Meetings' },
+        { title: 'VERSEMEET', items: [
+          { id: 'Remote', icon: '📱', label: 'VerseMeet' },
         ]},
         { title: 'LIBRARY', items: [
           { id: 'Songs', icon: '♫', label: 'Songs' },

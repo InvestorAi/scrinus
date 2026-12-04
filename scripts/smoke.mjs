@@ -233,7 +233,7 @@ try {
     const hits = [...jsBody.matchAll(/Super Admin/g)];
     return hits.every((m) => /platform/i.test(jsBody.slice(Math.max(0, m.index - 160), m.index + 180)));
   })());
-  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', jsBody.includes('slim-live-status') && jsBody.includes('PRODUCTION') && jsBody.includes('Meetings'));
+  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', jsBody.includes('slim-live-status') && jsBody.includes('PRODUCTION') && jsBody.includes('VerseMeet'));
   check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
   check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
   check('styles carry the neon form system (gate + console field families)', stylesBody.includes('--neon-gradient') && stylesBody.includes('--neon-ring') && stylesBody.includes('.account-gate-form[hidden]'));
@@ -277,7 +277,7 @@ try {
     jsBody.includes('sidebar-collapse-toggle') && jsBody.includes('scrinus.shell.sidebarCollapsed') && jsBody.includes('sidebar-is-collapsed'));
   const routerSrc = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
   const navSlice = routerSrc.slice(routerSrc.indexOf('const navGroups'), routerSrc.indexOf('];', routerSrc.indexOf('const navGroups')));
-  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Verse Stage', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
+  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Verse Stage', 'Scriptures', 'Outputs', 'Stream', 'VERSEMEET', 'VerseMeet', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
   const navIdx = navOrder.map((label) => navSlice.indexOf(`'${label}'`));
   check('nav grouping/order matches the approved shell arrangement',
     navIdx.every((idx) => idx >= 0) && navIdx.every((idx, i) => i === 0 || idx > navIdx[i - 1]),
@@ -645,7 +645,7 @@ try {
   check('meeting create issues a code + host token', mtCreate.status === 201 && /^[A-Z0-9]{6}$/.test(mt.code || '') && !!mt.host_token, `got ${mtCreate.status}`);
 
   const mtPage = await get(`/meeting/${mt.code}`);
-  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS Meeting') && mtPage.body.includes('/assets/scrinus-app-icon.png') && !mtPage.body.includes('F5C451'), `got ${mtPage.status}`);
+  check('meeting page serves with the code baked in', mtPage.status === 200 && mtPage.body.includes(mt.code) && mtPage.body.includes('SCRINUS VerseMeet') && mtPage.body.includes('/assets/scrinus-app-icon.png') && !mtPage.body.includes('F5C451'), `got ${mtPage.status}`);
   check('meeting page carries the neon form treatment', mtPage.body.includes('glow-form-system'));
 
   const mtJoinUnknown = await post('/api/v1/meetings/join', JSON.stringify({ code: 'ZZZZZZ', peer_name: 'Nobody' }));

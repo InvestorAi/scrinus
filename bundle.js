@@ -8,7 +8,7 @@ import {
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-QXGUUV6F.js";
+} from "./chunks/chunk-FJVXOL7E.js";
 import {
   TranscriptionSettings
 } from "./chunks/chunk-FFHHHJ7U.js";
@@ -890,7 +890,7 @@ function friendlyError(err) {
 // src/app/router.js
 var VIEW_LOADERS = {
   Studio: () => import("./chunks/studioView-JQNBTP52.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-ZT6C65MV.js").then((m) => m.DashboardView),
+  Dashboard: () => import("./chunks/dashboardView-KU6DBFNW.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-IOGHKEQQ.js").then((m) => m.ServiceView),
   Present: () => import("./chunks/presentationView-SNZBGUB2.js").then((m) => m.PresentationView),
   Bible: () => import("./chunks/bibleView-WD7NCKC2.js").then((m) => m.BibleView),
@@ -901,9 +901,9 @@ var VIEW_LOADERS = {
   "AI Center": () => import("./chunks/aiCenterView-UUIGMZX5.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-NNYGZHFH.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-SXI4YMTQ.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-FTL4RYGA.js").then((m) => m.RemoteView),
+  Remote: () => import("./chunks/remoteView-4GIGRSF4.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-QX4ZKK5T.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-VYSH5AH7.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-NLJMVJDE.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-ODCIR3XA.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-KEGWBHNP.js").then((m) => m.SettingsView)
 };
@@ -1066,8 +1066,8 @@ var AppRouter = class _AppRouter {
           { id: "Outputs", icon: "\u{1F5A5}", label: "Outputs", sub: true },
           { id: "Stream", icon: "\u25C9", label: "Stream", sub: true }
         ] },
-        { title: "MEETINGS", items: [
-          { id: "Remote", icon: "\u{1F4F1}", label: "Meetings" }
+        { title: "VERSEMEET", items: [
+          { id: "Remote", icon: "\u{1F4F1}", label: "VerseMeet" }
         ] },
         { title: "LIBRARY", items: [
           { id: "Songs", icon: "\u266B", label: "Songs" },
