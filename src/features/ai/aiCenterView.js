@@ -573,7 +573,7 @@ export class AICenterView {
             type: 'titles',
             title: cat,
             text: content,
-            subtitle: 'Pastor Godswill · Walking By Faith'
+            subtitle: `${appStore.getState().church.pastor || 'Speaker'} · AI Sermon Notes`
           });
           eventBus.emit('toast:notify', {
             type: 'success',

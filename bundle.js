@@ -3603,7 +3603,7 @@ var GeminiClient = class {
    * @param {object} [options]
    * @returns {Promise<string|null>}
    */
-  static async generateText(prompt, options = {}) {
+  static async generateText(prompt2, options = {}) {
     const apiKey = this.getApiKey();
     if (!apiKey) {
       return null;
@@ -3616,7 +3616,7 @@ var GeminiClient = class {
       contents: [
         {
           role: "user",
-          parts: [{ text: prompt }]
+          parts: [{ text: prompt2 }]
         }
       ],
       generationConfig: {
@@ -3977,7 +3977,7 @@ var AIPresentationBuilder = class {
           <div class="builder-icon">\u2733</div>
           <div>
             <strong>AI Sermon Deck Architect</strong>
-            <p>Generate an 8-slide broadcast presentation deck with scripture anchors, sermon points, and stage notes.</p>
+            <p>Generate a broadcast presentation draft from your topic \u2014 title slide, your scripture anchors, and blank point slides ready for your own points.</p>
           </div>
         </div>
 
@@ -4024,18 +4024,16 @@ var AIPresentationBuilder = class {
     });
   }
   static async generateDeck({ topic, preacher, scriptures, theme, focus }) {
-    const scripList = scriptures.split(",").map((s) => s.trim());
-    const primaryRef = scripList[0] || "Romans 8:28";
-    const secondaryRef = scripList[1] || "Hebrews 11:1";
+    const scripList = (scriptures || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const primaryRef = scripList[0] || "";
+    const secondaryRef = scripList[1] || "";
     const allVerses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
-    const v1 = allVerses.find((v) => v.reference.toLowerCase() === primaryRef.toLowerCase()) || {
-      reference: primaryRef,
-      text: "We know that all things work together for good for those who love God, to those who are called according to his purpose."
+    const lookupVerse = (ref) => allVerses.find((v) => v.reference.toLowerCase() === ref.toLowerCase()) || {
+      reference: ref,
+      text: "This verse is not included in the bundled offline Bible yet."
     };
-    const v2 = allVerses.find((v) => v.reference.toLowerCase() === secondaryRef.toLowerCase()) || {
-      reference: secondaryRef,
-      text: "Now faith is the assurance of things hoped for, proof of things not seen."
-    };
+    const v1 = primaryRef ? lookupVerse(primaryRef) : null;
+    const v2 = secondaryRef ? lookupVerse(secondaryRef) : null;
     const bgColors = {
       "dark-broadcast": { base: "#101a1e", point: "#141e24", accent: "#df654e" },
       "radiant-gold": { base: "#1b1712", point: "#261f18", accent: "#c7913e" },
@@ -4055,7 +4053,7 @@ var AIPresentationBuilder = class {
         ],
         notes: `Opening welcome. Acknowledge worship and introduce the theme: ${topic}.`
       },
-      {
+      ...v1 ? [{
         id: "slide_ai_2",
         title: `${v1.reference} Foundation`,
         type: "scripture",
@@ -4065,8 +4063,8 @@ var AIPresentationBuilder = class {
           { type: "reference", text: `${v1.reference} (WEB)` },
           { type: "quote", text: v1.text }
         ],
-        notes: "Read passage slowly. Have the congregation recite aloud together."
-      },
+        notes: "Read the passage aloud. Have the congregation recite together."
+      }] : [],
       {
         id: "slide_ai_3",
         title: "Point 1",
@@ -4075,12 +4073,12 @@ var AIPresentationBuilder = class {
         bgColor: bgColors.point,
         elements: [
           { type: "pointNumber", text: "01" },
-          { type: "heading", text: "Crisis Reveals What Anchors Your Soul" },
-          { type: "body", text: "Difficulty does not create weakness; it reveals where your security has been resting." }
+          { type: "heading", text: "Point 1" },
+          { type: "body", text: `Write the first main point of "${topic}" here \u2014 edit this slide in the deck editor.` }
         ],
-        notes: "Illustrate with personal testimony. Remind congregation that storms cannot shake what is anchored in Christ."
+        notes: "Scaffolding slide: replace the heading and body with your own first point."
       },
-      {
+      ...v2 ? [{
         id: "slide_ai_4",
         title: `${v2.reference} Anchor`,
         type: "scripture",
@@ -4090,8 +4088,8 @@ var AIPresentationBuilder = class {
           { type: "reference", text: `${v2.reference} (WEB)` },
           { type: "quote", text: v2.text }
         ],
-        notes: "Unpack the definition of biblical faith: title deed and evidence."
-      },
+        notes: "Read the passage aloud, then draw out its connection to the teaching."
+      }] : [],
       {
         id: "slide_ai_5",
         title: "Point 2",
@@ -4100,10 +4098,10 @@ var AIPresentationBuilder = class {
         bgColor: bgColors.point,
         elements: [
           { type: "pointNumber", text: "02" },
-          { type: "heading", text: "Faith Demands Active Obedience" },
-          { type: "body", text: "Belief is never passive. Biblical trust moves forward before the Jordan waters part." }
+          { type: "heading", text: "Point 2" },
+          { type: "body", text: `Write the second main point of "${topic}" here \u2014 edit this slide in the deck editor.` }
         ],
-        notes: "Call for deliberate spiritual commitment."
+        notes: "Scaffolding slide: replace the heading and body with your own second point."
       },
       {
         id: "slide_ai_6",
@@ -4113,34 +4111,34 @@ var AIPresentationBuilder = class {
         bgColor: bgColors.point,
         elements: [
           { type: "pointNumber", text: "03" },
-          { type: "heading", text: "God Weaves Hardship Into Purpose" },
-          { type: "body", text: "Nothing is wasted in the Father\u2019s kingdom. Pain is transformed into ministry and endurance." }
+          { type: "heading", text: "Point 3" },
+          { type: "body", text: `Write the third main point of "${topic}" here \u2014 edit this slide in the deck editor.` }
         ],
-        notes: "Minister to individuals going through grief, loss, or hardship."
+        notes: "Scaffolding slide: replace the heading and body with your own third point."
       },
       {
         id: "slide_ai_7",
-        title: "Key Reflection Quote",
+        title: "Key Reflection",
         type: "quote",
         bgType: "color",
         bgColor: bgColors.base,
         elements: [
-          { type: "eyebrow", text: "CORE TRUTH" },
-          { type: "quote", text: "When circumstance shakes, the Cornerstone remains eternally fixed." }
+          { type: "eyebrow", text: "KEY REFLECTION" },
+          { type: "quote", text: `Add the one sentence you want the congregation to remember from "${topic}".` }
         ],
-        notes: "Allow moments of silent prayer and reflection."
+        notes: "Scaffolding slide: add your reflection sentence, then allow a moment of silent prayer."
       },
       {
         id: "slide_ai_8",
-        title: "Altar Call & Prayer",
+        title: "Closing & Prayer",
         type: "callToAction",
         bgType: "color",
         bgColor: bgColors.base,
         elements: [
-          { type: "heading", text: "Lord, Increase Our Faith." },
-          { type: "body", text: "Altar Prayer Teams Ready \xB7 Step forward in faith today." }
+          { type: "heading", text: "Closing & Prayer" },
+          { type: "body", text: "Add your closing call and prayer focus here." }
         ],
-        notes: "Signal worship team to begin soft altar instrumental."
+        notes: "Scaffolding slide: add the closing call. Signal the worship team when ready."
       }
     ];
     const newDeck = {
@@ -4157,8 +4155,8 @@ var AIPresentationBuilder = class {
     presentationStore.previewSlide(slides[0]);
     eventBus.emit("toast:notify", {
       type: "success",
-      title: "AI Presentation Generated",
-      message: `Created 8-slide presentation deck: "${topic}" with stage notes.`
+      title: "Presentation Draft Created",
+      message: `Created a ${slides.length}-slide draft deck: "${topic}". Point slides are scaffolding \u2014 write your points in the deck editor.`
     });
     eventBus.emit("view:refresh");
   }
@@ -4171,37 +4169,26 @@ var DICTIONARY = {
     "Romans 8:28": "Nous savons, du reste, que toutes choses concourent au bien de ceux qui aiment Dieu, de ceux qui sont appel\xE9s selon son dessein.",
     "Psalm 23:1": "L\u2019\xC9ternel est mon berger: je ne manquerai de rien.",
     "Hebrews 11:1": "Or la foi est une ferme assurance des choses qu\u2019on esp\xE8re, une d\xE9monstration de celles qu\u2019on ne voit pas.",
-    "2 Corinthians 5:7": "Car nous marchons par la foi et non par la vue.",
-    "Walking By Faith In Difficult Seasons": "Marcher par la foi dans les saisons difficiles",
-    "Crisis Reveals What Anchors Your Soul": "La crise r\xE9v\xE8le ce qui ancre votre \xE2me",
-    "Faith Demands Active Obedience": "La foi exige une ob\xE9issance active",
-    "Lord, Increase Our Faith.": "Seigneur, augmente notre foi.",
-    "Way Maker, Miracle Worker, Promise Keeper": "Celui qui fraye un chemin, faiseur de miracles, gardien des promesses"
+    "2 Corinthians 5:7": "Car nous marchons par la foi et non par la vue."
   },
   Spanish: {
     "John 3:16": "Porque de tal manera am\xF3 Dios al mundo, que ha dado a su Hijo unig\xE9nito, para que todo aquel que en \xE9l cree, no se pierda, mas tenga vida eterna.",
     "Romans 8:28": "Y sabemos que a los que aman a Dios, todas las cosas les ayudan a bien, esto es, a los que conforme a su prop\xF3sito son llamados.",
     "Psalm 23:1": "Jehov\xE1 es mi pastor; nada me faltar\xE1.",
     "Hebrews 11:1": "Es, pues, la fe la certeza de lo que se espera, la convicci\xF3n de lo que no se ve.",
-    "2 Corinthians 5:7": "Porque por fe andamos, no por vista.",
-    "Walking By Faith In Difficult Seasons": "Caminando por fe en tiempos dif\xEDciles",
-    "Crisis Reveals What Anchors Your Soul": "La crisis revela lo que ancla tu alma",
-    "Faith Demands Active Obedience": "La fe exige obediencia activa",
-    "Lord, Increase Our Faith.": "Se\xF1or, aumenta nuestra fe."
+    "2 Corinthians 5:7": "Porque por fe andamos, no por vista."
   },
   Yoruba: {
     "John 3:16": "Nitori \u1ECCl\u1ECDrun f\u1EB9 araye to b\u1EB9 g\u1EB9, ti o fi \u1ECCm\u1ECD b\xEDbi r\u1EB9\u0300 kan\u1E63o\u1E63o funni, ki \u1EB9nik\u1EB9ni ti o ba gb\xE0 a gb\u1ECD m\xE1 ba \u1E63egb\xE9, \u1E63ugb\u1ECDn ki o le ni iye ainip\u1EB9kun.",
     "Romans 8:28": "Awa si m\u1ECD\u0300 pe ohun gbogbo ni i \u1E63i\u1E63\u1EB9 p\u1ECD\u0300 si rere fun aw\u1ECDn ti o f\u1EB9 \u1ECCl\u1ECDrun, ani fun aw\u1ECDn ti a p\xE8 g\u1EB9g\u1EB9 bi ipinnu r\u1EB9\u0300.",
     "Psalm 23:1": "Oluwa ni olu\u1E63\u1ECD-agutan mi; emi k\xEC yio \u1E63e alaini.",
-    "Hebrews 11:1": "Nj\u1EB9 igbagb\u1ECD\u0301 ni idaniloju ohun ti a nreti, \u1EB9r\xED aw\u1ECDn ohun ti a k\xF2 ri.",
-    "Walking By Faith In Difficult Seasons": "Ririn nipa Igbagb\u1ECD ni Aw\u1ECDn Akoko I\u1E63oro"
+    "Hebrews 11:1": "Nj\u1EB9 igbagb\u1ECD\u0301 ni idaniloju ohun ti a nreti, \u1EB9r\xED aw\u1ECDn ohun ti a k\xF2 ri."
   },
   Swahili: {
     "John 3:16": "Kwa maana jinsi hii Mungu aliupenda ulimwengu, hata akamtoa Mwanawe pekee, ili kila mtu amwaminiye asipotee, bali awe na uzima wa milele.",
     "Romans 8:28": "Nasi twajua ya kuwa katika mambo yote Mungu hufanya kazi pamoja na wale wampendao katika kuwapatia mema.",
     "Psalm 23:1": "Bwana ndiye mchungaji wangu; sitapungukiwa na kitu.",
     "Hebrews 11:1": "Basi imani ni kuwa na hakika ya mambo yatarajiwayo, ni bayana ya mambo yasiyoonekana.",
-    "Walking By Faith In Difficult Seasons": "Kutembea kwa Imani katika Nyakati Ngumu",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "Imani si kutokuwepo kwa shida, bali ni utulivu wa hakika katika wema na mwongozo wa Mungu.",
     "And we know that all things work together for good to them that love God.": "Nasi twajua ya kuwa katika mambo yote Mungu hufanya kazi pamoja na wale wampendao katika kuwapatia mema."
   },
@@ -4210,7 +4197,6 @@ var DICTIONARY = {
     "Romans 8:28": "E sabemos que todas as coisas cooperam para o bem daqueles que amam a Deus, daqueles que s\xE3o chamados segundo o seu prop\xF3sito.",
     "Psalm 23:1": "O Senhor \xE9 o meu pastor; nada me faltar\xE1.",
     "Hebrews 11:1": "Ora, a f\xE9 \xE9 a certeza de coisas que se esperam, a convic\xE7\xE3o de fatos que se n\xE3o veem.",
-    "Walking By Faith In Difficult Seasons": "Andando pela F\xE9 em \xC9pocas Dif\xEDceis",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "A f\xE9 n\xE3o \xE9 a aus\xEAncia de crises, mas a convic\xE7\xE3o inabal\xE1vel no car\xE1ter constante e na dire\xE7\xE3o soberana de Deus.",
     "And we know that all things work together for good to them that love God.": "E sabemos que todas as coisas cooperam para o bem daqueles que amam a Deus."
   },
@@ -4219,7 +4205,6 @@ var DICTIONARY = {
     "Romans 8:28": "Any\u1ECB makwaara na ihe niile na-ar\u1EE5k\u1ECD \u1ECDr\u1EE5 \u1ECDn\u1EE5 maka \u1ECDd\u1ECBmma nke nd\u1ECB h\u1EE5r\u1EE5 Chineke n\u2019anya.",
     "Psalm 23:1": "Onyenwe any\u1ECB b\u1EE5 onye \u1ECDz\u1EE5z\u1EE5 at\u1EE5r\u1EE5 m; \u1ECD d\u1ECBgh\u1ECB ihe ga-ak\u1ECD m.",
     "Hebrews 11:1": "Ugbu a, okwukwe b\u1EE5 inwe nt\u1EE5kwas\u1ECB obi n\u2019ihe a na-at\u1EE5 anya ya na nkwenye doro anya nke ihe a na-ah\u1EE5gh\u1ECB anya.",
-    "Walking By Faith In Difficult Seasons": "Ije ije site n\u2019okwukwe n\u2019oge ihe isi ike",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "Okwukwe ab\u1EE5gh\u1ECB enwegh\u1ECB nsogbu, kama \u1ECD b\u1EE5 nt\u1EE5kwas\u1ECB obi siri ike n\u2019\u1ECBd\u1ECB mma Chineke na nduzi Ya.",
     "And we know that all things work together for good to them that love God.": "Any\u1ECB maara na ihe niile na-ar\u1EE5k\u1ECD \u1ECDr\u1EE5 \u1ECDn\u1EE5 maka \u1ECDd\u1ECBmma nke nd\u1ECB h\u1EE5r\u1EE5 Chineke n\u2019anya."
   },
@@ -4228,7 +4213,6 @@ var DICTIONARY = {
     "Romans 8:28": "Mun sani kuma cewa dukan abu yana aiki tare domin alherin wa\u0257anda suke \u0199aunar Allah.",
     "Psalm 23:1": "Ubangiji shi ne makiyayina; ba zan rasa kome ba.",
     "Hebrews 11:1": "To, bangaskiya ita ce tabbatar da abubuwan da ake bege, shaida ce kuma ta abubuwan da ba a gani ba.",
-    "Walking By Faith In Difficult Seasons": "Tafiya Cikin Bangaskiya a Lokutan Wahala",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "Bangaskiya ba ita ce rashin matsala ba, amma tabbaci ne ga madawamin ikon Allah da nufinsa.",
     "And we know that all things work together for good to them that love God.": "Mun sani kuma cewa dukan abu yana aiki tare domin alherin wa\u0257anda suke \u0199aunar Allah."
   },
@@ -4237,7 +4221,6 @@ var DICTIONARY = {
     "Romans 8:28": "\u0648\u064E\u0646\u064E\u062D\u0652\u0646\u064F \u0646\u064E\u0639\u0652\u0644\u064E\u0645\u064F \u0623\u064E\u0646\u064E\u0651 \u0643\u064F\u0644\u064E\u0651 \u0627\u0644\u0623\u064E\u0634\u0652\u064A\u064E\u0627\u0621\u0650 \u062A\u064E\u0639\u0652\u0645\u064E\u0644\u064F \u0645\u064E\u0639\u064B\u0627 \u0644\u0650\u0644\u0652\u062E\u064E\u064A\u0652\u0631\u0650 \u0644\u0650\u0644\u064E\u0651\u0630\u0650\u064A\u0646\u064E \u064A\u064F\u062D\u0650\u0628\u064F\u0651\u0648\u0646\u064E \u0627\u0644\u0644\u0647\u064E.",
     "Psalm 23:1": "\u0627\u0644\u0631\u064E\u0651\u0628\u064F\u0651 \u0631\u064E\u0627\u0639\u0650\u064A\u064E\u0651 \u0641\u064E\u0644\u0627\u064E \u064A\u064F\u0639\u0652\u0648\u0650\u0632\u064F\u0646\u0650\u064A \u0634\u064E\u064A\u0652\u0621\u064C.",
     "Hebrews 11:1": "\u0648\u064E\u0623\u064E\u0645\u064E\u0651\u0627 \u0627\u0644\u0625\u0650\u064A\u0645\u064E\u0627\u0646\u064F \u0641\u064E\u0647\u064F\u0648\u064E \u0627\u0644\u062B\u0650\u0651\u0642\u064E\u0629\u064F \u0628\u0650\u0645\u064E\u0627 \u064A\u064F\u0631\u0652\u062C\u064E\u0649 \u0648\u064E\u0627\u0644\u0625\u0650\u064A\u0642\u064E\u0627\u0646\u064F \u0628\u0650\u0623\u064F\u0645\u064F\u0648\u0631\u064D \u0644\u0627\u064E \u062A\u064F\u0631\u064E\u0649.",
-    "Walking By Faith In Difficult Seasons": "\u0627\u0644\u0633\u0644\u0648\u0643 \u0628\u0627\u0644\u0625\u064A\u0645\u0627\u0646 \u0641\u064A \u0627\u0644\u0623\u0648\u0642\u0627\u062A \u0627\u0644\u0635\u0639\u0628\u0629",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "\u0627\u0644\u0625\u064A\u0645\u0627\u0646 \u0644\u064A\u0633 \u063A\u064A\u0627\u0628 \u0627\u0644\u0623\u0632\u0645\u0629\u060C \u0628\u0644 \u0627\u0644\u064A\u0642\u064A\u0646 \u0627\u0644\u062B\u0627\u0628\u062A \u0641\u064A \u0635\u0644\u0627\u062D \u0627\u0644\u0644\u0647 \u0648\u062A\u062F\u0628\u064A\u0631\u0647 \u0627\u0644\u0625\u0644\u0647\u064A.",
     "And we know that all things work together for good to them that love God.": "\u0648\u0646\u062D\u0646 \u0646\u0639\u0644\u0645 \u0623\u0646 \u0643\u0644 \u0627\u0644\u0623\u0634\u064A\u0627\u0621 \u062A\u0639\u0645\u0644 \u0645\u0639\u0627\u064B \u0644\u0644\u062E\u064A\u0631 \u0644\u0644\u0630\u064A\u0646 \u064A\u062D\u0628\u0648\u0646 \u0627\u0644\u0644\u0647."
   },
@@ -4246,7 +4229,6 @@ var DICTIONARY = {
     "Romans 8:28": "Wir wissen aber, dass denen, die Gott lieben, alle Dinge zum Besten dienen.",
     "Psalm 23:1": "Der Herr ist mein Hirte, mir wird nichts mangeln.",
     "Hebrews 11:1": "Es ist aber der Glaube eine feste Zuversicht auf das, was man hofft, und ein Nichtzweifeln an dem, was man nicht sieht.",
-    "Walking By Faith In Difficult Seasons": "Im Glauben wandeln in schwierigen Zeiten",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "Glaube ist nicht die Abwesenheit von Krisen, sondern die unersch\xFCtterliche Gewissheit von Gottes Treue und Souver\xE4nit\xE4t.",
     "And we know that all things work together for good to them that love God.": "Wir wissen aber, dass denen, die Gott lieben, alle Dinge zum Besten dienen."
   },
@@ -4255,7 +4237,6 @@ var DICTIONARY = {
     "Romans 8:28": "\u6211\u4EEC\u6653\u5F97\u4E07\u4E8B\u90FD\u4E92\u76F8\u6548\u529B\uFF0C\u53EB\u7231\u795E\u7684\u4EBA\u5F97\u76CA\u5904\uFF0C\u5C31\u662F\u6309\u4ED6\u65E8\u610F\u88AB\u53EC\u7684\u4EBA\u3002",
     "Psalm 23:1": "\u8036\u548C\u534E\u662F\u6211\u7684\u7267\u8005\uFF0C\u6211\u5FC5\u4E0D\u81F4\u7F3A\u4E4F\u3002",
     "Hebrews 11:1": "\u4FE1\u5C31\u662F\u6240\u671B\u4E4B\u4E8B\u7684\u5B9E\u5E95\uFF0C\u662F\u672A\u89C1\u4E4B\u4E8B\u7684\u786E\u636E\u3002",
-    "Walking By Faith In Difficult Seasons": "\u5728\u8270\u96BE\u5B63\u8282\u4E2D\u51ED\u4FE1\u5FC3\u524D\u884C",
     "Faith is not the absence of crisis, but the unwavering assurance of God\u2019s constant character and sovereign direction.": "\u4FE1\u5FC3\u4E0D\u662F\u6CA1\u6709\u5371\u673A\uFF0C\u800C\u662F\u5BF9\u4E0A\u5E1D\u6C38\u6052\u5C5E\u6027\u4E0E\u4E3B\u6743\u65E8\u610F\u7684\u575A\u5B9A\u628A\u63E1\u3002",
     "And we know that all things work together for good to them that love God.": "\u6211\u4EEC\u6653\u5F97\u4E07\u4E8B\u90FD\u4E92\u76F8\u6548\u529B\uFF0C\u53EB\u7231\u795E\u7684\u4EBA\u5F97\u76CA\u5904\u3002"
   }
@@ -4301,10 +4282,10 @@ var TranslationEngine = class {
     }
     if (GeminiClient.isAvailable()) {
       try {
-        const prompt = `Translate the following church presentation text or scripture into ${targetLang}. Return ONLY the direct translation without explanations or quotes:
+        const prompt2 = `Translate the following church presentation text or scripture into ${targetLang}. Return ONLY the direct translation without explanations or quotes:
 
 ${text}`;
-        const translated = await GeminiClient.generateText(prompt, { temperature: 0.3 });
+        const translated = await GeminiClient.generateText(prompt2, { temperature: 0.3 });
         if (translated && translated.trim()) {
           return translated.trim();
         }
@@ -4461,16 +4442,31 @@ var AICopilot = class _AICopilot {
       };
     }
     if (lower.includes("presentation") || lower.includes("sermon deck") || lower.includes("create presentation")) {
+      let topic = "";
+      const aboutMatch = prompt.match(/about\s+(.+)$/i);
+      if (aboutMatch) {
+        topic = aboutMatch[1].trim();
+      } else {
+        topic = prompt.replace(/^(please\s+)?(create|generate|make|build)\s+(me\s+)?(a\s+|an\s+)?/i, "").replace(/(sermon\s+)?(presentation|deck)/gi, "").trim();
+      }
+      const refMatch = prompt.match(/([1-3]\s?[A-Z][a-z]+)\s+(\d+):(\d+)/);
+      topic = topic.replace(/([1-3]\s?[A-Z][a-z]+)\s+(\d+):(\d+)/g, "").replace(/\s{2,}/g, " ").trim();
+      if (!topic) {
+        return {
+          message: 'What should the sermon presentation be about? Tell me the topic \u2014 for example: "Create a sermon presentation about faith, Romans 8:28" \u2014 and I will build the draft deck from it.',
+          toolExecuted: "AIPresentationBuilder.generateDeck (awaiting topic)"
+        };
+      }
       await AIPresentationBuilder.generateDeck({
-        topic: "Walking By Faith In Difficult Seasons",
+        topic,
         preacher: appStore.getState().church.pastor,
-        scriptures: "Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7",
+        scriptures: refMatch ? `${refMatch[1].replace(/\s+/g, " ")} ${refMatch[2]}:${refMatch[3]}` : "",
         theme: "dark-broadcast",
-        focus: "Holding firmly to God's promise"
+        focus: topic
       });
       appStore.setActiveView("Present");
       return {
-        message: 'Generated an 8-slide sermon deck ("Walking By Faith In Difficult Seasons") with scripture foundation, homiletic points, and speaker notes.',
+        message: `Created a draft sermon deck ("${topic}") in Present \u2014 a title slide${refMatch ? ", your scripture slide," : ""} and blank point slides for your own points. It is scaffolding, not a finished sermon: write your points in the deck editor.`,
         toolExecuted: "AIPresentationBuilder.generateDeck()"
       };
     }
@@ -8274,7 +8270,7 @@ var SermonIntelligence = class {
       return this.generateSummary(transcriptSegments);
     }
     const raw = texts.join("\n");
-    const prompt = `You are a professional Christian theological research assistant and church media director.
+    const prompt2 = `You are a professional Christian theological research assistant and church media director.
 Analyze this live sermon transcript:
 
 ---
@@ -8290,7 +8286,7 @@ Generate a JSON object with:
 }
 Return ONLY valid JSON.`;
     try {
-      const responseText = await GeminiClient.generateText(prompt, { temperature: 0.4 });
+      const responseText = await GeminiClient.generateText(prompt2, { temperature: 0.4 });
       if (responseText) {
         const cleaned = responseText.replace(/```json/g, "").replace(/```/g, "").trim();
         const parsed = JSON.parse(cleaned);
@@ -10949,7 +10945,7 @@ var AICenterView = class {
             type: "titles",
             title: cat,
             text: content,
-            subtitle: "Pastor Godswill \xB7 Walking By Faith"
+            subtitle: `${appStore.getState().church.pastor || "Speaker"} \xB7 AI Sermon Notes`
           });
           eventBus.emit("toast:notify", {
             type: "success",
@@ -18928,7 +18924,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
             <!-- Right: Executive Sermon Summary -->
             <div class="aisuite-summary-box" style="overflow-y: auto; max-height: 480px; background: #0d1612; border: 1px solid #1a2e22; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
               <h4 style="margin: 0; font-size: 10.5px; color: #8da698; text-transform: uppercase; letter-spacing: 0.05em;">EXECUTIVE SERMON SUMMARY</h4>
-              <strong style="font-size: 12.5px; color: #10b981;">${summary.title || "Walking By Faith In Difficult Seasons"}</strong>
+              <strong style="font-size: 12.5px; color: #10b981;">${summary.title || "Untitled Sermon"}</strong>
               <p style="margin: 0; font-size: 11px; line-height: 1.45; color: #f1f5f9; font-style: italic;">
                 "${summary.oneLiner || "A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him."}"
               </p>
@@ -19302,7 +19298,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
 `;
         formatted += `SERMON INTELLIGENCE NOTES & SUMMARY
 `;
-        formatted += `Title: ${summary.title || "Walking By Faith In Difficult Seasons"}
+        formatted += `Title: ${summary.title || "Untitled Sermon"}
 `;
         formatted += `One-Liner: "${summary.oneLiner || ""}"
 `;
@@ -19400,7 +19396,7 @@ Exported from SCRINUS Church OS
         const cat = pushLtBtn.dataset.cat || "Sermon Key Point";
         const target = this.upsertInputCard({
           title: cat,
-          sub: "Pastor Godswill \xB7 Walking By Faith",
+          sub: `${appStore.getState().church.pastor || "Speaker"} \xB7 AI Sermon Notes`,
           type: "titles",
           category: "titles",
           audio: false,
@@ -19429,7 +19425,7 @@ Exported from SCRINUS Church OS
         const cat = noteLiveBtn.dataset.cat || "Sermon Key Point";
         this.upsertInputCard({
           title: cat,
-          sub: "Pastor Godswill \xB7 Walking By Faith",
+          sub: `${appStore.getState().church.pastor || "Speaker"} \xB7 AI Sermon Notes`,
           type: "titles",
           category: "titles",
           audio: false,
@@ -19444,7 +19440,7 @@ Exported from SCRINUS Church OS
         const cat = notePrevBtn.dataset.cat || "Sermon Key Point";
         this.upsertInputCard({
           title: cat,
-          sub: "Pastor Godswill \xB7 Walking By Faith",
+          sub: `${appStore.getState().church.pastor || "Speaker"} \xB7 AI Sermon Notes`,
           type: "titles",
           category: "titles",
           audio: false,
@@ -19488,7 +19484,7 @@ Exported from SCRINUS Church OS
         const cat = noteAddBtn.dataset.cat || "Sermon Key Point";
         const target = this.upsertInputCard({
           title: cat,
-          sub: "Pastor Godswill \xB7 Walking By Faith",
+          sub: `${appStore.getState().church.pastor || "Speaker"} \xB7 AI Sermon Notes`,
           type: "titles",
           category: "titles",
           audio: false,

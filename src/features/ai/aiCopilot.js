@@ -181,16 +181,37 @@ export class AICopilot {
 
     // 7. Generate Presentation ("Create a sermon presentation about faith")
     if (lower.includes('presentation') || lower.includes('sermon deck') || lower.includes('create presentation')) {
+      // The topic comes from the operator's own words — never a canned
+      // sermon. Extract it from "...about <topic>", or by stripping the
+      // command phrases; a scripture reference in the request is used too.
+      let topic = '';
+      const aboutMatch = prompt.match(/about\s+(.+)$/i);
+      if (aboutMatch) {
+        topic = aboutMatch[1].trim();
+      } else {
+        topic = prompt
+          .replace(/^(please\s+)?(create|generate|make|build)\s+(me\s+)?(a\s+|an\s+)?/i, '')
+          .replace(/(sermon\s+)?(presentation|deck)/gi, '')
+          .trim();
+      }
+      const refMatch = prompt.match(/([1-3]\s?[A-Z][a-z]+)\s+(\d+):(\d+)/);
+      topic = topic.replace(/([1-3]\s?[A-Z][a-z]+)\s+(\d+):(\d+)/g, '').replace(/\s{2,}/g, ' ').trim();
+      if (!topic) {
+        return {
+          message: 'What should the sermon presentation be about? Tell me the topic — for example: "Create a sermon presentation about faith, Romans 8:28" — and I will build the draft deck from it.',
+          toolExecuted: 'AIPresentationBuilder.generateDeck (awaiting topic)'
+        };
+      }
       await AIPresentationBuilder.generateDeck({
-        topic: 'Walking By Faith In Difficult Seasons',
+        topic,
         preacher: appStore.getState().church.pastor,
-        scriptures: 'Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7',
+        scriptures: refMatch ? `${refMatch[1].replace(/\s+/g, ' ')} ${refMatch[2]}:${refMatch[3]}` : '',
         theme: 'dark-broadcast',
-        focus: 'Holding firmly to God\'s promise'
+        focus: topic
       });
       appStore.setActiveView('Present');
       return {
-        message: 'Generated an 8-slide sermon deck ("Walking By Faith In Difficult Seasons") with scripture foundation, homiletic points, and speaker notes.',
+        message: `Created a draft sermon deck ("${topic}") in Present — a title slide${refMatch ? ', your scripture slide,' : ''} and blank point slides for your own points. It is scaffolding, not a finished sermon: write your points in the deck editor.`,
         toolExecuted: 'AIPresentationBuilder.generateDeck()'
       };
     }

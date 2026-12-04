@@ -20,7 +20,7 @@ export class AIPresentationBuilder {
           <div class="builder-icon">✳</div>
           <div>
             <strong>AI Sermon Deck Architect</strong>
-            <p>Generate an 8-slide broadcast presentation deck with scripture anchors, sermon points, and stage notes.</p>
+            <p>Generate a broadcast presentation draft from your topic — title slide, your scripture anchors, and blank point slides ready for your own points.</p>
           </div>
         </div>
 
@@ -70,20 +70,20 @@ export class AIPresentationBuilder {
   }
 
   static async generateDeck({ topic, preacher, scriptures, theme, focus }) {
-    const scripList = scriptures.split(',').map((s) => s.trim());
-    const primaryRef = scripList[0] || 'Romans 8:28';
-    const secondaryRef = scripList[1] || 'Hebrews 11:1';
+    const scripList = (scriptures || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const primaryRef = scripList[0] || '';
+    const secondaryRef = scripList[1] || '';
 
-    // Query local DB for authentic scripture text if available
+    // Scripture text comes ONLY from the bundled offline Bible. A verse
+    // that is not bundled shows an honest notice — never another verse's
+    // text wearing this reference (the previous behaviour).
     const allVerses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
-    const v1 = allVerses.find((v) => v.reference.toLowerCase() === primaryRef.toLowerCase()) || {
-      reference: primaryRef,
-      text: 'We know that all things work together for good for those who love God, to those who are called according to his purpose.'
+    const lookupVerse = (ref) => allVerses.find((v) => v.reference.toLowerCase() === ref.toLowerCase()) || {
+      reference: ref,
+      text: 'This verse is not included in the bundled offline Bible yet.'
     };
-    const v2 = allVerses.find((v) => v.reference.toLowerCase() === secondaryRef.toLowerCase()) || {
-      reference: secondaryRef,
-      text: 'Now faith is the assurance of things hoped for, proof of things not seen.'
-    };
+    const v1 = primaryRef ? lookupVerse(primaryRef) : null;
+    const v2 = secondaryRef ? lookupVerse(secondaryRef) : null;
 
     const bgColors = {
       'dark-broadcast': { base: '#101a1e', point: '#141e24', accent: '#df654e' },
@@ -91,6 +91,11 @@ export class AIPresentationBuilder {
       'deep-sapphire': { base: '#0e1724', point: '#142033', accent: '#3b82f6' }
     }[theme] || { base: '#101a1e', point: '#141e24', accent: '#df654e' };
 
+    // The deck is honest scaffolding built from the user's own inputs:
+    // their title, their scripture references (real bundled text), and
+    // blank point slides for them to write. Earlier versions shipped a
+    // fixed canned sermon ('Crisis Reveals What Anchors Your Soul', ...)
+    // regardless of the requested topic — that fabrication is removed.
     const slides = [
       {
         id: 'slide_ai_1',
@@ -105,7 +110,7 @@ export class AIPresentationBuilder {
         ],
         notes: `Opening welcome. Acknowledge worship and introduce the theme: ${topic}.`
       },
-      {
+      ...(v1 ? [{
         id: 'slide_ai_2',
         title: `${v1.reference} Foundation`,
         type: 'scripture',
@@ -115,8 +120,8 @@ export class AIPresentationBuilder {
           { type: 'reference', text: `${v1.reference} (WEB)` },
           { type: 'quote', text: v1.text }
         ],
-        notes: 'Read passage slowly. Have the congregation recite aloud together.'
-      },
+        notes: 'Read the passage aloud. Have the congregation recite together.'
+      }] : []),
       {
         id: 'slide_ai_3',
         title: 'Point 1',
@@ -125,12 +130,12 @@ export class AIPresentationBuilder {
         bgColor: bgColors.point,
         elements: [
           { type: 'pointNumber', text: '01' },
-          { type: 'heading', text: 'Crisis Reveals What Anchors Your Soul' },
-          { type: 'body', text: 'Difficulty does not create weakness; it reveals where your security has been resting.' }
+          { type: 'heading', text: 'Point 1' },
+          { type: 'body', text: `Write the first main point of "${topic}" here — edit this slide in the deck editor.` }
         ],
-        notes: 'Illustrate with personal testimony. Remind congregation that storms cannot shake what is anchored in Christ.'
+        notes: 'Scaffolding slide: replace the heading and body with your own first point.'
       },
-      {
+      ...(v2 ? [{
         id: 'slide_ai_4',
         title: `${v2.reference} Anchor`,
         type: 'scripture',
@@ -140,8 +145,8 @@ export class AIPresentationBuilder {
           { type: 'reference', text: `${v2.reference} (WEB)` },
           { type: 'quote', text: v2.text }
         ],
-        notes: 'Unpack the definition of biblical faith: title deed and evidence.'
-      },
+        notes: 'Read the passage aloud, then draw out its connection to the teaching.'
+      }] : []),
       {
         id: 'slide_ai_5',
         title: 'Point 2',
@@ -150,10 +155,10 @@ export class AIPresentationBuilder {
         bgColor: bgColors.point,
         elements: [
           { type: 'pointNumber', text: '02' },
-          { type: 'heading', text: 'Faith Demands Active Obedience' },
-          { type: 'body', text: 'Belief is never passive. Biblical trust moves forward before the Jordan waters part.' }
+          { type: 'heading', text: 'Point 2' },
+          { type: 'body', text: `Write the second main point of "${topic}" here — edit this slide in the deck editor.` }
         ],
-        notes: 'Call for deliberate spiritual commitment.'
+        notes: 'Scaffolding slide: replace the heading and body with your own second point.'
       },
       {
         id: 'slide_ai_6',
@@ -163,34 +168,34 @@ export class AIPresentationBuilder {
         bgColor: bgColors.point,
         elements: [
           { type: 'pointNumber', text: '03' },
-          { type: 'heading', text: 'God Weaves Hardship Into Purpose' },
-          { type: 'body', text: 'Nothing is wasted in the Father’s kingdom. Pain is transformed into ministry and endurance.' }
+          { type: 'heading', text: 'Point 3' },
+          { type: 'body', text: `Write the third main point of "${topic}" here — edit this slide in the deck editor.` }
         ],
-        notes: 'Minister to individuals going through grief, loss, or hardship.'
+        notes: 'Scaffolding slide: replace the heading and body with your own third point.'
       },
       {
         id: 'slide_ai_7',
-        title: 'Key Reflection Quote',
+        title: 'Key Reflection',
         type: 'quote',
         bgType: 'color',
         bgColor: bgColors.base,
         elements: [
-          { type: 'eyebrow', text: 'CORE TRUTH' },
-          { type: 'quote', text: 'When circumstance shakes, the Cornerstone remains eternally fixed.' }
+          { type: 'eyebrow', text: 'KEY REFLECTION' },
+          { type: 'quote', text: `Add the one sentence you want the congregation to remember from "${topic}".` }
         ],
-        notes: 'Allow moments of silent prayer and reflection.'
+        notes: 'Scaffolding slide: add your reflection sentence, then allow a moment of silent prayer.'
       },
       {
         id: 'slide_ai_8',
-        title: 'Altar Call & Prayer',
+        title: 'Closing & Prayer',
         type: 'callToAction',
         bgType: 'color',
         bgColor: bgColors.base,
         elements: [
-          { type: 'heading', text: 'Lord, Increase Our Faith.' },
-          { type: 'body', text: 'Altar Prayer Teams Ready · Step forward in faith today.' }
+          { type: 'heading', text: 'Closing & Prayer' },
+          { type: 'body', text: 'Add your closing call and prayer focus here.' }
         ],
-        notes: 'Signal worship team to begin soft altar instrumental.'
+        notes: 'Scaffolding slide: add the closing call. Signal the worship team when ready.'
       }
     ];
 
@@ -210,8 +215,8 @@ export class AIPresentationBuilder {
 
     eventBus.emit('toast:notify', {
       type: 'success',
-      title: 'AI Presentation Generated',
-      message: `Created 8-slide presentation deck: "${topic}" with stage notes.`
+      title: 'Presentation Draft Created',
+      message: `Created a ${slides.length}-slide draft deck: "${topic}". Point slides are scaffolding — write your points in the deck editor.`
     });
 
     eventBus.emit('view:refresh');

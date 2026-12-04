@@ -5427,7 +5427,7 @@ export class StudioView {
             <!-- Right: Executive Sermon Summary -->
             <div class="aisuite-summary-box" style="overflow-y: auto; max-height: 480px; background: #0d1612; border: 1px solid #1a2e22; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
               <h4 style="margin: 0; font-size: 10.5px; color: #8da698; text-transform: uppercase; letter-spacing: 0.05em;">EXECUTIVE SERMON SUMMARY</h4>
-              <strong style="font-size: 12.5px; color: #10b981;">${summary.title || 'Walking By Faith In Difficult Seasons'}</strong>
+              <strong style="font-size: 12.5px; color: #10b981;">${summary.title || 'Untitled Sermon'}</strong>
               <p style="margin: 0; font-size: 11px; line-height: 1.45; color: #f1f5f9; font-style: italic;">
                 "${summary.oneLiner || 'A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him.'}"
               </p>
@@ -5838,7 +5838,7 @@ export class StudioView {
 
         let formatted = `=================================================\n`;
         formatted += `SERMON INTELLIGENCE NOTES & SUMMARY\n`;
-        formatted += `Title: ${summary.title || 'Walking By Faith In Difficult Seasons'}\n`;
+        formatted += `Title: ${summary.title || 'Untitled Sermon'}\n`;
         formatted += `One-Liner: "${summary.oneLiner || ''}"\n`;
         formatted += `=================================================\n\n`;
         formatted += `KEY SERMON NOTES & ACTION POINTS:\n\n`;
@@ -5931,7 +5931,7 @@ export class StudioView {
 
         const target = this.upsertInputCard({
           title: cat,
-          sub: 'Pastor Godswill · Walking By Faith',
+          sub: `${appStore.getState().church.pastor || 'Speaker'} · AI Sermon Notes`,
           type: 'titles',
           category: 'titles',
           audio: false,
@@ -5966,7 +5966,7 @@ export class StudioView {
 
         this.upsertInputCard({
           title: cat,
-          sub: 'Pastor Godswill · Walking By Faith',
+          sub: `${appStore.getState().church.pastor || 'Speaker'} · AI Sermon Notes`,
           type: 'titles',
           category: 'titles',
           audio: false,
@@ -5985,7 +5985,7 @@ export class StudioView {
 
         this.upsertInputCard({
           title: cat,
-          sub: 'Pastor Godswill · Walking By Faith',
+          sub: `${appStore.getState().church.pastor || 'Speaker'} · AI Sermon Notes`,
           type: 'titles',
           category: 'titles',
           audio: false,
@@ -6038,7 +6038,7 @@ export class StudioView {
 
         const target = this.upsertInputCard({
           title: cat,
-          sub: 'Pastor Godswill · Walking By Faith',
+          sub: `${appStore.getState().church.pastor || 'Speaker'} · AI Sermon Notes`,
           type: 'titles',
           category: 'titles',
           audio: false,

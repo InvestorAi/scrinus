@@ -166,6 +166,32 @@ try {
   const termsPage = await get('/terms.html');
   check('terms page carries the recording-consent and as-is terms', termsPage.body.includes('Last updated: 3 December 2026') && termsPage.body.includes('consent of the people being recorded'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
+
+  // ---- Production pass (Phases 1-7): no demo content ships, Super Admin
+  // exists and is owner-gated, the Phase 7 shell + Phase 5 palettes are in
+  // the shipped bundle. ----
+  const bundleBody = (await get('/bundle.js')).body;
+  const stylesBody = (await get('/styles.css')).body;
+  const shipped = bundleBody + appPage.body;
+  // Note: 'Grace City'/'media@gracecity.org' legitimately remain in the
+  // bundle as LEGACY_SEED_* migration constants (they detect the old seed
+  // profile in saved state; they are never displayed). All other demo
+  // strings must be gone.
+  const demoStrings = [
+    'Way Maker', 'Walking By Faith In Difficult Seasons',
+    'Stream Sample Sermon', 'Offline Demonstration', 'Load Sample Preset',
+    'HISTORICAL_SERMONS', 'PROGRAM OUTPUT STANDBY',
+    'PREVIEW MONITOR STANDBY', 'faith was declared unto the congregation',
+    'testimony of God continues', 'AUDITORIUM ACTIVE', 'Church Demo Preset',
+  ];
+  for (const bad of demoStrings) {
+    check(`shipped app contains no demo trace: "${bad}"`, !shipped.includes(bad));
+  }
+  check('bundle contains the Super Admin area + its RBAC permission', bundleBody.includes('Super Admin') && bundleBody.includes('can_access_super_admin'));
+  check('bundle contains the Phase 7 shell (slim bar + grouped nav)', bundleBody.includes('slim-live-status') && bundleBody.includes('PRODUCTION') && bundleBody.includes('Meetings'));
+  check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
+  check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
+
   check('GET /styles.css', (await get('/styles.css')).status === 200);
   for (const asset of ['scrinus-lockup-white.png', 'scrinus-lockup-transparent.png', 'scrinus-mark-transparent.png', 'scrinus-app-icon.png']) {
     check(`GET /assets/${asset} serves the brand asset`, (await get(`/assets/${asset}`)).status === 200);
@@ -661,6 +687,54 @@ try {
   sseHost2.close();
 } finally {
   server.kill('SIGTERM');
+}
+
+
+// ---- Functional checks (Node, localStorage shim): fresh-install state,
+// Super Admin RBAC, and moved-settings storage keys unchanged. ----
+{
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+    clear: () => mem.clear(),
+  };
+  const srcRoot = new URL('../src/', import.meta.url);
+  const { db } = await import(new URL('database/db.js', srcRoot));
+  const { TABLE_NAMES } = await import(new URL('database/schema.js', srcRoot));
+  await db.init();
+  check('fresh install: no seeded songs/services/decks/scriptures/media',
+    (await db.getAll(TABLE_NAMES.SONGS)).length === 0 &&
+    (await db.getAll(TABLE_NAMES.SERVICE_ITEMS)).length === 0 &&
+    (await db.getAll(TABLE_NAMES.PRESENTATIONS)).length === 0 &&
+    (await db.getAll(TABLE_NAMES.CUSTOM_SCRIPTURES)).length === 0 &&
+    (await db.getAll(TABLE_NAMES.MEDIA_ASSETS)).length === 0);
+  check('fresh install: offline Bible verses are bundled', (await db.getAll(TABLE_NAMES.BIBLE_VERSES)).length > 0);
+  const { PermissionsEngine } = await import(new URL('core/permissions.js', srcRoot));
+  check('owner can access Super Admin; pastor/media/volunteer cannot',
+    PermissionsEngine.hasPermission({ role: 'role_owner' }, 'can_access_super_admin') === true &&
+    PermissionsEngine.hasPermission({ role: 'role_pastor' }, 'can_access_super_admin') === false &&
+    PermissionsEngine.hasPermission({ role: 'role_media_director' }, 'can_access_super_admin') === false &&
+    PermissionsEngine.hasPermission({ role: 'role_volunteer' }, 'can_access_super_admin') === false);
+  const { MeetingSettings } = await import(new URL('features/remote/meetingSettings.js', srcRoot));
+  MeetingSettings.setPublicUrl('https://scrinus.onrender.com');
+  MeetingSettings.setTurn({ url: 'turn:turn.example.org:3478', username: 'u', credential: 'c' });
+  check('moved settings still write the same scrinus.* keys (meetings + TURN)',
+    globalThis.localStorage.getItem('scrinus.meetings.publicUrl') === 'https://scrinus.onrender.com' &&
+    globalThis.localStorage.getItem('scrinus.turn.url') === 'turn:turn.example.org:3478' &&
+    MeetingSettings.getPublicUrl() === 'https://scrinus.onrender.com');
+  const { TranscriptionSettings } = await import(new URL('features/ai/groqTranscriber.js', srcRoot));
+  TranscriptionSettings.setApiKey('gsk_smoke_key');
+  TranscriptionSettings.setProvider('groq');
+  check('moved settings still write the same scrinus.* keys (Groq + provider)',
+    globalThis.localStorage.getItem('scrinus.groq.apiKey') === 'gsk_smoke_key' &&
+    globalThis.localStorage.getItem('scrinus.transcription.provider') === 'groq');
+  const { ScriptureEngine } = await import(new URL('features/bible/scriptureEngine.js', srcRoot));
+  check('scripture engine never fabricates verses',
+    ScriptureEngine.getVerseText('Mark', 16, 1, 'NIV') === null &&
+    ScriptureEngine.getChapterVerses('Mark', 16, 'NIV').every((v) => !v.text.includes('came to pass')) &&
+    (ScriptureEngine.getVerseText('John', 3, 16, 'WEB') || '').includes('loved the world'));
 }
 
 const failed = checks.filter((c) => !c.ok);
