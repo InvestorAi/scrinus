@@ -789,6 +789,16 @@ try {
   check('a suffix range returns the last bytes (206)', suffixRange.status === 206 && suffixRange.headers['content-length'] === '100' && /^bytes \d+-\d+\/\d+$/.test(suffixRange.headers['content-range'] || ''), `got ${suffixRange.status} ${suffixRange.headers['content-range']}`);
   const headRange = await raw('HEAD', '/bundle.js', { Range: 'bytes=0-99' });
   check('HEAD with a range returns headers only', headRange.status === 206 && headRange.headers['content-length'] === '100' && headRange.body === '', `got ${headRange.status}`);
+  // Owner-reported 2026-12-04: the Modal system kept the old light theme
+  // (white container, pale footer, light preflight rows) under dark-theme
+  // text — every dialog rendered washed out. Guard the surfaces.
+  const cssRes = await get('/styles.css');
+  const modalRule = (cssRes.body.match(/\.scrinus-modal-container \{[^}]*\}/) || [''])[0];
+  const footerRule = (cssRes.body.match(/\.scrinus-modal-footer \{[^}]*\}/) || [''])[0];
+  const preflightRowRule = (cssRes.body.match(/\.preflight-row \{[^}]*\}/) || [''])[0];
+  check('modal surfaces are on the dark system (owner-reported washed-out modal)',
+    !/background:\s*#fff/i.test(modalRule) && !/background:\s*#f7faf9/i.test(footerRule) && !/background:\s*#fbfdfc/i.test(preflightRowRule),
+    'a light-theme background crept back into a modal surface');
 
   // Control relay: with TWO consoles connected, a request must be
   // delivered to exactly one of them (it used to execute on every

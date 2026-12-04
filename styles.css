@@ -3400,10 +3400,17 @@ h3 {
 /* Modal Dialog */
 .scrinus-modal-container {
   width: 90%;
-  background: #fff;
+  /* Dark glass surface (audit 2026-12-04, owner-reported): this rule still
+     carried the old light theme (#fff) while the app's text tokens moved to
+     the dark theme, so every Modal dialog rendered as a washed-out white
+     card with near-invisible near-white text — the role switcher was the
+     one photographed, but all 12 Modal.open call sites shared it. */
+  background: linear-gradient(180deg, #141c2b, #0b111d);
+  border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: var(--shadow-lg);
   overflow: hidden;
+  color: var(--ink);
 }
 
 .scrinus-modal-header {
@@ -3436,7 +3443,7 @@ h3 {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  background: #f7faf9;
+  background: rgba(148, 163, 184, 0.05);
 }
 
 /* Toast Notifications */
@@ -3628,7 +3635,7 @@ h3 {
   display: flex;
   justify-content: space-between;
   padding: 6px 0;
-  border-bottom: 1px solid #edf2f1;
+  border-bottom: 1px solid var(--line);
   font-size: 12px;
 }
 
@@ -4063,8 +4070,8 @@ h3 {
 
 /* Pre-Flight Modal Styles */
 .preflight-status-banner {
-  background: #e2f2e9;
-  border: 1px solid #b8dfcb;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.35);
   border-radius: 4px;
   padding: 14px 18px;
   margin-bottom: 18px;
@@ -4081,7 +4088,7 @@ h3 {
 
 .preflight-status-banner p {
   font-size: 12px;
-  color: #2e664f;
+  color: #9fd8b4;
 }
 
 .preflight-checklist {
@@ -4095,9 +4102,9 @@ h3 {
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  border: 1px solid #e1e8e7;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  background: #fbfdfc;
+  background: rgba(11, 17, 29, 0.6);
 }
 
 .preflight-check-icon.ok {
@@ -4111,7 +4118,7 @@ h3 {
 }
 
 .preflight-check-info small {
-  color: #7b8e91;
+  color: var(--muted-light);
   font-size: 10px;
 }
 
@@ -4145,6 +4152,39 @@ h3 {
 
 .role-choice-card small {
   color: #74878a;
+  font-size: 11px;
+}
+
+/* Service template picker (was completely unstyled — plain text rows in
+   the modal; same card treatment as the role switcher, audit 2026-12-04) */
+.templates-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.template-choice {
+  padding: 10px 14px;
+  border: 1px solid var(--neon-field-border, #233238);
+  border-radius: 4px;
+  cursor: pointer;
+  background: rgba(11, 17, 29, 0.6);
+  transition: all 0.15s;
+}
+
+.template-choice:hover {
+  background: rgba(56, 130, 246, 0.12);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.template-choice strong {
+  display: block;
+  font-size: 12px;
+}
+
+.template-choice small {
+  color: var(--muted-light);
   font-size: 11px;
 }
 
