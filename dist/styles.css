@@ -12918,6 +12918,41 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 .account-gate-device-btn:hover { text-decoration: underline; }
 
+/* Account gate — brand panel alignment (owner fix, 2026-12-04).
+   The gate's form column is far taller than the viewport, so the shared
+   onboarding aside stretched to the full grid row and its message block
+   (margin: auto 0) sank to the middle of that over-tall panel — headline
+   low, supporting line and quote pushed off the bottom of the screen.
+   Pin the gate's aside to exactly one viewport height (sticky, so it
+   stays put while the form side scrolls) and give the message a fixed,
+   fluid offset under the lockup instead of auto-centring: the eyebrow,
+   headline and supporting line now sit in the panel's upper-middle, on
+   the same left axis as the lockup, and are always fully on screen.
+   Scoped to .account-gate — onboarding keeps the shared layout. */
+.account-gate .onboarding-aside {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+}
+.account-gate .onboarding-message {
+  margin: clamp(28px, 9vh, 110px) 0 auto;
+}
+/* Stacked layout (single column): the panel flows normally above the
+   form — no pinning, no viewport height, message in natural order. */
+@media (max-width: 1024px) {
+  .account-gate .onboarding-aside {
+    position: static;
+    height: auto;
+    overflow: visible;
+  }
+  .account-gate .onboarding-message {
+    margin: 36px 0 28px;
+  }
+}
+
 /* Admin — Account & Team pane */
 .sa-team-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sa-team-table td, .sa-team-table th { padding: 10px 12px; text-align: left; }
