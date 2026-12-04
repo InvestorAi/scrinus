@@ -386,19 +386,9 @@ export class LocalBibleIndex {
       return hit;
     }
 
-    // 3. Fallback: synthetic generation with biblical narrative
-    const fallbackText = `And it came to pass in ${canonicalBook} chapter ${chapter}, verse ${verse}, that faith was declared unto the congregation.`;
-    const synthetic = {
-      book: canonicalBook,
-      chapter: parseInt(chapter, 10),
-      verse: parseInt(verse, 10),
-      reference: `${canonicalBook} ${chapter}:${verse}`,
-      translation,
-      text: fallbackText
-    };
-    this.indexVerse(synthetic);
-    this.preCacheNeighbors(canonicalBook, chapter, verse);
-    return synthetic;
+    // 3. Not in the index: return null. SCRINUS never synthesizes
+    // scripture text — a missing verse stays missing, honestly.
+    return null;
   }
 
   /**
@@ -414,18 +404,8 @@ export class LocalBibleIndex {
     if (v < maxVerses) {
       const nextKey = `${book.toLowerCase()} ${ch}:${v + 1}`;
       if (!this.predictiveCache.has(nextKey)) {
-        let nextObj = this.refMap.get(nextKey);
-        if (!nextObj) {
-          nextObj = {
-            book,
-            chapter: ch,
-            verse: v + 1,
-            reference: `${book} ${ch}:${v + 1}`,
-            translation: 'WEB',
-            text: `And in ${book} ${ch}:${v + 1}, the testimony of God continues with power and grace.`
-          };
-        }
-        this.predictiveCache.set(nextKey, nextObj);
+        const nextObj = this.refMap.get(nextKey);
+        if (nextObj) this.predictiveCache.set(nextKey, nextObj);
       }
     }
 
@@ -433,18 +413,8 @@ export class LocalBibleIndex {
     if (v > 1) {
       const prevKey = `${book.toLowerCase()} ${ch}:${v - 1}`;
       if (!this.predictiveCache.has(prevKey)) {
-        let prevObj = this.refMap.get(prevKey);
-        if (!prevObj) {
-          prevObj = {
-            book,
-            chapter: ch,
-            verse: v - 1,
-            reference: `${book} ${ch}:${v - 1}`,
-            translation: 'WEB',
-            text: `Before this, in ${book} ${ch}:${v - 1}, the word was established in righteousness.`
-          };
-        }
-        this.predictiveCache.set(prevKey, prevObj);
+        const prevObj = this.refMap.get(prevKey);
+        if (prevObj) this.predictiveCache.set(prevKey, prevObj);
       }
     }
   }

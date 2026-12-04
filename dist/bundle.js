@@ -847,7 +847,7 @@ var init_appStore = __esm({
     initialUser = {
       id: "user_admin",
       name: "Godswill Johnson",
-      email: "pastor@gracecity.org",
+      email: "",
       role: "role_owner",
       title: "Senior Pastor & System Overseer"
     };
@@ -2602,9 +2602,12 @@ var OutputsView = class {
           h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
           p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
           .blackout { opacity:0 !important; }
+          body.scripture-mode { background: radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%); }
+          body.scripture-mode h1 { display:inline-block; font-size:2.2vw; padding: 10px 26px; border-radius: 9999px; background: linear-gradient(90deg, #38bdf8, #2563eb, #7c3aed); color:#fff; letter-spacing: 0.04em; }
+          body.scripture-mode p { color:#f7f4ea; font-weight:600; }
         </style>
       </head>
-      <body>
+      <body class="${state.currentLive.type === "scripture" ? "scripture-mode" : ""}">
         <div class="slide-box ${state.isBlackout ? "blackout" : ""}" id="slide-box">
           <h1 id="screen-title">${state.isBlackout ? "" : state.currentLive.title || ""}</h1>
           <p id="screen-text">${liveText}</p>
@@ -2622,6 +2625,7 @@ var OutputsView = class {
                 box.classList.add('blackout');
               } else {
                 box.classList.remove('blackout');
+                document.body.classList.toggle('scripture-mode', s.currentLive?.type === 'scripture');
                 if (titleEl) titleEl.textContent = s.currentLive?.title || '';
                 if (textEl) textEl.textContent = s.currentLive?.text || '';
               }
@@ -6184,41 +6188,23 @@ var ScriptureEngine = class {
       const entry = WELL_KNOWN_VERSES[key];
       return entry[transKey] || entry["NIV"] || entry["KJV"] || entry["WEB"];
     }
-    return `[${translation}] ${book} ${chapter}:${verse} \u2014 "The grass withers and the flowers fall, but the word of our God endures forever." (Isaiah 40:8)`;
+    return null;
   }
   /**
    * Generate or fetch full chapter verses list for Browser column
    */
   static getChapterVerses(book, chapter, translation = "NIV") {
-    let verseCount = 20;
-    if (book === "Psalms" && chapter === 23) verseCount = 6;
-    if (book === "Psalms" && chapter === 119) verseCount = 30;
-    if (book === "Mark" && chapter === 16) verseCount = 20;
-    if (book === "John" && chapter === 3) verseCount = 21;
-    if (book === "Romans" && chapter === 8) verseCount = 39;
-    if (book === "Proverbs" && chapter === 11) verseCount = 31;
-    if (book === "Matthew" && chapter === 5) verseCount = 20;
+    const prefix = `${book} ${chapter}:`;
     const list = [];
-    for (let v = 1; v <= verseCount; v++) {
-      const key = `${book} ${chapter}:${v}`;
-      let text = "";
-      let isRed = false;
-      if (WELL_KNOWN_VERSES[key]) {
-        const transObj = WELL_KNOWN_VERSES[key];
-        text = transObj[translation.toUpperCase()] || transObj["NIV"] || transObj["KJV"] || transObj["WEB"];
-      } else {
-        text = `And it came to pass in ${book} chapter ${chapter}, verse ${v}, that faith was declared unto the congregation.`;
-      }
-      if (["Matthew", "Mark", "Luke", "John"].includes(book)) {
-        if (v >= 10 && v <= 20) isRed = true;
-      }
-      list.push({
-        num: v,
-        text,
-        red: isRed
-      });
+    for (const key of Object.keys(WELL_KNOWN_VERSES)) {
+      if (!key.startsWith(prefix)) continue;
+      const num = parseInt(key.slice(prefix.length), 10);
+      if (!Number.isFinite(num)) continue;
+      const entry = WELL_KNOWN_VERSES[key];
+      const text = entry[translation.toUpperCase()] || entry["NIV"] || entry["KJV"] || entry["WEB"];
+      if (text) list.push({ num, text, red: false });
     }
-    return list;
+    return list.sort((a, b) => a.num - b.num);
   }
   /**
    * Search verses across well-known verses bank and topical biblical corpus
@@ -6276,7 +6262,7 @@ var BibleView = class {
   static activeVerse = 15;
   static activeReference = "Mark 16:15 (NIV)";
   static activeVerseText = 'He said to them, "Go into all the world and preach the gospel to all creation."';
-  static activeTheme = "FlowerArtMotif05_01";
+  static activeTheme = "ScrinusNavy01";
   static isShowingLive = true;
   static isAutoPlaying = false;
   static autoPlayDuration = 10;
@@ -6285,6 +6271,7 @@ var BibleView = class {
   static isHidden = false;
   static verseFontSize = 13;
   static themes = [
+    { id: "ScrinusNavy01", name: "ScrinusNavy01", bg: "radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%)", motif: "\u2726 Scrinus Navy (Logo Colours)" },
     { id: "FlowerArtMotif05_01", name: "FlowerArtMotif05_01", bg: "radial-gradient(circle at center, #1e3a8a 0%, #0f172a 70%, #020617 100%)", motif: "\u{1F338} Blue Floral" },
     { id: "CrossSky01_01", name: "CrossSky01_01", bg: "linear-gradient(135deg, #7c2d12 0%, #1e1b4b 60%, #020617 100%)", motif: "\u271D Sunset Cross" },
     { id: "CrossSky02_01", name: "CrossSky02_01", bg: "linear-gradient(180deg, #1e3a8a 0%, #0369a1 40%, #075985 100%)", motif: "\u2601 Blue Sky" },
@@ -6316,7 +6303,7 @@ var BibleView = class {
       this.activeVerse = target.num;
       this.activeVerseText = target.text;
     } else {
-      this.activeVerseText = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
+      this.activeVerseText = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion) || "This verse is not included in the bundled offline Bible yet.";
     }
     return {
       book: this.activeBook,
@@ -6333,7 +6320,7 @@ var BibleView = class {
    */
   static renderVerseRows(verses, activeVerse, chapter, prefix = "bshow") {
     if (!verses || verses.length === 0) {
-      return `<div style="padding: 16px; text-align: center; color: #64748b; font-size: 12px;">No verses found</div>`;
+      return `<div style="padding: 16px; text-align: center; color: #64748b; font-size: 12px;">No verses for this chapter in the bundled offline Bible yet. Verses are never generated \u2014 only real bundled text is shown.</div>`;
     }
     return verses.map((v) => `
       <div class="bshow-verse-row ${v.num === activeVerse ? "active" : ""}" data-verse-num="${v.num}" data-verse-text="${(v.text || "").replace(/"/g, "&quot;")}">
@@ -7064,7 +7051,16 @@ var BibleView = class {
       toastManager.show("Loaded Sunday Morning Service Rundown");
     });
     root.querySelector("#bshow-btn-prog-save")?.addEventListener("click", () => {
-      toastManager.show(`Saved Program Rundown (${this.programList.length} items)`);
+      if (this.programList.length === 0) {
+        toastManager.show("Program rundown is empty \u2014 nothing to save.");
+        return;
+      }
+      namePreset(async (name) => {
+        const presets = await loadPresetRecord("bible_pl_presets");
+        presets[name] = [...this.programList];
+        await savePresetRecord("bible_pl_presets", presets);
+        toastManager.show(`Saved program rundown "${name}" (${this.programList.length} items)`);
+      });
     });
     const searchInput = root.querySelector("#bshow-search-text");
     const searchBtn = root.querySelector("#bshow-btn-run-search");
@@ -9076,18 +9072,7 @@ var LocalBibleIndex = class _LocalBibleIndex {
       this.recordHit(key, hit);
       return hit;
     }
-    const fallbackText = `And it came to pass in ${canonicalBook} chapter ${chapter}, verse ${verse}, that faith was declared unto the congregation.`;
-    const synthetic = {
-      book: canonicalBook,
-      chapter: parseInt(chapter, 10),
-      verse: parseInt(verse, 10),
-      reference: `${canonicalBook} ${chapter}:${verse}`,
-      translation,
-      text: fallbackText
-    };
-    this.indexVerse(synthetic);
-    this.preCacheNeighbors(canonicalBook, chapter, verse);
-    return synthetic;
+    return null;
   }
   /**
    * Pre-stages neighboring verses (verse-1 and verse+1) into the hot predictive cache
@@ -9100,35 +9085,15 @@ var LocalBibleIndex = class _LocalBibleIndex {
     if (v < maxVerses) {
       const nextKey = `${book.toLowerCase()} ${ch}:${v + 1}`;
       if (!this.predictiveCache.has(nextKey)) {
-        let nextObj = this.refMap.get(nextKey);
-        if (!nextObj) {
-          nextObj = {
-            book,
-            chapter: ch,
-            verse: v + 1,
-            reference: `${book} ${ch}:${v + 1}`,
-            translation: "WEB",
-            text: `And in ${book} ${ch}:${v + 1}, the testimony of God continues with power and grace.`
-          };
-        }
-        this.predictiveCache.set(nextKey, nextObj);
+        const nextObj = this.refMap.get(nextKey);
+        if (nextObj) this.predictiveCache.set(nextKey, nextObj);
       }
     }
     if (v > 1) {
       const prevKey = `${book.toLowerCase()} ${ch}:${v - 1}`;
       if (!this.predictiveCache.has(prevKey)) {
-        let prevObj = this.refMap.get(prevKey);
-        if (!prevObj) {
-          prevObj = {
-            book,
-            chapter: ch,
-            verse: v - 1,
-            reference: `${book} ${ch}:${v - 1}`,
-            translation: "WEB",
-            text: `Before this, in ${book} ${ch}:${v - 1}, the word was established in righteousness.`
-          };
-        }
-        this.predictiveCache.set(prevKey, prevObj);
+        const prevObj = this.refMap.get(prevKey);
+        if (prevObj) this.predictiveCache.set(prevKey, prevObj);
       }
     }
   }
@@ -9876,7 +9841,8 @@ var ScriptureDetector = class {
       chapter: resolvedChapter,
       verse: resolvedVerse || 1,
       translation: verseObj ? verseObj.translation || "WEB" : "WEB",
-      text: verseObj ? verseObj.text : `Scripture text for ${refString}`,
+      text: verseObj ? verseObj.text : "",
+      // reference detected; text not in the bundled Bible
       confidence: parseFloat((confidence * 100).toFixed(1)),
       method: matchMethod,
       type: matchMethod.replace(/_/g, " "),
@@ -14703,7 +14669,7 @@ var StudioView = class _StudioView {
               </div>
 
               <div class="vmix-card-footer">
-                <span class="vfooter-meta live-text">NDI: 1920\xD71080 @ 60fps \xB7 AUDITORIUM ACTIVE</span>
+                <span class="vfooter-meta live-text">NDI: 1920\xD71080 @ 60fps</span>
                 <div class="vfooter-controls">
                   <button class="mini-tool-btn danger ${this.isBlackout ? "active-blackout" : ""}" id="btn-live-blackout" title="Instant Blackout (B)">\u25A0 Blackout</button>
                   <button class="mini-tool-btn warning ${this.isClear ? "active-clear" : ""}" id="btn-live-clear" title="Clear Overlays (C)">\u239A Clear</button>
@@ -15143,8 +15109,12 @@ var StudioView = class _StudioView {
       `;
     }
     const formattedText = (text || "").replace(/\n/g, "<br/>");
+    const isScripture = input.type === "scripture" || input.category === "scriptures";
+    const st = appStore.getState().settings || {};
+    const layout = isScripture ? st.bibleLayout || "hero" : "hero";
+    const refPos = isScripture ? st.bibleRefPos || "top-right" : "top-right";
     return `
-      <div class="vmix-text-screen-view">
+      <div class="vmix-text-screen-view${isScripture ? " is-scripture" : ""}" data-layout="${layout}" data-refpos="${refPos}">
         <blockquote class="screen-main-verse">
           "${formattedText}"
         </blockquote>
@@ -17069,6 +17039,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       if (ol1Input) {
         if (ltTitle) ltTitle.textContent = ol1Input.title;
         if (ltSub) ltSub.textContent = ol1Input.text ? ol1Input.text.split("\n")[0] : ol1Input.sub;
+        ltBanner.classList.toggle("is-scripture", ol1Input.type === "scripture" || ol1Input.category === "scriptures");
       }
     }
     const ol2Input = this.inputsList.find((i) => i.id === this.overlayInputs[2]);
@@ -18259,8 +18230,24 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.refreshStudioProgramList(root);
       toastManager.show("Cleared Program Rundown");
     });
-    root.querySelector("#sb-btn-prog-save")?.addEventListener("click", () => {
-      toastManager.show(`Saved Program Rundown (${BibleView.programList.length} items)`);
+    root.querySelector("#sb-btn-prog-save")?.addEventListener("click", async () => {
+      if (!BibleView.programList || BibleView.programList.length === 0) {
+        toastManager.show("Program rundown is empty \u2014 nothing to save.");
+        return;
+      }
+      const name = window.prompt("Name this program rundown:", "Sunday Service Rundown");
+      if (!name) return;
+      try {
+        const { db: db2 } = await Promise.resolve().then(() => (init_db(), db_exports));
+        const { TABLE_NAMES: TABLES } = await Promise.resolve().then(() => (init_schema(), schema_exports));
+        const existing = await db2.getById(TABLES.SETTINGS, "bible_pl_presets");
+        const presets = existing?.presets || {};
+        presets[name] = [...BibleView.programList];
+        await db2.set(TABLES.SETTINGS, { id: "bible_pl_presets", presets, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) \u2014 load it from Bible Show \u2192 Program.`);
+      } catch (e) {
+        toastManager.show("Could not save the rundown: " + e.message);
+      }
     });
     const searchInput = root.querySelector("#sb-search-text");
     const searchBtn = root.querySelector("#sb-btn-run-search");
@@ -19955,35 +19942,56 @@ var AppRouter = class _AppRouter {
         AuthView.attachEvents(root);
         return;
       }
-      const navItems = [
-        { id: "Dashboard", icon: "\u25A6", label: "Dashboard" },
-        { id: "Studio", icon: "\u{1F39B}", label: "Church Studio", badge: "LIVE" },
-        { id: "Service", icon: "\u25EB", label: "Service" },
-        { id: "Present", icon: "\u25B6", label: "Present" },
-        { id: "Bible", icon: "\u{1F4D6}", label: "Bible Show" },
-        { id: "CustomScripture", icon: "\u270E", label: "Scriptures" },
-        { id: "Songs", icon: "\u266B", label: "Songs" },
-        { id: "Media", icon: "\u25A3", label: "Media" },
-        { id: "Sermons", icon: "\u25A4", label: "Sermons" },
-        { id: "AI Center", icon: "\u2733", label: "AI Center", ...aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {} },
-        { id: "Stream", icon: "\u25C9", label: "Stream" },
-        { id: "Outputs", icon: "\u{1F5A5}", label: "Outputs" },
-        { id: "Remote", icon: "\u{1F4F1}", label: "Remote" },
-        { id: "Analytics", icon: "\u25D2", label: "Analytics" },
-        { id: "Church", icon: "\u2302", label: "Church" },
-        { id: "Settings", icon: "\u2699", label: "Settings" },
-        ...PermissionsEngine.hasPermission(currentUser, "can_access_super_admin") ? [{ id: "SuperAdmin", icon: "\u{1F6E1}", label: "Super Admin" }] : {}
+      const canSuperAdmin = PermissionsEngine.hasPermission(currentUser, "can_access_super_admin");
+      const navGroups = [
+        { title: "MAIN", items: [
+          { id: "Dashboard", icon: "\u25A6", label: "Dashboard" },
+          { id: "Analytics", icon: "\u25D2", label: "Analytics", sub: true }
+        ] },
+        { title: "PRODUCTION", items: [
+          { id: "Studio", icon: "\u{1F39B}", label: "Church Studio", badge: "LIVE" },
+          { id: "AI Center", icon: "\u2733", label: "AI Center", sub: true, ...aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {} },
+          { id: "Service", icon: "\u25EB", label: "Service" },
+          { id: "Present", icon: "\u25B6", label: "Present" },
+          { id: "Bible", icon: "\u{1F4D6}", label: "Bible Show", sub: true },
+          { id: "CustomScripture", icon: "\u270E", label: "Scriptures", sub: true },
+          { id: "Outputs", icon: "\u{1F5A5}", label: "Outputs", sub: true },
+          { id: "Stream", icon: "\u25C9", label: "Stream", sub: true }
+        ] },
+        { title: "MEETINGS", items: [
+          { id: "Remote", icon: "\u{1F4F1}", label: "Meetings" }
+        ] },
+        { title: "LIBRARY", items: [
+          { id: "Songs", icon: "\u266B", label: "Songs" },
+          { id: "Media", icon: "\u25A3", label: "Media" },
+          { id: "Sermons", icon: "\u25A4", label: "Sermons" }
+        ] },
+        { title: "SYSTEM", items: [
+          { id: "Settings", icon: "\u2699", label: "Settings" },
+          { id: "Church", icon: "\u2302", label: "Church Profile", sub: true },
+          ...canSuperAdmin ? [{ id: "SuperAdmin", icon: "\u{1F6E1}", label: "Super Admin" }] : []
+        ] }
       ];
       root.innerHTML = `
         <div class="scrinus-desktop-root ${activeView === "Studio" ? "is-studio-mode" : ""}">
           <div class="scrinus-window-frame">
-            <!-- Top Application Mega Menu Bar -->
-            <header class="scrinus-top-menu-strip">
+            <!-- Top bar: the full professional menu bar lives ONLY inside
+                 Church Studio (Phase 7). Every other view gets the slim
+                 shell bar: workspace name, live status, current user. -->
+            <header class="scrinus-top-menu-strip ${activeView === "Studio" ? "is-studio-bar" : "is-slim-bar"}">
               <div class="brand-badge-mini">
                 <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
               </div>
-              ${MegaMenuController.renderBar()}
+              ${activeView === "Studio" ? MegaMenuController.renderBar() : `
+              <div class="slim-workspace-name" title="Active Church Workspace">
+                <span class="slim-ws-label">Workspace</span>
+                <strong>${church.name || "Your Church"}</strong>
+              </div>
+              <div class="slim-live-status ${liveState.currentLive && liveState.currentLive.type !== "standby" ? "is-onair" : "is-standby"}" title="Output status">
+                <span class="slim-live-dot"></span>
+                ${liveState.currentLive && liveState.currentLive.type !== "standby" ? "ON AIR" : "STANDBY"}
+              </div>`}
 
               <!-- Center Search Pill (Matching Reference) -->
               <div class="header-center-search-pill" id="top-header-search-box" title="Search SCRINUS (Ctrl+K)">
@@ -19996,10 +20004,10 @@ var AppRouter = class _AppRouter {
                 <!-- Active Countdown Timer Chip if running -->
                 ${liveState.activeCountdown ? `<div class="top-timer-chip"><span>\u23F1</span> ${liveState.activeCountdown.formatted || "05:00"}</div>` : ""}
 
-                <!-- Church Studio Flagship Mode Button -->
-                <button class="topbar-pill-btn studio-flagship-btn ${activeView === "Studio" ? "active-studio-top" : ""}" id="top-btn-studio" title="Toggle Church Studio Console">
-                  <span class="studio-pulse">\u{1F39B}</span> ${activeView === "Studio" ? "Exit Studio" : "Studio Mode"}
-                </button>
+                ${activeView === "Studio" ? `
+                <button class="topbar-pill-btn studio-flagship-btn active-studio-top" id="top-btn-studio" title="Exit Church Studio Console">
+                  <span class="studio-pulse">\u{1F39B}</span> Exit Studio
+                </button>` : ""}
 
                 <!-- AI Copilot Trigger Button -->
                 <button class="topbar-pill-btn copilot-top-btn" id="top-btn-copilot" title="Ask SCRINUS AI Copilot">
@@ -20033,18 +20041,17 @@ var AppRouter = class _AppRouter {
                   <span class="ws-chevron">\u25BE</span>
                 </div>
 
-                <!-- Navigation Items Group -->
-                <span class="aeux-nav-section-title">NAVIGATION</span>
+                <!-- Navigation Items (Phase 7 grouped shell navigation) -->
                 <nav class="primary-nav aeux-nav-list">
-                  ${navItems.map(
-        (item) => `
-                    <button class="nav-item aeux-nav-item ${activeView === item.id ? "active" : ""} ${item.id === "Studio" ? "studio-nav-highlight" : ""}" data-nav-target="${item.id}">
+                  ${navGroups.map((group) => `
+                    <span class="aeux-nav-section-title">${group.title}</span>
+                    ${group.items.map((item) => `
+                    <button class="nav-item aeux-nav-item ${item.sub ? "aeux-nav-subitem" : ""} ${activeView === item.id ? "active" : ""} ${item.id === "Studio" ? "studio-nav-highlight" : ""}" data-nav-target="${item.id}">
                       <span class="nav-icon">${item.icon}</span>
                       <span class="nav-text">${item.label}</span>
                       ${item.badge ? `<span class="aeux-nav-badge ${item.id === "Studio" ? "badge-live" : "badge-count"}">${item.badge}</span>` : ""}
-                    </button>
-                  `
-      ).join("")}
+                    </button>`).join("")}
+                  `).join("")}
                 </nav>
 
                 <!-- Recent Cues Section (Matching Reference Recent Chats) -->

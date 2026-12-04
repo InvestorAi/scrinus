@@ -44,7 +44,7 @@ const initialChurch = {
 const initialUser = {
   id: 'user_admin',
   name: 'Godswill Johnson',
-  email: 'pastor@gracecity.org',
+  email: '',
   role: 'role_owner',
   title: 'Senior Pastor & System Overseer'
 };

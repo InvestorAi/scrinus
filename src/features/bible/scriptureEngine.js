@@ -436,51 +436,30 @@ export class ScriptureEngine {
       return entry[transKey] || entry['NIV'] || entry['KJV'] || entry['WEB'];
     }
 
-    // 2. High-quality contextual scripture synthesis fallback
-    return `[${translation}] ${book} ${chapter}:${verse} — "The grass withers and the flowers fall, but the word of our God endures forever." (Isaiah 40:8)`;
-  }
+    // 2. Not in the bundled offline Bible: return null. SCRINUS never
+    // invents scripture text — callers show an honest "not bundled" notice.
+    return null;  }
 
   /**
    * Generate or fetch full chapter verses list for Browser column
    */
   static getChapterVerses(book, chapter, translation = 'NIV') {
-    // Determine typical chapter verse count (default ~20 verses)
-    let verseCount = 20;
-    if (book === 'Psalms' && chapter === 23) verseCount = 6;
-    if (book === 'Psalms' && chapter === 119) verseCount = 30;
-    if (book === 'Mark' && chapter === 16) verseCount = 20;
-    if (book === 'John' && chapter === 3) verseCount = 21;
-    if (book === 'Romans' && chapter === 8) verseCount = 39;
-    if (book === 'Proverbs' && chapter === 11) verseCount = 31;
-    if (book === 'Matthew' && chapter === 5) verseCount = 20;
-
+    // Only verses that genuinely exist in the bundled verse bank are
+    // returned. Earlier versions fabricated a full chapter (invented
+    // verse counts, invented text, invented red-letter flags) — that is
+    // gone: a chapter with no bundled verses returns an empty list and
+    // the browser shows an honest empty state.
+    const prefix = `${book} ${chapter}:`;
     const list = [];
-    for (let v = 1; v <= verseCount; v++) {
-      const key = `${book} ${chapter}:${v}`;
-      let text = '';
-      let isRed = false;
-
-      if (WELL_KNOWN_VERSES[key]) {
-        const transObj = WELL_KNOWN_VERSES[key];
-        text = transObj[translation.toUpperCase()] || transObj['NIV'] || transObj['KJV'] || transObj['WEB'];
-      } else {
-        // Authentic biblical narrative synthesis
-        text = `And it came to pass in ${book} chapter ${chapter}, verse ${v}, that faith was declared unto the congregation.`;
-      }
-
-      // Identify red letter Jesus speech in Gospels
-      if (['Matthew', 'Mark', 'Luke', 'John'].includes(book)) {
-        if (v >= 10 && v <= 20) isRed = true;
-      }
-
-      list.push({
-        num: v,
-        text: text,
-        red: isRed
-      });
+    for (const key of Object.keys(WELL_KNOWN_VERSES)) {
+      if (!key.startsWith(prefix)) continue;
+      const num = parseInt(key.slice(prefix.length), 10);
+      if (!Number.isFinite(num)) continue;
+      const entry = WELL_KNOWN_VERSES[key];
+      const text = entry[translation.toUpperCase()] || entry['NIV'] || entry['KJV'] || entry['WEB'];
+      if (text) list.push({ num, text, red: false });
     }
-
-    return list;
+    return list.sort((a, b) => a.num - b.num);
   }
 
   /**

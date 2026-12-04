@@ -229,7 +229,7 @@ export class ScriptureDetector {
       chapter: resolvedChapter,
       verse: resolvedVerse || 1,
       translation: verseObj ? verseObj.translation || 'WEB' : 'WEB',
-      text: verseObj ? verseObj.text : `Scripture text for ${refString}`,
+      text: verseObj ? verseObj.text : '', // reference detected; text not in the bundled Bible
       confidence: parseFloat((confidence * 100).toFixed(1)),
       method: matchMethod,
       type: matchMethod.replace(/_/g, ' '),

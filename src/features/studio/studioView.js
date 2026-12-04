@@ -613,7 +613,7 @@ export class StudioView {
               </div>
 
               <div class="vmix-card-footer">
-                <span class="vfooter-meta live-text">NDI: 1920×1080 @ 60fps · AUDITORIUM ACTIVE</span>
+                <span class="vfooter-meta live-text">NDI: 1920×1080 @ 60fps</span>
                 <div class="vfooter-controls">
                   <button class="mini-tool-btn danger ${this.isBlackout ? 'active-blackout' : ''}" id="btn-live-blackout" title="Instant Blackout (B)">■ Blackout</button>
                   <button class="mini-tool-btn warning ${this.isClear ? 'active-clear' : ''}" id="btn-live-clear" title="Clear Overlays (C)">⎚ Clear</button>
@@ -1073,9 +1073,13 @@ export class StudioView {
     }
 
     const formattedText = (text || '').replace(/\n/g, '<br/>');
+    const isScripture = input.type === 'scripture' || input.category === 'scriptures';
+    const st = appStore.getState().settings || {};
+    const layout = isScripture ? (st.bibleLayout || 'hero') : 'hero';
+    const refPos = isScripture ? (st.bibleRefPos || 'top-right') : 'top-right';
 
     return `
-      <div class="vmix-text-screen-view">
+      <div class="vmix-text-screen-view${isScripture ? ' is-scripture' : ''}" data-layout="${layout}" data-refpos="${refPos}">
         <blockquote class="screen-main-verse">
           "${formattedText}"
         </blockquote>
@@ -3272,6 +3276,7 @@ export class StudioView {
       if (ol1Input) {
         if (ltTitle) ltTitle.textContent = ol1Input.title;
         if (ltSub) ltSub.textContent = ol1Input.text ? ol1Input.text.split('\n')[0] : ol1Input.sub;
+        ltBanner.classList.toggle('is-scripture', ol1Input.type === 'scripture' || ol1Input.category === 'scriptures');
       }
     }
 
@@ -4635,8 +4640,26 @@ export class StudioView {
       toastManager.show('Cleared Program Rundown');
     });
 
-    root.querySelector('#sb-btn-prog-save')?.addEventListener('click', () => {
-      toastManager.show(`Saved Program Rundown (${BibleView.programList.length} items)`);
+    root.querySelector('#sb-btn-prog-save')?.addEventListener('click', async () => {
+      // Persist the rundown as a named preset in the same store the
+      // BibleShow Program panel loads from (was previously toast-only).
+      if (!BibleView.programList || BibleView.programList.length === 0) {
+        toastManager.show('Program rundown is empty — nothing to save.');
+        return;
+      }
+      const name = window.prompt('Name this program rundown:', 'Sunday Service Rundown');
+      if (!name) return;
+      try {
+        const { db } = await import('../../database/db.js');
+        const { TABLE_NAMES: TABLES } = await import('../../database/schema.js');
+        const existing = await db.getById(TABLES.SETTINGS, 'bible_pl_presets');
+        const presets = existing?.presets || {};
+        presets[name] = [...BibleView.programList];
+        await db.set(TABLES.SETTINGS, { id: 'bible_pl_presets', presets, updatedAt: new Date().toISOString() });
+        toastManager.show(`Saved program rundown "${name}" (${BibleView.programList.length} items) — load it from Bible Show → Program.`);
+      } catch (e) {
+        toastManager.show('Could not save the rundown: ' + e.message);
+      }
     });
 
     // 15. Search Panel

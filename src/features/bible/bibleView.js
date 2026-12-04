@@ -28,7 +28,7 @@ export class BibleView {
   static activeVerse = 15;
   static activeReference = 'Mark 16:15 (NIV)';
   static activeVerseText = 'He said to them, "Go into all the world and preach the gospel to all creation."';
-  static activeTheme = 'FlowerArtMotif05_01';
+  static activeTheme = 'ScrinusNavy01';
   static isShowingLive = true;
   static isAutoPlaying = false;
   static autoPlayDuration = 10;
@@ -38,6 +38,7 @@ export class BibleView {
   static verseFontSize = 13;
 
   static themes = [
+    { id: 'ScrinusNavy01', name: 'ScrinusNavy01', bg: 'radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%)', motif: '✦ Scrinus Navy (Logo Colours)' },
     { id: 'FlowerArtMotif05_01', name: 'FlowerArtMotif05_01', bg: 'radial-gradient(circle at center, #1e3a8a 0%, #0f172a 70%, #020617 100%)', motif: '🌸 Blue Floral' },
     { id: 'CrossSky01_01', name: 'CrossSky01_01', bg: 'linear-gradient(135deg, #7c2d12 0%, #1e1b4b 60%, #020617 100%)', motif: '✝ Sunset Cross' },
     { id: 'CrossSky02_01', name: 'CrossSky02_01', bg: 'linear-gradient(180deg, #1e3a8a 0%, #0369a1 40%, #075985 100%)', motif: '☁ Blue Sky' },
@@ -77,7 +78,7 @@ export class BibleView {
       this.activeVerse = target.num;
       this.activeVerseText = target.text;
     } else {
-      this.activeVerseText = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
+      this.activeVerseText = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion) || 'This verse is not included in the bundled offline Bible yet.';
     }
 
     return {
@@ -96,7 +97,7 @@ export class BibleView {
    */
   static renderVerseRows(verses, activeVerse, chapter, prefix = 'bshow') {
     if (!verses || verses.length === 0) {
-      return `<div style="padding: 16px; text-align: center; color: #64748b; font-size: 12px;">No verses found</div>`;
+      return `<div style="padding: 16px; text-align: center; color: #64748b; font-size: 12px;">No verses for this chapter in the bundled offline Bible yet. Verses are never generated — only real bundled text is shown.</div>`;
     }
     return verses.map(v => `
       <div class="bshow-verse-row ${v.num === activeVerse ? 'active' : ''}" data-verse-num="${v.num}" data-verse-text="${(v.text || '').replace(/"/g, '&quot;')}">
@@ -894,7 +895,13 @@ export class BibleView {
     });
 
     root.querySelector('#bshow-btn-prog-save')?.addEventListener('click', () => {
-      toastManager.show(`Saved Program Rundown (${this.programList.length} items)`);
+      if (this.programList.length === 0) { toastManager.show('Program rundown is empty — nothing to save.'); return; }
+      namePreset(async (name) => {
+        const presets = await loadPresetRecord('bible_pl_presets');
+        presets[name] = [...this.programList];
+        await savePresetRecord('bible_pl_presets', presets);
+        toastManager.show(`Saved program rundown "${name}" (${this.programList.length} items)`);
+      });
     });
 
     // 12. Search Panel

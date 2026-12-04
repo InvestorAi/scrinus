@@ -133,38 +133,62 @@ export class AppRouter {
         return;
       }
 
-      const navItems = [
-        { id: 'Dashboard', icon: '▦', label: 'Dashboard' },
-        { id: 'Studio', icon: '🎛', label: 'Church Studio', badge: 'LIVE' },
-        { id: 'Service', icon: '◫', label: 'Service' },
-        { id: 'Present', icon: '▶', label: 'Present' },
-        { id: 'Bible', icon: '📖', label: 'Bible Show' },
-        { id: 'CustomScripture', icon: '✎', label: 'Scriptures' },
-        { id: 'Songs', icon: '♫', label: 'Songs' },
-        { id: 'Media', icon: '▣', label: 'Media' },
-        { id: 'Sermons', icon: '▤', label: 'Sermons' },
-        { id: 'AI Center', icon: '✳', label: 'AI Center', ...(aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {}) },
-        { id: 'Stream', icon: '◉', label: 'Stream' },
-        { id: 'Outputs', icon: '🖥', label: 'Outputs' },
-        { id: 'Remote', icon: '📱', label: 'Remote' },
-        { id: 'Analytics', icon: '◒', label: 'Analytics' },
-        { id: 'Church', icon: '⌂', label: 'Church' },
-        { id: 'Settings', icon: '⚙', label: 'Settings' },
-        ...(PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin')
-          ? [{ id: 'SuperAdmin', icon: '🛡', label: 'Super Admin' }]
-          : {})
+      // PHASE 7 SHELL NAVIGATION — one sidebar for the whole product.
+      // Pages map onto the existing views; views that are not top-level
+      // pages sit as sub-items under their nearest page. Every view stays
+      // reachable; nothing was removed. Super Admin appears only for the
+      // owner role (and the route guard above enforces it regardless).
+      const canSuperAdmin = PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin');
+      const navGroups = [
+        { title: 'MAIN', items: [
+          { id: 'Dashboard', icon: '▦', label: 'Dashboard' },
+          { id: 'Analytics', icon: '◒', label: 'Analytics', sub: true },
+        ]},
+        { title: 'PRODUCTION', items: [
+          { id: 'Studio', icon: '🎛', label: 'Church Studio', badge: 'LIVE' },
+          { id: 'AI Center', icon: '✳', label: 'AI Center', sub: true, ...(aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {}) },
+          { id: 'Service', icon: '◫', label: 'Service' },
+          { id: 'Present', icon: '▶', label: 'Present' },
+          { id: 'Bible', icon: '📖', label: 'Bible Show', sub: true },
+          { id: 'CustomScripture', icon: '✎', label: 'Scriptures', sub: true },
+          { id: 'Outputs', icon: '🖥', label: 'Outputs', sub: true },
+          { id: 'Stream', icon: '◉', label: 'Stream', sub: true },
+        ]},
+        { title: 'MEETINGS', items: [
+          { id: 'Remote', icon: '📱', label: 'Meetings' },
+        ]},
+        { title: 'LIBRARY', items: [
+          { id: 'Songs', icon: '♫', label: 'Songs' },
+          { id: 'Media', icon: '▣', label: 'Media' },
+          { id: 'Sermons', icon: '▤', label: 'Sermons' },
+        ]},
+        { title: 'SYSTEM', items: [
+          { id: 'Settings', icon: '⚙', label: 'Settings' },
+          { id: 'Church', icon: '⌂', label: 'Church Profile', sub: true },
+          ...(canSuperAdmin ? [{ id: 'SuperAdmin', icon: '🛡', label: 'Super Admin' }] : []),
+        ]},
       ];
 
       root.innerHTML = `
         <div class="scrinus-desktop-root ${activeView === 'Studio' ? 'is-studio-mode' : ''}">
           <div class="scrinus-window-frame">
-            <!-- Top Application Mega Menu Bar -->
-            <header class="scrinus-top-menu-strip">
+            <!-- Top bar: the full professional menu bar lives ONLY inside
+                 Church Studio (Phase 7). Every other view gets the slim
+                 shell bar: workspace name, live status, current user. -->
+            <header class="scrinus-top-menu-strip ${activeView === 'Studio' ? 'is-studio-bar' : 'is-slim-bar'}">
               <div class="brand-badge-mini">
                 <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
               </div>
-              ${MegaMenuController.renderBar()}
+              ${activeView === 'Studio' ? MegaMenuController.renderBar() : `
+              <div class="slim-workspace-name" title="Active Church Workspace">
+                <span class="slim-ws-label">Workspace</span>
+                <strong>${church.name || 'Your Church'}</strong>
+              </div>
+              <div class="slim-live-status ${liveState.currentLive && liveState.currentLive.type !== 'standby' ? 'is-onair' : 'is-standby'}" title="Output status">
+                <span class="slim-live-dot"></span>
+                ${liveState.currentLive && liveState.currentLive.type !== 'standby' ? 'ON AIR' : 'STANDBY'}
+              </div>`}
 
               <!-- Center Search Pill (Matching Reference) -->
               <div class="header-center-search-pill" id="top-header-search-box" title="Search SCRINUS (Ctrl+K)">
@@ -181,10 +205,10 @@ export class AppRouter {
                     : ''
                 }
 
-                <!-- Church Studio Flagship Mode Button -->
-                <button class="topbar-pill-btn studio-flagship-btn ${activeView === 'Studio' ? 'active-studio-top' : ''}" id="top-btn-studio" title="Toggle Church Studio Console">
-                  <span class="studio-pulse">🎛</span> ${activeView === 'Studio' ? 'Exit Studio' : 'Studio Mode'}
-                </button>
+                ${activeView === 'Studio' ? `
+                <button class="topbar-pill-btn studio-flagship-btn active-studio-top" id="top-btn-studio" title="Exit Church Studio Console">
+                  <span class="studio-pulse">🎛</span> Exit Studio
+                </button>` : ''}
 
                 <!-- AI Copilot Trigger Button -->
                 <button class="topbar-pill-btn copilot-top-btn" id="top-btn-copilot" title="Ask SCRINUS AI Copilot">
@@ -218,20 +242,17 @@ export class AppRouter {
                   <span class="ws-chevron">▾</span>
                 </div>
 
-                <!-- Navigation Items Group -->
-                <span class="aeux-nav-section-title">NAVIGATION</span>
+                <!-- Navigation Items (Phase 7 grouped shell navigation) -->
                 <nav class="primary-nav aeux-nav-list">
-                  ${navItems
-                    .map(
-                      (item) => `
-                    <button class="nav-item aeux-nav-item ${activeView === item.id ? 'active' : ''} ${item.id === 'Studio' ? 'studio-nav-highlight' : ''}" data-nav-target="${item.id}">
+                  ${navGroups.map((group) => `
+                    <span class="aeux-nav-section-title">${group.title}</span>
+                    ${group.items.map((item) => `
+                    <button class="nav-item aeux-nav-item ${item.sub ? 'aeux-nav-subitem' : ''} ${activeView === item.id ? 'active' : ''} ${item.id === 'Studio' ? 'studio-nav-highlight' : ''}" data-nav-target="${item.id}">
                       <span class="nav-icon">${item.icon}</span>
                       <span class="nav-text">${item.label}</span>
                       ${item.badge ? `<span class="aeux-nav-badge ${item.id === 'Studio' ? 'badge-live' : 'badge-count'}">${item.badge}</span>` : ''}
-                    </button>
-                  `
-                    )
-                    .join('')}
+                    </button>`).join('')}
+                  `).join('')}
                 </nav>
 
                 <!-- Recent Cues Section (Matching Reference Recent Chats) -->

@@ -267,9 +267,12 @@ export class OutputsView {
           h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
           p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
           .blackout { opacity:0 !important; }
+          body.scripture-mode { background: radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%); }
+          body.scripture-mode h1 { display:inline-block; font-size:2.2vw; padding: 10px 26px; border-radius: 9999px; background: linear-gradient(90deg, #38bdf8, #2563eb, #7c3aed); color:#fff; letter-spacing: 0.04em; }
+          body.scripture-mode p { color:#f7f4ea; font-weight:600; }
         </style>
       </head>
-      <body>
+      <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''}">
         <div class="slide-box ${state.isBlackout ? 'blackout' : ''}" id="slide-box">
           <h1 id="screen-title">${state.isBlackout ? '' : (state.currentLive.title || '')}</h1>
           <p id="screen-text">${liveText}</p>
@@ -287,6 +290,7 @@ export class OutputsView {
                 box.classList.add('blackout');
               } else {
                 box.classList.remove('blackout');
+                document.body.classList.toggle('scripture-mode', s.currentLive?.type === 'scripture');
                 if (titleEl) titleEl.textContent = s.currentLive?.title || '';
                 if (textEl) textEl.textContent = s.currentLive?.text || '';
               }
