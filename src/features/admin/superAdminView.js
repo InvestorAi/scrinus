@@ -2,7 +2,8 @@
  * SCRINUS Super Admin View — owner-only system administration.
  *
  * Everything infrastructure lives here, moved out of the general Settings
- * in the 2026-12-04 production pass: AI provider API keys (Gemini, Groq) and
+ * in the 2026-12-04 production pass: AI provider API keys (Gemini, Groq,
+ * plus the OCR.Space fallback key for Intake photo-to-text) and
  * the transcription provider choice, the meeting network configuration
  * (public meetings server + TURN), stream keys and NDI configuration, the
  * HTTP Control API reference, user roles, data management (backup export /
@@ -30,6 +31,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 import { GeminiClient } from '../ai/geminiClient.js';
 import { TranscriptionSettings } from '../ai/groqTranscriber.js';
+import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
@@ -137,6 +139,26 @@ export class SuperAdminView {
                   </label>
                 </div>
                 <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.</p>
+              </div>
+
+              <div class="settings-ocr-card" style="background:rgba(139,92,246,0.07); border:1px solid rgba(139,92,246,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>🔤</span> Photo-to-Text (OCR) — OCR.Space Fallback</strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">The Intake's "Extract Text" reads the writing in a photographed announcement, song or lyric sheet. It uses your Groq key first (Groq vision). Save an OCR.Space key here only if you want OCR.Space as the fallback when no Groq key is set.</small>
+                  </div>
+                  <span id="sa-ocrspace-pill" class="status-pill ${OcrSettings.hasOcrSpaceKey() ? 'online' : 'standby'}">${OcrSettings.hasOcrSpaceKey() ? '● OCR.Space Key Saved' : '○ No OCR.Space Key'}</span>
+                </div>
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">OCR.Space API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="sa-ocrspace-api-key" value="${esc(OcrSettings.getOcrSpaceKey())}" placeholder="Enter OCR.Space API key" style="flex:1;" />
+                      <button class="secondary-button" id="sa-btn-toggle-ocrspace-vis" type="button">Show</button>
+                      <button class="primary-button" id="sa-btn-save-ocrspace" type="button">Save OCR.Space Key</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://ocr.space/ocrapi" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">OCR.Space</a>. Saved in this browser only. Extraction sends the picture to the provider and needs internet; filing the text afterwards is fully local.</small>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -407,6 +429,26 @@ export class SuperAdminView {
       }
       notify(key ? 'success' : 'info', key ? 'Transcription Settings Saved ✓' : 'Provider Saved — Groq Key Cleared',
         key ? 'Transcription provider and Groq key stored in this browser.' : 'No Groq key is saved. Groq transcription will ask for a key before it can start.');
+    });
+
+    // ---- OCR.Space fallback key (photo-to-text in the Intake) ----
+    const ocrSpaceInput = container.querySelector('#sa-ocrspace-api-key');
+    const ocrSpaceVis = container.querySelector('#sa-btn-toggle-ocrspace-vis');
+    const ocrSpacePill = container.querySelector('#sa-ocrspace-pill');
+    ocrSpaceVis?.addEventListener('click', () => {
+      ocrSpaceInput.type = ocrSpaceInput.type === 'password' ? 'text' : 'password';
+      ocrSpaceVis.textContent = ocrSpaceInput.type === 'password' ? 'Show' : 'Hide';
+    });
+    container.querySelector('#sa-btn-save-ocrspace')?.addEventListener('click', () => {
+      const key = ocrSpaceInput?.value?.trim() || '';
+      OcrSettings.setOcrSpaceKey(key);
+      if (ocrSpacePill) {
+        const saved = OcrSettings.hasOcrSpaceKey();
+        ocrSpacePill.className = `status-pill ${saved ? 'online' : 'standby'}`;
+        ocrSpacePill.textContent = saved ? '● OCR.Space Key Saved' : '○ No OCR.Space Key';
+      }
+      notify(key ? 'success' : 'info', key ? 'OCR.Space Key Saved ✓' : 'OCR.Space Key Cleared',
+        key ? 'The Intake will use OCR.Space for photo-to-text when no Groq key is set.' : 'No OCR.Space key is saved. Photo-to-text will use the Groq key if one is set.');
     });
 
     // ---- Meeting network ----

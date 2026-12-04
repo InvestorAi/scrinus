@@ -174,9 +174,11 @@ function apiOpenStream(req, res, registry, helloEvent) {
 // SCRINUS has no cloud accounts, so there is nothing to "register" with a
 // central service; the pairing code + token ARE the credential, valid on
 // this local network only. The phone can then send photos and videos
-// (saved under phone-media/ and offered to the console's media library)
-// and stream its camera as a live feed the operator can preview and put
-// on the live output.
+// (saved under phone-media/ and offered to the console's media library),
+// send ANY file from its file picker into the console's Intake inbox
+// (the console can also add files from the desktop into the same
+// intake), and stream its camera as a live feed the operator can
+// preview and put on the live output.
 const pairingSessions = new Map(); // code -> { token, createdAt, phoneName, claimedAt }
 const phoneMediaIndex = [];        // { id, code, kind, fileName, url, at, phoneName }
 const latestPhoneFrames = new Map(); // code -> { buffer, at }
@@ -458,19 +460,41 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const body = await apiReadBodyLarge(req, 40 * 1024 * 1024).catch(() => ({}));
       const match = typeof body.data_url === 'string' && body.data_url.match(/^data:([\w/+.-]+);base64,(.+)$/);
       if (!match) return apiJson(res, 400, { error: 'bad_media', message: 'Expected { kind, data_url } with a base64 data URL.' });
-      const kind = body.kind === 'video' ? 'video' : 'photo';
-      const ext = match[1].includes('mp4') ? 'mp4' : match[1].includes('webm') ? 'webm' : match[1].includes('png') ? 'png' : 'jpg';
+      const mime = match[1];
+      // kind: 'photo' | 'video' | 'file'. Photos/videos keep their original
+      // behaviour; 'file' is the general Phone Companion transfer channel
+      // (documents, audio, anything the phone's file picker offers), which
+      // lands in the same console Intake as camera media.
+      const kind = body.kind === 'video' ? 'video' : body.kind === 'file' ? 'file' : 'photo';
+      const rawName = typeof body.name === 'string' ? body.name.split(/[\\/]/).pop().slice(0, 120) : '';
+      const nameExt = rawName && rawName.includes('.') ? rawName.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) : '';
+      const ext = nameExt || (mime.includes('mp4') ? 'mp4' : mime.includes('webm') ? 'webm' : mime.includes('png') ? 'png' : mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('pdf') ? 'pdf' : mime.includes('plain') ? 'txt' : mime.includes('audio') ? 'mp3' : 'bin');
       const id = `ph_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
       const fileName = `${session.code}-${id}.${ext}`;
+      const buffer = Buffer.from(match[2], 'base64');
       try {
-        fs.writeFileSync(path.join(phoneMediaDir, fileName), Buffer.from(match[2], 'base64'));
+        fs.writeFileSync(path.join(phoneMediaDir, fileName), buffer);
       } catch {
         return apiJson(res, 500, { error: 'save_failed', message: 'The computer could not save this file (disk unavailable).' });
       }
-      const item = { id, code: session.code, kind, fileName, url: `/phone-media/${fileName}`, at: new Date().toISOString(), phoneName: session.phoneName };
+      const item = {
+        id,
+        code: session.code,
+        kind,
+        fileName,
+        url: `/phone-media/${fileName}`,
+        at: new Date().toISOString(),
+        // Desktop uploads ride the same pipeline under the console's own
+        // pairing session; the source label keeps them distinguishable
+        // from a real phone in the Intake.
+        phoneName: body.from_console === true ? 'This computer' : session.phoneName,
+        name: rawName || '',
+        size: buffer.length,
+        mime
+      };
       phoneMediaIndex.push(item);
       notifyPhoneEvent('phone.media', item);
-      return apiJson(res, 201, { ok: true, id, url: item.url });
+      return apiJson(res, 201, { ok: true, id, url: item.url, media: item });
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/frame') {
       const session = pairingByToken(req.headers['x-phone-token']);

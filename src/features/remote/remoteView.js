@@ -12,7 +12,11 @@ import { qrSvg } from '../../core/qrcode.js';
 import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { esc } from '../../core/html.js';
+import { Modal } from '../../components/modal.js';
 import { MeetingSettings } from './meetingSettings.js';
+import { OcrEngine } from '../ai/ocrEngine.js';
+import { IntakeFiler, suggestIntakeTitle } from './intakeFiler.js';
+import { IntakeStore } from './intakeStore.js';
 
 export class RemoteView {
   static render() {
@@ -123,7 +127,7 @@ export class RemoteView {
               </div>
               <div class="qr-instructions">
                 <strong>Phone Companion — your phone becomes a camera</strong>
-                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video and stream its camera — everything saves into SCRINUS on this computer, ready to preview and send live.</p>
+                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video, send any file and stream its camera — everything saves into SCRINUS on this computer, into the Intake below, ready to preview and send live.</p>
                 <button class="remote-btn primary-next" id="pc-generate" type="button">Generate Pairing QR</button>
                 <p id="pc-code-line" style="display:none;margin-top:10px">Pairing code: <code id="pc-code"></code><br /><small id="pc-pair-url"></small></p>
                 <div id="pc-feed-wrap" style="display:none;margin-top:12px">
@@ -133,7 +137,18 @@ export class RemoteView {
                     <button class="remote-btn nav-btn" id="pc-frame-live" type="button">Save Current Frame</button>
                   </div>
                 </div>
-                <div id="pc-media-list" style="margin-top:12px"></div>
+                <div class="pc-intake" style="margin-top:16px;border-top:1px solid var(--border-color,#2a2440);padding-top:12px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <strong>📥 Intake Inbox</strong>
+                    <span style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button class="remote-btn nav-btn" id="pc-add-file" type="button">Add a photo or file from this computer</button>
+                      <input type="file" id="pc-file-input" multiple style="display:none" />
+                    </span>
+                  </div>
+                  <p style="margin-top:6px"><small>Everything a paired phone sends — photos, videos and any other file — lands here, and so do files added from this computer. For a photo of something written (an announcement, a song, lyrics), use <strong>Extract Text</strong>: SCRINUS reads the writing, you check and edit it, then file it to Announcements, Lyrics or Songs.</small></p>
+                  <p id="pc-intake-empty" style="margin-top:8px"><small>Nothing received yet. Pair a phone above and send a photo or file — or add one from this computer.</small></p>
+                  <div id="pc-media-list" style="margin-top:4px"></div>
+                </div>
               </div>
             </div>
 
@@ -267,22 +282,159 @@ export class RemoteView {
     const shownPhoneMedia = new Set();
     let pcSession = null;
 
+    // --- Intake Inbox (2026-12-04) ---
+    // Everything the pairing channel receives — phone photos/videos,
+    // any file from the phone's file picker, and desktop uploads riding
+    // the same session — is listed here. Filing state (which item went
+    // to which collection) is remembered per workspace by IntakeStore.
+    const intakeEmptyEl = container.querySelector('#pc-intake-empty');
+    const intakeWorkspaceId = () => appStore.getState().church?.id || 'default';
+    const formatIntakeSize = (bytes) => {
+      if (!bytes && bytes !== 0) return '—';
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    };
+    const isIntakeImage = (item) => item.kind === 'photo'
+      || (item.kind === 'file' && ((item.mime || '').startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(item.fileName || '')));
+
+    const refreshFiledBadge = (card, itemId) => {
+      const badge = card.querySelector('[data-filed-badge]');
+      if (!badge) return;
+      const filed = IntakeStore.getFiled(intakeWorkspaceId(), itemId);
+      if (filed) {
+        const label = { songs: 'Songs', lyrics: 'Lyrics', announcements: 'Announcements' }[filed.destination] || filed.destination;
+        badge.textContent = `✓ Filed → ${label}`;
+        badge.style.display = '';
+      } else {
+        badge.textContent = '';
+        badge.style.display = 'none';
+      }
+    };
+
+    const closeIntakeModal = () => {
+      const backdrop = document.querySelector('.scrinus-modal-backdrop');
+      if (backdrop) {
+        backdrop.classList.add('closing');
+        setTimeout(() => backdrop.remove(), 150);
+      }
+    };
+
+    // Photo -> text: fetch the stored image, run the OCR engine (Groq
+    // vision, else OCR.Space, else an honest no-key notice), then open
+    // the editor with the picture, the extracted text and the filing
+    // destinations. Manual typing always remains available.
+    const openIntakeEditor = async (item, btn) => {
+      const originalLabel = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Reading the writing…'; }
+      let result = null;
+      try {
+        const res = await fetch(item.url);
+        if (!res.ok) throw new Error('fetch_failed');
+        const blob = await res.blob();
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        result = await OcrEngine.extractText({ dataUrl });
+      } catch (err) {
+        result = { ok: false, code: 'PROVIDER_ERROR', message: 'The picture could not be loaded from the SCRINUS server, so its text could not be read. You can still type the text below.' };
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = originalLabel; }
+      }
+
+      const extractedText = result && result.ok ? result.text : '';
+      let notice = '';
+      if (result && !result.ok && result.code === 'NO_KEY') {
+        notice = `<p style="background:rgba(223,101,78,0.1);border:1px solid rgba(223,101,78,0.4);border-radius:8px;padding:10px 12px;line-height:1.5">${esc(result.message)}</p>`;
+      } else if (result && !result.ok) {
+        notice = `<p style="background:rgba(223,101,78,0.1);border:1px solid rgba(223,101,78,0.4);border-radius:8px;padding:10px 12px;line-height:1.5">${esc(result.message || 'Text extraction failed.')} You can still type or paste the text below.</p>`;
+      } else if (result && result.empty) {
+        notice = `<p style="background:rgba(255,196,0,0.08);border:1px solid rgba(255,196,0,0.35);border-radius:8px;padding:10px 12px;line-height:1.5">No readable text was found in this picture — nothing has been invented for you. If the writing is there, type it below.</p>`;
+      } else if (result && result.ok) {
+        notice = `<p style="line-height:1.5"><small>Text read by ${result.provider === 'groq' ? 'Groq vision' : 'OCR.Space'} — check it against the picture and edit anything it got wrong before filing.</small></p>`;
+      }
+
+      Modal.open({
+        title: 'Text from Photo — Check, Edit, File',
+        width: '720px',
+        confirmText: null,
+        cancelText: 'Close',
+        content: `
+          <div class="intake-editor">
+            <img src="${esc(item.url)}" alt="The uploaded picture" style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;background:#000" />
+            <div style="margin-top:10px">${notice}</div>
+            <label style="display:block;margin-top:12px">Title
+              <input id="intake-title" type="text" maxlength="120" value="${esc(suggestIntakeTitle(extractedText, item.name || 'Untitled'))}" style="width:100%;margin-top:6px" />
+            </label>
+            <label style="display:block;margin-top:12px">The text
+              <textarea id="intake-text" rows="10" placeholder="The words from the picture appear here — or type them yourself." style="width:100%;margin-top:6px;font-family:inherit">${esc(extractedText)}</textarea>
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+              <button class="primary-button" type="button" data-intake-dest="announcements">Add to Announcements</button>
+              <button class="primary-button" type="button" data-intake-dest="lyrics">Add to Lyrics</button>
+              <button class="primary-button" type="button" data-intake-dest="songs">Add to Songs</button>
+            </div>
+            <p style="margin-top:10px"><small>Announcements are filed to the service timeline (Order of Service). Lyrics and Songs are filed to the Songs &amp; Lyrics library — Songs splits the text into verses for presenting; Lyrics keeps it as one block.</small></p>
+          </div>`
+      });
+
+      document.querySelectorAll('[data-intake-dest]').forEach((destBtn) => {
+        destBtn.addEventListener('click', async () => {
+          const destination = destBtn.dataset.intakeDest;
+          const title = document.getElementById('intake-title')?.value?.trim() || '';
+          const text = document.getElementById('intake-text')?.value?.trim() || '';
+          if (!text) {
+            eventBus.emit('toast:notify', { type: 'warning', title: 'Nothing to File', message: 'The text box is empty — type or paste the words first.' });
+            return;
+          }
+          try {
+            let record = null;
+            if (destination === 'songs') record = await IntakeFiler.fileAsSong({ title, text });
+            else if (destination === 'lyrics') record = await IntakeFiler.fileAsLyrics({ title, text });
+            else record = await IntakeFiler.fileAsAnnouncement({ title, text });
+            IntakeStore.markFiled(intakeWorkspaceId(), item.id, { destination, title: record.title });
+            const card = pcMediaList?.querySelector(`[data-intake-id="${item.id}"]`);
+            if (card) refreshFiledBadge(card, item.id);
+            closeIntakeModal();
+            const where = destination === 'announcements'
+              ? 'Find it in Service → Order of Service.'
+              : 'Find it in the Songs library.';
+            eventBus.emit('toast:notify', { type: 'success', title: `Filed to ${destination === 'songs' ? 'Songs' : destination === 'lyrics' ? 'Lyrics' : 'Announcements'}`, message: `“${record.title}” was saved. ${where}` });
+          } catch (err) {
+            eventBus.emit('toast:notify', { type: 'danger', title: 'Filing Failed', message: `The text could not be saved: ${err.message}` });
+          }
+        });
+      });
+    };
+
     const addPhoneMediaCard = (item) => {
       if (!pcMediaList || shownPhoneMedia.has(item.id)) return;
       shownPhoneMedia.add(item.id);
+      if (intakeEmptyEl) intakeEmptyEl.style.display = 'none';
       const card = document.createElement('div');
       card.className = 'pc-media-card';
+      card.dataset.intakeId = item.id;
       card.style.cssText = 'border:1px solid var(--border-color,#2a2440);border-radius:12px;padding:10px;margin-top:8px';
-      const thumb = item.kind === 'photo'
+      const kindLabel = item.kind === 'video' ? '🎬 Video' : item.kind === 'file' ? '📎 File' : '📸 Photo';
+      const displayName = item.name || (item.kind === 'video' ? 'Phone video' : item.kind === 'file' ? 'File' : 'Phone photo');
+      const preview = item.kind === 'photo'
         ? `<img src="${esc(item.url)}" alt="" style="width:100%;border-radius:8px;background:#000" />`
-        : `<video src="${esc(item.url)}" controls style="width:100%;border-radius:8px;background:#000"></video>`;
+        : item.kind === 'video'
+          ? `<video src="${esc(item.url)}" controls style="width:100%;border-radius:8px;background:#000"></video>`
+          : isIntakeImage(item)
+            ? `<img src="${esc(item.url)}" alt="" style="width:100%;border-radius:8px;background:#000" />`
+            : `<div style="border:1px dashed var(--border-color,#453a75);border-radius:8px;padding:18px;text-align:center">📎 ${esc(displayName)}</div>`;
       card.innerHTML = `
-        ${thumb}
+        ${preview}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap">
-          <small>${item.kind === 'video' ? '🎬 Video' : '📸 Photo'} · ${esc(item.phoneName || 'Phone')} · ${esc(new Date(item.at).toLocaleTimeString())}</small>
-          <span style="display:flex;gap:6px">
-            <button class="remote-btn nav-btn" type="button" data-pc-live>Send Live</button>
-            <button class="remote-btn nav-btn" type="button" data-pc-save>Save to Library</button>
+          <small>${kindLabel} · ${esc(displayName)} · ${esc(formatIntakeSize(item.size))} · ${esc(item.phoneName || 'Phone')} · ${esc(new Date(item.at).toLocaleTimeString())}</small>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span data-filed-badge style="display:none;color:#34d399;font-size:12.5px"></span>
+            ${isIntakeImage(item) ? '<button class="remote-btn primary-next" type="button" data-pc-extract>Extract Text</button>' : ''}
+            ${item.kind !== 'file' ? '<button class="remote-btn nav-btn" type="button" data-pc-live>Send Live</button><button class="remote-btn nav-btn" type="button" data-pc-save>Save to Library</button>' : ''}
           </span>
         </div>`;
       card.querySelector('[data-pc-live]')?.addEventListener('click', () => {
@@ -301,7 +453,7 @@ export class RemoteView {
           name: `Phone ${item.kind === 'video' ? 'Video' : 'Photo'} — ${item.phoneName || 'Phone'}`,
           type: item.kind === 'video' ? 'video' : 'image',
           category: 'Phone Companion',
-          size: '—',
+          size: formatIntakeSize(item.size),
           resolution: 'Phone camera',
           color: '#8b5cf6',
           url: item.url
@@ -310,10 +462,14 @@ export class RemoteView {
         e.target.disabled = true;
         eventBus.emit('toast:notify', { type: 'success', title: 'Saved to Library', message: 'The phone capture is now in the Media Library.' });
       });
+      card.querySelector('[data-pc-extract]')?.addEventListener('click', (e) => {
+        openIntakeEditor(item, e.target);
+      });
+      refreshFiledBadge(card, item.id);
       pcMediaList.prepend(card);
     };
 
-    container.querySelector('#pc-generate')?.addEventListener('click', async () => {
+    const startPcSession = async () => {
       if (pcStatus) pcStatus.textContent = 'Generating a fresh pairing code…';
       try {
         const res = await fetch('/api/v1/pairing/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
@@ -336,8 +492,57 @@ export class RemoteView {
         // Restore anything this pairing already received (e.g. after a view switch).
         const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
         if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
+        return pcSession;
       } catch (err) {
+        pcSession = null;
         if (pcStatus) pcStatus.textContent = 'Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website.';
+        return null;
+      }
+    };
+
+    container.querySelector('#pc-generate')?.addEventListener('click', () => { startPcSession(); });
+
+    // Desktop upload into the same Intake: files chosen on this computer
+    // ride the console's own pairing session through the very same
+    // server endpoint the phone uses (marked from_console, so the
+    // Intake labels them "This computer"). If no pairing session exists
+    // yet, one is started first — the same action as Generate Pairing QR.
+    const pcFileInput = container.querySelector('#pc-file-input');
+    container.querySelector('#pc-add-file')?.addEventListener('click', () => pcFileInput?.click());
+    pcFileInput?.addEventListener('change', async () => {
+      const files = Array.from(pcFileInput.files || []);
+      pcFileInput.value = '';
+      if (!files.length) return;
+      if (!pcSession) await startPcSession();
+      if (!pcSession) {
+        eventBus.emit('toast:notify', { type: 'danger', title: 'Upload Unavailable', message: 'Adding files needs the SCRINUS local server running on this computer.' });
+        return;
+      }
+      let added = 0;
+      for (const file of files) {
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const kind = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : 'file';
+          const res = await fetch('/api/v1/phone/media', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Phone-Token': pcSession.token },
+            body: JSON.stringify({ kind, data_url: dataUrl, name: file.name, from_console: true })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.message || 'upload_failed');
+          if (data.media) addPhoneMediaCard(data.media);
+          added += 1;
+        } catch (err) {
+          eventBus.emit('toast:notify', { type: 'danger', title: 'Upload Failed', message: `${file.name}: ${err.message}` });
+        }
+      }
+      if (added > 0) {
+        eventBus.emit('toast:notify', { type: 'success', title: 'Added to Intake', message: `${added} file${added === 1 ? '' : 's'} added to the Intake Inbox.` });
       }
     });
 

@@ -199,6 +199,8 @@ try {
   check('app bundle ships the new logo (no Scroll S remnants)', appPage.body.includes('/assets/scrinus-mark-transparent.png') && !appPage.body.includes('F5C451'));
   check('app ships the Groq transcription provider', appPage.body.includes('api.groq.com') && appPage.body.includes('whisper-large-v3-turbo'));
   check('app ships the transcription provider settings', appPage.body.includes('scrinus.groq.apiKey') && appPage.body.includes('scrinus.transcription.provider'));
+  check('app ships the Intake inbox with photo-to-text + filing destinations', appPage.body.includes('Intake Inbox') && appPage.body.includes('Extract Text') && appPage.body.includes('Add to Announcements') && appPage.body.includes('Add to Lyrics') && appPage.body.includes('Add to Songs'));
+  check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', appPage.body.includes('api.ocr.space') && appPage.body.includes('llama-4-scout') && appPage.body.includes('scrinus.ocrspace.apiKey'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/README.md', '/scripts/build_standalone.js']) {
@@ -244,6 +246,7 @@ try {
 
   const pairPage = await get(`/pair/${pairJson.code}`);
   check('pairing page serves with the code baked in', pairPage.status === 200 && pairPage.body.includes(pairJson.code) && pairPage.body.includes('Phone Companion') && pairPage.body.includes('/assets/scrinus-app-icon.png') && !pairPage.body.includes('F5C451'), `got ${pairPage.status}`);
+  check('pairing page offers sending any file (not just camera media)', pairPage.body.includes('filesInput') && pairPage.body.includes('Choose Files to Send') && pairPage.body.includes('Send files to SCRINUS'), `got ${pairPage.status}`);
 
   const claim = await post('/api/v1/pairing/claim', JSON.stringify({ code: pairJson.code, phone_name: 'Smoke Phone' }));
   let claimJson = {};
@@ -272,6 +275,24 @@ try {
 
   const frameLive = await post('/api/v1/phone/frame-live', JSON.stringify({ code: pairJson.code, token: pairJson.token }));
   check('current frame can be saved as media', frameLive.status === 201, `got ${frameLive.status}`);
+
+  // --- Phone Intake: general file transfer (2026-12-04) ---
+  const intakeText = 'ANNOUNCEMENT\nChurch picnic on Saturday';
+  const intakeFile = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'file', name: 'announcement.txt', data_url: `data:text/plain;base64,${Buffer.from(intakeText).toString('base64')}` }), { 'x-phone-token': pairJson.token });
+  let intakeFileJson = {};
+  try { intakeFileJson = JSON.parse(intakeFile.body); } catch (e) { /* handled below */ }
+  check('phone can send any file into the intake', intakeFile.status === 201 && intakeFileJson.media?.kind === 'file' && intakeFileJson.media?.name === 'announcement.txt' && intakeFileJson.media?.size === intakeText.length, `got ${intakeFile.status}`);
+  const intakeList = await get(`/api/v1/phone/media-list?code=${pairJson.code}&token=${pairJson.token}`);
+  let intakeListJson = {};
+  try { intakeListJson = JSON.parse(intakeList.body); } catch (e) { /* handled below */ }
+  check('the intake list carries the file with its name + size + source phone', intakeList.status === 200 && (intakeListJson.media || []).some((m) => m.kind === 'file' && m.name === 'announcement.txt' && m.size === intakeText.length && m.phoneName === 'Smoke Phone'), `got ${intakeList.status}`);
+  const intakeGet = intakeFileJson.url ? await get(intakeFileJson.url) : { status: 0, body: '' };
+  check('the transferred file is served back intact', intakeGet.status === 200 && intakeGet.body === intakeText, `got ${intakeGet.status}`);
+
+  const consoleUpload = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'photo', name: 'notice.jpg', data_url: TINY_JPEG, from_console: true }), { 'x-phone-token': pairJson.token });
+  let consoleUploadJson = {};
+  try { consoleUploadJson = JSON.parse(consoleUpload.body); } catch (e) { /* handled below */ }
+  check('a desktop upload joins the same intake, labelled as this computer', consoleUpload.status === 201 && consoleUploadJson.media?.phoneName === 'This computer' && consoleUploadJson.media?.name === 'notice.jpg', `got ${consoleUpload.status}`);
 
   // --- Meetings (two fake peers over HTTP/SSE) ---
   const mtCreate = await post('/api/v1/meetings/create', JSON.stringify({ name: 'Smoke Meeting' }));
@@ -735,6 +756,56 @@ try {
     ScriptureEngine.getVerseText('Mark', 16, 1, 'NIV') === null &&
     ScriptureEngine.getChapterVerses('Mark', 16, 'NIV').every((v) => !v.text.includes('came to pass')) &&
     (ScriptureEngine.getVerseText('John', 3, 16, 'WEB') || '').includes('loved the world'));
+
+  // --- Intake photo-to-text (OCR) + filing into the real stores ---
+  const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));
+  let ocrFetchCalled = false;
+  const ocrNoKey = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: '', ocrSpaceKey: '',
+    fetchImpl: async () => { ocrFetchCalled = true; throw new Error('must not be called'); }
+  });
+  check('OCR refuses honestly with no provider key (NO_KEY, no network call)',
+    ocrNoKey.ok === false && ocrNoKey.code === 'NO_KEY' && ocrFetchCalled === false);
+  let groqRequest = null;
+  const ocrGroq = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: 'gsk_smoke_test_key', ocrSpaceKey: '',
+    fetchImpl: async (url, options) => {
+      groqRequest = { url, options };
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Amazing grace\nhow sweet the sound' } }] }) };
+    }
+  });
+  check('OCR reads text through Groq vision with the operator key',
+    ocrGroq.ok === true && ocrGroq.provider === 'groq' && ocrGroq.text.includes('Amazing grace') &&
+    !!groqRequest && groqRequest.url.includes('api.groq.com') && groqRequest.options.headers.Authorization === 'Bearer gsk_smoke_test_key');
+  const ocrEmpty = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: 'gsk_smoke_test_key', ocrSpaceKey: '',
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '   ' } }] }) })
+  });
+  check('OCR never invents text: a blank read is reported empty, not filled in',
+    ocrEmpty.ok === true && ocrEmpty.empty === true && ocrEmpty.text === '');
+  const ocrSpace = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: '', ocrSpaceKey: 'ocrspace-smoke-key',
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: 'Church picnic\r\nSaturday 10am' }] }) })
+  });
+  check('OCR falls back to OCR.Space and parses its text',
+    ocrSpace.ok === true && ocrSpace.provider === 'ocrspace' && ocrSpace.text === 'Church picnic\nSaturday 10am');
+
+  const { IntakeFiler } = await import(new URL('features/remote/intakeFiler.js', srcRoot));
+  const filedSong = await IntakeFiler.fileAsSong({ title: '', text: 'Amazing grace\nhow sweet the sound\n\nThat saved a wretch\nlike me' });
+  check('intake filing: text becomes a real song with sectioned lyrics',
+    (await db.getAll(TABLE_NAMES.SONGS)).some((s) => s.id === filedSong.id && s.title === 'Amazing grace' && s.sections.length === 2 && s.sections[0].lyrics.includes('how sweet the sound')));
+  const filedLyrics = await IntakeFiler.fileAsLyrics({ title: 'Picnic Song', text: 'Line one\nLine two' });
+  check('intake filing: lyrics land as one Lyrics block in the library',
+    (await db.getAll(TABLE_NAMES.SONGS)).some((s) => s.id === filedLyrics.id && s.sections.length === 1 && s.sections[0].name === 'Lyrics' && s.sections[0].lyrics.includes('Line two')));
+  const filedAnnouncement = await IntakeFiler.fileAsAnnouncement({ title: '', text: 'Church picnic on Saturday\nBring a dish to share' });
+  check('intake filing: announcements land on the service timeline with the full text',
+    (await db.getAll(TABLE_NAMES.SERVICE_ITEMS)).some((i) => i.id === filedAnnouncement.id && i.title === 'Church picnic on Saturday' && i.notes.includes('Bring a dish to share')));
+
+  const { IntakeStore } = await import(new URL('features/remote/intakeStore.js', srcRoot));
+  IntakeStore.markFiled('church_default', 'item_abc', { destination: 'songs', title: 'Amazing grace' });
+  check('intake filing state persists per workspace (and only that workspace)',
+    IntakeStore.getFiled('church_default', 'item_abc')?.destination === 'songs' &&
+    IntakeStore.getFiled('some_other_church', 'item_abc') === null);
 }
 
 const failed = checks.filter((c) => !c.ok);

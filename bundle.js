@@ -11480,6 +11480,163 @@ init_db();
 init_schema();
 init_eventBus();
 
+// src/features/ai/ocrEngine.js
+var GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
+var GROQ_VISION_MODEL = "meta-llama/llama-4-scout-17b-16e-instruct";
+var OCRSPACE_URL = "https://api.ocr.space/parse/image";
+var OCRSPACE_KEY_KEY = "scrinus.ocrspace.apiKey";
+var LEGACY_OCRSPACE_KEY_KEY = "keryx.ocrspace.apiKey";
+var TRANSCRIBE_PROMPT = [
+  "Transcribe exactly the text written in this image \u2014 printed or handwritten.",
+  "Return ONLY the transcribed text, preserving line breaks and paragraph breaks.",
+  "Do not add commentary, headings, corrections or explanations.",
+  "If the image contains no readable text at all, return an empty response."
+].join(" ");
+var OcrSettings = class {
+  static getOcrSpaceKey() {
+    try {
+      return (localStorage.getItem(OCRSPACE_KEY_KEY) || localStorage.getItem(LEGACY_OCRSPACE_KEY_KEY) || "").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+  static setOcrSpaceKey(key) {
+    try {
+      localStorage.setItem(OCRSPACE_KEY_KEY, (key || "").trim());
+    } catch (e) {
+    }
+  }
+  static hasOcrSpaceKey() {
+    return this.getOcrSpaceKey().length > 5;
+  }
+  static getGroqKey() {
+    try {
+      return TranscriptionSettings.getApiKey();
+    } catch (e) {
+      return "";
+    }
+  }
+  /** Which provider an extraction would use right now: 'groq' | 'ocrspace' | null */
+  static activeProvider() {
+    if (this.getGroqKey().length > 10) return "groq";
+    if (this.hasOcrSpaceKey()) return "ocrspace";
+    return null;
+  }
+};
+var OcrEngine = class {
+  /** Build the exact fetch arguments for one Groq vision request. */
+  static buildGroqRequest(dataUrl, apiKey) {
+    return {
+      url: GROQ_CHAT_URL,
+      options: {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${(apiKey || "").trim()}`,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          model: GROQ_VISION_MODEL,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: TRANSCRIBE_PROMPT },
+                { type: "image_url", image_url: { url: dataUrl } }
+              ]
+            }
+          ],
+          temperature: 0,
+          max_tokens: 2048
+        })
+      }
+    };
+  }
+  /** Parse a Groq chat-completions response into plain text. */
+  static parseGroqResponse(json) {
+    const content = json?.choices?.[0]?.message?.content;
+    return typeof content === "string" ? content.trim() : "";
+  }
+  /** Build the exact fetch arguments for one OCR.Space request. */
+  static buildOcrSpaceRequest(dataUrl, apiKey) {
+    const form = new URLSearchParams();
+    form.set("base64Image", dataUrl);
+    form.set("OCREngine", "2");
+    form.set("scale", "true");
+    form.set("detectOrientation", "true");
+    return {
+      url: OCRSPACE_URL,
+      options: {
+        method: "POST",
+        headers: { apikey: (apiKey || "").trim() },
+        body: form
+      }
+    };
+  }
+  /** Parse an OCR.Space response into { text } or { error }. */
+  static parseOcrSpaceResponse(json) {
+    if (!json || typeof json !== "object") return { text: "", error: "OCR.Space returned an unreadable response." };
+    if (json.IsErroredOnProcessing) {
+      const msg = Array.isArray(json.ErrorMessage) ? json.ErrorMessage.join(" ") : json.ErrorMessage;
+      return { text: "", error: `OCR.Space could not read this image: ${msg || "unknown error"}` };
+    }
+    const text = json.ParsedResults?.[0]?.ParsedText;
+    return { text: typeof text === "string" ? text.replace(/\r\n/g, "\n").trim() : "", error: "" };
+  }
+  /**
+   * Extract the text from an image data URL.
+   *
+   * @param {object} options
+   * @param {string} options.dataUrl the image as a data URL
+   * @param {Function} [options.fetchImpl] fetch implementation (injectable for tests)
+   * @param {string} [options.groqKey] override the saved Groq key
+   * @param {string} [options.ocrSpaceKey] override the saved OCR.Space key
+   * @returns {Promise<{ok:boolean, code?:string, provider?:string, text?:string, empty?:boolean, message?:string}>}
+   */
+  static async extractText(options = {}) {
+    const { dataUrl } = options;
+    if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+      return { ok: false, code: "BAD_IMAGE", message: "Text extraction needs an image." };
+    }
+    const fetchImpl = options.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+    if (!fetchImpl) return { ok: false, code: "NO_FETCH", message: "This browser cannot reach the text-extraction service." };
+    const groqKey = (options.groqKey !== void 0 ? options.groqKey : OcrSettings.getGroqKey()).trim();
+    const ocrSpaceKey = (options.ocrSpaceKey !== void 0 ? options.ocrSpaceKey : OcrSettings.getOcrSpaceKey()).trim();
+    if (groqKey.length > 10) {
+      const req = this.buildGroqRequest(dataUrl, groqKey);
+      try {
+        const res = await fetchImpl(req.url, req.options);
+        const json = await res.json().catch(() => null);
+        if (!res.ok) {
+          const detail = json?.error?.message || `Groq answered with HTTP ${res.status}`;
+          return { ok: false, code: "PROVIDER_ERROR", provider: "groq", message: `Groq could not read this image: ${detail}` };
+        }
+        const text = this.parseGroqResponse(json);
+        return { ok: true, provider: "groq", text, empty: text.length === 0 };
+      } catch (err) {
+        return { ok: false, code: "PROVIDER_ERROR", provider: "groq", message: `Groq could not be reached (${err.message}). Text extraction needs internet.` };
+      }
+    }
+    if (ocrSpaceKey.length > 5) {
+      const req = this.buildOcrSpaceRequest(dataUrl, ocrSpaceKey);
+      try {
+        const res = await fetchImpl(req.url, req.options);
+        const json = await res.json().catch(() => null);
+        if (!res.ok) return { ok: false, code: "PROVIDER_ERROR", provider: "ocrspace", message: `OCR.Space answered with HTTP ${res.status}.` };
+        const parsed = this.parseOcrSpaceResponse(json);
+        if (parsed.error) return { ok: false, code: "PROVIDER_ERROR", provider: "ocrspace", message: parsed.error };
+        return { ok: true, provider: "ocrspace", text: parsed.text, empty: parsed.text.length === 0 };
+      } catch (err) {
+        return { ok: false, code: "PROVIDER_ERROR", provider: "ocrspace", message: `OCR.Space could not be reached (${err.message}). Text extraction needs internet.` };
+      }
+    }
+    return {
+      ok: false,
+      code: "NO_KEY",
+      message: "Text extraction needs a provider key. Add a Groq key or an OCR.Space key in Super Admin \u2192 AI Provider Keys \u2014 or type the text in by hand."
+    };
+  }
+};
+
 // src/features/remote/meetingSettings.js
 var PUBLIC_URL_KEY = "scrinus.meetings.publicUrl";
 var TURN_URL_KEY = "scrinus.turn.url";
@@ -11894,6 +12051,26 @@ var SuperAdminView = class {
                 </div>
                 <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.</p>
               </div>
+
+              <div class="settings-ocr-card" style="background:rgba(139,92,246,0.07); border:1px solid rgba(139,92,246,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>\u{1F524}</span> Photo-to-Text (OCR) \u2014 OCR.Space Fallback</strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">The Intake's "Extract Text" reads the writing in a photographed announcement, song or lyric sheet. It uses your Groq key first (Groq vision). Save an OCR.Space key here only if you want OCR.Space as the fallback when no Groq key is set.</small>
+                  </div>
+                  <span id="sa-ocrspace-pill" class="status-pill ${OcrSettings.hasOcrSpaceKey() ? "online" : "standby"}">${OcrSettings.hasOcrSpaceKey() ? "\u25CF OCR.Space Key Saved" : "\u25CB No OCR.Space Key"}</span>
+                </div>
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">OCR.Space API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="sa-ocrspace-api-key" value="${esc(OcrSettings.getOcrSpaceKey())}" placeholder="Enter OCR.Space API key" style="flex:1;" />
+                      <button class="secondary-button" id="sa-btn-toggle-ocrspace-vis" type="button">Show</button>
+                      <button class="primary-button" id="sa-btn-save-ocrspace" type="button">Save OCR.Space Key</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://ocr.space/ocrapi" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">OCR.Space</a>. Saved in this browser only. Extraction sends the picture to the provider and needs internet; filing the text afterwards is fully local.</small>
+                  </label>
+                </div>
+              </div>
             </div>
 
             <!-- MEETING NETWORK -->
@@ -12160,6 +12337,27 @@ var SuperAdminView = class {
         key ? "success" : "info",
         key ? "Transcription Settings Saved \u2713" : "Provider Saved \u2014 Groq Key Cleared",
         key ? "Transcription provider and Groq key stored in this browser." : "No Groq key is saved. Groq transcription will ask for a key before it can start."
+      );
+    });
+    const ocrSpaceInput = container.querySelector("#sa-ocrspace-api-key");
+    const ocrSpaceVis = container.querySelector("#sa-btn-toggle-ocrspace-vis");
+    const ocrSpacePill = container.querySelector("#sa-ocrspace-pill");
+    ocrSpaceVis?.addEventListener("click", () => {
+      ocrSpaceInput.type = ocrSpaceInput.type === "password" ? "text" : "password";
+      ocrSpaceVis.textContent = ocrSpaceInput.type === "password" ? "Show" : "Hide";
+    });
+    container.querySelector("#sa-btn-save-ocrspace")?.addEventListener("click", () => {
+      const key = ocrSpaceInput?.value?.trim() || "";
+      OcrSettings.setOcrSpaceKey(key);
+      if (ocrSpacePill) {
+        const saved = OcrSettings.hasOcrSpaceKey();
+        ocrSpacePill.className = `status-pill ${saved ? "online" : "standby"}`;
+        ocrSpacePill.textContent = saved ? "\u25CF OCR.Space Key Saved" : "\u25CB No OCR.Space Key";
+      }
+      notify(
+        key ? "success" : "info",
+        key ? "OCR.Space Key Saved \u2713" : "OCR.Space Key Cleared",
+        key ? "The Intake will use OCR.Space for photo-to-text when no Groq key is set." : "No OCR.Space key is saved. Photo-to-text will use the Groq key if one is set."
       );
     });
     const turnCredInput = container.querySelector("#sa-turn-credential");
@@ -13369,6 +13567,119 @@ function qrSvg(text, { moduleSize = 6, dark = "#111827", light = "#ffffff" } = {
 // src/features/remote/remoteView.js
 init_db();
 init_schema();
+
+// src/features/remote/intakeFiler.js
+init_db();
+init_schema();
+function suggestIntakeTitle(text, fallback = "Untitled") {
+  const first = String(text || "").split("\n").map((line) => line.trim()).find((line) => line.length > 0);
+  if (!first) return fallback;
+  return first.length > 80 ? `${first.slice(0, 77)}\u2026` : first;
+}
+function splitIntakeSections(text) {
+  const blocks = String(text || "").split(/\n\s*\n/).map((block) => block.trim()).filter((block) => block.length > 0);
+  const usable = blocks.length > 0 ? blocks : [String(text || "").trim()].filter(Boolean);
+  return usable.map((lyrics, idx) => ({
+    id: `sec_${Date.now()}_${idx + 1}`,
+    name: idx === 0 ? "Verse 1" : `Verse ${idx + 1}`,
+    type: "verse",
+    lyrics
+  }));
+}
+function cleanTitle(title, text, fallback) {
+  const t = String(title || "").trim();
+  return t || suggestIntakeTitle(text, fallback);
+}
+var IntakeFiler = class {
+  /** File the text as a new, sectioned song in the Songs library. */
+  static async fileAsSong({ title, text }) {
+    const finalTitle = cleanTitle(title, text, "Untitled Song");
+    const song = {
+      id: "song_" + Date.now(),
+      title: finalTitle,
+      artist: "Church Worship Team",
+      key: "C",
+      tempo: "70 BPM",
+      tags: ["Worship"],
+      sections: splitIntakeSections(text)
+    };
+    await db.set(TABLE_NAMES.SONGS, song);
+    return song;
+  }
+  /** File the text as a lyrics entry (one whole Lyrics block) in the library. */
+  static async fileAsLyrics({ title, text }) {
+    const finalTitle = cleanTitle(title, text, "Untitled Lyrics");
+    const entry = {
+      id: "song_" + Date.now(),
+      title: finalTitle,
+      artist: "Church Worship Team",
+      key: "C",
+      tempo: "70 BPM",
+      tags: ["Lyrics"],
+      sections: [{ id: `sec_${Date.now()}_1`, name: "Lyrics", type: "verse", lyrics: String(text || "").trim() }]
+    };
+    await db.set(TABLE_NAMES.SONGS, entry);
+    return entry;
+  }
+  /** File the text as an announcement moment on the service timeline. */
+  static async fileAsAnnouncement({ title, text }) {
+    const finalTitle = cleanTitle(title, text, "Announcement");
+    const now = /* @__PURE__ */ new Date();
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const item = {
+      id: "item_" + Date.now(),
+      title: finalTitle,
+      time,
+      type: "Service moment",
+      duration: "5m",
+      notes: String(text || "").trim(),
+      status: "Ready"
+    };
+    await db.set(TABLE_NAMES.SERVICE_ITEMS, item);
+    return item;
+  }
+};
+
+// src/features/remote/intakeStore.js
+var KEY_PREFIX = "scrinus.intake.";
+var LEGACY_KEY_PREFIX = "keryx.intake.";
+function keyFor(workspaceId) {
+  return KEY_PREFIX + (workspaceId || "default");
+}
+function readAll(workspaceId) {
+  try {
+    const raw = localStorage.getItem(keyFor(workspaceId)) || localStorage.getItem(LEGACY_KEY_PREFIX + (workspaceId || "default"));
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+function writeAll(workspaceId, records) {
+  try {
+    localStorage.setItem(keyFor(workspaceId), JSON.stringify(records));
+  } catch (e) {
+  }
+}
+var IntakeStore = class {
+  /** The filing record for one intake item, or null when unfiled. */
+  static getFiled(workspaceId, itemId) {
+    return readAll(workspaceId)[itemId] || null;
+  }
+  /** All filing records for the workspace: { [itemId]: record }. */
+  static getAllFiled(workspaceId) {
+    return readAll(workspaceId);
+  }
+  /** Record that an item was filed to a destination. Returns the record. */
+  static markFiled(workspaceId, itemId, { destination, title }) {
+    const records = readAll(workspaceId);
+    records[itemId] = { destination, title: title || "", filedAt: (/* @__PURE__ */ new Date()).toISOString() };
+    writeAll(workspaceId, records);
+    return records[itemId];
+  }
+};
+
+// src/features/remote/remoteView.js
 var RemoteView = class {
   static render() {
     const liveState = liveStore2.getState();
@@ -13477,7 +13788,7 @@ var RemoteView = class {
               </div>
               <div class="qr-instructions">
                 <strong>Phone Companion \u2014 your phone becomes a camera</strong>
-                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video and stream its camera \u2014 everything saves into SCRINUS on this computer, ready to preview and send live.</p>
+                <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video, send any file and stream its camera \u2014 everything saves into SCRINUS on this computer, into the Intake below, ready to preview and send live.</p>
                 <button class="remote-btn primary-next" id="pc-generate" type="button">Generate Pairing QR</button>
                 <p id="pc-code-line" style="display:none;margin-top:10px">Pairing code: <code id="pc-code"></code><br /><small id="pc-pair-url"></small></p>
                 <div id="pc-feed-wrap" style="display:none;margin-top:12px">
@@ -13487,7 +13798,18 @@ var RemoteView = class {
                     <button class="remote-btn nav-btn" id="pc-frame-live" type="button">Save Current Frame</button>
                   </div>
                 </div>
-                <div id="pc-media-list" style="margin-top:12px"></div>
+                <div class="pc-intake" style="margin-top:16px;border-top:1px solid var(--border-color,#2a2440);padding-top:12px">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <strong>\u{1F4E5} Intake Inbox</strong>
+                    <span style="display:flex;gap:6px;flex-wrap:wrap">
+                      <button class="remote-btn nav-btn" id="pc-add-file" type="button">Add a photo or file from this computer</button>
+                      <input type="file" id="pc-file-input" multiple style="display:none" />
+                    </span>
+                  </div>
+                  <p style="margin-top:6px"><small>Everything a paired phone sends \u2014 photos, videos and any other file \u2014 lands here, and so do files added from this computer. For a photo of something written (an announcement, a song, lyrics), use <strong>Extract Text</strong>: SCRINUS reads the writing, you check and edit it, then file it to Announcements, Lyrics or Songs.</small></p>
+                  <p id="pc-intake-empty" style="margin-top:8px"><small>Nothing received yet. Pair a phone above and send a photo or file \u2014 or add one from this computer.</small></p>
+                  <div id="pc-media-list" style="margin-top:4px"></div>
+                </div>
               </div>
             </div>
 
@@ -13601,20 +13923,140 @@ var RemoteView = class {
     const pcMediaList = container.querySelector("#pc-media-list");
     const shownPhoneMedia = /* @__PURE__ */ new Set();
     let pcSession = null;
+    const intakeEmptyEl = container.querySelector("#pc-intake-empty");
+    const intakeWorkspaceId = () => appStore.getState().church?.id || "default";
+    const formatIntakeSize = (bytes) => {
+      if (!bytes && bytes !== 0) return "\u2014";
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+    };
+    const isIntakeImage = (item) => item.kind === "photo" || item.kind === "file" && ((item.mime || "").startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(item.fileName || ""));
+    const refreshFiledBadge = (card, itemId) => {
+      const badge = card.querySelector("[data-filed-badge]");
+      if (!badge) return;
+      const filed = IntakeStore.getFiled(intakeWorkspaceId(), itemId);
+      if (filed) {
+        const label = { songs: "Songs", lyrics: "Lyrics", announcements: "Announcements" }[filed.destination] || filed.destination;
+        badge.textContent = `\u2713 Filed \u2192 ${label}`;
+        badge.style.display = "";
+      } else {
+        badge.textContent = "";
+        badge.style.display = "none";
+      }
+    };
+    const closeIntakeModal = () => {
+      const backdrop = document.querySelector(".scrinus-modal-backdrop");
+      if (backdrop) {
+        backdrop.classList.add("closing");
+        setTimeout(() => backdrop.remove(), 150);
+      }
+    };
+    const openIntakeEditor = async (item, btn) => {
+      const originalLabel = btn ? btn.textContent : "";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Reading the writing\u2026";
+      }
+      let result = null;
+      try {
+        const res = await fetch(item.url);
+        if (!res.ok) throw new Error("fetch_failed");
+        const blob = await res.blob();
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        result = await OcrEngine.extractText({ dataUrl });
+      } catch (err) {
+        result = { ok: false, code: "PROVIDER_ERROR", message: "The picture could not be loaded from the SCRINUS server, so its text could not be read. You can still type the text below." };
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = originalLabel;
+        }
+      }
+      const extractedText = result && result.ok ? result.text : "";
+      let notice = "";
+      if (result && !result.ok && result.code === "NO_KEY") {
+        notice = `<p style="background:rgba(223,101,78,0.1);border:1px solid rgba(223,101,78,0.4);border-radius:8px;padding:10px 12px;line-height:1.5">${esc(result.message)}</p>`;
+      } else if (result && !result.ok) {
+        notice = `<p style="background:rgba(223,101,78,0.1);border:1px solid rgba(223,101,78,0.4);border-radius:8px;padding:10px 12px;line-height:1.5">${esc(result.message || "Text extraction failed.")} You can still type or paste the text below.</p>`;
+      } else if (result && result.empty) {
+        notice = `<p style="background:rgba(255,196,0,0.08);border:1px solid rgba(255,196,0,0.35);border-radius:8px;padding:10px 12px;line-height:1.5">No readable text was found in this picture \u2014 nothing has been invented for you. If the writing is there, type it below.</p>`;
+      } else if (result && result.ok) {
+        notice = `<p style="line-height:1.5"><small>Text read by ${result.provider === "groq" ? "Groq vision" : "OCR.Space"} \u2014 check it against the picture and edit anything it got wrong before filing.</small></p>`;
+      }
+      Modal.open({
+        title: "Text from Photo \u2014 Check, Edit, File",
+        width: "720px",
+        confirmText: null,
+        cancelText: "Close",
+        content: `
+          <div class="intake-editor">
+            <img src="${esc(item.url)}" alt="The uploaded picture" style="width:100%;max-height:260px;object-fit:contain;border-radius:8px;background:#000" />
+            <div style="margin-top:10px">${notice}</div>
+            <label style="display:block;margin-top:12px">Title
+              <input id="intake-title" type="text" maxlength="120" value="${esc(suggestIntakeTitle(extractedText, item.name || "Untitled"))}" style="width:100%;margin-top:6px" />
+            </label>
+            <label style="display:block;margin-top:12px">The text
+              <textarea id="intake-text" rows="10" placeholder="The words from the picture appear here \u2014 or type them yourself." style="width:100%;margin-top:6px;font-family:inherit">${esc(extractedText)}</textarea>
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+              <button class="primary-button" type="button" data-intake-dest="announcements">Add to Announcements</button>
+              <button class="primary-button" type="button" data-intake-dest="lyrics">Add to Lyrics</button>
+              <button class="primary-button" type="button" data-intake-dest="songs">Add to Songs</button>
+            </div>
+            <p style="margin-top:10px"><small>Announcements are filed to the service timeline (Order of Service). Lyrics and Songs are filed to the Songs &amp; Lyrics library \u2014 Songs splits the text into verses for presenting; Lyrics keeps it as one block.</small></p>
+          </div>`
+      });
+      document.querySelectorAll("[data-intake-dest]").forEach((destBtn) => {
+        destBtn.addEventListener("click", async () => {
+          const destination = destBtn.dataset.intakeDest;
+          const title = document.getElementById("intake-title")?.value?.trim() || "";
+          const text = document.getElementById("intake-text")?.value?.trim() || "";
+          if (!text) {
+            eventBus.emit("toast:notify", { type: "warning", title: "Nothing to File", message: "The text box is empty \u2014 type or paste the words first." });
+            return;
+          }
+          try {
+            let record = null;
+            if (destination === "songs") record = await IntakeFiler.fileAsSong({ title, text });
+            else if (destination === "lyrics") record = await IntakeFiler.fileAsLyrics({ title, text });
+            else record = await IntakeFiler.fileAsAnnouncement({ title, text });
+            IntakeStore.markFiled(intakeWorkspaceId(), item.id, { destination, title: record.title });
+            const card = pcMediaList?.querySelector(`[data-intake-id="${item.id}"]`);
+            if (card) refreshFiledBadge(card, item.id);
+            closeIntakeModal();
+            const where = destination === "announcements" ? "Find it in Service \u2192 Order of Service." : "Find it in the Songs library.";
+            eventBus.emit("toast:notify", { type: "success", title: `Filed to ${destination === "songs" ? "Songs" : destination === "lyrics" ? "Lyrics" : "Announcements"}`, message: `\u201C${record.title}\u201D was saved. ${where}` });
+          } catch (err) {
+            eventBus.emit("toast:notify", { type: "danger", title: "Filing Failed", message: `The text could not be saved: ${err.message}` });
+          }
+        });
+      });
+    };
     const addPhoneMediaCard = (item) => {
       if (!pcMediaList || shownPhoneMedia.has(item.id)) return;
       shownPhoneMedia.add(item.id);
+      if (intakeEmptyEl) intakeEmptyEl.style.display = "none";
       const card = document.createElement("div");
       card.className = "pc-media-card";
+      card.dataset.intakeId = item.id;
       card.style.cssText = "border:1px solid var(--border-color,#2a2440);border-radius:12px;padding:10px;margin-top:8px";
-      const thumb = item.kind === "photo" ? `<img src="${esc(item.url)}" alt="" style="width:100%;border-radius:8px;background:#000" />` : `<video src="${esc(item.url)}" controls style="width:100%;border-radius:8px;background:#000"></video>`;
+      const kindLabel = item.kind === "video" ? "\u{1F3AC} Video" : item.kind === "file" ? "\u{1F4CE} File" : "\u{1F4F8} Photo";
+      const displayName = item.name || (item.kind === "video" ? "Phone video" : item.kind === "file" ? "File" : "Phone photo");
+      const preview = item.kind === "photo" ? `<img src="${esc(item.url)}" alt="" style="width:100%;border-radius:8px;background:#000" />` : item.kind === "video" ? `<video src="${esc(item.url)}" controls style="width:100%;border-radius:8px;background:#000"></video>` : isIntakeImage(item) ? `<img src="${esc(item.url)}" alt="" style="width:100%;border-radius:8px;background:#000" />` : `<div style="border:1px dashed var(--border-color,#453a75);border-radius:8px;padding:18px;text-align:center">\u{1F4CE} ${esc(displayName)}</div>`;
       card.innerHTML = `
-        ${thumb}
+        ${preview}
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px;flex-wrap:wrap">
-          <small>${item.kind === "video" ? "\u{1F3AC} Video" : "\u{1F4F8} Photo"} \xB7 ${esc(item.phoneName || "Phone")} \xB7 ${esc(new Date(item.at).toLocaleTimeString())}</small>
-          <span style="display:flex;gap:6px">
-            <button class="remote-btn nav-btn" type="button" data-pc-live>Send Live</button>
-            <button class="remote-btn nav-btn" type="button" data-pc-save>Save to Library</button>
+          <small>${kindLabel} \xB7 ${esc(displayName)} \xB7 ${esc(formatIntakeSize(item.size))} \xB7 ${esc(item.phoneName || "Phone")} \xB7 ${esc(new Date(item.at).toLocaleTimeString())}</small>
+          <span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span data-filed-badge style="display:none;color:#34d399;font-size:12.5px"></span>
+            ${isIntakeImage(item) ? '<button class="remote-btn primary-next" type="button" data-pc-extract>Extract Text</button>' : ""}
+            ${item.kind !== "file" ? '<button class="remote-btn nav-btn" type="button" data-pc-live>Send Live</button><button class="remote-btn nav-btn" type="button" data-pc-save>Save to Library</button>' : ""}
           </span>
         </div>`;
       card.querySelector("[data-pc-live]")?.addEventListener("click", () => {
@@ -13633,7 +14075,7 @@ var RemoteView = class {
           name: `Phone ${item.kind === "video" ? "Video" : "Photo"} \u2014 ${item.phoneName || "Phone"}`,
           type: item.kind === "video" ? "video" : "image",
           category: "Phone Companion",
-          size: "\u2014",
+          size: formatIntakeSize(item.size),
           resolution: "Phone camera",
           color: "#8b5cf6",
           url: item.url
@@ -13642,9 +14084,13 @@ var RemoteView = class {
         e.target.disabled = true;
         eventBus.emit("toast:notify", { type: "success", title: "Saved to Library", message: "The phone capture is now in the Media Library." });
       });
+      card.querySelector("[data-pc-extract]")?.addEventListener("click", (e) => {
+        openIntakeEditor(item, e.target);
+      });
+      refreshFiledBadge(card, item.id);
       pcMediaList.prepend(card);
     };
-    container.querySelector("#pc-generate")?.addEventListener("click", async () => {
+    const startPcSession = async () => {
       if (pcStatus) pcStatus.textContent = "Generating a fresh pairing code\u2026";
       try {
         const res = await fetch("/api/v1/pairing/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -13666,8 +14112,52 @@ var RemoteView = class {
         if (pcStatus) pcStatus.textContent = "Scan the code with the phone camera. The code expires in 10 minutes if unused. Waiting for the phone\u2026";
         const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
         if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
+        return pcSession;
       } catch (err) {
+        pcSession = null;
         if (pcStatus) pcStatus.textContent = "Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address \u2014 pairing does not run on the public website.";
+        return null;
+      }
+    };
+    container.querySelector("#pc-generate")?.addEventListener("click", () => {
+      startPcSession();
+    });
+    const pcFileInput = container.querySelector("#pc-file-input");
+    container.querySelector("#pc-add-file")?.addEventListener("click", () => pcFileInput?.click());
+    pcFileInput?.addEventListener("change", async () => {
+      const files = Array.from(pcFileInput.files || []);
+      pcFileInput.value = "";
+      if (!files.length) return;
+      if (!pcSession) await startPcSession();
+      if (!pcSession) {
+        eventBus.emit("toast:notify", { type: "danger", title: "Upload Unavailable", message: "Adding files needs the SCRINUS local server running on this computer." });
+        return;
+      }
+      let added = 0;
+      for (const file of files) {
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const kind = file.type.startsWith("image/") ? "photo" : file.type.startsWith("video/") ? "video" : "file";
+          const res = await fetch("/api/v1/phone/media", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Phone-Token": pcSession.token },
+            body: JSON.stringify({ kind, data_url: dataUrl, name: file.name, from_console: true })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.message || "upload_failed");
+          if (data.media) addPhoneMediaCard(data.media);
+          added += 1;
+        } catch (err) {
+          eventBus.emit("toast:notify", { type: "danger", title: "Upload Failed", message: `${file.name}: ${err.message}` });
+        }
+      }
+      if (added > 0) {
+        eventBus.emit("toast:notify", { type: "success", title: "Added to Intake", message: `${added} file${added === 1 ? "" : "s"} added to the Intake Inbox.` });
       }
     });
     eventBus.on("phone:companion", (message) => {
@@ -17227,12 +17717,12 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const type = isVideo ? "video" : "image";
       this.mediaAddMode = type;
       const fileUrl = URL.createObjectURL(file);
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
+      const cleanTitle2 = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       const subInfo = `${isVideo ? "1080p60 Video Loop" : "1920\xD71080 Still Graphic"} \xB7 ${(file.size / (1024 * 1024)).toFixed(1)} MB`;
       this.mediaStagedUpload = {
         file,
         url: fileUrl,
-        title: cleanTitle,
+        title: cleanTitle2,
         sub: subInfo,
         type,
         mediaType: type,
@@ -17240,7 +17730,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         audio: isVideo
       };
       this.updateModalContent(root);
-      toastManager.show(`Loaded ${type.toUpperCase()}: "${cleanTitle}"`);
+      toastManager.show(`Loaded ${type.toUpperCase()}: "${cleanTitle2}"`);
     };
     if (dropzone && fileInput) {
       dropzone.addEventListener("click", () => {

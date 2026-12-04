@@ -34,7 +34,7 @@
 </head>
 <body>
   <div class="brand"><img class="brand-mark" src="/assets/scrinus-app-icon.png" alt="SCRINUS logo" /><h1>SCRINUS Phone Companion</h1></div>
-  <p class="sub">This phone is pairing with the SCRINUS software on the media computer using code <span class="code-chip" id="codeChip">······</span>. Photos, videos and your live camera are saved straight into SCRINUS on that computer.</p>
+  <p class="sub">This phone is pairing with the SCRINUS software on the media computer using code <span class="code-chip" id="codeChip">······</span>. Photos, videos, files and your live camera are saved straight into SCRINUS on that computer.</p>
 
   <div class="card" id="connectCard">
     <label for="phoneName">This phone's name</label>
@@ -54,6 +54,14 @@
     <div style="height:10px"></div>
     <button class="btn-ghost" id="liveBtn">▶ Start Live Camera Feed</button>
     <p class="status" style="margin-top:10px">Photos and videos save into SCRINUS immediately — the operator can add them to the media library and put them on the big screen. The live feed appears on the operator's console, ready to preview and send live.</p>
+  </div>
+
+  <div class="card hidden" id="filesCard">
+    <label for="filesInput">Send files to SCRINUS</label>
+    <p class="status" style="margin-bottom:10px">Send any file from this phone — a photo of a written announcement, song or lyrics, a document, audio, anything. Files land in the Intake inbox on the computer, where the operator can read the writing in a picture and file it as an announcement, lyrics or a song.</p>
+    <input type="file" id="filesInput" multiple class="hidden" />
+    <button class="btn-primary" id="filesBtn" type="button">📎 Choose Files to Send</button>
+    <ul class="log" id="fileLog" style="margin-top:10px"></ul>
   </div>
 
   <div class="card">
@@ -94,6 +102,7 @@
       log(`Connected as “${name}”.`);
       document.getElementById('connectCard').classList.add('hidden');
       document.getElementById('cameraCard').classList.remove('hidden');
+      document.getElementById('filesCard').classList.remove('hidden');
       await startCamera();
     } catch (err) {
       status.innerHTML = `<span class="err">${err.message}</span>`;
@@ -150,6 +159,39 @@
     recorder.start(1000);
     recordBtn.innerHTML = '<span class="live-dot"></span>Stop Recording';
     log('Recording… tap again to stop and save.');
+  });
+
+  // --- Send any file (2026-12-04) ---
+  // The file picker offers whatever the phone holds. Each file is sent
+  // one at a time over the same paired channel as camera media, with its
+  // own status line, so a failure is visible per file and never silent.
+  const filesInput = document.getElementById('filesInput');
+  const fileLog = document.getElementById('fileLog');
+  document.getElementById('filesBtn').addEventListener('click', () => filesInput.click());
+  filesInput.addEventListener('change', async () => {
+    const files = Array.from(filesInput.files || []);
+    filesInput.value = '';
+    for (const file of files) {
+      const li = document.createElement('li');
+      const sizeMb = (file.size / 1024 / 1024).toFixed(1);
+      li.textContent = `⏳ Sending ${file.name} (${sizeMb} MB)…`;
+      fileLog.prepend(li);
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result);
+          r.onerror = () => reject(new Error('could not read the file'));
+          r.readAsDataURL(file);
+        });
+        const kind = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : 'file';
+        await api('/api/v1/phone/media', { method: 'POST', body: JSON.stringify({ kind, data_url: dataUrl, name: file.name }) });
+        li.innerHTML = `<span class="ok">✓ Sent ${file.name} — it is in the SCRINUS Intake now.</span>`;
+        log(`File sent: ${file.name} ✓`);
+      } catch (err) {
+        li.innerHTML = `<span class="err">✗ ${file.name} failed: ${err.message}</span>`;
+        log(`File failed (${file.name}): ${err.message}`);
+      }
+    }
   });
 
   const liveBtn = document.getElementById('liveBtn');
