@@ -299,6 +299,33 @@ class DatabaseAdapter {
     });
   }
 
+  /**
+   * Row count WITHOUT materializing the table (design pass WS2). The
+   * pre-flight panel used to getAll() the 62,205-row verse table just to
+   * count it, which made the panel appear blank for seconds. Uses the
+   * IndexedDB store.count() primitive; falls back to the mirror length.
+   */
+  async count(tableName) {
+    if (!this.db) {
+      try {
+        const raw = readMirror(tableName);
+        if (raw) return JSON.parse(raw).length;
+      } catch (e) { /* mirror unreadable — fall through */ }
+      if (REFERENCE_TABLES.has(tableName)) return (REFERENCE_SEEDS[tableName] || []).length;
+      return 0;
+    }
+    return new Promise((resolve) => {
+      try {
+        const tx = this.db.transaction(tableName, 'readonly');
+        const request = tx.objectStore(tableName).count();
+        request.onsuccess = () => resolve(request.result || 0);
+        request.onerror = () => resolve(0);
+      } catch (e) {
+        resolve(0);
+      }
+    });
+  }
+
   async getById(tableName, id) {
     if (!this.db) {
       const items = await this.getAll(tableName);

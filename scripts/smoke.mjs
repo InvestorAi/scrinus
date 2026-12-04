@@ -222,7 +222,6 @@ try {
   // profile in saved state; they are never displayed). All other demo
   // strings must be gone.
   const demoStrings = [
-    'Way Maker', 'Walking By Faith In Difficult Seasons',
     'Stream Sample Sermon', 'Offline Demonstration', 'Load Sample Preset',
     'HISTORICAL_SERMONS', 'PROGRAM OUTPUT STANDBY',
     'PREVIEW MONITOR STANDBY', 'faith was declared unto the congregation',
@@ -230,6 +229,20 @@ try {
   ];
   for (const bad of demoStrings) {
     check(`shipped app contains no demo trace: "${bad}"`, !shipped.includes(bad));
+  }
+  // 'Way Maker' + 'Walking By Faith In Difficult Seasons' additionally
+  // exist ONLY as removal fingerprints inside the demo-purge migration
+  // (design pass WS1, demoPurgeMigration.js) — the same legitimate class
+  // as the Grace City constants: they identify old seed rows in stored
+  // data so the migration can delete them, and are never displayed.
+  // Guard: banned in the entry bundle, the app page, and every chunk
+  // except the one carrying the purge.
+  for (const bad of ['Way Maker', 'Walking By Faith In Difficult Seasons']) {
+    const offenders = chunkBodies.filter((b) => b.includes(bad) && !b.includes('demoPurge'));
+    const bundleOffends = bundleBody.includes(bad) && !bundleBody.includes('demoPurge');
+    check(`shipped app contains no demo trace outside the purge migration: "${bad}"`,
+      !bundleOffends && !appPage.body.includes(bad) && offenders.length === 0,
+      offenders.length ? `${offenders.length} offending chunk(s)` : '');
   }
   check('bundle contains the church Admin area + its renamed RBAC permission/role', jsBody.includes('can_access_admin') && jsBody.includes('role_admin'));
   // Admin rename (owner direction, 2026-12-04): "Super Admin" names ONE
@@ -1669,6 +1682,159 @@ if (process.env.SMOKE_DATABASE_URL) {
   }
 } else {
   console.log('\nSKIP  accounts DB integration (set SMOKE_DATABASE_URL to a throwaway Postgres to run it)');
+}
+
+// ---------------------------------------------------------------------------
+// Design pass WS1 (2026-12-04): demo purge migration — surgical proof.
+// A fake store is seeded the OLD way (fixtures transcribed from the
+// pre-cleanup seed code in git history) alongside genuine user records —
+// including records that share seed titles but carry user ids, and one
+// record carrying a seed id with its fingerprint fields edited. The purge
+// must remove exactly the seed rows and nothing else, and be idempotent.
+// ---------------------------------------------------------------------------
+{
+  const { purgeDemoSeeds, scrubLegacyMirrors, scrubSeedChurchProfile, DemoPurgeMigration } = await import('../src/database/demoPurgeMigration.js');
+  const { LEGACY_SEED_VERSE_IDS } = await import('../src/database/seedData.js');
+
+  const tables = {
+    songs: [
+      { id: 'song_way_maker', title: 'Way Maker', artist: 'Sinach', ccli: '7115744' },
+      { id: 'song_goodness_of_god', title: 'Goodness of God', artist: 'CeCe Winans', ccli: '7117726' },
+      { id: 'song_great_are_you_lord', title: 'Great Are You Lord', artist: 'All Sons & Daughters', ccli: '6460220' },
+      { id: 'song_amazing_grace', title: 'Amazing Grace (My Chains Are Gone)', artist: 'Chris Tomlin', ccli: '4768436' },
+      // User record that must survive: same title + same CCLI, user id.
+      { id: 'song_1733000000001', title: 'Way Maker', artist: 'Sinach', ccli: '7115744' }
+    ],
+    custom_scriptures: [
+      { id: 'custom_scrip_1', reference: 'Romans 8:28', translation: 'The Passion (TPT-Custom)' },
+      { id: 'custom_scrip_2', reference: 'Psalm 23:1-3', translation: 'Amplified Classic (AMPC-Custom)' },
+      { id: 'custom_1733000000002', reference: 'Romans 8:28', translation: 'World English Bible (WEB)' }
+    ],
+    service_items: [
+      { id: 'item_1', title: 'Pre-Service Countdown' }, { id: 'item_2', title: 'Opening Prayer & Welcome' },
+      { id: 'item_3', title: 'Praise & Worship Set' }, { id: 'item_4', title: 'Pastoral Prayer & Intercession' },
+      { id: 'item_5', title: 'Ministry Announcements & Offering' },
+      // Seed id whose fingerprint (title) the operator edited — must survive.
+      { id: 'item_6', title: 'Sermon: The Lord Is My Shepherd' },
+      { id: 'item_7', title: 'Altar Call & Ministry Response' }, { id: 'item_8', title: 'Benediction & Closing' },
+      { id: 'item_1733000000003', title: 'Pre-Service Countdown' }
+    ],
+    output_screens: [
+      { id: 'out_main', name: 'Main Screen' }, { id: 'out_stage', name: 'Stage Display' },
+      { id: 'out_lobby', name: 'Lobby & Overflow' }, { id: 'out_stream', name: 'Livestream Broadcast' },
+      { id: 'out_1733000000004', name: 'Main Screen' }
+    ],
+    presentations: [
+      { id: 'pres_walking_by_faith', title: 'Walking By Faith In Difficult Seasons' },
+      { id: 'pres_1733000000005', title: 'Walking By Faith In Difficult Seasons' }
+    ],
+    media_assets: [
+      { id: 'med_1', name: 'Deep Nebula Motion Background' }, { id: 'med_2', name: 'Golden Warm Particles Loop' },
+      { id: 'med_3', name: 'Grace City Official Logo High-Res' }, { id: 'med_4', name: 'Communion Bread & Cup Still' },
+      { id: 'med_5', name: 'Pre-Service Ambient Pad Instrumental' }, { id: 'med_6', name: 'Weekly Church News Reel September' },
+      { id: 'med_1733000000006_x', name: 'Grace City Official Logo High-Res' }
+    ],
+    sermons: [
+      { id: 'sermon_1', title: 'Walking By Faith In Difficult Seasons' },
+      { id: 'sermon_2', title: 'The God Who Sees: Living In Sovereign Care' },
+      { id: 'sermon_3', title: 'Anchor of the Soul: The Covenant of Peace' },
+      { id: 'sermon_4', title: 'Spiritual Gifts & The Edification of the Body' },
+      { id: 'sermon_1733000000007', title: 'Walking By Faith In Difficult Seasons' }
+    ],
+    bible_verses: [
+      ...LEGACY_SEED_VERSE_IDS.slice(0, 3).map((id) => ({ id, reference: 'legacy' })),
+      { id: 'bv_web_gen_1_1', reference: 'Genesis 1:1' },
+      { id: 'bv_kjv_jhn_3_16', reference: 'John 3:16' }
+    ]
+  };
+  const store = {
+    getAll: async (t) => (tables[t] || []).slice(),
+    getById: async (t, id) => (tables[t] || []).find((r) => r.id === id) || null,
+    delete: async (t, id) => { tables[t] = (tables[t] || []).filter((r) => r.id !== id); }
+  };
+  const countAll = () => Object.values(tables).reduce((n, rows) => n + rows.length, 0);
+  const beforeTotal = countAll();
+
+  const first = await purgeDemoSeeds(store);
+  check('demo purge: removes exactly the fingerprinted seed rows (31)', first.total === 31, `removed ${first.total}`);
+  check('demo purge: user records survive in every table (incl. same-title records)',
+    tables.songs.length === 1 && tables.custom_scriptures.length === 1 && tables.service_items.length === 2 &&
+    tables.output_screens.length === 1 && tables.presentations.length === 1 && tables.media_assets.length === 1 &&
+    tables.sermons.length === 1 && tables.bible_verses.length === 2,
+    JSON.stringify(Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length]))));
+  check('demo purge: same-title user song + edited-fingerprint seed-id record survive',
+    tables.songs.some((r) => r.id === 'song_1733000000001') && tables.service_items.some((r) => r.id === 'item_6' && r.title === 'Sermon: The Lord Is My Shepherd'));
+  check('demo purge: bundled-Bible rows (bv_…) untouched', tables.bible_verses.every((r) => String(r.id).startsWith('bv_')));
+  check('demo purge: before/after totals consistent', beforeTotal - countAll() === first.total, `${beforeTotal} -> ${countAll()}`);
+
+  const second = await purgeDemoSeeds(store);
+  check('demo purge: idempotent — second run removes nothing', second.total === 0, `removed ${second.total}`);
+
+  // Version-flag behaviour + legacy mirror scrub + seed church profile scrub
+  const mem = new Map();
+  const fakeLs = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k)
+  };
+  mem.set('keryx.store.songs', JSON.stringify([
+    { id: 'song_way_maker', title: 'Way Maker', ccli: '7115744' },
+    { id: 'song_1733000000001', title: 'Way Maker', ccli: '7115744' }
+  ]));
+  const scrubbed = scrubLegacyMirrors(fakeLs);
+  const mirrorRows = JSON.parse(mem.get('keryx.store.songs'));
+  check('demo purge: legacy keryx.store.* mirror scrubbed of seed rows only', scrubbed === 1 && mirrorRows.length === 1 && mirrorRows[0].id === 'song_1733000000001', `scrubbed ${scrubbed}`);
+
+  mem.set('keryx.app.state.v1', JSON.stringify({ church: { name: 'Grace City Community Church', email: 'media@gracecity.org' }, settings: {} }));
+  mem.set('scrinus.app.state.v2', JSON.stringify({ church: { name: 'Real Church', email: 'a@b.c' }, settings: {} }));
+  const blankChurch = { name: '', email: '' };
+  const profiles = scrubSeedChurchProfile(fakeLs, blankChurch);
+  check('demo purge: seed church profile blanked in stored app state, real profiles untouched',
+    profiles === 1 && JSON.parse(mem.get('keryx.app.state.v1')).church.name === '' && JSON.parse(mem.get('scrinus.app.state.v2')).church.name === 'Real Church');
+
+  const runStore = { getAll: async () => [], getById: async () => null, delete: async () => {} };
+  const run1 = await DemoPurgeMigration.run(runStore, { storage: fakeLs, blankChurch });
+  const run2 = await DemoPurgeMigration.run(runStore, { storage: fakeLs, blankChurch });
+  check('demo purge: migration runs once, then the version flag skips it', run1.skipped === false && run2.skipped === true);
+}
+
+// ---------------------------------------------------------------------------
+// Design pass WS2 (2026-12-04): notifications (pre-flight) panel guard.
+// Renders the panel's real markup builders with sample data and asserts
+// content appears; asserts the panel opens BEFORE the checks run and
+// counts via db.count() instead of materializing the verse table.
+// ---------------------------------------------------------------------------
+{
+  const { buildPreflightChecksHtml, buildPreflightLoadingHtml, buildPreflightErrorHtml } = await import('../src/app/preflightHtml.js');
+  const sample = [
+    { name: 'Offline Bible Repository', status: '62,205 verses indexed locally (offline bank)', ok: true },
+    { name: 'AI Speech & Scripture Detector', status: 'Groq Whisper selected but NO key saved — add it in Admin', ok: false }
+  ];
+  const html = buildPreflightChecksHtml(sample);
+  check('preflight guard: results markup contains every check name + status',
+    html.includes('Offline Bible Repository') && html.includes('62,205 verses indexed locally') && html.includes('AI Speech &amp; Scripture Detector') && html.includes('READY WITH NOTES'));
+  check('preflight guard: all-pass sample renders the READY banner',
+    buildPreflightChecksHtml([{ name: 'X', status: 'fine', ok: true }]).includes('✓ READY'));
+  check('preflight guard: loading markup announces running checks', buildPreflightLoadingHtml().includes('RUNNING CHECKS'));
+  check('preflight guard: error markup surfaces the failure honestly', buildPreflightErrorHtml('boom').includes('boom'));
+
+  const preflightSrc = readFileSync(new URL('../src/app/preflight.js', import.meta.url), 'utf8');
+  const openIdx = preflightSrc.indexOf('Modal.open(');
+  const computeIdx = preflightSrc.indexOf('await this.computeChecks()');
+  check('preflight guard: modal opens BEFORE the checks run (no blank wait)', openIdx !== -1 && computeIdx !== -1 && openIdx < computeIdx);
+  check('preflight guard: counts via db.count — the verse table is never getAll()ed',
+    preflightSrc.includes('db.count(TABLE_NAMES.BIBLE_VERSES)') && !preflightSrc.includes('getAll(TABLE_NAMES.BIBLE_VERSES)'));
+
+  const { db } = await import('../src/database/db.js');
+  const songCount = await db.count('songs');
+  check('preflight guard: db.count() resolves to a number without storage', typeof songCount === 'number' && songCount >= 0, `got ${songCount}`);
+
+  // The blank-notifications defect had a second half: 156 direct
+  // toastManager.show('…') string calls (111 Studio + 45 Bible) were
+  // silently reduced to empty toasts by the object-only signature.
+  const toastSrc = readFileSync(new URL('../src/components/toast.js', import.meta.url), 'utf8');
+  check('toast guard: show() normalizes the string call convention (no more blank toasts)',
+    toastSrc.includes("typeof payload === 'string'") && toastSrc.includes('message: payload'));
 }
 
 const failed = checks.filter((c) => !c.ok);

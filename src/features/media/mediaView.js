@@ -123,7 +123,7 @@ export class MediaView {
           (m) => `
         <div class="media-asset-card panel" data-id="${m.id}">
           <div class="media-thumbnail" style="background: ${esc(m.color || '#1b2428')};">
-            <span class="media-type-badge">${esc(m.type.toUpperCase())}</span>
+            <span class="media-type-badge">${esc((m.type || 'file').toUpperCase())}</span>
             <span class="media-icon">${m.type === 'video' ? '🎬' : m.type === 'audio' ? '🔊' : '🖼'}</span>
           </div>
           <div class="media-meta">
@@ -152,8 +152,8 @@ export class MediaView {
           if (!thumb) return;
           const url = URL.createObjectURL(blob);
           thumb.innerHTML = asset.type === 'video'
-            ? `<span class="media-type-badge">${esc(asset.type.toUpperCase())}</span><video src="${url}" muted loop playsinline autoplay class="media-thumb-media"></video>`
-            : `<span class="media-type-badge">${esc(asset.type.toUpperCase())}</span><img src="${url}" alt="${esc(asset.name)}" class="media-thumb-media" />`;
+            ? `<span class="media-type-badge">${esc((asset.type || 'file').toUpperCase())}</span><video src="${url}" muted loop playsinline autoplay class="media-thumb-media"></video>`
+            : `<span class="media-type-badge">${esc((asset.type || 'file').toUpperCase())}</span><img src="${url}" alt="${esc(asset.name)}" class="media-thumb-media" />`;
         } catch (e) { /* thumbnail is decorative — the icon stands */ }
       });
 

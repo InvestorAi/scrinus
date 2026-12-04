@@ -13925,6 +13925,229 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   color: #ffffff;
 }
 
+/* ================================================================
+   DESIGN PASS 2026-12-04 — WS3 (Church Studio pro console) +
+   WS4 (app-wide sizing + neon cards). Appended last so these rules
+   win over the layered legacy overrides above. The neon treatment is
+   the Scrinus logo blue→violet edge/glow on the existing dark-glass
+   surfaces — the same family as the shipped neon form system.
+   ================================================================ */
+
+/* ---------- WS4 · Neon card system (all views) ---------- */
+.panel,
+.chatgpt-side-card,
+.chatgpt-feature-card,
+.bshow-panel,
+.media-asset-card,
+.lyric-section-card,
+.sermon-card-entry,
+.note-card,
+.repurpose-card,
+.telemetry-kpi-card,
+.aisuite-kpi-card,
+.aisuite-det-card,
+.lt-card,
+.kpi-card,
+.role-choice-card,
+.drawer-verse-card,
+.preflight-row {
+  border-color: rgba(96, 165, 250, 0.30);
+  box-shadow:
+    inset 0 1px 0 rgba(147, 197, 253, 0.10),
+    0 0 18px -8px rgba(56, 130, 246, 0.45),
+    0 0 26px -12px rgba(139, 92, 246, 0.40);
+}
+
+.scrinus-modal-container {
+  border-color: rgba(96, 165, 250, 0.38);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.60),
+    0 0 24px -8px rgba(56, 130, 246, 0.45),
+    0 0 34px -12px rgba(139, 92, 246, 0.40);
+}
+
+.media-asset-card:hover,
+.chatgpt-feature-card:hover,
+.role-choice-card:hover,
+.drawer-verse-card:hover {
+  border-color: rgba(125, 190, 252, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(147, 197, 253, 0.16),
+    0 0 22px -6px rgba(56, 130, 246, 0.55),
+    0 0 30px -10px rgba(139, 92, 246, 0.50);
+}
+
+/* ---------- WS4 · Sizing: cards size to content ---------- */
+/* Dashboard: side column cards no longer stretch to the row height. */
+.glass-dash-grid { align-items: start; }
+
+/* AI Broadcast Intelligence Suite: the dialog was fixed at 85vh tall
+   regardless of content — the owner's "giant mostly-empty card". It now
+   sizes to its content, capped, with the body scrolling internally. */
+.vmix-aisuite-dialog {
+  height: auto;
+  max-height: 88vh;
+}
+.aisuite-body {
+  flex: 0 1 auto;
+  max-height: calc(88vh - 118px);
+}
+.aisuite-pane { height: auto; }
+
+/* Other Studio dialogs: same content-sized discipline. */
+.vmix-bibleshow-dialog,
+.vmix-modal-dialog {
+  max-height: 88vh;
+}
+
+/* Present toolbar: .tool-btn still carried the retired light theme
+   (#f0f4f3 slab buttons on a dark console). Dark-glass restyle. */
+.tool-btn {
+  background: rgba(21, 30, 48, 0.85);
+  border: 1px solid rgba(96, 165, 250, 0.28);
+  color: #dbeafe;
+}
+.tool-btn:hover {
+  background: rgba(35, 52, 84, 0.9);
+  border-color: rgba(125, 190, 252, 0.5);
+  color: #ffffff;
+}
+.tool-btn.danger-tool {
+  background: rgba(64, 20, 24, 0.55);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+/* ---------- WS3 · Church Studio pro console ---------- */
+.scrinus-studio-workspace {
+  background: radial-gradient(ellipse at 50% -10%, #0d1524 0%, #070b13 55%, #04060a 100%);
+}
+
+.vmix-top-bar { height: 36px; padding: 0 10px; }
+
+/* Monitors anchor the console: a larger, fixed share of the height. */
+.vmix-monitors-tier {
+  height: calc(54vh - 18px);
+  min-height: 250px;
+  max-height: 56vh;
+  align-items: stretch;
+  padding: 10px 12px 4px;
+  gap: 10px;
+}
+.vmix-screen-wrapper {
+  /* Width cap so the two 16:9 cards + transition column always fit the
+     tier: (viewport − transition column − gaps − padding) / 2. */
+  max-width: calc((100vw - 184px) / 2);
+  min-width: 0;
+}
+.vmix-screen-card {
+  border-radius: 8px;
+  border: 1px solid #232a33;
+}
+.vmix-screen-card.is-preview {
+  border: 2px solid #22c55e;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25), 0 0 20px -4px rgba(34, 197, 94, 0.45), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.vmix-screen-card.is-live {
+  border: 2px solid #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25), 0 0 20px -4px rgba(239, 68, 68, 0.5), 0 6px 18px rgba(0, 0, 0, 0.5);
+}
+.vmix-card-header {
+  min-height: 26px;
+  padding: 3px 8px;
+}
+.vmix-bounding-frame { opacity: 0.35; }
+
+/* Transition column: one grouped panel, compact controls. */
+.vmix-transition-column {
+  width: 126px;
+  border-radius: 8px;
+  padding: 8px 7px;
+  gap: 5px;
+}
+.vmix-transition-column .vtrans-btn {
+  min-height: 26px;
+  font-size: 11px;
+  border-radius: 5px;
+}
+
+/* Category strip reads as the inputs dock header. */
+.vmix-category-strip {
+  min-height: 36px;
+  padding: 4px 12px;
+  gap: 6px;
+}
+
+/* Inputs dock: a framed panel, grid anchored to the top — no dead
+   floor, and the empty state is a compact strip, not a giant slab. */
+.vmix-bottom-tier { padding: 0; }
+.vmix-inputs-area {
+  margin: 2px 6px 10px 12px;
+  background: rgba(12, 16, 27, 0.72);
+  border: 1px solid rgba(96, 165, 250, 0.16);
+  border-radius: 8px;
+  padding: 10px;
+}
+.vmix-inputs-grid {
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 8px;
+}
+.vmix-input-card { border-radius: 8px; }
+.vmix-inputs-empty-state {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 14px;
+  max-width: 680px;
+  margin: 14px auto;
+  padding: 14px 18px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.vempty-icon {
+  font-size: 22px;
+  margin-bottom: 0;
+  animation: none;
+}
+.vempty-text p { margin: 0; max-width: 420px; }
+.vempty-actions { margin-left: auto; }
+.vempty-add-btn {
+  padding: 6px 14px;
+  font-size: 11.5px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.vmix-audio-dock {
+  margin: 2px 12px 10px 0;
+  border-radius: 8px;
+}
+
+/* Bottom master bar: compact, pro density. */
+.vmix-bottom-bar {
+  min-height: 42px;
+  padding: 5px 12px;
+}
+.vbig-add-input-btn {
+  height: 28px;
+  padding: 0 14px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+.vmix-bottom-bar .vaction-btn {
+  min-height: 28px;
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+.vbottom-telemetry {
+  font-family: 'DM Mono', monospace;
+  font-size: 10.5px;
+  color: #8fb3dd;
+  gap: 12px;
+}
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen

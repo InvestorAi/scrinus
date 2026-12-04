@@ -9,6 +9,18 @@
  * "connected" that the browser cannot possibly detect). Where the browser
  * genuinely cannot verify something (e.g. which HDMI displays are plugged
  * in), the check says so instead of claiming success.
+ *
+ * Design pass WS2 (2026-12-04) — the "notifications panel is blank" fix.
+ * ROOT CAUSE: the old run() performed EVERY check before calling
+ * Modal.open — most expensively `await db.getAll(BIBLE_VERSES)`, which
+ * materialized all 62,205 bundled verse rows into memory just to count
+ * them. Clicking the bell therefore produced no visible UI for seconds
+ * (measured ~4s of dead blank in the verification harness on a fast
+ * sandbox disk; far longer on a loaded laptop), reading as a permanently
+ * blank panel. Fix: the modal opens IMMEDIATELY with a "Running checks…"
+ * state and results swap in when ready; counts use db.count()
+ * (IndexedDB store.count()); a failed run surfaces an honest error in
+ * the panel; concurrent runs are guarded.
  */
 
 import { appStore } from '../stores/appStore.js';
@@ -19,7 +31,9 @@ import { TranscriptionSettings } from '../features/ai/groqTranscriber.js';
 import { GeminiClient } from '../features/ai/geminiClient.js';
 import { Modal } from '../components/modal.js';
 import { eventBus } from '../core/eventBus.js';
-import { esc } from '../core/html.js';
+import { buildPreflightChecksHtml, buildPreflightLoadingHtml, buildPreflightErrorHtml } from './preflightHtml.js';
+
+let preflightRunning = false;
 
 export class PreflightDiagnostics {
   static init() {
@@ -27,15 +41,38 @@ export class PreflightDiagnostics {
   }
 
   static async run() {
+    if (preflightRunning) return;
+    preflightRunning = true;
+    // Open FIRST, check second: the operator sees the panel respond to
+    // the click instantly, whatever the checks cost.
+    Modal.open({
+      title: 'SCRINUS System Pre-Flight Diagnostics',
+      content: buildPreflightLoadingHtml(),
+      confirmText: 'Done',
+      cancelText: null,
+      width: '600px'
+    });
+    try {
+      const checks = await this.computeChecks();
+      Modal.updateContent(buildPreflightChecksHtml(checks));
+    } catch (e) {
+      Modal.updateContent(buildPreflightErrorHtml(e && e.message ? e.message : String(e)));
+    } finally {
+      preflightRunning = false;
+    }
+  }
+
+  static async computeChecks() {
     const checks = [];
 
     // Offline Bible repository — real count from the local database
+    // (store.count(): never materialize the 62k-row table to count it)
     try {
-      const verses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+      const verseCount = await db.count(TABLE_NAMES.BIBLE_VERSES);
       checks.push({
         name: 'Offline Bible Repository',
-        status: verses.length > 0 ? `${verses.length.toLocaleString()} verses indexed locally (offline bank)` : 'No verses found in the local database',
-        ok: verses.length > 0
+        status: verseCount > 0 ? `${verseCount.toLocaleString()} verses indexed locally (offline bank)` : 'No verses found in the local database',
+        ok: verseCount > 0
       });
     } catch (e) {
       checks.push({ name: 'Offline Bible Repository', status: 'Local database could not be read', ok: false });
@@ -43,11 +80,11 @@ export class PreflightDiagnostics {
 
     // Songs & media — real library counts
     try {
-      const songs = await db.getAll(TABLE_NAMES.SONGS);
-      const media = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
+      const songCount = await db.count(TABLE_NAMES.SONGS);
+      const mediaCount = await db.count(TABLE_NAMES.MEDIA_ASSETS);
       checks.push({
         name: 'Worship Songs & Media Assets',
-        status: `${songs.length} song(s) and ${media.length} media file(s) in your library`,
+        status: `${songCount} song(s) and ${mediaCount} media file(s) in your library`,
         ok: true
       });
     } catch (e) {
@@ -118,41 +155,6 @@ export class PreflightDiagnostics {
       ok: !!church?.name
     });
 
-    const failures = checks.filter((c) => !c.ok).length;
-    const banner = failures === 0
-      ? { title: '✓ READY', text: 'Everything SCRINUS can verify on this workstation checks out. Display windows are launched from the Outputs view.' }
-      : { title: '⚠ READY WITH NOTES', text: `${failures} item(s) below need attention before the service.` };
-
-    const contentHtml = `
-      <div class="preflight-modal-content">
-        <div class="preflight-status-banner">
-          <div class="preflight-badge"><span>${banner.title}</span></div>
-          <p>${banner.text}</p>
-        </div>
-        <div class="preflight-checklist">
-          ${checks
-            .map(
-              (c) => `
-            <div class="preflight-row">
-              <span class="preflight-check-icon ${c.ok ? 'ok' : 'warn'}">${c.ok ? '✓' : '⚠'}</span>
-              <div class="preflight-check-info">
-                <strong>${esc(c.name)}</strong>
-                <small>${esc(c.status)}</small>
-              </div>
-            </div>
-          `
-            )
-            .join('')}
-        </div>
-      </div>
-    `;
-
-    Modal.open({
-      title: 'SCRINUS System Pre-Flight Diagnostics',
-      content: contentHtml,
-      confirmText: 'Done',
-      cancelText: null,
-      width: '600px'
-    });
+    return checks;
   }
 }

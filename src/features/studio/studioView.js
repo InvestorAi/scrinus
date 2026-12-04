@@ -744,10 +744,9 @@ export class StudioView {
           </div>
 
           <div class="vbottom-telemetry">
-            <span>60 fps</span>
-            <span>Render: 1.2ms</span>
-            <span>CPU: 8%</span>
-            <span>GPU: 14%</span>
+            <span>${this.inputsList.length} input${this.inputsList.length === 1 ? '' : 's'}</span>
+            <span>PVW: ${previewInput ? esc(previewInput.title) : '—'}</span>
+            <span>PGM: ${liveInput ? esc(liveInput.title) : '—'}</span>
             <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${activeDestCount} ON AIR` : (this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED')}</span>
           </div>
         </footer>

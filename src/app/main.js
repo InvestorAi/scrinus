@@ -4,6 +4,7 @@
  */
 
 import { db } from '../database/db.js';
+import { DemoPurgeMigration } from '../database/demoPurgeMigration.js';
 import { AppRouter } from './router.js';
 import { AccountSync } from '../features/accounts/syncEngine.js';
 import { toastManager } from '../components/toast.js';
@@ -50,6 +51,19 @@ async function bootstrap() {
   try {
     await db.init();
     console.log('[SCRINUS DB] Relational storage ready (Bibles, Songs, Outputs, Services).');
+    // 2a. One-time demo purge (design pass WS1): installs created before
+    // the production cleanup still hold the old seed records in stored
+    // data. Remove exactly those (seed id + fingerprint matched — user
+    // records always survive) before library views read them. Idempotent;
+    // version-flagged; a failed purge retries on the next boot.
+    try {
+      const purgeReport = await DemoPurgeMigration.run(db, { blankChurch: appStore.getState().church });
+      if (!purgeReport.skipped && (purgeReport.total > 0 || purgeReport.mirrorsScrubbed > 0 || purgeReport.profilesScrubbed > 0)) {
+        console.info('[SCRINUS] Demo seed purge complete:', purgeReport);
+      }
+    } catch (purgeErr) {
+      console.warn('[SCRINUS] Demo seed purge failed (will retry next boot):', purgeErr);
+    }
     // Restore the operator's saved presentation deck (decks persist to
     // IndexedDB — a reload no longer resets the editor to a blank deck).
     await presentationStore.loadPersistedDeck();
@@ -67,9 +81,17 @@ async function bootstrap() {
   // the background. Fully optional: no session, no sync; offline, the app
   // runs on local data exactly as before.
   // Fire-and-forget: a slow accounts server must never delay the boot.
-  AccountSync.start().catch((err) => {
-    console.warn('[SCRINUS Accounts] Sync unavailable at boot:', err);
-  });
+  // After the first cycle resolves, re-run the raw demo purge once: a
+  // pull from a stale server copy could resurrect seed rows, and the next
+  // push must upload the cleaned store instead.
+  AccountSync.start()
+    .then(() => DemoPurgeMigration.recheck(db))
+    .then((recheck) => {
+      if (recheck && recheck.total > 0) console.info('[SCRINUS] Post-sync demo purge recheck removed:', recheck.removed);
+    })
+    .catch((err) => {
+      console.warn('[SCRINUS Accounts] Sync unavailable at boot:', err);
+    });
 
   // 3. Control API console — activates only when served by the SCRINUS
   // broadcast server (it probes /api/v1/health and stays inert elsewhere).

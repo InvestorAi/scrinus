@@ -1,33 +1,33 @@
 import {
   AccountSync,
   AccountsClient
-} from "./chunks/chunk-24ADGZFD.js";
+} from "./chunks/chunk-OPYLZSQ5.js";
 import "./chunks/chunk-7FMVIUOA.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-G3RBOPTW.js";
+} from "./chunks/chunk-BS4FH5EW.js";
 import {
   TranscriptionSettings
 } from "./chunks/chunk-FFHHHJ7U.js";
 import {
   aiStore
-} from "./chunks/chunk-VN3PGBG4.js";
+} from "./chunks/chunk-OWZ36QKS.js";
 import {
   presentationStore
-} from "./chunks/chunk-2JREFTZD.js";
+} from "./chunks/chunk-BJCCYQZ4.js";
 import {
   GeminiClient
 } from "./chunks/chunk-A4U7B2Q7.js";
-import "./chunks/chunk-3HF4OVDO.js";
-import "./chunks/chunk-NBSXICID.js";
+import "./chunks/chunk-TLM54NIB.js";
+import "./chunks/chunk-7TE34XLK.js";
 import {
   Modal
-} from "./chunks/chunk-YY3CDAXE.js";
-import "./chunks/chunk-INZSBQMR.js";
-import "./chunks/chunk-DGAFINS6.js";
+} from "./chunks/chunk-67VYTNQM.js";
+import "./chunks/chunk-ZPKGT6JV.js";
+import "./chunks/chunk-YHO6V4MM.js";
 import {
   esc
 } from "./chunks/chunk-BNP2EWNS.js";
@@ -35,20 +35,231 @@ import {
   PermissionsEngine,
   liveStore,
   requirePermission
-} from "./chunks/chunk-FLKNTDPY.js";
+} from "./chunks/chunk-FDJGQMVG.js";
 import {
   ShellPrefs,
   appStore,
   eventBus
 } from "./chunks/chunk-JNK3MC6B.js";
 import {
+  LEGACY_SEED_VERSE_IDS,
   db
-} from "./chunks/chunk-ODUKKWOH.js";
+} from "./chunks/chunk-SLU7FRVX.js";
 import {
   DEFAULT_ROLES,
   TABLE_NAMES,
   appRoleLabel
 } from "./chunks/chunk-TDR2PKSV.js";
+
+// src/database/demoPurgeMigration.js
+var DEMO_PURGE_MIGRATION_VERSION = 1;
+var FLAG_KEY = `scrinus.migrations.demoPurge.v${DEMO_PURGE_MIGRATION_VERSION}`;
+var STORE_PREFIX = "scrinus.store.";
+var LEGACY_STORE_PREFIX = "keryx.store.";
+var APP_STATE_KEYS = ["scrinus.app.state.v2", "keryx.app.state.v2", "keryx.app.state.v1"];
+var LEGACY_SEED_CHURCH_NAME = "Grace City Community Church";
+var LEGACY_SEED_CHURCH_EMAIL = "media@gracecity.org";
+var DEMO_SEED_ROWS = [
+  {
+    table: TABLE_NAMES.SONGS,
+    rows: [
+      { id: "song_way_maker", match: (r) => r.ccli === "7115744" || r.title === "Way Maker" },
+      { id: "song_goodness_of_god", match: (r) => r.ccli === "7117726" || r.title === "Goodness of God" },
+      { id: "song_great_are_you_lord", match: (r) => r.ccli === "6460220" || r.title === "Great Are You Lord" },
+      { id: "song_amazing_grace", match: (r) => r.ccli === "4768436" || r.title === "Amazing Grace (My Chains Are Gone)" }
+    ]
+  },
+  {
+    table: TABLE_NAMES.CUSTOM_SCRIPTURES,
+    rows: [
+      { id: "custom_scrip_1", match: (r) => r.reference === "Romans 8:28" && String(r.translation || "").includes("TPT-Custom") },
+      { id: "custom_scrip_2", match: (r) => r.reference === "Psalm 23:1-3" && String(r.translation || "").includes("AMPC-Custom") }
+    ]
+  },
+  {
+    table: TABLE_NAMES.SERVICE_ITEMS,
+    rows: [
+      { id: "item_1", match: (r) => r.title === "Pre-Service Countdown" },
+      { id: "item_2", match: (r) => r.title === "Opening Prayer & Welcome" },
+      { id: "item_3", match: (r) => r.title === "Praise & Worship Set" },
+      { id: "item_4", match: (r) => r.title === "Pastoral Prayer & Intercession" },
+      { id: "item_5", match: (r) => r.title === "Ministry Announcements & Offering" },
+      { id: "item_6", match: (r) => r.title === "Sermon: Walking By Faith" },
+      { id: "item_7", match: (r) => r.title === "Altar Call & Ministry Response" },
+      { id: "item_8", match: (r) => r.title === "Benediction & Closing" }
+    ]
+  },
+  {
+    table: TABLE_NAMES.OUTPUT_SCREENS,
+    rows: [
+      { id: "out_main", match: (r) => r.name === "Main Screen" },
+      { id: "out_stage", match: (r) => r.name === "Stage Display" },
+      { id: "out_lobby", match: (r) => r.name === "Lobby & Overflow" },
+      { id: "out_stream", match: (r) => r.name === "Livestream Broadcast" }
+    ]
+  },
+  {
+    table: TABLE_NAMES.PRESENTATIONS,
+    rows: [
+      { id: "pres_walking_by_faith", match: (r) => r.title === "Walking By Faith In Difficult Seasons" }
+    ]
+  },
+  {
+    table: TABLE_NAMES.MEDIA_ASSETS,
+    rows: [
+      { id: "med_1", match: (r) => r.name === "Deep Nebula Motion Background" },
+      { id: "med_2", match: (r) => r.name === "Golden Warm Particles Loop" },
+      { id: "med_3", match: (r) => r.name === "Grace City Official Logo High-Res" },
+      { id: "med_4", match: (r) => r.name === "Communion Bread & Cup Still" },
+      { id: "med_5", match: (r) => r.name === "Pre-Service Ambient Pad Instrumental" },
+      { id: "med_6", match: (r) => r.name === "Weekly Church News Reel September" }
+    ]
+  },
+  {
+    // Defensive: the four historical sermons were an in-code constant in
+    // the old build; purge them too IF they were ever persisted.
+    table: TABLE_NAMES.SERMONS,
+    rows: [
+      { id: "sermon_1", match: (r) => r.title === "Walking By Faith In Difficult Seasons" },
+      { id: "sermon_2", match: (r) => r.title === "The God Who Sees: Living In Sovereign Care" },
+      { id: "sermon_3", match: (r) => r.title === "Anchor of the Soul: The Covenant of Peace" },
+      { id: "sermon_4", match: (r) => r.title === "Spiritual Gifts & The Edification of the Body" }
+    ]
+  }
+];
+var PURGED_TABLES = DEMO_SEED_ROWS.map((g) => g.table);
+function defaultStorage() {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+async function purgeDemoSeeds(store) {
+  const removed = {};
+  let total = 0;
+  for (const group of DEMO_SEED_ROWS) {
+    let rows = [];
+    try {
+      rows = await store.getAll(group.table) || [];
+    } catch {
+      rows = [];
+    }
+    let count = 0;
+    for (const def of group.rows) {
+      const row = rows.find((r) => r && r.id === def.id);
+      if (row && def.match(row)) {
+        await store.delete(group.table, def.id);
+        count += 1;
+      }
+    }
+    if (count > 0) removed[group.table] = count;
+    total += count;
+  }
+  try {
+    let count = 0;
+    for (const id of LEGACY_SEED_VERSE_IDS) {
+      let exists = false;
+      if (typeof store.getById === "function") {
+        exists = !!await store.getById(TABLE_NAMES.BIBLE_VERSES, id);
+      } else {
+        const verses = await store.getAll(TABLE_NAMES.BIBLE_VERSES) || [];
+        exists = verses.some((v) => v && v.id === id);
+      }
+      if (exists) {
+        await store.delete(TABLE_NAMES.BIBLE_VERSES, id);
+        count += 1;
+      }
+    }
+    if (count > 0) removed[TABLE_NAMES.BIBLE_VERSES] = count;
+    total += count;
+  } catch {
+  }
+  return { removed, total };
+}
+function scrubLegacyMirrors(ls) {
+  if (!ls) return 0;
+  let touched = 0;
+  for (const table of PURGED_TABLES) {
+    const group = DEMO_SEED_ROWS.find((g) => g.table === table);
+    for (const prefix of [LEGACY_STORE_PREFIX, STORE_PREFIX]) {
+      try {
+        const raw = ls.getItem(prefix + table);
+        if (!raw) continue;
+        const rows = JSON.parse(raw);
+        if (!Array.isArray(rows)) continue;
+        const kept = rows.filter((r) => {
+          if (!r || !r.id) return true;
+          const def = group.rows.find((d) => d.id === r.id);
+          return !(def && def.match(r));
+        });
+        if (kept.length !== rows.length) {
+          ls.setItem(prefix + table, JSON.stringify(kept));
+          touched += rows.length - kept.length;
+        }
+      } catch {
+      }
+    }
+  }
+  return touched;
+}
+function scrubSeedChurchProfile(ls, blankChurch) {
+  if (!ls || !blankChurch) return 0;
+  let touched = 0;
+  for (const key of APP_STATE_KEYS) {
+    try {
+      const raw = ls.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      const church = parsed && parsed.church;
+      if (church && church.name === LEGACY_SEED_CHURCH_NAME && church.email === LEGACY_SEED_CHURCH_EMAIL) {
+        parsed.church = JSON.parse(JSON.stringify(blankChurch));
+        ls.setItem(key, JSON.stringify(parsed));
+        touched += 1;
+      }
+    } catch {
+    }
+  }
+  return touched;
+}
+var DemoPurgeMigration = class {
+  /**
+   * Boot entry point. `store` defaults to the app db (imported lazily by
+   * the caller to keep this module Node-importable for the smoke suite).
+   */
+  static async run(store, opts = {}) {
+    const ls = opts.storage !== void 0 ? opts.storage : defaultStorage();
+    let alreadyDone = false;
+    try {
+      alreadyDone = !!(ls && ls.getItem(FLAG_KEY));
+    } catch {
+      alreadyDone = false;
+    }
+    if (alreadyDone) return { skipped: true, removed: {}, total: 0 };
+    const { removed, total } = await purgeDemoSeeds(store);
+    const mirrorsScrubbed = scrubLegacyMirrors(ls);
+    const profilesScrubbed = opts.blankChurch ? scrubSeedChurchProfile(ls, opts.blankChurch) : 0;
+    try {
+      ls && ls.setItem(FLAG_KEY, JSON.stringify({
+        version: DEMO_PURGE_MIGRATION_VERSION,
+        at: (/* @__PURE__ */ new Date()).toISOString(),
+        removed,
+        mirrorsScrubbed,
+        profilesScrubbed
+      }));
+    } catch {
+    }
+    return { skipped: false, removed, total, mirrorsScrubbed, profilesScrubbed };
+  }
+  /**
+   * Post-first-sync recheck: re-runs the raw purge ignoring the version
+   * flag, so rows resurrected by a sync pull from a stale server copy are
+   * removed again in the same boot (the next push uploads the clean store).
+   */
+  static async recheck(store) {
+    return purgeDemoSeeds(store);
+  }
+};
 
 // src/app/megaMenu.js
 var MENU_CONFIG = {
@@ -128,11 +339,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-P5TJWENV.js");
+      const { OutputsView } = await import("./chunks/outputsView-IMA3LK4G.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-P5TJWENV.js");
+      const { OutputsView } = await import("./chunks/outputsView-IMA3LK4G.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -347,29 +558,103 @@ var KeyboardShortcuts = class {
   }
 };
 
+// src/app/preflightHtml.js
+function buildPreflightLoadingHtml() {
+  return `
+    <div class="preflight-modal-content">
+      <div class="preflight-status-banner">
+        <div class="preflight-badge"><span>RUNNING CHECKS\u2026</span></div>
+        <p>Testing the local database, library, microphone, AI keys and network on this workstation. Results appear here as soon as the checks finish.</p>
+      </div>
+      <div class="preflight-checklist">
+        <div class="preflight-row">
+          <span class="preflight-check-icon">\u2026</span>
+          <div class="preflight-check-info">
+            <strong>Working</strong>
+            <small>Please wait \u2014 this panel fills in automatically.</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+function buildPreflightChecksHtml(checks) {
+  const failures = checks.filter((c) => !c.ok).length;
+  const banner = failures === 0 ? { title: "\u2713 READY", text: "Everything SCRINUS can verify on this workstation checks out. Display windows are launched from the Outputs view." } : { title: "\u26A0 READY WITH NOTES", text: `${failures} item(s) below need attention before the service.` };
+  return `
+    <div class="preflight-modal-content">
+      <div class="preflight-status-banner">
+        <div class="preflight-badge"><span>${banner.title}</span></div>
+        <p>${banner.text}</p>
+      </div>
+      <div class="preflight-checklist">
+        ${checks.map((c) => `
+          <div class="preflight-row">
+            <span class="preflight-check-icon ${c.ok ? "ok" : "warn"}">${c.ok ? "\u2713" : "\u26A0"}</span>
+            <div class="preflight-check-info">
+              <strong>${esc(c.name)}</strong>
+              <small>${esc(c.status)}</small>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    </div>
+  `;
+}
+function buildPreflightErrorHtml(message) {
+  return `
+    <div class="preflight-modal-content">
+      <div class="preflight-status-banner">
+        <div class="preflight-badge"><span>\u26A0 CHECKS INTERRUPTED</span></div>
+        <p>${esc(message || "The checks could not finish.")} Close this panel and try again \u2014 the rest of the app is unaffected.</p>
+      </div>
+    </div>
+  `;
+}
+
 // src/app/preflight.js
+var preflightRunning = false;
 var PreflightDiagnostics = class {
   static init() {
     eventBus.on("preflight:open", () => this.run());
   }
   static async run() {
+    if (preflightRunning) return;
+    preflightRunning = true;
+    Modal.open({
+      title: "SCRINUS System Pre-Flight Diagnostics",
+      content: buildPreflightLoadingHtml(),
+      confirmText: "Done",
+      cancelText: null,
+      width: "600px"
+    });
+    try {
+      const checks = await this.computeChecks();
+      Modal.updateContent(buildPreflightChecksHtml(checks));
+    } catch (e) {
+      Modal.updateContent(buildPreflightErrorHtml(e && e.message ? e.message : String(e)));
+    } finally {
+      preflightRunning = false;
+    }
+  }
+  static async computeChecks() {
     const checks = [];
     try {
-      const verses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+      const verseCount = await db.count(TABLE_NAMES.BIBLE_VERSES);
       checks.push({
         name: "Offline Bible Repository",
-        status: verses.length > 0 ? `${verses.length.toLocaleString()} verses indexed locally (offline bank)` : "No verses found in the local database",
-        ok: verses.length > 0
+        status: verseCount > 0 ? `${verseCount.toLocaleString()} verses indexed locally (offline bank)` : "No verses found in the local database",
+        ok: verseCount > 0
       });
     } catch (e) {
       checks.push({ name: "Offline Bible Repository", status: "Local database could not be read", ok: false });
     }
     try {
-      const songs = await db.getAll(TABLE_NAMES.SONGS);
-      const media = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
+      const songCount = await db.count(TABLE_NAMES.SONGS);
+      const mediaCount = await db.count(TABLE_NAMES.MEDIA_ASSETS);
       checks.push({
         name: "Worship Songs & Media Assets",
-        status: `${songs.length} song(s) and ${media.length} media file(s) in your library`,
+        status: `${songCount} song(s) and ${mediaCount} media file(s) in your library`,
         ok: true
       });
     } catch (e) {
@@ -425,36 +710,7 @@ var PreflightDiagnostics = class {
       status: church?.name ? `${church.name} \u2014 signed in as ${appStore.getState().currentUser?.name || "operator"}` : "No church profile set up yet",
       ok: !!church?.name
     });
-    const failures = checks.filter((c) => !c.ok).length;
-    const banner = failures === 0 ? { title: "\u2713 READY", text: "Everything SCRINUS can verify on this workstation checks out. Display windows are launched from the Outputs view." } : { title: "\u26A0 READY WITH NOTES", text: `${failures} item(s) below need attention before the service.` };
-    const contentHtml = `
-      <div class="preflight-modal-content">
-        <div class="preflight-status-banner">
-          <div class="preflight-badge"><span>${banner.title}</span></div>
-          <p>${banner.text}</p>
-        </div>
-        <div class="preflight-checklist">
-          ${checks.map(
-      (c) => `
-            <div class="preflight-row">
-              <span class="preflight-check-icon ${c.ok ? "ok" : "warn"}">${c.ok ? "\u2713" : "\u26A0"}</span>
-              <div class="preflight-check-info">
-                <strong>${esc(c.name)}</strong>
-                <small>${esc(c.status)}</small>
-              </div>
-            </div>
-          `
-    ).join("")}
-        </div>
-      </div>
-    `;
-    Modal.open({
-      title: "SCRINUS System Pre-Flight Diagnostics",
-      content: contentHtml,
-      confirmText: "Done",
-      cancelText: null,
-      width: "600px"
-    });
+    return checks;
   }
 };
 
@@ -889,23 +1145,23 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-DS4FHURU.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-XTJLCS5D.js").then((m) => m.DashboardView),
-  Service: () => import("./chunks/serviceView-2UMNXIVL.js").then((m) => m.ServiceView),
-  Present: () => import("./chunks/presentationView-3D4Q6XFQ.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-H5DCZ54H.js").then((m) => m.BibleView),
-  CustomScripture: () => import("./chunks/customScriptureView-6GNLHPVK.js").then((m) => m.CustomScriptureView),
-  Songs: () => import("./chunks/songsView-AFA734P5.js").then((m) => m.SongsView),
-  Media: () => import("./chunks/mediaView-UC6AWQ2W.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-WD2ORWTA.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-V7ADFB7D.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-GDCXFOPV.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-P5TJWENV.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-ATLR5XPD.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-KTOJ64OI.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-JRD2G4PX.js").then((m) => m.AdminView),
-  Church: () => import("./chunks/churchView-KVOPZN5X.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-XXHQILUI.js").then((m) => m.SettingsView)
+  Studio: () => import("./chunks/studioView-6NQLYHSN.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-QCHDJQDQ.js").then((m) => m.DashboardView),
+  Service: () => import("./chunks/serviceView-MU6YQWZ4.js").then((m) => m.ServiceView),
+  Present: () => import("./chunks/presentationView-AFP22S4O.js").then((m) => m.PresentationView),
+  Bible: () => import("./chunks/bibleView-6M424S3B.js").then((m) => m.BibleView),
+  CustomScripture: () => import("./chunks/customScriptureView-SS3IBNSI.js").then((m) => m.CustomScriptureView),
+  Songs: () => import("./chunks/songsView-HYUY6HXQ.js").then((m) => m.SongsView),
+  Media: () => import("./chunks/mediaView-IRKBGAVY.js").then((m) => m.MediaView),
+  Sermons: () => import("./chunks/sermonsView-GZROOIA3.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-P2XX2X6X.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-EYUXT346.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-IMA3LK4G.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-DOEWEXQK.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-XIO5ZCX6.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-OHNK5M2L.js").then((m) => m.AdminView),
+  Church: () => import("./chunks/churchView-REEUOYVQ.js").then((m) => m.ChurchView),
+  Settings: () => import("./chunks/settingsView-BRKDBEEH.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1306,7 +1562,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-2GJLBZUV.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-EN5PKRD5.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1454,17 +1710,27 @@ async function bootstrap() {
   try {
     await db.init();
     console.log("[SCRINUS DB] Relational storage ready (Bibles, Songs, Outputs, Services).");
+    try {
+      const purgeReport = await DemoPurgeMigration.run(db, { blankChurch: appStore.getState().church });
+      if (!purgeReport.skipped && (purgeReport.total > 0 || purgeReport.mirrorsScrubbed > 0 || purgeReport.profilesScrubbed > 0)) {
+        console.info("[SCRINUS] Demo seed purge complete:", purgeReport);
+      }
+    } catch (purgeErr) {
+      console.warn("[SCRINUS] Demo seed purge failed (will retry next boot):", purgeErr);
+    }
     await presentationStore.loadPersistedDeck();
-    import("./chunks/bibleData-V2TOWFG5.js").then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {
+    import("./chunks/bibleData-GYFIO5A7.js").then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {
     });
   } catch (err) {
     console.warn("[SCRINUS DB] Storage initialized with warnings:", err);
   }
-  AccountSync.start().catch((err) => {
+  AccountSync.start().then(() => DemoPurgeMigration.recheck(db)).then((recheck) => {
+    if (recheck && recheck.total > 0) console.info("[SCRINUS] Post-sync demo purge recheck removed:", recheck.removed);
+  }).catch((err) => {
     console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-43GFGCOB.js");
+    const { initControlClient } = await import("./chunks/controlClient-MK7OHOW7.js");
     await initControlClient();
   } catch (err) {
     console.warn("[SCRINUS API] Control API console unavailable:", err);

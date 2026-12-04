@@ -21,6 +21,19 @@ export class Modal {
     this._teardownCurrent();
   }
 
+  // Replace the body of the currently open modal (design pass WS2): lets a
+  // panel open instantly with a progress state and swap in its results
+  // when ready. Returns false when no modal is open (e.g. the operator
+  // already closed it) — callers treat that as a no-op.
+  static updateContent(html) {
+    if (!this._current) return false;
+    const body = this._current.backdrop.querySelector('.scrinus-modal-body');
+    if (!body) return false;
+    body.innerHTML = typeof html === 'string' ? html : '';
+    if (typeof html !== 'string' && html instanceof HTMLElement) body.appendChild(html);
+    return true;
+  }
+
   static open({ title, content, confirmText = 'Confirm', cancelText = 'Cancel', onConfirm, onCancel, width = '560px' }) {
     this._teardownCurrent();
 
