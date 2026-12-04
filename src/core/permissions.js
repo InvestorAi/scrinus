@@ -8,7 +8,7 @@
  * and nothing else.
  */
 
-import { DEFAULT_ROLES } from '../database/schema.js';
+import { DEFAULT_ROLES, migrateRoleId, migratePermissionId } from '../database/schema.js';
 import { appStore } from '../stores/appStore.js';
 import { AuditLogger } from './auditLogger.js';
 import { eventBus } from './eventBus.js';
@@ -16,16 +16,19 @@ import { eventBus } from './eventBus.js';
 export class PermissionsEngine {
   static hasPermission(user, permissionId) {
     if (!user) return false;
-    const roleId = user.role || 'role_volunteer';
+    // Legacy role/permission ids from before the Admin rename (e.g. a
+    // stored user record carrying `role_super_admin`) are translated
+    // here, at the single choke point every check flows through.
+    const roleId = migrateRoleId(user.role || 'role_volunteer');
     const role = DEFAULT_ROLES.find((r) => r.id === roleId);
     if (!role) return false;
 
     if (role.permissions.includes('*')) return true;
-    return role.permissions.includes(permissionId);
+    return role.permissions.includes(migratePermissionId(permissionId));
   }
 
   static getRoleDefinition(roleId) {
-    return DEFAULT_ROLES.find((r) => r.id === roleId) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
+    return DEFAULT_ROLES.find((r) => r.id === migrateRoleId(roleId)) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
   }
 }
 

@@ -45,9 +45,9 @@ export const DEFAULT_ROLES = [
     permissions: ['*']
   },
   {
-    id: 'role_super_admin',
-    name: 'Super Admin',
-    description: 'System administration across all campuses and settings',
+    id: 'role_admin',
+    name: 'Admin',
+    description: 'Church workspace administration: API keys, integrations, team, data and settings',
     permissions: ['*']
   },
   {
@@ -121,6 +121,32 @@ export const DEFAULT_ROLES = [
   }
 ];
 
+/**
+ * Legacy naming migration (owner direction, 2026-12-04): the church-level
+ * administration tier used to be called "Super Admin" (role
+ * `role_super_admin`, permission `can_access_super_admin`). That name now
+ * belongs ONLY to the platform owner — the one Super Admin. The church
+ * tier is "Admin" (role `role_admin`, permission `can_access_admin`).
+ * Installs created before the rename may carry the legacy values in
+ * stored user records and role tables; these maps translate them on load
+ * so nobody loses access in the rename.
+ */
+export const LEGACY_ROLE_ID_MAP = {
+  role_super_admin: 'role_admin'
+};
+
+export const LEGACY_PERMISSION_ID_MAP = {
+  can_access_super_admin: 'can_access_admin'
+};
+
+export function migrateRoleId(roleId) {
+  return LEGACY_ROLE_ID_MAP[roleId] || roleId;
+}
+
+export function migratePermissionId(permissionId) {
+  return LEGACY_PERMISSION_ID_MAP[permissionId] || permissionId;
+}
+
 export const ALL_PERMISSIONS = [
   { id: 'can_manage_users', label: 'Manage Users & Permissions' },
   { id: 'can_manage_church', label: 'Manage Church Profile & Campuses' },
@@ -139,6 +165,6 @@ export const ALL_PERMISSIONS = [
   { id: 'can_export_sermons', label: 'Export Sermon Notes & Summaries' },
   { id: 'can_view_analytics', label: 'View Ministry & Service Analytics' },
   { id: 'can_manage_settings', label: 'Manage System & Control Room Settings' },
-  { id: 'can_access_super_admin', label: 'Access Super Admin (API keys, integrations & data)' }
+  { id: 'can_access_admin', label: 'Access Admin (API keys, integrations & data)' }
 ];
 

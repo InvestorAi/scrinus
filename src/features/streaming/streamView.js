@@ -40,7 +40,7 @@ export class StreamView {
           </div>
           <div class="telemetry-item">
             <span class="tele-label">DESTINATION KEYS</span>
-            <strong>Managed in Super Admin</strong>
+            <strong>Managed in Admin</strong>
           </div>
           <div class="telemetry-item">
             <span class="tele-label">RECORDING TIME</span>

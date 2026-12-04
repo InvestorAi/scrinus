@@ -83,7 +83,7 @@ export class AccountGateView {
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>→</span></button>
-              <p class="account-gate-note">You become the owner of this church account and can invite your media team afterwards from Super Admin → Account &amp; Team. Premium is switched on by the platform owner — no payment is taken here.</p>
+              <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin → Account &amp; Team. Premium is switched on by the Super Admin (the platform owner) — no payment is taken here.</p>
             </form>
 
             <div class="account-gate-device">

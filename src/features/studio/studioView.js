@@ -2290,7 +2290,7 @@ export class StudioView {
     streamBtn?.addEventListener('click', async () => {
       const activeCount = this.getActiveDestinations().length;
       if (!this.isStreaming && activeCount === 0) {
-        toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Super Admin) before going live.');
+        toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Admin) before going live.');
         return;
       }
       this.isStreaming = !this.isStreaming;
@@ -6285,7 +6285,7 @@ export class StudioView {
         return;
       }
 
-      // Y. Telemetry Reset (the acceptance benchmark harness lives in Super Admin → Diagnostics)
+      // Y. Telemetry Reset (the acceptance benchmark harness lives in Admin → Diagnostics)
       const resetTelemetryBtn = e.target.closest('#btn-aisuite-reset-telemetry');
       if (resetTelemetryBtn) {
         if (typeof latencyTelemetry !== 'undefined' && latencyTelemetry) {

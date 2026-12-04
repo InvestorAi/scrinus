@@ -77,7 +77,7 @@ export class PreflightDiagnostics {
     checks.push({
       name: 'AI Speech & Scripture Detector',
       status: provider === 'groq'
-        ? (TranscriptionSettings.hasApiKey() ? 'Groq Whisper selected, key saved' : 'Groq Whisper selected but NO key saved — add it in Super Admin')
+        ? (TranscriptionSettings.hasApiKey() ? 'Groq Whisper selected, key saved' : 'Groq Whisper selected but NO key saved — add it in Admin')
         : 'Browser speech recognition selected (Chrome recommended)',
       ok: provider !== 'groq' || TranscriptionSettings.hasApiKey()
     });

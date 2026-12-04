@@ -132,7 +132,7 @@ export class AccountSync {
    * Point the app shell at the signed-in account: the workspace/church
    * identity and the current user both come from the account, and the
    * membership role maps onto the in-app RBAC roles (owner → Owner,
-   * admin → Super Admin, operator → Presentation Operator, viewer →
+   * admin → Admin, operator → Presentation Operator, viewer →
    * Volunteer). Returns false when there is no session.
    */
   static applyIdentity() {

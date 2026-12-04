@@ -3,7 +3,7 @@
  * Orchestrates mega menu, sidebar navigation and view rendering. (The
  * broadcast controller bar lives inside Church Studio / Present, not in
  * this shell — see PreviewLiveBar's host views.)
- * Expanded with V2 features: Stream Studio, Analytics, Super Admin, and AI Copilot.
+ * Expanded with V2 features: Stream Studio, Analytics, Admin, and AI Copilot.
  */
 
 import { appStore } from '../stores/appStore.js';
@@ -34,7 +34,7 @@ import { AICenterView } from '../features/ai/aiCenterView.js';
 import { OutputsView } from '../features/outputs/outputsView.js';
 import { StreamView } from '../features/streaming/streamView.js';
 import { AnalyticsView } from '../features/analytics/analyticsView.js';
-import { SuperAdminView } from '../features/admin/superAdminView.js';
+import { AdminView } from '../features/admin/adminView.js';
 import { PermissionsEngine, requirePermission } from '../core/permissions.js';
 import { ChurchView } from '../features/church/churchView.js';
 import { SettingsView } from '../features/settings/settingsView.js';
@@ -100,8 +100,8 @@ export class AppRouter {
       'outputs': 'Outputs',
       'remote': 'Remote',
       'analytics': 'Analytics',
-      'superadmin': 'SuperAdmin',
-      'admin': 'SuperAdmin',
+      'superadmin': 'Admin',
+      'admin': 'Admin',
       'church': 'Church',
       'settings': 'Settings'
     };
@@ -117,13 +117,14 @@ export class AppRouter {
       const church = state.church || { name: '' };
       const currentUser = state.currentUser || { name: '', role: 'role_owner', title: '' };
       let activeView = state.activeView || 'Dashboard';
-      // SUPER ADMIN ROUTE GUARD: the Super Admin area is owner-only. A
-      // non-owner who navigates here directly (hash, palette, stale state)
-      // is refused by the RBAC engine — denied toast + audit log entry —
-      // and lands on the Dashboard instead. The nav item is also hidden
-      // for non-owners below; this guard is the enforcement, not the hiding.
-      if (activeView === 'SuperAdmin' && !PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin')) {
-        requirePermission('can_access_super_admin', 'open Super Admin');
+      // ADMIN ROUTE GUARD: the Admin area belongs to the workspace's
+      // owner/admins. A non-admin who navigates here directly (hash,
+      // palette, stale state) is refused by the RBAC engine — denied
+      // toast + audit log entry — and lands on the Dashboard instead.
+      // The nav item is also hidden for non-admins below; this guard is
+      // the enforcement, not the hiding.
+      if (activeView === 'Admin' && !PermissionsEngine.hasPermission(currentUser, 'can_access_admin')) {
+        requirePermission('can_access_admin', 'open Admin');
         activeView = 'Dashboard';
       }
       const liveState = liveStore.getState() || {};
@@ -152,9 +153,9 @@ export class AppRouter {
       // PHASE 7 SHELL NAVIGATION — one sidebar for the whole product.
       // Pages map onto the existing views; views that are not top-level
       // pages sit as sub-items under their nearest page. Every view stays
-      // reachable; nothing was removed. Super Admin appears only for the
-      // owner role (and the route guard above enforces it regardless).
-      const canSuperAdmin = PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin');
+      // reachable; nothing was removed. Admin appears only for the
+      // owner/admin roles (and the route guard above enforces it regardless).
+      const canAdmin = PermissionsEngine.hasPermission(currentUser, 'can_access_admin');
       // Collapsible navigation: the operator's saved choice (ShellPrefs).
       // On narrow screens the stylesheet rails the sidebar on its own.
       const sidebarCollapsed = ShellPrefs.isSidebarCollapsed();
@@ -184,7 +185,7 @@ export class AppRouter {
         { title: 'SYSTEM', items: [
           { id: 'Settings', icon: '⚙', label: 'Settings' },
           { id: 'Church', icon: '⌂', label: 'Church Profile', sub: true },
-          ...(canSuperAdmin ? [{ id: 'SuperAdmin', icon: '🛡', label: 'Super Admin' }] : []),
+          ...(canAdmin ? [{ id: 'Admin', icon: '🛡', label: 'Admin' }] : []),
         ]},
       ];
 
@@ -369,8 +370,8 @@ export class AppRouter {
           return RemoteView.render();
         case 'Analytics':
           return AnalyticsView.render();
-        case 'SuperAdmin':
-          return SuperAdminView.render();
+        case 'Admin':
+          return AdminView.render();
         case 'Church':
           return ChurchView.render();
         case 'Settings':
@@ -534,8 +535,8 @@ export class AppRouter {
         case 'Analytics':
           AnalyticsView.attachEvents(viewContainer);
           break;
-        case 'SuperAdmin':
-          SuperAdminView.attachEvents(viewContainer);
+        case 'Admin':
+          AdminView.attachEvents(viewContainer);
           break;
         case 'Church':
           ChurchView.attachEvents(viewContainer);

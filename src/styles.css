@@ -12811,7 +12811,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .aeux-nav-subitem .nav-text { font-size: 12px; }
 .aeux-nav-subitem .nav-icon { font-size: 12px; }
 
-/* Super Admin section nav: active item must stay readable (blue fill,
+/* Admin section nav: active item must stay readable (blue fill,
    white text) — the shared settings-nav active style washed it out. */
 .sa-nav-btn.active {
   background: linear-gradient(90deg, #2563eb, #1d5fc0) !important;
@@ -12827,13 +12827,13 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   .scrinus-top-menu-strip.is-studio-bar .mega-menu-trigger { padding: 4px 6px; font-size: 11px; }
 }
 
-/* Settings/Super Admin nav: the shared active style paired a near-white
+/* Settings/Admin nav: the shared active style paired a near-white
    background with near-white text — active item was unreadable. */
 .settings-nav-btn.active { color: #0f172a !important; }
 
 /* ---------------------------------------------------------------------------
    Accounts phase (2026-12-04): the account gate (sign in / create account)
-   and the Super Admin "Account & Team" pane. The gate reuses the onboarding
+   and the Admin "Account & Team" pane. The gate reuses the onboarding
    two-column shell; brand moments use the logo colours, the form side stays
    in the neutral console palette.
    --------------------------------------------------------------------------- */
@@ -12918,7 +12918,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 .account-gate-device-btn:hover { text-decoration: underline; }
 
-/* Super Admin — Account & Team pane */
+/* Admin — Account & Team pane */
 .sa-team-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .sa-team-table td, .sa-team-table th { padding: 10px 12px; text-align: left; }
 .sa-team-table th { color: #94a3b8; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }

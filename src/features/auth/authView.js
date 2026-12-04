@@ -49,7 +49,7 @@ export class AuthView {
               <label>Your Full Name
                 <input name="operatorName" required placeholder="The person setting up this workspace" />
               </label>
-              <p class="form-intro" style="margin: 2px 0 10px;">You become this workspace's owner — your name, your church, your Super Admin. Nothing here is pre-filled with anyone else's identity.</p>
+              <p class="form-intro" style="margin: 2px 0 10px;">You become this workspace's Admin (Owner) — your name, your church, your admin area. Nothing here is pre-filled with anyone else's identity.</p>
 
               <label>Church Ministry Name
                 <input name="name" required placeholder="e.g. Grace Community Church" />

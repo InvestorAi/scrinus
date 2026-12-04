@@ -1,7 +1,7 @@
 /**
  * SCRINUS System Settings View
  * Operational control room and ministry preferences. Infrastructure (API keys, integrations,
- * meeting network, stream keys, data) lives in the owner-only Super Admin area.
+ * meeting network, stream keys, data) lives in the owner/admin-only Admin area.
  */
 
 import { appStore } from '../../stores/appStore.js';
@@ -236,7 +236,7 @@ export class SettingsView {
             <div class="settings-pane" id="pane-outputs" style="display:none;">
               <span class="eyebrow">HARDWARE & NETWORK PROJECTION</span>
               <h3>Display Outputs</h3>
-              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Super Admin.)</p>
+              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Admin.)</p>
 
               <p style="color:#94a3b8; font-size:13px; line-height:1.55;">SCRINUS runs in the browser, so it cannot detect which physical displays are plugged in — display routing lives in the Outputs view, where you launch the real stage and auditorium windows. Use the calibration patterns below to check any open output window.</p>
               <div style="margin-bottom: 14px;">
@@ -294,7 +294,7 @@ export class SettingsView {
                 </label>
               </div>
 
-              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:20px; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">Offline-First Graceful Fallback is always on: when offline or without an API key, SCRINUS continues using local matching and the offline Bibles. Provider keys live in Super Admin.</p>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:20px; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">Offline-First Graceful Fallback is always on: when offline or without an API key, SCRINUS continues using local matching and the offline Bibles. Provider keys live in Admin.</p>
             </div>
 
             <!-- 9. STREAMING & RECORDING PANE -->

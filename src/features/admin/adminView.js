@@ -1,5 +1,6 @@
 /**
- * SCRINUS Super Admin View — owner-only system administration.
+ * SCRINUS Admin View — workspace administration for the church account's
+ * owner and admins.
  *
  * Everything infrastructure lives here, moved out of the general Settings
  * in the 2026-12-04 production pass: AI provider API keys (Gemini, Groq,
@@ -9,9 +10,14 @@
  * HTTP Control API reference, user roles, data management (backup export /
  * restore / reset) and diagnostics (acceptance benchmarks).
  *
- * Access is enforced by the router (RBAC permission
- * `can_access_super_admin`, held only by the owner / super-admin roles via
- * their wildcard) — non-owners never reach this view.
+ * Naming (owner direction, 2026-12-04): this church-level area is "Admin".
+ * "Super Admin" names exactly one seat in the whole product — the
+ * platform owner (Godswill), whose console lives on the server at /admin,
+ * never inside a church workspace.
+ *
+ * Access is enforced by the router (RBAC permission `can_access_admin`,
+ * held only by the owner / admin roles via their wildcard) — operators
+ * and viewers never reach this view.
  *
  * Storage contract: this view reads and writes through the SAME storage
  * abstractions the features themselves use (GeminiClient,
@@ -40,29 +46,44 @@ import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
 
 const STREAM_CONFIG_ID = 'stream_config';
 
-export class SuperAdminView {
+/**
+ * Membership role (accounts API) → the label the product shows for it.
+ * The person who registered the account is its Admin (Owner); "Super
+ * Admin" is never a church-level label — it is the platform owner alone.
+ */
+export function membershipRoleLabel(role) {
+  switch (role) {
+    case 'owner': return 'Admin (Owner)';
+    case 'admin': return 'Admin';
+    case 'operator': return 'Operator';
+    case 'viewer': return 'Viewer';
+    default: return role || '';
+  }
+}
+
+export class AdminView {
   static render() {
     const { church, currentUser } = appStore.getState();
     const transcriptionProvider = TranscriptionSettings.getProvider();
 
     const rolesRows = DEFAULT_ROLES.map((role) => {
       const isWildcard = role.permissions.includes('*');
-      const canAdmin = isWildcard || role.permissions.includes('can_access_super_admin');
+      const canAdmin = isWildcard || role.permissions.includes('can_access_admin');
       return `
         <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
           <td style="padding: 12px 14px;"><strong style="color: #ffffff;">${esc(role.name)}</strong></td>
           <td style="padding: 12px 14px; color: #94a3b8;">${esc(role.description || '')}</td>
           <td style="padding: 12px 14px; color: #94a3b8;">${isWildcard ? 'All permissions' : `${role.permissions.length} permissions`}</td>
-          <td style="padding: 12px 14px;">${canAdmin ? '<span style="color:#f87171;">● Super Admin</span>' : '<span style="color:#34d399;">● Operator</span>'}</td>
+          <td style="padding: 12px 14px;">${canAdmin ? '<span style="color:#f87171;">● Admin</span>' : '<span style="color:#34d399;">● Operator</span>'}</td>
         </tr>`;
     }).join('');
 
     return `
-      <section class="page settings-page super-admin-page">
+      <section class="page settings-page admin-page">
         <div class="page-heading">
           <div>
-            <span class="eyebrow">OWNER-ONLY · SYSTEM ADMINISTRATION</span>
-            <h1>🛡 Super Admin</h1>
+            <span class="eyebrow">WORKSPACE ADMINISTRATION</span>
+            <h1>🛡 Admin</h1>
             <p class="subheading">API keys, integrations, meeting network, data and diagnostics for ${church?.name ? esc(church.name) : 'this workspace'}. Signed in as ${esc(currentUser?.name || 'Owner')}. Operators and volunteers never see this area — day-to-day controls stay in Settings.</p>
           </div>
         </div>
@@ -268,7 +289,7 @@ export class SuperAdminView {
             <div class="settings-pane sa-pane" id="sa-pane-users" style="display:none;">
               <span class="eyebrow">ACCESS CONTROL</span>
               <h3>Users &amp; RBAC Roles</h3>
-              <p>Roles decide what each operator can do. Only the Owner and Super Admin roles can open this Super Admin area. Switch the active operator from the user card at the bottom of the sidebar.</p>
+              <p>Roles decide what each operator can do. Only the Owner and Admin roles can open this Admin area. Switch the active operator from the user card at the bottom of the sidebar.</p>
               <div class="users-roles-table-wrap" style="overflow-x: auto; margin-top: 14px;">
                 <table class="scrinus-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
                   <thead>
@@ -288,7 +309,7 @@ export class SuperAdminView {
             <div class="settings-pane sa-pane" id="sa-pane-account" style="display:none;">
               <span class="eyebrow">HOSTED ACCOUNT · TEAM & SYNC</span>
               <h3>Account &amp; Team</h3>
-              ${SuperAdminView.renderAccountPane()}
+              ${AdminView.renderAccountPane()}
             </div>
 
             <!-- DATA MANAGEMENT -->
@@ -389,7 +410,7 @@ export class SuperAdminView {
       <div class="setting-toggle-row" style="margin-top: 8px;">
         <div>
           <strong>${esc(account.name)}</strong>
-          <small>Signed in as ${esc(session.user.name || '')} (${esc(session.user.email || '')}) · your role: ${esc(membership.role)} · accounts server: ${esc(resolveAccountsBaseUrl() || 'this server')}</small>
+          <small>Signed in as ${esc(session.user.name || '')} (${esc(session.user.email || '')}) · your role: ${esc(membershipRoleLabel(membership.role))} · accounts server: ${esc(resolveAccountsBaseUrl() || 'this server')}</small>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
           <span class="sa-plan-pill ${account.plan === 'premium' ? 'premium' : 'free'}">${account.plan === 'premium' ? 'PREMIUM' : 'FREE'}</span>
@@ -713,12 +734,12 @@ export class SuperAdminView {
           const isSelf = session?.user?.id === m.id;
           const roleCell = canManageTeam && !isOwner
             ? `<select class="sa-team-role" data-user-id="${esc(m.id)}">
-                 ${['admin', 'operator', 'viewer'].map((r) => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${r}</option>`).join('')}
+                 ${['admin', 'operator', 'viewer'].map((r) => `<option value="${r}" ${m.role === r ? 'selected' : ''}>${membershipRoleLabel(r)}</option>`).join('')}
                </select>`
-            : esc(m.role);
+            : esc(membershipRoleLabel(m.role));
           const removeCell = canManageTeam && !isOwner && !isSelf
             ? `<button class="secondary-button small sa-team-remove" data-user-id="${esc(m.id)}" type="button">Remove</button>`
-            : (isOwner ? '<span style="color:#94a3b8;">account owner</span>' : '');
+            : (isOwner ? '<span style="color:#94a3b8;">Admin (Owner)</span>' : '');
           return `<tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
             <td style="padding: 10px 12px;"><strong style="color:#fff;">${esc(m.name)}</strong><br /><small style="color:#94a3b8;">${esc(m.email)}</small></td>
             <td style="padding: 10px 12px;">${roleCell}</td>

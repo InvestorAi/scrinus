@@ -18,10 +18,20 @@ var schema_exports = {};
 __export(schema_exports, {
   ALL_PERMISSIONS: () => ALL_PERMISSIONS,
   DEFAULT_ROLES: () => DEFAULT_ROLES,
+  LEGACY_PERMISSION_ID_MAP: () => LEGACY_PERMISSION_ID_MAP,
+  LEGACY_ROLE_ID_MAP: () => LEGACY_ROLE_ID_MAP,
   SCHEMA_VERSION: () => SCHEMA_VERSION,
-  TABLE_NAMES: () => TABLE_NAMES
+  TABLE_NAMES: () => TABLE_NAMES,
+  migratePermissionId: () => migratePermissionId,
+  migrateRoleId: () => migrateRoleId
 });
-var SCHEMA_VERSION, TABLE_NAMES, DEFAULT_ROLES, ALL_PERMISSIONS;
+function migrateRoleId(roleId) {
+  return LEGACY_ROLE_ID_MAP[roleId] || roleId;
+}
+function migratePermissionId(permissionId) {
+  return LEGACY_PERMISSION_ID_MAP[permissionId] || permissionId;
+}
+var SCHEMA_VERSION, TABLE_NAMES, DEFAULT_ROLES, LEGACY_ROLE_ID_MAP, LEGACY_PERMISSION_ID_MAP, ALL_PERMISSIONS;
 var init_schema = __esm({
   "src/database/schema.js"() {
     SCHEMA_VERSION = 1;
@@ -64,9 +74,9 @@ var init_schema = __esm({
         permissions: ["*"]
       },
       {
-        id: "role_super_admin",
-        name: "Super Admin",
-        description: "System administration across all campuses and settings",
+        id: "role_admin",
+        name: "Admin",
+        description: "Church workspace administration: API keys, integrations, team, data and settings",
         permissions: ["*"]
       },
       {
@@ -139,6 +149,12 @@ var init_schema = __esm({
         ]
       }
     ];
+    LEGACY_ROLE_ID_MAP = {
+      role_super_admin: "role_admin"
+    };
+    LEGACY_PERMISSION_ID_MAP = {
+      can_access_super_admin: "can_access_admin"
+    };
     ALL_PERMISSIONS = [
       { id: "can_manage_users", label: "Manage Users & Permissions" },
       { id: "can_manage_church", label: "Manage Church Profile & Campuses" },
@@ -157,7 +173,7 @@ var init_schema = __esm({
       { id: "can_export_sermons", label: "Export Sermon Notes & Summaries" },
       { id: "can_view_analytics", label: "View Ministry & Service Analytics" },
       { id: "can_manage_settings", label: "Manage System & Control Room Settings" },
-      { id: "can_access_super_admin", label: "Access Super Admin (API keys, integrations & data)" }
+      { id: "can_access_admin", label: "Access Admin (API keys, integrations & data)" }
     ];
   }
 });
@@ -536,6 +552,7 @@ var init_db = __esm({
         if (!this.isIndexedDBAvailable) {
           console.warn("[SCRINUS DB] IndexedDB unavailable, falling back to LocalStorage repository engine.");
           this._seedLocalStorageIfEmpty();
+          await this._migrateLegacyRoleNaming();
           this.initialized = true;
           return this;
         }
@@ -568,6 +585,7 @@ var init_db = __esm({
             };
           });
           await this._seedIndexedDBIfEmpty();
+          await this._migrateLegacyRoleNaming();
           for (const tableName of REFERENCE_TABLES) {
             try {
               localStorage.removeItem(FALLBACK_KEY_PREFIX + tableName);
@@ -580,6 +598,7 @@ var init_db = __esm({
         } catch (err) {
           console.warn("[SCRINUS DB] Failed to initialize IndexedDB, falling back to LocalStorage:", err);
           this._seedLocalStorageIfEmpty();
+          await this._migrateLegacyRoleNaming();
           this.initialized = true;
           return this;
         }
@@ -607,6 +626,41 @@ var init_db = __esm({
       _seedLocalStorageIfEmpty() {
         if (!readMirror(TABLE_NAMES.ROLES)) {
           localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
+        }
+      }
+      /**
+       * Admin rename migration (owner direction, 2026-12-04): installs created
+       * before the rename may hold the legacy `role_super_admin` record in the
+       * roles table / localStorage mirror. Roles are reference data (the app
+       * never writes custom roles), so when the legacy id is found the stored
+       * set is refreshed from the current DEFAULT_ROLES and the legacy record
+       * is deleted. Best-effort: the permissions engine resolves roles from
+       * the code defaults and translates legacy ids itself, so a failure here
+       * can never lock anyone out.
+       */
+      async _migrateLegacyRoleNaming() {
+        try {
+          const raw = readMirror(TABLE_NAMES.ROLES);
+          if (raw && raw.includes("role_super_admin")) {
+            localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
+          }
+        } catch (e) {
+        }
+        if (!this.db) return;
+        try {
+          const roles = await this.getAll(TABLE_NAMES.ROLES);
+          if (roles.some((r) => r.id === "role_super_admin")) {
+            const tx = this.db.transaction(TABLE_NAMES.ROLES, "readwrite");
+            const store = tx.objectStore(TABLE_NAMES.ROLES);
+            store.delete("role_super_admin");
+            for (const role of DEFAULT_ROLES) store.put(role);
+            await new Promise((resolve) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+            });
+          }
+        } catch (e) {
+          console.warn("[SCRINUS DB] Legacy role migration skipped:", e);
         }
       }
       async getAll(tableName) {
@@ -818,6 +872,7 @@ var APP_STATE_KEY, LEGACY_SEED_CHURCH_NAME, LEGACY_SEED_CHURCH_EMAIL, initialChu
 var init_appStore = __esm({
   "src/stores/appStore.js"() {
     init_eventBus();
+    init_schema();
     APP_STATE_KEY = "scrinus.app.state.v2";
     LEGACY_SEED_CHURCH_NAME = "Grace City Community Church";
     LEGACY_SEED_CHURCH_EMAIL = "media@gracecity.org";
@@ -897,7 +952,12 @@ var init_appStore = __esm({
               const isLegacySeed = parsed.church.name === LEGACY_SEED_CHURCH_NAME && parsed.church.email === LEGACY_SEED_CHURCH_EMAIL;
               this.church = isLegacySeed ? { ...initialChurch } : parsed.church;
             }
-            if (parsed.currentUser) this.currentUser = parsed.currentUser;
+            if (parsed.currentUser) {
+              this.currentUser = parsed.currentUser;
+              if (this.currentUser.role) {
+                this.currentUser = { ...this.currentUser, role: migrateRoleId(this.currentUser.role) };
+              }
+            }
             if (parsed.settings) this.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
           }
           let hash = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace(/^#\/?/, "").trim() : "";
@@ -1007,8 +1067,8 @@ var init_appStore = __esm({
           "analytics": "Analytics",
           "church": "Church",
           "settings": "Settings",
-          "superadmin": "SuperAdmin",
-          "admin": "SuperAdmin"
+          "superadmin": "Admin",
+          "admin": "Admin"
         };
         const target = map[clean] || view;
         this.activeView = target;
@@ -1032,7 +1092,7 @@ var init_appStore = __esm({
       }
       setView(view) {
         if (!view) return;
-        const views = ["Dashboard", "Studio", "Service", "Present", "Bible", "CustomScripture", "Songs", "Media", "Sermons", "AI Center", "Stream", "Outputs", "Remote", "Settings", "SuperAdmin"];
+        const views = ["Dashboard", "Studio", "Service", "Present", "Bible", "CustomScripture", "Songs", "Media", "Sermons", "AI Center", "Stream", "Outputs", "Remote", "Settings", "Admin"];
         const matched = views.find((v) => v.toLowerCase() === String(view).trim().toLowerCase());
         const normalized = matched || view.charAt(0).toUpperCase() + view.slice(1);
         this.setActiveView(normalized);
@@ -1120,14 +1180,14 @@ var init_permissions = __esm({
     PermissionsEngine = class {
       static hasPermission(user, permissionId) {
         if (!user) return false;
-        const roleId = user.role || "role_volunteer";
+        const roleId = migrateRoleId(user.role || "role_volunteer");
         const role = DEFAULT_ROLES.find((r) => r.id === roleId);
         if (!role) return false;
         if (role.permissions.includes("*")) return true;
-        return role.permissions.includes(permissionId);
+        return role.permissions.includes(migratePermissionId(permissionId));
       }
       static getRoleDefinition(roleId) {
-        return DEFAULT_ROLES.find((r) => r.id === roleId) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
+        return DEFAULT_ROLES.find((r) => r.id === migrateRoleId(roleId)) || DEFAULT_ROLES[DEFAULT_ROLES.length - 1];
       }
     };
   }
@@ -2876,10 +2936,10 @@ var MENU_CONFIG = {
     { label: "New Scripture", action: () => appStore.setActiveView("CustomScripture") },
     { label: "Save", shortcut: "Ctrl+S", action: () => eventBus.emit("toast:notify", { type: "success", title: "Saved", message: "Your workspace saves automatically on this device \u2014 everything is already stored." }) },
     { label: "Backup Church Workspace", action: () => {
-      if (requirePermission("can_access_super_admin", "open Super Admin")) appStore.setActiveView("SuperAdmin");
+      if (requirePermission("can_access_admin", "open Admin")) appStore.setActiveView("Admin");
     } },
     { label: "Restore from Backup", action: () => {
-      if (requirePermission("can_access_super_admin", "open Super Admin")) appStore.setActiveView("SuperAdmin");
+      if (requirePermission("can_access_admin", "open Admin")) appStore.setActiveView("Admin");
     } }
   ],
   EDIT: [
@@ -3132,7 +3192,7 @@ var CommandPalette = class {
       { type: "view", title: "Open AI Center", desc: "Live speech transcription and scripture detection", action: () => appStore.setActiveView("AI Center") },
       { type: "view", title: "Multi-Screen Output Routing", desc: "Configure Main, Stage, Confidence, and Lobby displays", action: () => appStore.setActiveView("Outputs") },
       { type: "view", title: "Control Room Settings", desc: "Church profile, branding, audio, AI, and shortcuts", action: () => appStore.setActiveView("Settings") },
-      ...PermissionsEngine.hasPermission(appStore.getState().currentUser, "can_access_super_admin") ? [{ type: "view", title: "Super Admin", desc: "API keys, integrations, meeting network, data & diagnostics (owner only)", action: () => appStore.setActiveView("SuperAdmin") }] : [],
+      ...PermissionsEngine.hasPermission(appStore.getState().currentUser, "can_access_admin") ? [{ type: "view", title: "Admin", desc: "API keys, integrations, meeting network, data & diagnostics (workspace owner/admins)", action: () => appStore.setActiveView("Admin") }] : [],
       { type: "ai", title: "Toggle AI Listening", desc: "Start or pause real-time microphone audio processing", action: () => aiStore.toggleListening() },
       { type: "ai", title: "Set Autopilot: Automatic", desc: "Auto-display scripture detections with 95%+ confidence", action: () => aiStore.setAutopilotMode("Automatic") },
       { type: "ai", title: "Set Autopilot: Assisted", desc: "Recommend scriptures in queue for operator review", action: () => aiStore.setAutopilotMode("Assisted") },
@@ -3735,7 +3795,7 @@ var PreflightDiagnostics = class {
     const provider = TranscriptionSettings.getProvider();
     checks.push({
       name: "AI Speech & Scripture Detector",
-      status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Super Admin" : "Browser speech recognition selected (Chrome recommended)",
+      status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Admin" : "Browser speech recognition selected (Chrome recommended)",
       ok: provider !== "groq" || TranscriptionSettings.hasApiKey()
     });
     checks.push({
@@ -11180,7 +11240,7 @@ var StreamView = class {
           </div>
           <div class="telemetry-item">
             <span class="tele-label">DESTINATION KEYS</span>
-            <strong>Managed in Super Admin</strong>
+            <strong>Managed in Admin</strong>
           </div>
           <div class="telemetry-item">
             <span class="tele-label">RECORDING TIME</span>
@@ -11485,7 +11545,7 @@ var AnalyticsView = class {
   }
 };
 
-// src/features/admin/superAdminView.js
+// src/features/admin/adminView.js
 init_appStore();
 init_db();
 init_schema();
@@ -11643,7 +11703,7 @@ var OcrEngine = class {
     return {
       ok: false,
       code: "NO_KEY",
-      message: "Text extraction needs a provider key. Add a Groq key or an OCR.Space key in Super Admin \u2192 AI Provider Keys \u2014 or type the text in by hand."
+      message: "Text extraction needs a provider key. Add a Groq key or an OCR.Space key in Admin \u2192 AI Provider Keys \u2014 or type the text in by hand."
     };
   }
 };
@@ -11709,7 +11769,7 @@ var SERVER_URL_KEY = "scrinus.accounts.serverUrl";
 var PRODUCTION_ACCOUNTS_SERVER = "https://scrinus.onrender.com";
 var ACCOUNT_ROLE_TO_APP_ROLE = {
   owner: "role_owner",
-  admin: "role_super_admin",
+  admin: "role_admin",
   operator: "role_presentation_operator",
   viewer: "role_volunteer"
 };
@@ -12004,7 +12064,7 @@ var AccountSync = class {
    * Point the app shell at the signed-in account: the workspace/church
    * identity and the current user both come from the account, and the
    * membership role maps onto the in-app RBAC roles (owner → Owner,
-   * admin → Super Admin, operator → Presentation Operator, viewer →
+   * admin → Admin, operator → Presentation Operator, viewer →
    * Volunteer). Returns false when there is no session.
    */
   static applyIdentity() {
@@ -12368,29 +12428,43 @@ if (typeof window !== "undefined") {
   window.BenchmarkSuite = BenchmarkSuite;
 }
 
-// src/features/admin/superAdminView.js
+// src/features/admin/adminView.js
 var STREAM_CONFIG_ID = "stream_config";
-var SuperAdminView = class _SuperAdminView {
+function membershipRoleLabel(role) {
+  switch (role) {
+    case "owner":
+      return "Admin (Owner)";
+    case "admin":
+      return "Admin";
+    case "operator":
+      return "Operator";
+    case "viewer":
+      return "Viewer";
+    default:
+      return role || "";
+  }
+}
+var AdminView = class _AdminView {
   static render() {
     const { church, currentUser } = appStore.getState();
     const transcriptionProvider = TranscriptionSettings.getProvider();
     const rolesRows = DEFAULT_ROLES.map((role) => {
       const isWildcard = role.permissions.includes("*");
-      const canAdmin = isWildcard || role.permissions.includes("can_access_super_admin");
+      const canAdmin = isWildcard || role.permissions.includes("can_access_admin");
       return `
         <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
           <td style="padding: 12px 14px;"><strong style="color: #ffffff;">${esc(role.name)}</strong></td>
           <td style="padding: 12px 14px; color: #94a3b8;">${esc(role.description || "")}</td>
           <td style="padding: 12px 14px; color: #94a3b8;">${isWildcard ? "All permissions" : `${role.permissions.length} permissions`}</td>
-          <td style="padding: 12px 14px;">${canAdmin ? '<span style="color:#f87171;">\u25CF Super Admin</span>' : '<span style="color:#34d399;">\u25CF Operator</span>'}</td>
+          <td style="padding: 12px 14px;">${canAdmin ? '<span style="color:#f87171;">\u25CF Admin</span>' : '<span style="color:#34d399;">\u25CF Operator</span>'}</td>
         </tr>`;
     }).join("");
     return `
-      <section class="page settings-page super-admin-page">
+      <section class="page settings-page admin-page">
         <div class="page-heading">
           <div>
-            <span class="eyebrow">OWNER-ONLY \xB7 SYSTEM ADMINISTRATION</span>
-            <h1>\u{1F6E1} Super Admin</h1>
+            <span class="eyebrow">WORKSPACE ADMINISTRATION</span>
+            <h1>\u{1F6E1} Admin</h1>
             <p class="subheading">API keys, integrations, meeting network, data and diagnostics for ${church?.name ? esc(church.name) : "this workspace"}. Signed in as ${esc(currentUser?.name || "Owner")}. Operators and volunteers never see this area \u2014 day-to-day controls stay in Settings.</p>
           </div>
         </div>
@@ -12596,7 +12670,7 @@ var SuperAdminView = class _SuperAdminView {
             <div class="settings-pane sa-pane" id="sa-pane-users" style="display:none;">
               <span class="eyebrow">ACCESS CONTROL</span>
               <h3>Users &amp; RBAC Roles</h3>
-              <p>Roles decide what each operator can do. Only the Owner and Super Admin roles can open this Super Admin area. Switch the active operator from the user card at the bottom of the sidebar.</p>
+              <p>Roles decide what each operator can do. Only the Owner and Admin roles can open this Admin area. Switch the active operator from the user card at the bottom of the sidebar.</p>
               <div class="users-roles-table-wrap" style="overflow-x: auto; margin-top: 14px;">
                 <table class="scrinus-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
                   <thead>
@@ -12616,7 +12690,7 @@ var SuperAdminView = class _SuperAdminView {
             <div class="settings-pane sa-pane" id="sa-pane-account" style="display:none;">
               <span class="eyebrow">HOSTED ACCOUNT \xB7 TEAM & SYNC</span>
               <h3>Account &amp; Team</h3>
-              ${_SuperAdminView.renderAccountPane()}
+              ${_AdminView.renderAccountPane()}
             </div>
 
             <!-- DATA MANAGEMENT -->
@@ -12716,7 +12790,7 @@ var SuperAdminView = class _SuperAdminView {
       <div class="setting-toggle-row" style="margin-top: 8px;">
         <div>
           <strong>${esc(account.name)}</strong>
-          <small>Signed in as ${esc(session.user.name || "")} (${esc(session.user.email || "")}) \xB7 your role: ${esc(membership.role)} \xB7 accounts server: ${esc(resolveAccountsBaseUrl() || "this server")}</small>
+          <small>Signed in as ${esc(session.user.name || "")} (${esc(session.user.email || "")}) \xB7 your role: ${esc(membershipRoleLabel(membership.role))} \xB7 accounts server: ${esc(resolveAccountsBaseUrl() || "this server")}</small>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
           <span class="sa-plan-pill ${account.plan === "premium" ? "premium" : "free"}">${account.plan === "premium" ? "PREMIUM" : "FREE"}</span>
@@ -13021,9 +13095,9 @@ var SuperAdminView = class _SuperAdminView {
           const isOwner = m.role === "owner";
           const isSelf = session?.user?.id === m.id;
           const roleCell = canManageTeam && !isOwner ? `<select class="sa-team-role" data-user-id="${esc(m.id)}">
-                 ${["admin", "operator", "viewer"].map((r) => `<option value="${r}" ${m.role === r ? "selected" : ""}>${r}</option>`).join("")}
-               </select>` : esc(m.role);
-          const removeCell = canManageTeam && !isOwner && !isSelf ? `<button class="secondary-button small sa-team-remove" data-user-id="${esc(m.id)}" type="button">Remove</button>` : isOwner ? '<span style="color:#94a3b8;">account owner</span>' : "";
+                 ${["admin", "operator", "viewer"].map((r) => `<option value="${r}" ${m.role === r ? "selected" : ""}>${membershipRoleLabel(r)}</option>`).join("")}
+               </select>` : esc(membershipRoleLabel(m.role));
+          const removeCell = canManageTeam && !isOwner && !isSelf ? `<button class="secondary-button small sa-team-remove" data-user-id="${esc(m.id)}" type="button">Remove</button>` : isOwner ? '<span style="color:#94a3b8;">Admin (Owner)</span>' : "";
           return `<tr style="border-bottom: 1px solid rgba(255,255,255,0.05);">
             <td style="padding: 10px 12px;"><strong style="color:#fff;">${esc(m.name)}</strong><br /><small style="color:#94a3b8;">${esc(m.email)}</small></td>
             <td style="padding: 10px 12px;">${roleCell}</td>
@@ -13542,7 +13616,7 @@ var SettingsView = class {
             <div class="settings-pane" id="pane-outputs" style="display:none;">
               <span class="eyebrow">HARDWARE & NETWORK PROJECTION</span>
               <h3>Display Outputs</h3>
-              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Super Admin.)</p>
+              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Admin.)</p>
 
               <p style="color:#94a3b8; font-size:13px; line-height:1.55;">SCRINUS runs in the browser, so it cannot detect which physical displays are plugged in \u2014 display routing lives in the Outputs view, where you launch the real stage and auditorium windows. Use the calibration patterns below to check any open output window.</p>
               <div style="margin-bottom: 14px;">
@@ -13600,7 +13674,7 @@ var SettingsView = class {
                 </label>
               </div>
 
-              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:20px; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">Offline-First Graceful Fallback is always on: when offline or without an API key, SCRINUS continues using local matching and the offline Bibles. Provider keys live in Super Admin.</p>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:20px; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">Offline-First Graceful Fallback is always on: when offline or without an API key, SCRINUS continues using local matching and the offline Bibles. Provider keys live in Admin.</p>
             </div>
 
             <!-- 9. STREAMING & RECORDING PANE -->
@@ -17283,7 +17357,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     streamBtn?.addEventListener("click", async () => {
       const activeCount = this.getActiveDestinations().length;
       if (!this.isStreaming && activeCount === 0) {
-        toastManager.show("No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Super Admin) before going live.");
+        toastManager.show("No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Admin) before going live.");
         return;
       }
       this.isStreaming = !this.isStreaming;
@@ -20859,7 +20933,7 @@ var AuthView = class {
               <label>Your Full Name
                 <input name="operatorName" required placeholder="The person setting up this workspace" />
               </label>
-              <p class="form-intro" style="margin: 2px 0 10px;">You become this workspace's owner \u2014 your name, your church, your Super Admin. Nothing here is pre-filled with anyone else's identity.</p>
+              <p class="form-intro" style="margin: 2px 0 10px;">You become this workspace's Admin (Owner) \u2014 your name, your church, your admin area. Nothing here is pre-filled with anyone else's identity.</p>
 
               <label>Church Ministry Name
                 <input name="name" required placeholder="e.g. Grace Community Church" />
@@ -21020,7 +21094,7 @@ var AccountGateView = class {
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>\u2192</span></button>
-              <p class="account-gate-note">You become the owner of this church account and can invite your media team afterwards from Super Admin \u2192 Account &amp; Team. Premium is switched on by the platform owner \u2014 no payment is taken here.</p>
+              <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin \u2192 Account &amp; Team. Premium is switched on by the Super Admin (the platform owner) \u2014 no payment is taken here.</p>
             </form>
 
             <div class="account-gate-device">
@@ -21184,8 +21258,8 @@ var AppRouter = class _AppRouter {
       "outputs": "Outputs",
       "remote": "Remote",
       "analytics": "Analytics",
-      "superadmin": "SuperAdmin",
-      "admin": "SuperAdmin",
+      "superadmin": "Admin",
+      "admin": "Admin",
       "church": "Church",
       "settings": "Settings"
     };
@@ -21199,8 +21273,8 @@ var AppRouter = class _AppRouter {
       const church = state.church || { name: "" };
       const currentUser = state.currentUser || { name: "", role: "role_owner", title: "" };
       let activeView = state.activeView || "Dashboard";
-      if (activeView === "SuperAdmin" && !PermissionsEngine.hasPermission(currentUser, "can_access_super_admin")) {
-        requirePermission("can_access_super_admin", "open Super Admin");
+      if (activeView === "Admin" && !PermissionsEngine.hasPermission(currentUser, "can_access_admin")) {
+        requirePermission("can_access_admin", "open Admin");
         activeView = "Dashboard";
       }
       const liveState = liveStore2.getState() || {};
@@ -21216,7 +21290,7 @@ var AppRouter = class _AppRouter {
         AuthView.attachEvents(root);
         return;
       }
-      const canSuperAdmin = PermissionsEngine.hasPermission(currentUser, "can_access_super_admin");
+      const canAdmin = PermissionsEngine.hasPermission(currentUser, "can_access_admin");
       const sidebarCollapsed = ShellPrefs.isSidebarCollapsed();
       const navGroups = [
         { title: "MAIN", items: [
@@ -21244,7 +21318,7 @@ var AppRouter = class _AppRouter {
         { title: "SYSTEM", items: [
           { id: "Settings", icon: "\u2699", label: "Settings" },
           { id: "Church", icon: "\u2302", label: "Church Profile", sub: true },
-          ...canSuperAdmin ? [{ id: "SuperAdmin", icon: "\u{1F6E1}", label: "Super Admin" }] : []
+          ...canAdmin ? [{ id: "Admin", icon: "\u{1F6E1}", label: "Admin" }] : []
         ] }
       ];
       root.innerHTML = `
@@ -21422,8 +21496,8 @@ var AppRouter = class _AppRouter {
           return RemoteView.render();
         case "Analytics":
           return AnalyticsView.render();
-        case "SuperAdmin":
-          return SuperAdminView.render();
+        case "Admin":
+          return AdminView.render();
         case "Church":
           return ChurchView.render();
         case "Settings":
@@ -21562,8 +21636,8 @@ var AppRouter = class _AppRouter {
         case "Analytics":
           AnalyticsView.attachEvents(viewContainer);
           break;
-        case "SuperAdmin":
-          SuperAdminView.attachEvents(viewContainer);
+        case "Admin":
+          AdminView.attachEvents(viewContainer);
           break;
         case "Church":
           ChurchView.attachEvents(viewContainer);

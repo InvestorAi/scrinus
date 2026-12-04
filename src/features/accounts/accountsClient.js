@@ -4,13 +4,13 @@
  * The accounts API lives on a SCRINUS server (the same deployment that
  * hosts internet meetings). This client resolves that server's base URL,
  * keeps the session in localStorage, and exposes the API the gate screen,
- * the Super Admin team panel and the sync engine build on.
+ * the Admin team panel and the sync engine build on.
  *
  * Base URL resolution order:
  *   1. `scrinus.accounts.serverUrl` — an explicit operator override.
  *   2. On the public website (scrinus.vercel.app / any *.vercel.app
  *      preview) the production accounts server is scrinus.onrender.com.
- *   3. The meetings public URL the operator configured (Super Admin →
+ *   3. The meetings public URL the operator configured (Admin →
  *      Meeting Network) — a self-hosted SCRINUS server runs both.
  *   4. Same origin (the app served by the SCRINUS server itself, e.g. on
  *      the church LAN or a single-host deployment).
@@ -35,7 +35,7 @@ const PRODUCTION_ACCOUNTS_SERVER = 'https://scrinus.onrender.com';
 /** Membership role (accounts API) → in-app RBAC role id (schema.js). */
 export const ACCOUNT_ROLE_TO_APP_ROLE = {
   owner: 'role_owner',
-  admin: 'role_super_admin',
+  admin: 'role_admin',
   operator: 'role_presentation_operator',
   viewer: 'role_volunteer'
 };

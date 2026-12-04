@@ -168,9 +168,9 @@ try {
   check('terms page carries the recording-consent and as-is terms', termsPage.body.includes('Last updated: 3 December 2026') && termsPage.body.includes('consent of the people being recorded'));
   check('GET /bundle.js', (await get('/bundle.js')).status === 200);
 
-  // ---- Production pass (Phases 1-7): no demo content ships, Super Admin
-  // exists and is owner-gated, the Phase 7 shell + Phase 5 palettes are in
-  // the shipped bundle. ----
+  // ---- Production pass (Phases 1-7): no demo content ships, the Admin
+  // area exists and is owner/admin-gated, the Phase 7 shell + Phase 5
+  // palettes are in the shipped bundle. ----
   const bundleBody = (await get('/bundle.js')).body;
   const stylesBody = (await get('/styles.css')).body;
   const shipped = bundleBody + appPage.body;
@@ -188,7 +188,18 @@ try {
   for (const bad of demoStrings) {
     check(`shipped app contains no demo trace: "${bad}"`, !shipped.includes(bad));
   }
-  check('bundle contains the Super Admin area + its RBAC permission', bundleBody.includes('Super Admin') && bundleBody.includes('can_access_super_admin'));
+  check('bundle contains the church Admin area + its renamed RBAC permission/role', bundleBody.includes('can_access_admin') && bundleBody.includes('role_admin'));
+  // Admin rename (owner direction, 2026-12-04): "Super Admin" names ONE
+  // seat — the platform owner. The church tier is "Admin" now, so the
+  // shipped app must carry no church-level "Super Admin" label and no
+  // SuperAdmin identifier at all; every surviving "Super Admin" mention
+  // must sit in a platform-referring context (e.g. the gate note that
+  // Premium is switched on by the Super Admin, the platform owner).
+  check('bundle string audit: no SuperAdmin identifier ships (view/class renamed to Admin)', !bundleBody.includes('SuperAdmin') && !appPage.body.includes('SuperAdmin'));
+  check('bundle string audit: every "Super Admin" mention refers to the platform owner', (() => {
+    const hits = [...bundleBody.matchAll(/Super Admin/g)];
+    return hits.every((m) => /platform/i.test(bundleBody.slice(Math.max(0, m.index - 160), m.index + 180)));
+  })());
   check('bundle contains the Phase 7 shell (slim bar + grouped nav)', bundleBody.includes('slim-live-status') && bundleBody.includes('PRODUCTION') && bundleBody.includes('Meetings'));
   check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
   check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
@@ -209,7 +220,7 @@ try {
   check('landing offers Sign in + Create a free church account (no pricing claims)', landing.body.includes('href="/app.html#account"') && landing.body.includes('Sign in') && landing.body.includes('Create a free church account'));
   check('app ships the account gate (sign in / create / device-only)', appPage.body.includes('Continue on this device only') && appPage.body.includes('Create free account') && appPage.body.includes('scrinus.accounts.session') && appPage.body.includes('Account & Team'));
   const adminPage = await get('/admin');
-  check('GET /admin serves the platform super admin console', adminPage.status === 200 && adminPage.body.includes('Platform Super Admin') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
+  check('GET /admin serves the SCRINUS Super Admin console (the one platform seat)', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
   const accStatus = await get('/api/v1/accounts/status');
   let accStatusJson = {};
   try { accStatusJson = JSON.parse(accStatus.body); } catch (e) { /* handled below */ }
@@ -229,7 +240,7 @@ try {
     appPage.body.includes('sidebar-collapse-toggle') && appPage.body.includes('scrinus.shell.sidebarCollapsed') && appPage.body.includes('sidebar-is-collapsed'));
   const routerSrc = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
   const navSlice = routerSrc.slice(routerSrc.indexOf('const navGroups'), routerSrc.indexOf('];', routerSrc.indexOf('const navGroups')));
-  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Bible Show', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Super Admin'];
+  const navOrder = ['MAIN', 'Dashboard', 'Analytics', 'PRODUCTION', 'Church Studio', 'AI Center', 'Service', 'Present', 'Bible Show', 'Scriptures', 'Outputs', 'Stream', 'MEETINGS', 'Meetings', 'LIBRARY', 'Songs', 'Media', 'Sermons', 'SYSTEM', 'Settings', 'Church Profile', 'Admin'];
   const navIdx = navOrder.map((label) => navSlice.indexOf(`'${label}'`));
   check('nav grouping/order matches the approved shell arrangement',
     navIdx.every((idx) => idx >= 0) && navIdx.every((idx, i) => i === 0 || idx > navIdx[i - 1]),
@@ -761,7 +772,8 @@ try {
 
 
 // ---- Functional checks (Node, localStorage shim): fresh-install state,
-// Super Admin RBAC, and moved-settings storage keys unchanged. ----
+// Admin RBAC (incl. the legacy role migration), and moved-settings
+// storage keys unchanged. ----
 {
   const mem = new Map();
   globalThis.localStorage = {
@@ -782,11 +794,20 @@ try {
     (await db.getAll(TABLE_NAMES.MEDIA_ASSETS)).length === 0);
   check('fresh install: offline Bible verses are bundled', (await db.getAll(TABLE_NAMES.BIBLE_VERSES)).length > 0);
   const { PermissionsEngine } = await import(new URL('core/permissions.js', srcRoot));
-  check('owner can access Super Admin; pastor/media/volunteer cannot',
+  check('owner + admin can access Admin; pastor/media/volunteer cannot',
+    PermissionsEngine.hasPermission({ role: 'role_owner' }, 'can_access_admin') === true &&
+    PermissionsEngine.hasPermission({ role: 'role_admin' }, 'can_access_admin') === true &&
+    PermissionsEngine.hasPermission({ role: 'role_pastor' }, 'can_access_admin') === false &&
+    PermissionsEngine.hasPermission({ role: 'role_media_director' }, 'can_access_admin') === false &&
+    PermissionsEngine.hasPermission({ role: 'role_volunteer' }, 'can_access_admin') === false);
+  // Admin rename migration: a stored user record from before the rename
+  // carries the legacy role_super_admin id — the engine must still
+  // resolve it (nobody loses access), for the legacy permission id too.
+  check('legacy role_super_admin still resolves to Admin access after the rename',
+    PermissionsEngine.hasPermission({ role: 'role_super_admin' }, 'can_access_admin') === true &&
     PermissionsEngine.hasPermission({ role: 'role_owner' }, 'can_access_super_admin') === true &&
-    PermissionsEngine.hasPermission({ role: 'role_pastor' }, 'can_access_super_admin') === false &&
-    PermissionsEngine.hasPermission({ role: 'role_media_director' }, 'can_access_super_admin') === false &&
-    PermissionsEngine.hasPermission({ role: 'role_volunteer' }, 'can_access_super_admin') === false);
+    PermissionsEngine.getRoleDefinition('role_super_admin').id === 'role_admin' &&
+    PermissionsEngine.getRoleDefinition('role_super_admin').name === 'Admin');
   const { MeetingSettings } = await import(new URL('features/remote/meetingSettings.js', srcRoot));
   MeetingSettings.setPublicUrl('https://scrinus.onrender.com');
   MeetingSettings.setTurn({ url: 'turn:turn.example.org:3478', username: 'u', credential: 'c' });
@@ -876,6 +897,20 @@ try {
   check('an existing stored owner record is preserved exactly (no forced migration)',
     preservedStore.appStore.getState().currentUser?.name === 'Existing Pastor' && preservedStore.appStore.getState().church?.name === 'Existing Church');
   localStorage.removeItem('scrinus.app.state.v2');
+  // Admin rename migration, end to end: a stored user record carrying
+  // the legacy role_super_admin must load as role_admin — same person,
+  // same name, Admin access intact, stored value self-heals on save.
+  localStorage.setItem('scrinus.app.state.v2', JSON.stringify({
+    church: { id: 'church_legacy', name: 'Legacy Church', email: '' },
+    currentUser: { id: 'user_legacy', name: 'Legacy Admin', email: '', role: 'role_super_admin', title: 'Church Administrator' },
+    settings: {}
+  }));
+  const legacyStore = await import(new URL('stores/appStore.js?legacy-role=1', srcRoot));
+  check('stored legacy role_super_admin migrates to role_admin on load (identity preserved)',
+    legacyStore.appStore.getState().currentUser?.role === 'role_admin' && legacyStore.appStore.getState().currentUser?.name === 'Legacy Admin');
+  check('the migrated legacy admin passes the Admin gate',
+    PermissionsEngine.hasPermission(legacyStore.appStore.getState().currentUser, 'can_access_admin') === true);
+  localStorage.removeItem('scrinus.app.state.v2');
   // Mirrors the onboarding submit handler exactly (church + operator).
   appStore.setChurch({ name: 'First Run Church', email: 'firstrun@church.org', pastor: 'Pastor First', city: '', country: 'Nigeria', language: 'English', timezone: 'West Africa Time (WAT)' });
   appStore.setCurrentUser({ id: 'user_local_owner', name: 'Adaeze Operator', email: '', role: 'role_owner', title: 'Workspace Owner' });
@@ -903,8 +938,8 @@ try {
     activeAccountId: 'acc_smoke'
   }));
   check('account gate: a saved session passes straight through', AccountsClient.needsGate() === false);
-  check('account roles map onto the app RBAC roles',
-    ACCOUNT_ROLE_TO_APP_ROLE.owner === 'role_owner' && ACCOUNT_ROLE_TO_APP_ROLE.operator === 'role_presentation_operator' && ACCOUNT_ROLE_TO_APP_ROLE.viewer === 'role_volunteer');
+  check('account roles map onto the app RBAC roles (admin → Admin, never a platform tier)',
+    ACCOUNT_ROLE_TO_APP_ROLE.owner === 'role_owner' && ACCOUNT_ROLE_TO_APP_ROLE.admin === 'role_admin' && ACCOUNT_ROLE_TO_APP_ROLE.operator === 'role_presentation_operator' && ACCOUNT_ROLE_TO_APP_ROLE.viewer === 'role_volunteer');
   AccountSync.applyIdentity();
   check('account identity drives the workspace (church + user + owner role)', (() => {
     const state = appStore.getState();
@@ -968,6 +1003,7 @@ if (process.env.SMOKE_DATABASE_URL) {
       const a = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Alpha Smoke Chapel', name: 'Alice Owner', email: 'alice@smoke.test', password: 'alice-pass-123' } });
       const b = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Beta Smoke Church', name: 'Bob Owner', email: 'bob@smoke.test', password: 'bob-pass-12345' } });
       check('accounts DB: two churches can sign up', a.status === 201 && b.status === 201, `got ${a.status}/${b.status}`);
+      check('accounts DB: ELEVATION proof — signup never creates a platform admin', a.json?.user?.isPlatformAdmin === false && b.json?.user?.isPlatformAdmin === false);
       const aToken = a.json?.session?.token;
       const bToken = b.json?.session?.token;
       const aAccount = a.json?.memberships?.[0]?.account?.id;
@@ -1023,8 +1059,27 @@ if (process.env.SMOKE_DATABASE_URL) {
       check('accounts DB: platform admin lists accounts with owners + member counts', adminList.status === 200 && listedA?.ownerEmail === 'alice@smoke.test' && listedA?.memberCount === 3 && listedB?.memberCount === 1, `got ${adminList.status}`);
       const nonAdmin = await req('GET', '/api/v1/admin/accounts', { token: aToken });
       check('accounts DB: a church owner is NOT a platform admin (403)', nonAdmin.status === 403, `got ${nonAdmin.status}`);
+      // ELEVATION proof (Admin rename, 2026-12-04): the platform seat is
+      // the env bootstrap seed and nothing else. A church owner — the
+      // highest church tier, "Admin (Owner)" in the app — must be refused
+      // at every platform endpoint, including trying to grant their own
+      // account Premium through the platform PATCH route.
+      const ownerStats = await req('GET', '/api/v1/admin/stats', { token: aToken });
+      check('accounts DB: ELEVATION proof — church owner refused at platform stats (403)', ownerStats.status === 403, `got ${ownerStats.status}`);
+      const selfPremium = await req('PATCH', `/api/v1/admin/accounts/${aAccount}`, { token: aToken, body: { plan: 'premium' } });
+      check('accounts DB: ELEVATION proof — church owner cannot PATCH their own plan via the platform route (403)', selfPremium.status === 403, `got ${selfPremium.status}`);
       const stats = await req('GET', '/api/v1/admin/stats', { token: paToken });
       check('accounts DB: platform stats count users + accounts', stats.status === 200 && stats.json?.accounts === 2 && stats.json?.users >= 4, `got ${stats.status}`);
+      // ELEVATION proof, team path: a member created with the highest
+      // team-grantable role ('admin') is a church Admin — isPlatformAdmin
+      // stays false and the platform routes still refuse them. (Added
+      // after the member-count assertion above on purpose.)
+      const addAdminMember = await req('POST', '/api/v1/accounts/team', { token: aToken, body: { accountId: aAccount, name: 'Ann Admin', email: 'ann@smoke.test', password: 'ann-pass-1234', role: 'admin' } });
+      const annLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'ann@smoke.test', password: 'ann-pass-1234' } });
+      const annAtPlatform = await req('GET', '/api/v1/admin/accounts', { token: annLogin.json?.session?.token });
+      check('accounts DB: ELEVATION proof — a church admin member is not a platform admin (flag false, 403)',
+        addAdminMember.status === 201 && annLogin.status === 200 && annLogin.json?.user?.isPlatformAdmin === false && annAtPlatform.status === 403,
+        `got add=${addAdminMember.status} login=${annLogin.status} platform=${annAtPlatform.status}`);
       const premium = await req('PATCH', `/api/v1/admin/accounts/${bAccount}`, { token: paToken, body: { plan: 'premium' } });
       check('accounts DB: platform admin can set the Premium plan flag', premium.status === 200 && premium.json?.account?.plan === 'premium', `got ${premium.status}`);
       const suspend = await req('PATCH', `/api/v1/admin/accounts/${aAccount}`, { token: paToken, body: { status: 'suspended' } });

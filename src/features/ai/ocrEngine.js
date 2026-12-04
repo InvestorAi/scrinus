@@ -7,10 +7,10 @@
  * keys, tried in this order:
  *
  * 1. Groq vision — the same Groq key that powers Whisper transcription
- *    (Super Admin → AI Provider Keys), sent to Groq's chat completions
+ *    (Admin → AI Provider Keys), sent to Groq's chat completions
  *    endpoint with a vision-capable model and the image as a data URL.
  * 2. OCR.Space — a dedicated OCR service, used when an OCR.Space key is
- *    saved in Super Admin and no Groq key exists.
+ *    saved in Admin and no Groq key exists.
  *
  * Honesty rules for this module (same as the transcription provider):
  * - No key configured -> refuses cleanly (code NO_KEY) and never calls
@@ -47,7 +47,7 @@ const TRANSCRIBE_PROMPT = [
 /**
  * OCR.Space API key settings, persisted in localStorage alongside the
  * other provider keys (mirrors the TranscriptionSettings pattern).
- * The key lives in Super Admin → AI Provider Keys.
+ * The key lives in Admin → AI Provider Keys.
  */
 export class OcrSettings {
   static getOcrSpaceKey() {
@@ -201,7 +201,7 @@ export class OcrEngine {
     return {
       ok: false,
       code: 'NO_KEY',
-      message: 'Text extraction needs a provider key. Add a Groq key or an OCR.Space key in Super Admin → AI Provider Keys — or type the text in by hand.'
+      message: 'Text extraction needs a provider key. Add a Groq key or an OCR.Space key in Admin → AI Provider Keys — or type the text in by hand.'
     };
   }
 }

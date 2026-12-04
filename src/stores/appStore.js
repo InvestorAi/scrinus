@@ -4,6 +4,7 @@
  */
 
 import { eventBus } from '../core/eventBus.js';
+import { migrateRoleId } from '../database/schema.js';
 
 const APP_STATE_KEY = 'scrinus.app.state.v2';
 
@@ -46,8 +47,8 @@ const initialChurch = {
  * must never inherit a pre-named person — the first-run setup (account
  * signup, or onboarding in this-device mode) collects the operator's own
  * name and that person becomes this workspace's owner. The role starts
- * at role_owner because whoever sets up a workspace owns it; the Super
- * Admin visibility rule is role-based and unchanged. An install that
+ * at role_owner because whoever sets up a workspace owns it; the Admin
+ * visibility rule is role-based and unchanged. An install that
  * already has a stored user record keeps it exactly as-is (see
  * loadFromStorage) — only the factory seeding of a named person stopped.
  */
@@ -125,7 +126,16 @@ class AppStore {
             parsed.church.email === LEGACY_SEED_CHURCH_EMAIL;
           this.church = isLegacySeed ? { ...initialChurch } : parsed.church;
         }
-        if (parsed.currentUser) this.currentUser = parsed.currentUser;
+        if (parsed.currentUser) {
+          this.currentUser = parsed.currentUser;
+          // Admin rename migration (2026-12-04): a user record stored
+          // before the rename may carry the legacy `role_super_admin`
+          // role. Translate it so the operator keeps exactly the access
+          // they had; the migrated value is what gets saved from now on.
+          if (this.currentUser.role) {
+            this.currentUser = { ...this.currentUser, role: migrateRoleId(this.currentUser.role) };
+          }
+        }
         if (parsed.settings) this.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
       }
       // Check if URL specifies a view via hash, e.g. #Studio
@@ -246,8 +256,8 @@ class AppStore {
       'analytics': 'Analytics',
       'church': 'Church',
       'settings': 'Settings',
-      'superadmin': 'SuperAdmin',
-      'admin': 'SuperAdmin'
+      'superadmin': 'Admin',
+      'admin': 'Admin'
     };
     const target = map[clean] || view;
     this.activeView = target;
@@ -271,7 +281,7 @@ class AppStore {
 
   setView(view) {
     if (!view) return;
-    const views = ['Dashboard', 'Studio', 'Service', 'Present', 'Bible', 'CustomScripture', 'Songs', 'Media', 'Sermons', 'AI Center', 'Stream', 'Outputs', 'Remote', 'Settings', 'SuperAdmin'];
+    const views = ['Dashboard', 'Studio', 'Service', 'Present', 'Bible', 'CustomScripture', 'Songs', 'Media', 'Sermons', 'AI Center', 'Stream', 'Outputs', 'Remote', 'Settings', 'Admin'];
     const matched = views.find((v) => v.toLowerCase() === String(view).trim().toLowerCase());
     const normalized = matched || (view.charAt(0).toUpperCase() + view.slice(1));
     this.setActiveView(normalized);

@@ -19,8 +19,8 @@ export const MENU_CONFIG = {
     { label: 'New Song', action: () => appStore.setActiveView('Songs') },
     { label: 'New Scripture', action: () => appStore.setActiveView('CustomScripture') },
     { label: 'Save', shortcut: 'Ctrl+S', action: () => eventBus.emit('toast:notify', { type: 'success', title: 'Saved', message: 'Your workspace saves automatically on this device — everything is already stored.' }) },
-    { label: 'Backup Church Workspace', action: () => { if (requirePermission('can_access_super_admin', 'open Super Admin')) appStore.setActiveView('SuperAdmin'); } },
-    { label: 'Restore from Backup', action: () => { if (requirePermission('can_access_super_admin', 'open Super Admin')) appStore.setActiveView('SuperAdmin'); } }
+    { label: 'Backup Church Workspace', action: () => { if (requirePermission('can_access_admin', 'open Admin')) appStore.setActiveView('Admin'); } },
+    { label: 'Restore from Backup', action: () => { if (requirePermission('can_access_admin', 'open Admin')) appStore.setActiveView('Admin'); } }
   ],
   EDIT: [
     { label: 'Duplicate Slide', shortcut: 'Ctrl+D', action: () => presentationStore.duplicateSlide(presentationStore.activeSlideIndex) },

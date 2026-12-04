@@ -52,6 +52,7 @@ class DatabaseAdapter {
     if (!this.isIndexedDBAvailable) {
       console.warn('[SCRINUS DB] IndexedDB unavailable, falling back to LocalStorage repository engine.');
       this._seedLocalStorageIfEmpty();
+      await this._migrateLegacyRoleNaming();
       this.initialized = true;
       return this;
     }
@@ -90,6 +91,7 @@ class DatabaseAdapter {
       });
 
       await this._seedIndexedDBIfEmpty();
+      await this._migrateLegacyRoleNaming();
       // Drop stale localStorage mirrors of the reference tables from older
       // versions — the data is immutable seed content, safe to regenerate.
       for (const tableName of REFERENCE_TABLES) {
@@ -105,6 +107,7 @@ class DatabaseAdapter {
     } catch (err) {
       console.warn('[SCRINUS DB] Failed to initialize IndexedDB, falling back to LocalStorage:', err);
       this._seedLocalStorageIfEmpty();
+      await this._migrateLegacyRoleNaming();
       this.initialized = true;
       return this;
     }
@@ -144,6 +147,41 @@ class DatabaseAdapter {
     // library is preserved exactly as it was.
     if (!readMirror(TABLE_NAMES.ROLES)) {
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
+    }
+  }
+
+  /**
+   * Admin rename migration (owner direction, 2026-12-04): installs created
+   * before the rename may hold the legacy `role_super_admin` record in the
+   * roles table / localStorage mirror. Roles are reference data (the app
+   * never writes custom roles), so when the legacy id is found the stored
+   * set is refreshed from the current DEFAULT_ROLES and the legacy record
+   * is deleted. Best-effort: the permissions engine resolves roles from
+   * the code defaults and translates legacy ids itself, so a failure here
+   * can never lock anyone out.
+   */
+  async _migrateLegacyRoleNaming() {
+    try {
+      const raw = readMirror(TABLE_NAMES.ROLES);
+      if (raw && raw.includes('role_super_admin')) {
+        localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
+      }
+    } catch (e) { /* storage unavailable — nothing to migrate */ }
+    if (!this.db) return;
+    try {
+      const roles = await this.getAll(TABLE_NAMES.ROLES);
+      if (roles.some((r) => r.id === 'role_super_admin')) {
+        const tx = this.db.transaction(TABLE_NAMES.ROLES, 'readwrite');
+        const store = tx.objectStore(TABLE_NAMES.ROLES);
+        store.delete('role_super_admin');
+        for (const role of DEFAULT_ROLES) store.put(role);
+        await new Promise((resolve) => {
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      }
+    } catch (e) {
+      console.warn('[SCRINUS DB] Legacy role migration skipped:', e);
     }
   }
 

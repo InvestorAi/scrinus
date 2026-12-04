@@ -82,7 +82,7 @@ The presentation engine does not await promises from the AI engine. Even if the 
 
 The system implements Role-Based Access Control across:
 - `Owner`: Full authority over organization, branding, users, and finances.
-- `Super Admin`: System-wide settings and multi-campus management.
+- `Admin`: Church workspace administration — API keys, integrations, team, data and settings (the account's owner/admins). "Super Admin" is reserved for the one platform owner, whose console lives on the server, outside any church workspace.
 - `Pastor`: Sermon preparation, notes, archive, and teaching approvals.
 - `Media Director`: Complete live broadcast, screen routing, and presentation control.
 - `Presentation Operator`: Staged preview, live slide advancement, and AI detection queue review.
