@@ -6,6 +6,7 @@
 import { liveStore } from '../../stores/liveStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
+import { ProgramRecorder } from '../../core/programRecorder.js';
 
 export class StreamView {
   static render() {
@@ -30,16 +31,16 @@ export class StreamView {
         <!-- Broadcast Telemetry Strip -->
         <div class="stream-telemetry-bar panel">
           <div class="telemetry-item">
-            <span class="tele-label">NDI OUTPUT STATUS</span>
-            <strong class="status-online"><i></i> Broadcasting Alpha (60 FPS)</strong>
+            <span class="tele-label">OVERLAY OUTPUT</span>
+            <strong>Browser alpha feed — capture it in OBS / vMix</strong>
           </div>
           <div class="telemetry-item">
-            <span class="tele-label">RTMP BITRATE</span>
-            <strong>6,000 kbps (Stable)</strong>
+            <span class="tele-label">RTMP STREAMING</span>
+            <strong>Sent by your encoder, not the browser</strong>
           </div>
           <div class="telemetry-item">
-            <span class="tele-label">DROPPED FRAMES</span>
-            <strong>0 (0.0%)</strong>
+            <span class="tele-label">DESTINATION KEYS</span>
+            <strong>Managed in Super Admin</strong>
           </div>
           <div class="telemetry-item">
             <span class="tele-label">RECORDING TIME</span>
@@ -159,7 +160,7 @@ export class StreamView {
                   <button class="primary-button small btn-cue-lt" data-title="Stay Connected With Us" data-sub="Follow @${church.name.replace(/\s+/g, '').toLowerCase()} on all platforms">Project <span>→</span></button>
                 </div>
                 <strong>Stay Connected With Us</strong>
-                <small>Follow @${church.name.replace(/\s+/g, '').toLowerCase()} on all platforms</small>
+                <small>Follow ${church.name} on all platforms</small>
               </div>
             </div>
           </div>
@@ -181,24 +182,39 @@ export class StreamView {
     let recSeconds = 0;
     let recInterval = null;
 
-    recBtn?.addEventListener('click', () => {
-      isRecording = !isRecording;
-      if (isRecording) {
-        recLabel.textContent = 'Stop Recording ●';
-        recBtn.classList.add('recording-pulsing');
+    const setRecUi = (on) => {
+      isRecording = on;
+      if (recLabel) recLabel.textContent = on ? 'Stop Recording ●' : 'Start Local Recording';
+      recBtn?.classList.toggle('recording-pulsing', on);
+      if (on) {
+        recSeconds = 0;
         recInterval = setInterval(() => {
           recSeconds++;
           const h = Math.floor(recSeconds / 3600).toString().padStart(2, '0');
           const m = Math.floor((recSeconds % 3600) / 60).toString().padStart(2, '0');
-          const s = (recSeconds % 60).toString().padStart(2, '0');
-          if (recTimer) recTimer.textContent = `${h}:${m}:${s}`;
+          const sec = (recSeconds % 60).toString().padStart(2, '0');
+          if (recTimer) recTimer.textContent = `${h}:${m}:${sec}`;
         }, 1000);
-        eventBus.emit('toast:notify', { type: 'success', title: 'Recording Started', message: 'Saving local high-bitrate MP4 archive.' });
       } else {
-        recLabel.textContent = 'Start Local Recording';
-        recBtn.classList.remove('recording-pulsing');
         clearInterval(recInterval);
-        eventBus.emit('toast:notify', { type: 'info', title: 'Recording Saved', message: `Saved ${recTimer.textContent} archive to local library.` });
+      }
+    };
+    ProgramRecorder.onStateChange = (on) => {
+      if (on !== isRecording) setRecUi(on);
+    };
+
+    recBtn?.addEventListener('click', async () => {
+      if (isRecording) {
+        ProgramRecorder.stop();
+        eventBus.emit('toast:notify', { type: 'info', title: 'Recording Stopped', message: 'The recording file is downloading to this device now.' });
+        return;
+      }
+      try {
+        await ProgramRecorder.start();
+        setRecUi(true);
+        eventBus.emit('toast:notify', { type: 'success', title: 'Recording Started', message: 'Recording the screen you picked. Stop to save the file to this device.' });
+      } catch (err) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Recording Not Started', message: err.message || 'Screen selection was cancelled.' });
       }
     });
 

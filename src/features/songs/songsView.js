@@ -134,6 +134,48 @@ export class SongsView {
       });
     };
 
+    // Build Worship Setlist — adds the chosen songs to the Service timeline
+    // as Worship moments (previously this button had no handler at all).
+    container.querySelector('#btn-song-setlist')?.addEventListener('click', () => {
+      if (!allSongs || allSongs.length === 0) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'No Songs Yet', message: 'Add songs to your library first, then build a setlist from them.' });
+        return;
+      }
+      Modal.open({
+        title: 'Build Worship Setlist',
+        content: `
+          <p style="margin-bottom:10px;">Pick the songs for this service. They will be added to the <strong>Service timeline</strong> as Worship moments, in the order listed.</p>
+          <div class="setlist-picker-list">
+            ${allSongs.map((song, i) => `
+              <label style="display:flex; gap:10px; align-items:center; padding:8px 10px; border:1px solid rgba(255,255,255,0.08); border-radius:8px; margin-bottom:6px; cursor:pointer;">
+                <input type="checkbox" class="setlist-song-check" value="${esc(song.title)}" ${i < 5 ? 'checked' : ''} />
+                <span><strong>${esc(song.title)}</strong> <small style="color:#94a3b8;">${esc(song.artist || '')}</small></span>
+              </label>`).join('')}
+          </div>`,
+        confirmText: 'Add to Service Timeline',
+        onConfirm: async () => {
+          const picked = [...document.querySelectorAll('.setlist-song-check:checked')].map((c) => c.value);
+          if (picked.length === 0) {
+            eventBus.emit('toast:notify', { type: 'warning', title: 'Nothing Picked', message: 'Tick at least one song for the setlist.' });
+            return;
+          }
+          for (const title of picked) {
+            const song = allSongs.find((x) => x.title === title);
+            await db.set(TABLE_NAMES.SERVICE_ITEMS, {
+              id: 'item_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              title: `Worship — ${title}`,
+              time: '',
+              type: 'Worship',
+              duration: '5m',
+              notes: song ? [song.artist, song.key ? `Key ${song.key}` : ''].filter(Boolean).join(' · ') : '',
+              status: 'Ready'
+            });
+          }
+          eventBus.emit('toast:notify', { type: 'success', title: 'Setlist Added', message: `${picked.length} song(s) added to the Service timeline. Open Service to arrange them.` });
+        }
+      });
+    });
+
     const sendSectionToPreview = (sec) => {
       liveStore.setPreview({
         type: 'lyrics',
@@ -222,17 +264,17 @@ export class SongsView {
             </div>
             <div class="form-grid">
               <label>Musical Key
-                <input id="modal-song-key" placeholder="e.g. D" value="D" />
+                <input id="modal-song-key" placeholder="e.g. D" />
               </label>
               <label>Tempo / BPM
-                <input id="modal-song-bpm" placeholder="e.g. 68 BPM" value="68 BPM" />
+                <input id="modal-song-bpm" placeholder="e.g. 68 BPM" />
               </label>
             </div>
             <label>Verse 1 Lyrics
-              <textarea id="modal-song-v1" rows="3" placeholder="Worthy of every song we could ever sing..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
+              <textarea id="modal-song-v1" rows="3" placeholder="Type or paste the verse lyrics..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
             </label>
             <label>Chorus Lyrics
-              <textarea id="modal-song-ch" rows="3" placeholder="Holy, there is no one like You..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
+              <textarea id="modal-song-ch" rows="3" placeholder="Type or paste the chorus lyrics..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
             </label>
           </div>
         `,

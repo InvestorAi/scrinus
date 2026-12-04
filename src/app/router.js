@@ -392,6 +392,11 @@ export class AppRouter {
       root.querySelector('#sidebar-role-btn')?.click();
     });
 
+    // Workspace pill opens the church workspace profile
+    root.querySelector('#sidebar-workspace-switcher')?.addEventListener('click', () => {
+      appStore.setActiveView('Church');
+    });
+
     // Operator Role Switcher Modal
     root.querySelector('#sidebar-role-btn')?.addEventListener('click', () => {
       const current = appStore.getState().currentUser;

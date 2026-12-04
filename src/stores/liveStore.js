@@ -23,8 +23,8 @@ class LiveStore {
 
     this.currentLive = {
       type: 'standby',
-      title: 'SCRINUS',
-      subtitle: 'Live output is idle',
+      title: '',
+      subtitle: '',
       text: '',
       speakerNotes: '',
       theme: 'dark-broadcast'
@@ -148,6 +148,45 @@ class LiveStore {
         if (!this.displayChannel) this.displayChannel = new BroadcastChannel('scrinus_display_bus');
         this.displayChannel.postMessage({ type: 'LIVE_STATE', payload: state });
       } catch (e) {}
+    }
+  }
+
+  /**
+   * Flash a calibration test pattern on any open output windows for ~1.4s,
+   * then restore the real live state. Broadcast over the same display bus
+   * the output windows already listen to — if no output window is open,
+   * nothing is visible anywhere (the caller says so honestly).
+   * kind: 'colorbars' | 'grid' | 'white' | 'black' | 'screen'
+   */
+  flashTestPattern(kind = 'colorbars') {
+    if (typeof BroadcastChannel === 'undefined') return false;
+    try {
+      if (!this.displayChannel) this.displayChannel = new BroadcastChannel('scrinus_display_bus');
+      const labels = {
+        colorbars: 'SMPTE COLOR BARS',
+        grid: 'GRID ALIGNMENT 16:9',
+        white: 'WHITE BALANCE',
+        black: '',
+        screen: 'TEST PATTERN'
+      };
+      const patternState = {
+        ...this.getState(),
+        isBlackout: kind === 'black',
+        isClear: false,
+        isEmergency: false,
+        currentLive: {
+          type: 'test-pattern',
+          title: labels[kind] !== undefined ? labels[kind] : 'TEST PATTERN',
+          text: kind === 'black' ? '' : 'SCRINUS CALIBRATION',
+          subtitle: 'Test Pattern',
+          speakerNotes: ''
+        }
+      };
+      this.displayChannel.postMessage({ type: 'LIVE_STATE', payload: patternState });
+      setTimeout(() => this.notify(), 1400);
+      return true;
+    } catch (e) {
+      return false;
     }
   }
 

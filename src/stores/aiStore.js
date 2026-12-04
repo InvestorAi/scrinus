@@ -266,6 +266,14 @@ class AIStore {
     });
   }
 
+  setAutoApproveThreshold(value) {
+    const v = Number(value);
+    if (v >= 50 && v <= 100) {
+      this.autoApproveThreshold = v;
+      this.notify();
+    }
+  }
+
   setAutopilotMode(mode) {
     // RBAC (S4): configuring AI behaviour requires can_manage_ai.
     if (!requirePermission('can_manage_ai', 'change the AI autopilot mode')) return;

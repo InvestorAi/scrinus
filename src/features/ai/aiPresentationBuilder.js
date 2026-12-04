@@ -26,7 +26,7 @@ export class AIPresentationBuilder {
 
         <div class="form-grid" style="margin-top:16px;">
           <label>Sermon Topic / Title
-            <input id="builder-topic" placeholder="e.g. Walking By Faith In Difficult Seasons" value="Walking By Faith In Difficult Seasons" required />
+            <input id="builder-topic" placeholder="e.g. Your sermon title" required />
           </label>
           <label>Preacher Name
             <input id="builder-preacher" placeholder="Preacher Name" value="${church.pastor}" required />
@@ -35,7 +35,7 @@ export class AIPresentationBuilder {
 
         <div class="form-grid">
           <label>Anchor Scripture References (Comma-separated)
-            <input id="builder-scriptures" placeholder="e.g. Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7" value="Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7" required />
+            <input id="builder-scriptures" placeholder="e.g. Romans 8:28, Hebrews 11:1" required />
           </label>
           <label>Visual Theme Mode
             <select id="builder-theme">
@@ -47,7 +47,7 @@ export class AIPresentationBuilder {
         </div>
 
         <label>Primary Homiletic Focus & Subtitle
-          <input id="builder-focus" placeholder="e.g. Anchoring your soul when circumstances shake" value="Anchoring your soul when circumstances shake" />
+          <input id="builder-focus" placeholder="e.g. The one idea the congregation should leave with" />
         </label>
       </div>
     `;
@@ -58,11 +58,11 @@ export class AIPresentationBuilder {
       confirmText: 'Generate Deck ✳',
       width: '640px',
       onConfirm: async () => {
-        const topic = document.getElementById('builder-topic')?.value?.trim() || 'Walking By Faith';
+        const topic = document.getElementById('builder-topic')?.value?.trim() || 'Untitled Sermon';
         const preacher = document.getElementById('builder-preacher')?.value?.trim() || church.pastor;
-        const scriptures = document.getElementById('builder-scriptures')?.value?.trim() || 'Romans 8:28, Hebrews 11:1';
+        const scriptures = document.getElementById('builder-scriptures')?.value?.trim() || '';
         const theme = document.getElementById('builder-theme')?.value || 'dark-broadcast';
-        const focus = document.getElementById('builder-focus')?.value?.trim() || 'A message of unwavering trust';
+        const focus = document.getElementById('builder-focus')?.value?.trim() || '';
 
         await this.generateDeck({ topic, preacher, scriptures, theme, focus });
       }

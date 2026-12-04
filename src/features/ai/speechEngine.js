@@ -15,6 +15,7 @@
  */
 
 import { aiStore } from '../../stores/aiStore.js';
+import { appStore } from '../../stores/appStore.js';
 import { GroqTranscriber, TranscriptionSettings } from './groqTranscriber.js';
 import { ScriptureDetector } from './scriptureDetector.js';
 import { SongDetector } from './songDetector.js';
@@ -36,6 +37,23 @@ class SpeechEngine {
     this.lastInterimProcessed = '';
     this.initSpeechRecognition();
   }
+
+  /**
+   * Acquire the microphone, honouring the input device the operator picked
+   * in Settings → Audio (stored in appStore settings). Falls back to the
+   * default device if the saved one is gone.
+   */
+  async _getMicStream() {
+    let deviceId = '';
+    try { deviceId = appStore.getState().settings?.audioInputDeviceId || ''; } catch (e) {}
+    if (deviceId) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+      } catch (e) { /* saved device unavailable — fall through to default */ }
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+
 
   initSpeechRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -240,7 +258,7 @@ class SpeechEngine {
     let hasMicStream = false;
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await this._getMicStream();
         this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         const source = this.audioContext.createMediaStreamSource(stream);
@@ -296,7 +314,7 @@ class SpeechEngine {
 
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await this._getMicStream();
     } catch (e) {
       eventBus.emit('toast:notify', {
         type: 'danger',

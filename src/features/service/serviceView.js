@@ -204,7 +204,7 @@ export class ServiceView {
                 <input id="modal-item-title" placeholder="e.g. Communion & Altar Call" required />
               </label>
               <label>Scheduled Start Time
-                <input id="modal-item-time" placeholder="10:30" value="10:30" />
+                <input id="modal-item-time" placeholder="10:30" />
               </label>
             </div>
             <div class="form-grid">
@@ -219,7 +219,7 @@ export class ServiceView {
                 </select>
               </label>
               <label>Estimated Duration
-                <input id="modal-item-dur" placeholder="15m" value="15m" />
+                <input id="modal-item-dur" placeholder="15m" />
               </label>
             </div>
             <label>Director & Preacher Notes

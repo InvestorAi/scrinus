@@ -4,6 +4,8 @@
  */
 
 import { appStore } from '../stores/appStore.js';
+import { OutputsView } from '../features/outputs/outputsView.js';
+import { PermissionsEngine, requirePermission } from '../core/permissions.js';
 import { liveStore } from '../stores/liveStore.js';
 import { presentationStore } from '../stores/presentationStore.js';
 import { aiStore } from '../stores/aiStore.js';
@@ -16,13 +18,11 @@ export const MENU_CONFIG = {
     { label: 'New Service', action: () => appStore.setActiveView('Service') },
     { label: 'New Song', action: () => appStore.setActiveView('Songs') },
     { label: 'New Scripture', action: () => appStore.setActiveView('CustomScripture') },
-    { label: 'Save', shortcut: 'Ctrl+S', action: () => eventBus.emit('toast:notify', { type: 'success', title: 'Saved', message: 'Workspace saved offline.' }) },
-    { label: 'Backup Church Workspace', action: () => appStore.setActiveView('Settings') },
-    { label: 'Restore from Backup', action: () => appStore.setActiveView('Settings') }
+    { label: 'Save', shortcut: 'Ctrl+S', action: () => eventBus.emit('toast:notify', { type: 'success', title: 'Saved', message: 'Your workspace saves automatically on this device — everything is already stored.' }) },
+    { label: 'Backup Church Workspace', action: () => { if (requirePermission('can_access_super_admin', 'open Super Admin')) appStore.setActiveView('SuperAdmin'); } },
+    { label: 'Restore from Backup', action: () => { if (requirePermission('can_access_super_admin', 'open Super Admin')) appStore.setActiveView('SuperAdmin'); } }
   ],
   EDIT: [
-    { label: 'Undo', shortcut: 'Ctrl+Z', action: () => eventBus.emit('toast:notify', { type: 'info', title: 'Undo', message: 'Action reverted.' }) },
-    { label: 'Redo', shortcut: 'Ctrl+Y', action: () => eventBus.emit('toast:notify', { type: 'info', title: 'Redo', message: 'Action reapplied.' }) },
     { label: 'Duplicate Slide', shortcut: 'Ctrl+D', action: () => presentationStore.duplicateSlide(presentationStore.activeSlideIndex) },
     { label: 'Delete Slide', shortcut: 'Del', action: () => presentationStore.deleteSlide(presentationStore.activeSlideIndex) },
     { label: 'Preferences', action: () => appStore.setActiveView('Settings') }
@@ -68,7 +68,6 @@ export const MENU_CONFIG = {
   ],
   SERVICE: [
     { label: 'Service Planner', action: () => appStore.setActiveView('Service') },
-    { label: 'Rehearsal Mode', action: () => { eventBus.emit('toast:notify', { type: 'info', title: 'Rehearsal Active', message: 'Simulated preview without altering live projection.' }); appStore.setActiveView('Service'); } }
   ],
   AI: [
     { label: 'AI Center & Speech-to-Text', action: () => appStore.setActiveView('AI Center') },
@@ -79,8 +78,8 @@ export const MENU_CONFIG = {
   ],
   OUTPUT: [
     { label: 'Output Display Manager', action: () => appStore.setActiveView('Outputs') },
-    { label: 'Launch Stage Display Window', action: () => window.open('#stage-output', 'StageDisplay', 'width=960,height=540') },
-    { label: 'Launch Main Screen Window', action: () => window.open('#main-output', 'MainScreen', 'width=1280,height=720') }
+    { label: 'Launch Stage Display Window', action: () => OutputsView.openStageWindow() },
+    { label: 'Launch Main Screen Window', action: () => OutputsView.openMainWindow() }
   ],
   STREAM: [
     { label: 'Stream Controls & NDI', action: () => appStore.setActiveView('Stream') },
@@ -108,7 +107,7 @@ export const MENU_CONFIG = {
               <strong style="font-size:16px; display:block; margin-bottom:8px;">SCRINUS — AI Church Presentation & Ministry OS</strong>
               <p>“Run the service. Capture the message. Amplify the ministry.”</p>
               <div style="margin:12px 0; padding:10px; background:#10171b; border-radius:4px; color:#a2b2b5; font-family:'DM Mono', monospace; font-size:11px;">
-                Version: 1.0.0 (Production Release)<br/>
+                Version: 2.0.0 (Production Release)<br/>
                 Engine: Offline-First Relational Core<br/>
                 Presentation Layer: Isolated State Machine<br/>
                 AI Copilot: Provider-Agnostic Speech & Scripture Pipeline

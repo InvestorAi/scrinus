@@ -14,14 +14,14 @@ export class PreviewLiveBar {
     const preview = state.currentPreview || {};
     const live = state.currentLive || {};
 
-    const previewText = preview.text || preview.title || 'No item in preview';
+    const previewText = preview.type === 'standby' ? '' : (preview.text || preview.title || '');
     const liveText = state.isEmergency
       ? 'EMERGENCY OVERRIDE ACTIVE'
       : state.isBlackout
       ? 'BLACKOUT ACTIVE (Outputs Dark)'
       : state.isClear
       ? 'CLEAR SCREEN (Text Hidden)'
-      : live.text || live.title || 'Black Output';
+      : live.type === 'standby' ? '' : (live.text || live.title || '');
 
     return `
       <div class="scrinus-broadcast-bar" id="scrinus-broadcast-bar">
@@ -29,11 +29,11 @@ export class PreviewLiveBar {
         <div class="broadcast-monitor-card preview-card">
           <div class="monitor-header">
             <span class="monitor-label preview-label">PREVIEW</span>
-            <span class="monitor-sub">${preview.subtitle || preview.reference || 'Staged'}</span>
+            <span class="monitor-sub">${preview.type === 'standby' ? '' : (preview.subtitle || preview.reference || '')}</span>
           </div>
-          <div class="monitor-screen-preview">
+          <div class="monitor-screen-preview${preview.type === 'scripture' ? ' is-scripture' : ''}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${preview.title || 'Ready'}</strong>
+              <strong class="screen-title">${preview.type === 'standby' ? '' : (preview.title || '')}</strong>
               <p class="screen-text">${previewText.slice(0, 140)}${previewText.length > 140 ? '...' : ''}</p>
             </div>
           </div>
@@ -55,11 +55,11 @@ export class PreviewLiveBar {
         <div class="broadcast-monitor-card live-card ${state.isBlackout ? 'is-blackout' : ''} ${state.isEmergency ? 'is-emergency' : ''}">
           <div class="monitor-header">
             <span class="monitor-label live-label"><i></i> LIVE ON-AIR</span>
-            <span class="monitor-sub">${state.isEmergency ? 'OVERRIDE' : live.subtitle || live.reference || 'Auditorium'}</span>
+            <span class="monitor-sub">${state.isEmergency ? 'OVERRIDE' : live.type === 'standby' ? '' : (live.subtitle || live.reference || '')}</span>
           </div>
           <div class="monitor-screen-preview ${state.isFrozen ? 'frozen-glow' : ''}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${state.isEmergency ? 'Emergency Backup' : state.isBlackout ? 'Screen Black' : live.title || 'Live'}</strong>
+              <strong class="screen-title">${state.isEmergency ? 'Emergency Backup' : state.isBlackout ? 'Screen Black' : live.type === 'standby' ? '' : (live.title || '')}</strong>
               <p class="screen-text">${liveText.slice(0, 140)}${liveText.length > 140 ? '...' : ''}</p>
             </div>
           </div>

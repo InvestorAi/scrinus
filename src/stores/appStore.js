@@ -60,6 +60,34 @@ const initialHealth = {
   backup: { label: 'Backup Engine', status: 'Manual export', ok: true }
 };
 
+
+/**
+ * Operator preferences edited in Settings. Persisted inside the existing
+ * app-state record (no new storage key). Each field has a real consumer:
+ * consoleTheme/consoleDensity/glassBlur/glowLevel -> document root data
+ * attributes + CSS variables applied by applyConsoleSettings();
+ * bibleLayout/bibleRefPos -> scripture screen classes; transitionStyle/
+ * transitionSpeed -> --live-transition-* CSS variables; streamRes/recFormat
+ * -> broadcast preference defaults; autoRecordOnStream -> Studio stream
+ * start; audioInputDeviceId -> speechEngine microphone selection.
+ */
+export const DEFAULT_SETTINGS = {
+  consoleTheme: 'slate',
+  consoleDensity: 'comfortable',
+  glowLevel: 'standard',
+  glassBlur: 'full',
+  bibleLayout: 'hero',
+  bibleRefPos: 'top-right',
+  transitionStyle: 'fade',
+  transitionSpeed: '500',
+  streamRes: '1080p60',
+  recFormat: 'webm',
+  autoRecordOnStream: false,
+  audioInputDeviceId: '',
+  aiAutopilot: 'Assisted',
+  aiAutoThreshold: 95
+};
+
 class AppStore {
   constructor() {
     this.church = initialChurch;
@@ -67,6 +95,7 @@ class AppStore {
     this.activeView = 'Dashboard';
     this.systemHealth = initialHealth;
     this.offlineMode = true;
+    this.settings = { ...DEFAULT_SETTINGS };
     this.listeners = new Set();
     this.loadFromStorage();
   }
@@ -87,6 +116,7 @@ class AppStore {
           this.church = isLegacySeed ? { ...initialChurch } : parsed.church;
         }
         if (parsed.currentUser) this.currentUser = parsed.currentUser;
+        if (parsed.settings) this.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
       }
       // Check if URL specifies a view via hash, e.g. #Studio
       let hash = typeof window !== 'undefined' && window.location.hash ? window.location.hash.replace(/^#\/?/, '').trim() : '';
@@ -108,7 +138,8 @@ class AppStore {
         JSON.stringify({
           church: this.church,
           currentUser: this.currentUser,
-          activeView: this.activeView
+          activeView: this.activeView,
+          settings: this.settings
         })
       );
     } catch (e) {
@@ -133,7 +164,8 @@ class AppStore {
       currentUser: this.currentUser,
       activeView: this.activeView,
       systemHealth: this.systemHealth,
-      offlineMode: this.offlineMode
+      offlineMode: this.offlineMode,
+      settings: this.settings
     };
   }
 
@@ -155,6 +187,30 @@ class AppStore {
       title: 'Operator Switched',
       message: `Logged in as ${user.name} (${user.role})`
     });
+  }
+
+
+  setSettings(patch) {
+    this.settings = { ...this.settings, ...(patch || {}) };
+    this.applyConsoleSettings();
+    this.notify();
+  }
+
+  /**
+   * Apply the appearance/transition preferences to the document root.
+   * Called on boot and whenever preferences change. Pure DOM attributes and
+   * CSS variables — the stylesheet does the rest.
+   */
+  applyConsoleSettings() {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const st = this.settings || DEFAULT_SETTINGS;
+    const root = document.documentElement;
+    root.setAttribute('data-console-theme', st.consoleTheme || 'slate');
+    root.setAttribute('data-console-density', st.consoleDensity || 'comfortable');
+    root.setAttribute('data-glass-blur', st.glassBlur || 'full');
+    root.setAttribute('data-glow', st.glowLevel || 'standard');
+    root.style.setProperty('--live-transition-ms', `${Number(st.transitionSpeed) || 500}ms`);
+    root.style.setProperty('--live-transition-style', st.transitionStyle === 'cut' ? 'step-end' : 'ease');
   }
 
   setActiveView(view) {

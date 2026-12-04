@@ -814,7 +814,7 @@ var init_eventBus = __esm({
 });
 
 // src/stores/appStore.js
-var APP_STATE_KEY, LEGACY_SEED_CHURCH_NAME, LEGACY_SEED_CHURCH_EMAIL, initialChurch, initialUser, initialHealth, AppStore, appStore;
+var APP_STATE_KEY, LEGACY_SEED_CHURCH_NAME, LEGACY_SEED_CHURCH_EMAIL, initialChurch, initialUser, initialHealth, DEFAULT_SETTINGS, AppStore, appStore;
 var init_appStore = __esm({
   "src/stores/appStore.js"() {
     init_eventBus();
@@ -861,6 +861,22 @@ var init_appStore = __esm({
       storage: { label: "Local Storage", status: "Local", ok: true },
       backup: { label: "Backup Engine", status: "Manual export", ok: true }
     };
+    DEFAULT_SETTINGS = {
+      consoleTheme: "slate",
+      consoleDensity: "comfortable",
+      glowLevel: "standard",
+      glassBlur: "full",
+      bibleLayout: "hero",
+      bibleRefPos: "top-right",
+      transitionStyle: "fade",
+      transitionSpeed: "500",
+      streamRes: "1080p60",
+      recFormat: "webm",
+      autoRecordOnStream: false,
+      audioInputDeviceId: "",
+      aiAutopilot: "Assisted",
+      aiAutoThreshold: 95
+    };
     AppStore = class {
       constructor() {
         this.church = initialChurch;
@@ -868,6 +884,7 @@ var init_appStore = __esm({
         this.activeView = "Dashboard";
         this.systemHealth = initialHealth;
         this.offlineMode = true;
+        this.settings = { ...DEFAULT_SETTINGS };
         this.listeners = /* @__PURE__ */ new Set();
         this.loadFromStorage();
       }
@@ -881,6 +898,7 @@ var init_appStore = __esm({
               this.church = isLegacySeed ? { ...initialChurch } : parsed.church;
             }
             if (parsed.currentUser) this.currentUser = parsed.currentUser;
+            if (parsed.settings) this.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
           }
           let hash = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace(/^#\/?/, "").trim() : "";
           if (hash && hash !== "/") {
@@ -900,7 +918,8 @@ var init_appStore = __esm({
             JSON.stringify({
               church: this.church,
               currentUser: this.currentUser,
-              activeView: this.activeView
+              activeView: this.activeView,
+              settings: this.settings
             })
           );
         } catch (e) {
@@ -922,7 +941,8 @@ var init_appStore = __esm({
           currentUser: this.currentUser,
           activeView: this.activeView,
           systemHealth: this.systemHealth,
-          offlineMode: this.offlineMode
+          offlineMode: this.offlineMode,
+          settings: this.settings
         };
       }
       setChurch(churchData) {
@@ -942,6 +962,27 @@ var init_appStore = __esm({
           title: "Operator Switched",
           message: `Logged in as ${user.name} (${user.role})`
         });
+      }
+      setSettings(patch) {
+        this.settings = { ...this.settings, ...patch || {} };
+        this.applyConsoleSettings();
+        this.notify();
+      }
+      /**
+       * Apply the appearance/transition preferences to the document root.
+       * Called on boot and whenever preferences change. Pure DOM attributes and
+       * CSS variables — the stylesheet does the rest.
+       */
+      applyConsoleSettings() {
+        if (typeof document === "undefined" || !document.documentElement) return;
+        const st = this.settings || DEFAULT_SETTINGS;
+        const root = document.documentElement;
+        root.setAttribute("data-console-theme", st.consoleTheme || "slate");
+        root.setAttribute("data-console-density", st.consoleDensity || "comfortable");
+        root.setAttribute("data-glass-blur", st.glassBlur || "full");
+        root.setAttribute("data-glow", st.glowLevel || "standard");
+        root.style.setProperty("--live-transition-ms", `${Number(st.transitionSpeed) || 500}ms`);
+        root.style.setProperty("--live-transition-style", st.transitionStyle === "cut" ? "step-end" : "ease");
       }
       setActiveView(view) {
         if (!view) return;
@@ -1110,8 +1151,8 @@ var init_liveStore = __esm({
         };
         this.currentLive = {
           type: "standby",
-          title: "SCRINUS",
-          subtitle: "Live output is idle",
+          title: "",
+          subtitle: "",
           text: "",
           speakerNotes: "",
           theme: "dark-broadcast"
@@ -1212,6 +1253,44 @@ var init_liveStore = __esm({
             this.displayChannel.postMessage({ type: "LIVE_STATE", payload: state });
           } catch (e) {
           }
+        }
+      }
+      /**
+       * Flash a calibration test pattern on any open output windows for ~1.4s,
+       * then restore the real live state. Broadcast over the same display bus
+       * the output windows already listen to — if no output window is open,
+       * nothing is visible anywhere (the caller says so honestly).
+       * kind: 'colorbars' | 'grid' | 'white' | 'black' | 'screen'
+       */
+      flashTestPattern(kind = "colorbars") {
+        if (typeof BroadcastChannel === "undefined") return false;
+        try {
+          if (!this.displayChannel) this.displayChannel = new BroadcastChannel("scrinus_display_bus");
+          const labels = {
+            colorbars: "SMPTE COLOR BARS",
+            grid: "GRID ALIGNMENT 16:9",
+            white: "WHITE BALANCE",
+            black: "",
+            screen: "TEST PATTERN"
+          };
+          const patternState = {
+            ...this.getState(),
+            isBlackout: kind === "black",
+            isClear: false,
+            isEmergency: false,
+            currentLive: {
+              type: "test-pattern",
+              title: labels[kind] !== void 0 ? labels[kind] : "TEST PATTERN",
+              text: kind === "black" ? "" : "SCRINUS CALIBRATION",
+              subtitle: "Test Pattern",
+              speakerNotes: ""
+            }
+          };
+          this.displayChannel.postMessage({ type: "LIVE_STATE", payload: patternState });
+          setTimeout(() => this.notify(), 1400);
+          return true;
+        } catch (e) {
+          return false;
         }
       }
       getState() {
@@ -1791,6 +1870,13 @@ var init_aiStore = __esm({
           message: this.isListening ? "Real-time audio processing active (<=300ms SLA)." : "AI audio capture paused."
         });
       }
+      setAutoApproveThreshold(value) {
+        const v = Number(value);
+        if (v >= 50 && v <= 100) {
+          this.autoApproveThreshold = v;
+          this.notify();
+        }
+      }
       setAutopilotMode(mode) {
         if (!requirePermission("can_manage_ai", "change the AI autopilot mode")) return;
         this.autopilotMode = mode;
@@ -2264,6 +2350,293 @@ init_eventBus();
 
 // src/app/megaMenu.js
 init_appStore();
+
+// src/features/outputs/outputsView.js
+init_db();
+init_schema();
+init_liveStore();
+init_eventBus();
+var OutputsView = class {
+  static render() {
+    return `
+      <section class="page outputs-page">
+        <div class="page-heading">
+          <div>
+            <span class="eyebrow">MULTI-SCREEN ENGINE</span>
+            <h1>Output Routing & Displays</h1>
+            <p class="subheading">Route independent content to Auditorium Projectors, Pastor's Confidence Stage Monitor, Lobby Screens, and Livestream.</p>
+          </div>
+          <div class="heading-actions">
+            <button class="secondary-button" id="out-btn-launch-stage">
+              <span>\u{1F5A5}</span> Open Stage Display Window
+            </button>
+            <button class="primary-button" id="out-btn-launch-main">
+              <span>\u{1F4FD}</span> Open Main Screen Window
+            </button>
+          </div>
+        </div>
+
+        <!-- Displays Routing Table Panel -->
+        <div class="outputs-grid panel">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow">PHYSICAL & VIRTUAL OUTPUTS</span>
+              <h3>Active Screen Matrix</h3>
+            </div>
+            <span class="offline-label"><i></i> Hardware Sync Active</span>
+          </div>
+
+          <div class="screens-table-wrap">
+            <table class="scrinus-table">
+              <thead>
+                <tr>
+                  <th>Display Target</th>
+                  <th>Hardware Device</th>
+                  <th>Resolution</th>
+                  <th>Current Routing Assignment</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="outputs-table-body">
+                <tr data-target="main">
+                  <td><strong>Auditorium Main Screen</strong><small>Center LED Wall / Projector</small></td>
+                  <td>Display #1 (HDMI / DP)</td>
+                  <td>1920x1080 (16:9)</td>
+                  <td>
+                    <select class="output-route-select" data-screen="main">
+                      <option selected>Live Slide / Scripture / Lyrics</option>
+                      <option>Black Screen</option>
+                      <option>Church Logo Loop</option>
+                    </select>
+                  </td>
+                  <td><span class="status-pill online">Online</span></td>
+                  <td><button class="secondary-button small btn-test-screen" data-target="main">Identify</button></td>
+                </tr>
+                <tr data-target="stage">
+                  <td><strong>Stage Display (Confidence)</strong><small>Downstage Presenter Monitor</small></td>
+                  <td>Display #2 (HDMI / SDI)</td>
+                  <td>1920x1080 (16:9)</td>
+                  <td>
+                    <select class="output-route-select" data-screen="stage">
+                      <option selected>Speaker Notes + Service Clock + Next Slide</option>
+                      <option>Auditorium Mirror</option>
+                      <option>Sermon Outline Only</option>
+                    </select>
+                  </td>
+                  <td><span class="status-pill online">Online</span></td>
+                  <td><button class="secondary-button small btn-test-screen" data-target="stage">Identify</button></td>
+                </tr>
+                <tr data-target="lobby">
+                  <td><strong>Lobby & Overflow Foyer</strong><small>Welcome Area TV Network</small></td>
+                  <td>Display #3 (NDI Network)</td>
+                  <td>1920x1080 (16:9)</td>
+                  <td>
+                    <select class="output-route-select" data-screen="lobby">
+                      <option selected>Welcome Announcements & Countdown</option>
+                      <option>Auditorium Live Feed</option>
+                    </select>
+                  </td>
+                  <td><span class="status-pill standby">Standby</span></td>
+                  <td><button class="secondary-button small btn-test-screen" data-target="lobby">Identify</button></td>
+                </tr>
+                <tr data-target="stream">
+                  <td><strong>Livestream Video Feed</strong><small>OBS Studio / vMix / RTMP Output</small></td>
+                  <td>Virtual NDI Alpha Channel</td>
+                  <td>1920x1080 (60 FPS)</td>
+                  <td>
+                    <select class="output-route-select" data-screen="stream">
+                      <option selected>Lower Thirds & Scripture Overlays (Transparent)</option>
+                      <option>Full Screen Presentation</option>
+                    </select>
+                  </td>
+                  <td><span class="status-pill online">Armed</span></td>
+                  <td><button class="secondary-button small btn-test-screen" data-target="stream">Test</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Live Stage Confidence Monitor Preview Box -->
+        <div class="stage-monitor-preview-section">
+          <div class="section-header compact">
+            <div>
+              <span class="eyebrow">CONFIDENCE MONITOR SIMULATOR</span>
+              <h3>What the Pastor Sees on Stage</h3>
+            </div>
+            <span class="time-clock-display" id="stage-clock-ticker">--:--:--</span>
+          </div>
+
+          <div class="stage-monitor-sim panel" id="stage-monitor-sim">
+            <div class="stage-sim-top">
+              <div class="stage-sim-time">
+                <span class="sim-label">SERVICE CLOCK</span>
+                <strong id="sim-clock-val">--:--</strong>
+              </div>
+              <div class="stage-sim-countdown">
+                <span class="sim-label">REMAINING TIME</span>
+                <strong class="timer-warning">\u2014</strong>
+              </div>
+            </div>
+            <div class="stage-sim-main">
+              <span class="sim-label">PRESENTER NOTES</span>
+              <div class="stage-notes-box" id="sim-notes-val">
+                ${liveStore2.getState().currentLive.type === "standby" ? "" : liveStore2.getState().currentLive.speakerNotes || liveStore2.getState().currentLive.text || ""}
+              </div>
+            </div>
+            <div class="stage-sim-bottom">
+              <div class="stage-next-preview">
+                <span class="sim-label">NEXT SLIDE IN QUEUE</span>
+                <p id="sim-next-val">${liveStore2.getState().currentPreview.title || ""}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+  static attachEvents(container) {
+    container.querySelector("#out-btn-launch-stage")?.addEventListener("click", () => {
+      this.openStageWindow();
+    });
+    container.querySelector("#out-btn-launch-main")?.addEventListener("click", () => {
+      this.openMainWindow();
+    });
+    container.querySelectorAll(".btn-test-screen").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sent = liveStore2.flashTestPattern("screen");
+        eventBus.emit("toast:notify", {
+          type: "info",
+          title: "Screen Test Pattern",
+          message: sent ? `Test pattern flashed on open output windows (${btn.dataset.target.toUpperCase()} routing is indicative \u2014 all open windows receive the display bus).` : "Could not reach the display bus in this browser."
+        });
+      });
+    });
+    const clockVal = container.querySelector("#sim-clock-val");
+    const clockTicker = container.querySelector("#stage-clock-ticker");
+    const updateTime = () => {
+      const now = /* @__PURE__ */ new Date();
+      const timeStr = now.toLocaleTimeString();
+      if (clockVal) clockVal.textContent = timeStr;
+      if (clockTicker) clockTicker.textContent = timeStr;
+    };
+    setInterval(updateTime, 1e3);
+    updateTime();
+  }
+  static openStageWindow() {
+    const stageWindow = window.open("", "ScrinusStageDisplay", "width=960,height=540");
+    if (!stageWindow) {
+      alert("Please allow popups to open the separate Stage Display.");
+      return;
+    }
+    const state = liveStore2.getState();
+    const notes = state.currentLive.type === "standby" ? "" : state.currentLive.speakerNotes || state.currentLive.text || "";
+    stageWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>SCRINUS Stage Display (Live Foldback)</title>
+        <style>
+          body { background:#0a0f12; color:#fff; font-family:sans-serif; margin:0; padding:24px; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; user-select:none; }
+          .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding-bottom:12px; }
+          .clock { font-size:42px; font-weight:bold; color:#df654e; font-family:monospace; }
+          .live-badge { display:inline-block; background:#df654e; color:#fff; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:4px; margin-bottom:4px; }
+          .notes { flex:1; margin:24px 0; font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; }
+          .bottom { border-top:2px solid #222e33; padding-top:12px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
+        </style>
+      </head>
+      <body>
+        <div class="top">
+          <div>
+            <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
+            <div><strong id="stage-title" style="font-size:24px;">${state.currentLive.title || ""}</strong></div>
+          </div>
+          <div class="clock" id="clock">--:--:--</div>
+        </div>
+        <div class="notes" id="notes">${notes}</div>
+        <div class="bottom">
+          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${state.currentPreview.title}` : ""}</span>
+          <span style="color:#3d8a6b;">\u25CF Hardware Sync Active</span>
+        </div>
+        <script>
+          const updateClock = () => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); };
+          setInterval(updateClock, 1000);
+          updateClock();
+
+          // Real-time synchronization bus
+          const bc = new BroadcastChannel('scrinus_display_bus');
+          bc.onmessage = (e) => {
+            if (e.data && e.data.type === 'LIVE_STATE') {
+              const s = e.data.payload;
+              const titleEl = document.getElementById('stage-title');
+              const notesEl = document.getElementById('notes');
+              const nextEl = document.getElementById('stage-next');
+              if (titleEl) titleEl.textContent = s.currentLive?.title || '';
+              if (notesEl) notesEl.textContent = s.currentLive?.type === 'standby' ? '' : (s.currentLive?.speakerNotes || s.currentLive?.text || '');
+              if (nextEl) nextEl.textContent = s.currentPreview?.title ? 'Next in queue: ' + s.currentPreview.title : '';
+            }
+          };
+        <\/script>
+      </body>
+      </html>
+    `);
+    stageWindow.document.close();
+  }
+  static openMainWindow() {
+    const mainWindow = window.open("", "ScrinusMainAuditoriumScreen", "width=1280,height=720");
+    if (!mainWindow) {
+      alert("Please allow popups to open the separate Auditorium Screen.");
+      return;
+    }
+    const state = liveStore2.getState();
+    const liveText = state.isBlackout ? "" : state.currentLive.text || state.currentLive.title || "";
+    mainWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>SCRINUS Live Output (Auditorium Projection)</title>
+        <style>
+          body { background:#0d1417; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:6vw; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
+          .slide-box { max-width:1400px; margin:0 auto; transition:opacity 0.25s ease; }
+          h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
+          p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
+          .blackout { opacity:0 !important; }
+        </style>
+      </head>
+      <body>
+        <div class="slide-box ${state.isBlackout ? "blackout" : ""}" id="slide-box">
+          <h1 id="screen-title">${state.isBlackout ? "" : state.currentLive.title || ""}</h1>
+          <p id="screen-text">${liveText}</p>
+        </div>
+        <script>
+          // Real-time synchronization bus
+          const bc = new BroadcastChannel('scrinus_display_bus');
+          bc.onmessage = (e) => {
+            if (e.data && e.data.type === 'LIVE_STATE') {
+              const s = e.data.payload;
+              const box = document.getElementById('slide-box');
+              const titleEl = document.getElementById('screen-title');
+              const textEl = document.getElementById('screen-text');
+              if (s.isBlackout) {
+                box.classList.add('blackout');
+              } else {
+                box.classList.remove('blackout');
+                if (titleEl) titleEl.textContent = s.currentLive?.title || '';
+                if (textEl) textEl.textContent = s.currentLive?.text || '';
+              }
+            }
+          };
+        <\/script>
+      </body>
+      </html>
+    `);
+    mainWindow.document.close();
+  }
+};
+
+// src/app/megaMenu.js
+init_permissions();
 init_liveStore();
 
 // src/stores/presentationStore.js
@@ -2497,13 +2870,15 @@ var MENU_CONFIG = {
     { label: "New Service", action: () => appStore.setActiveView("Service") },
     { label: "New Song", action: () => appStore.setActiveView("Songs") },
     { label: "New Scripture", action: () => appStore.setActiveView("CustomScripture") },
-    { label: "Save", shortcut: "Ctrl+S", action: () => eventBus.emit("toast:notify", { type: "success", title: "Saved", message: "Workspace saved offline." }) },
-    { label: "Backup Church Workspace", action: () => appStore.setActiveView("Settings") },
-    { label: "Restore from Backup", action: () => appStore.setActiveView("Settings") }
+    { label: "Save", shortcut: "Ctrl+S", action: () => eventBus.emit("toast:notify", { type: "success", title: "Saved", message: "Your workspace saves automatically on this device \u2014 everything is already stored." }) },
+    { label: "Backup Church Workspace", action: () => {
+      if (requirePermission("can_access_super_admin", "open Super Admin")) appStore.setActiveView("SuperAdmin");
+    } },
+    { label: "Restore from Backup", action: () => {
+      if (requirePermission("can_access_super_admin", "open Super Admin")) appStore.setActiveView("SuperAdmin");
+    } }
   ],
   EDIT: [
-    { label: "Undo", shortcut: "Ctrl+Z", action: () => eventBus.emit("toast:notify", { type: "info", title: "Undo", message: "Action reverted." }) },
-    { label: "Redo", shortcut: "Ctrl+Y", action: () => eventBus.emit("toast:notify", { type: "info", title: "Redo", message: "Action reapplied." }) },
     { label: "Duplicate Slide", shortcut: "Ctrl+D", action: () => presentationStore.duplicateSlide(presentationStore.activeSlideIndex) },
     { label: "Delete Slide", shortcut: "Del", action: () => presentationStore.deleteSlide(presentationStore.activeSlideIndex) },
     { label: "Preferences", action: () => appStore.setActiveView("Settings") }
@@ -2551,11 +2926,7 @@ var MENU_CONFIG = {
     { label: "Worship Setlists", action: () => appStore.setActiveView("Songs") }
   ],
   SERVICE: [
-    { label: "Service Planner", action: () => appStore.setActiveView("Service") },
-    { label: "Rehearsal Mode", action: () => {
-      eventBus.emit("toast:notify", { type: "info", title: "Rehearsal Active", message: "Simulated preview without altering live projection." });
-      appStore.setActiveView("Service");
-    } }
+    { label: "Service Planner", action: () => appStore.setActiveView("Service") }
   ],
   AI: [
     { label: "AI Center & Speech-to-Text", action: () => appStore.setActiveView("AI Center") },
@@ -2566,8 +2937,8 @@ var MENU_CONFIG = {
   ],
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
-    { label: "Launch Stage Display Window", action: () => window.open("#stage-output", "StageDisplay", "width=960,height=540") },
-    { label: "Launch Main Screen Window", action: () => window.open("#main-output", "MainScreen", "width=1280,height=720") }
+    { label: "Launch Stage Display Window", action: () => OutputsView.openStageWindow() },
+    { label: "Launch Main Screen Window", action: () => OutputsView.openMainWindow() }
   ],
   STREAM: [
     { label: "Stream Controls & NDI", action: () => appStore.setActiveView("Stream") },
@@ -2595,7 +2966,7 @@ var MENU_CONFIG = {
               <strong style="font-size:16px; display:block; margin-bottom:8px;">SCRINUS \u2014 AI Church Presentation & Ministry OS</strong>
               <p>\u201CRun the service. Capture the message. Amplify the ministry.\u201D</p>
               <div style="margin:12px 0; padding:10px; background:#10171b; border-radius:4px; color:#a2b2b5; font-family:'DM Mono', monospace; font-size:11px;">
-                Version: 1.0.0 (Production Release)<br/>
+                Version: 2.0.0 (Production Release)<br/>
                 Engine: Offline-First Relational Core<br/>
                 Presentation Layer: Isolated State Machine<br/>
                 AI Copilot: Provider-Agnostic Speech & Scripture Pipeline
@@ -2927,28 +3298,477 @@ var KeyboardShortcuts = class {
 
 // src/app/preflight.js
 init_appStore();
+init_liveStore();
+init_db();
+init_schema();
+
+// src/features/ai/groqTranscriber.js
+var GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
+var GROQ_WHISPER_MODEL = "whisper-large-v3-turbo";
+var GROQ_CHUNK_MS = 5e3;
+var PROVIDER_KEY = "scrinus.transcription.provider";
+var LEGACY_PROVIDER_KEY = "keryx.transcription.provider";
+var API_KEY_KEY = "scrinus.groq.apiKey";
+var LEGACY_API_KEY_KEY = "keryx.groq.apiKey";
+var TranscriptionSettings = class {
+  /** @returns {'browser'|'groq'} the selected provider ('browser' is the default) */
+  static getProvider() {
+    try {
+      return (localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY)) === "groq" ? "groq" : "browser";
+    } catch (e) {
+      return "browser";
+    }
+  }
+  static setProvider(provider) {
+    try {
+      localStorage.setItem(PROVIDER_KEY, provider === "groq" ? "groq" : "browser");
+    } catch (e) {
+    }
+  }
+  static getApiKey() {
+    try {
+      return (localStorage.getItem(API_KEY_KEY) || localStorage.getItem(LEGACY_API_KEY_KEY) || "").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+  static setApiKey(key) {
+    try {
+      localStorage.setItem(API_KEY_KEY, (key || "").trim());
+    } catch (e) {
+    }
+  }
+  static hasApiKey() {
+    return this.getApiKey().length > 10;
+  }
+};
+function filenameForBlob(blob) {
+  const type = blob && blob.type || "";
+  if (type.includes("mp4")) return "sermon-chunk.mp4";
+  if (type.includes("ogg")) return "sermon-chunk.ogg";
+  if (type.includes("wav")) return "sermon-chunk.wav";
+  if (type.includes("mpeg")) return "sermon-chunk.mp3";
+  return "sermon-chunk.webm";
+}
+var GroqTranscriber = class _GroqTranscriber {
+  /**
+   * @param {object} options
+   * @param {string} options.apiKey operator's Groq API key
+   * @param {(text: string) => void} [options.onFinalText] called with each final transcript segment
+   * @param {(result: object) => void} [options.onError] called once when the session fails fatally
+   * @param {Function} [options.fetchImpl] fetch implementation (injectable for tests)
+   * @param {number} [options.chunkMs] rolling chunk length (default 5000)
+   */
+  constructor(options = {}) {
+    this.apiKey = (options.apiKey || "").trim();
+    this.onFinalText = options.onFinalText || null;
+    this.onError = options.onError || null;
+    this.fetchImpl = options.fetchImpl || null;
+    this.chunkMs = options.chunkMs || GROQ_CHUNK_MS;
+    this.active = false;
+    this.failed = false;
+    this.stopping = false;
+    this.stream = null;
+    this.recorder = null;
+    this.chunks = [];
+    this.chunkTimer = null;
+  }
+  /** Build the multipart form body for one audio chunk. */
+  static buildFormData(blob) {
+    const form = new FormData();
+    form.append("file", blob, filenameForBlob(blob));
+    form.append("model", GROQ_WHISPER_MODEL);
+    form.append("response_format", "json");
+    return form;
+  }
+  /** Build the exact fetch arguments for one transcription request. */
+  static buildRequest(blob, apiKey) {
+    return {
+      url: GROQ_TRANSCRIPTION_URL,
+      options: {
+        method: "POST",
+        headers: { Authorization: `Bearer ${(apiKey || "").trim()}` },
+        body: _GroqTranscriber.buildFormData(blob)
+      }
+    };
+  }
+  /**
+   * Transcribe one audio chunk.
+   * @returns {Promise<{ok:true, text:string} | {ok:false, code:string, message:string, status?:number}>}
+   * Never throws for expected failures and never fabricates text.
+   */
+  static async transcribeBlob(blob, apiKey, fetchImpl) {
+    const key = (apiKey || "").trim();
+    if (!key) {
+      return {
+        ok: false,
+        code: "NO_KEY",
+        message: "No Groq API key is saved. Add your free Groq API key in Settings \u2192 AI & Intelligence to use Groq transcription."
+      };
+    }
+    if (!blob || !blob.size) {
+      return { ok: false, code: "EMPTY_CHUNK", message: "Empty audio chunk." };
+    }
+    const doFetch = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+    if (!doFetch) {
+      return { ok: false, code: "NO_FETCH", message: "No network fetch implementation is available in this browser." };
+    }
+    const { url, options } = _GroqTranscriber.buildRequest(blob, key);
+    let response;
+    try {
+      response = await doFetch(url, options);
+    } catch (err) {
+      return {
+        ok: false,
+        code: "NETWORK_ERROR",
+        message: `Could not reach Groq (${err && err.message || "network error"}). Check the internet connection on this machine.`
+      };
+    }
+    if (!response.ok) {
+      let detail = `HTTP ${response.status}`;
+      try {
+        const errData = await response.json();
+        if (errData && errData.error && errData.error.message) detail = errData.error.message;
+      } catch (e) {
+      }
+      return {
+        ok: false,
+        code: "API_ERROR",
+        status: response.status,
+        message: `Groq transcription failed: ${detail}`
+      };
+    }
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (e) {
+      return { ok: false, code: "BAD_RESPONSE", message: "Groq returned an unreadable response." };
+    }
+    return { ok: true, text: (data && data.text || "").trim() };
+  }
+  /**
+   * Start rolling-chunk capture on an existing microphone stream.
+   * @param {MediaStream} stream
+   * @returns {boolean} true if capture started
+   */
+  start(stream) {
+    if (this.active) return true;
+    if (typeof MediaRecorder === "undefined") {
+      this.fail({
+        ok: false,
+        code: "UNSUPPORTED",
+        message: "This browser does not support MediaRecorder, which Groq transcription needs to capture audio."
+      });
+      return false;
+    }
+    if (!stream) {
+      this.fail({ ok: false, code: "NO_STREAM", message: "No microphone stream is available for Groq transcription." });
+      return false;
+    }
+    this.stream = stream;
+    this.active = true;
+    this.failed = false;
+    this.stopping = false;
+    this.cycleRecorder();
+    return true;
+  }
+  pickMimeType() {
+    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
+    const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
+    for (const candidate of candidates) {
+      try {
+        if (MediaRecorder.isTypeSupported(candidate)) return candidate;
+      } catch (e) {
+      }
+    }
+    return "";
+  }
+  cycleRecorder() {
+    if (!this.active) return;
+    const mimeType = this.pickMimeType();
+    let recorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
+    } catch (err) {
+      this.fail({ ok: false, code: "RECORDER_ERROR", message: `Could not start audio recording: ${err && err.message || err}` });
+      return;
+    }
+    this.recorder = recorder;
+    this.chunks = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data && event.data.size) this.chunks.push(event.data);
+    };
+    recorder.onstop = async () => {
+      const wasStopping = this.stopping;
+      this.stopping = false;
+      const parts = this.chunks;
+      this.chunks = [];
+      if (this.active && !wasStopping) this.cycleRecorder();
+      if (wasStopping || !parts.length) return;
+      const blob = new Blob(parts, { type: recorder.mimeType || mimeType || "audio/webm" });
+      if (blob.size < 1e3) return;
+      const result = await _GroqTranscriber.transcribeBlob(blob, this.apiKey, this.fetchImpl || void 0);
+      if (result.ok) {
+        if (result.text && this.onFinalText) {
+          try {
+            this.onFinalText(result.text);
+          } catch (e) {
+            console.warn("[SCRINUS Groq] Transcript handler error:", e);
+          }
+        }
+      } else if (result.code !== "EMPTY_CHUNK") {
+        this.fail(result);
+      }
+    };
+    try {
+      recorder.start();
+    } catch (err) {
+      this.fail({ ok: false, code: "RECORDER_ERROR", message: `Could not start audio recording: ${err && err.message || err}` });
+      return;
+    }
+    this.chunkTimer = setTimeout(() => {
+      if (this.recorder && this.recorder.state !== "inactive") {
+        try {
+          this.recorder.stop();
+        } catch (e) {
+        }
+      }
+    }, this.chunkMs);
+  }
+  /** Fatal failure: stop the session and report exactly once. */
+  fail(result) {
+    if (this.failed) return;
+    this.failed = true;
+    this.stop();
+    if (this.onError) {
+      try {
+        this.onError(result);
+      } catch (e) {
+        console.warn("[SCRINUS Groq] Error handler error:", e);
+      }
+    }
+  }
+  /** Stop capture. The in-flight partial chunk is discarded, not transcribed. */
+  stop() {
+    this.active = false;
+    if (this.chunkTimer) {
+      clearTimeout(this.chunkTimer);
+      this.chunkTimer = null;
+    }
+    if (this.recorder && this.recorder.state !== "inactive") {
+      this.stopping = true;
+      try {
+        this.recorder.stop();
+      } catch (e) {
+        this.stopping = false;
+      }
+    }
+    this.recorder = null;
+    this.stream = null;
+  }
+};
+
+// src/features/ai/geminiClient.js
+init_appStore();
+init_eventBus();
+var GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
+var GeminiClient = class {
+  static getApiKey() {
+    return localStorage.getItem("scrinus.gemini.apiKey") || localStorage.getItem("keryx.gemini.apiKey") || appStore.getState().geminiApiKey || "";
+  }
+  static setApiKey(key) {
+    const cleanKey = (key || "").trim();
+    localStorage.setItem("scrinus.gemini.apiKey", cleanKey);
+    appStore.update({ geminiApiKey: cleanKey });
+    eventBus.emit("gemini:key_changed", cleanKey);
+  }
+  static getModel() {
+    return localStorage.getItem("scrinus.gemini.model") || localStorage.getItem("keryx.gemini.model") || appStore.getState().aiModel || "gemini-2.5-flash";
+  }
+  static setModel(model) {
+    localStorage.setItem("scrinus.gemini.model", model);
+    appStore.update({ aiModel: model });
+  }
+  static isAvailable() {
+    const key = this.getApiKey();
+    return Boolean(key && key.length > 10 && navigator.onLine);
+  }
+  /**
+   * Send a prompt to Google Gemini API
+   * @param {string} prompt
+   * @param {object} [options]
+   * @returns {Promise<string|null>}
+   */
+  static async generateText(prompt, options = {}) {
+    const apiKey = this.getApiKey();
+    if (!apiKey) {
+      return null;
+    }
+    const model = options.model || this.getModel();
+    const temperature = options.temperature ?? 0.7;
+    const maxTokens = options.maxTokens ?? 2048;
+    const systemInstruction = options.systemInstruction;
+    const payload = {
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: prompt }]
+        }
+      ],
+      generationConfig: {
+        temperature,
+        maxOutputTokens: maxTokens
+      }
+    };
+    if (systemInstruction) {
+      payload.systemInstruction = {
+        parts: [{ text: systemInstruction }]
+      };
+    }
+    try {
+      const url = `${GEMINI_API_URL}/${model}:generateContent?key=${apiKey}`;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
+        console.warn("[SCRINUS Gemini API Notice]:", message);
+        eventBus.emit("toast:notify", {
+          type: "warning",
+          title: "Gemini Cloud Notice",
+          message: `Cloud AI error: ${message}. Using local engine.`
+        });
+        return null;
+      }
+      const data = await response.json();
+      const candidate = data.candidates?.[0];
+      const text = candidate?.content?.parts?.[0]?.text;
+      return text || null;
+    } catch (err) {
+      console.warn("[SCRINUS Gemini Network Error]:", err);
+      return null;
+    }
+  }
+  /**
+   * Validate an API key by making a lightweight test call
+   */
+  static async testConnection(keyToTest = null) {
+    const key = keyToTest || this.getApiKey();
+    if (!key) {
+      return { ok: false, message: "No API key provided." };
+    }
+    try {
+      const url = `${GEMINI_API_URL}/gemini-2.5-flash:generateContent?key=${key}`;
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "Respond with the single word: READY" }] }],
+          generationConfig: { maxOutputTokens: 10 }
+        })
+      });
+      if (response.ok) {
+        return { ok: true, message: "Connected successfully to Google Gemini Live Cloud!" };
+      }
+      const err = await response.json().catch(() => ({}));
+      return { ok: false, message: err.error?.message || `HTTP error ${response.status}` };
+    } catch (e) {
+      return { ok: false, message: e.message || "Network unreachable" };
+    }
+  }
+};
+
+// src/app/preflight.js
 init_eventBus();
 var PreflightDiagnostics = class {
   static init() {
     eventBus.on("preflight:open", () => this.run());
   }
-  static run() {
-    const health = appStore.systemHealth;
-    const checks = [
-      { name: "Auditorium Projector / LED Main", status: "Connected (1920x1080 @ 60Hz)", ok: true },
-      { name: "Stage Display & Confidence Monitor", status: "Connected (Downstage Active)", ok: true },
-      { name: "Audio In / Speech Microphone", status: "Signal Detected (-18 dB RMS)", ok: true },
-      { name: "Offline Bible Repository", status: "Indexed (WEB + KJV + Custom)", ok: true },
-      { name: "Worship Songs & Media Assets", status: "Loaded in local cache (4 songs, 1 deck)", ok: true },
-      { name: "NDI / Livestream Output Feed", status: "Broadcasting Alpha Channel Ready", ok: true },
-      { name: "AI Speech & Scripture Detector", status: "Engine Initialized (Offline Fallback Ready)", ok: true },
-      { name: "Emergency Backup Projection", status: "Armed on Channel 0", ok: true }
-    ];
+  static async run() {
+    const checks = [];
+    try {
+      const verses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+      checks.push({
+        name: "Offline Bible Repository",
+        status: verses.length > 0 ? `${verses.length.toLocaleString()} verses indexed locally (offline bank)` : "No verses found in the local database",
+        ok: verses.length > 0
+      });
+    } catch (e) {
+      checks.push({ name: "Offline Bible Repository", status: "Local database could not be read", ok: false });
+    }
+    try {
+      const songs = await db.getAll(TABLE_NAMES.SONGS);
+      const media = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
+      checks.push({
+        name: "Worship Songs & Media Assets",
+        status: `${songs.length} song(s) and ${media.length} media file(s) in your library`,
+        ok: true
+      });
+    } catch (e) {
+      checks.push({ name: "Worship Songs & Media Assets", status: "Library could not be read", ok: false });
+    }
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        checks.push({ name: "Audio In / Speech Microphone", status: "This browser does not expose microphone capture", ok: false });
+      } else if (navigator.permissions?.query) {
+        const perm = await navigator.permissions.query({ name: "microphone" });
+        checks.push({
+          name: "Audio In / Speech Microphone",
+          status: perm.state === "granted" ? "Microphone permission granted" : perm.state === "denied" ? "Microphone permission is BLOCKED in this browser" : "Available \u2014 the browser will ask for permission when listening starts",
+          ok: perm.state !== "denied"
+        });
+      } else {
+        checks.push({ name: "Audio In / Speech Microphone", status: "Capture available (permission state not reported by this browser)", ok: true });
+      }
+    } catch (e) {
+      checks.push({ name: "Audio In / Speech Microphone", status: "Could not be checked in this browser", ok: false });
+    }
+    const provider = TranscriptionSettings.getProvider();
+    checks.push({
+      name: "AI Speech & Scripture Detector",
+      status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Super Admin" : "Browser speech recognition selected (Chrome recommended)",
+      ok: provider !== "groq" || TranscriptionSettings.hasApiKey()
+    });
+    checks.push({
+      name: "Gemini Cloud AI (optional)",
+      status: GeminiClient.isAvailable() ? "API key saved \u2014 cloud summaries available" : "No key saved \u2014 SCRINUS runs on local intelligence only",
+      ok: true
+    });
+    checks.push({
+      name: "Internet Connection",
+      status: navigator.onLine ? "Online (cloud features available)" : "Offline \u2014 SCRINUS continues fully on local data",
+      ok: true
+    });
+    checks.push({
+      name: "Auditorium / Stage Displays",
+      status: "The browser cannot detect plugged-in displays. Launch the Stage and Main windows from the Outputs view and drag them to your screens.",
+      ok: true,
+      neutral: true
+    });
+    const live = liveStore2.getState();
+    checks.push({
+      name: "Emergency Backup Projection",
+      status: live.isEmergency ? "Emergency override is ACTIVE right now" : "Armed \u2014 the Emergency button cuts to the backup slide instantly",
+      ok: !live.isEmergency
+    });
+    const church = appStore.getState().church;
+    checks.push({
+      name: "Church Workspace",
+      status: church?.name ? `${church.name} \u2014 signed in as ${appStore.getState().currentUser?.name || "operator"}` : "No church profile set up yet",
+      ok: !!church?.name
+    });
+    const failures = checks.filter((c) => !c.ok).length;
+    const banner = failures === 0 ? { title: "\u2713 READY", text: "Everything SCRINUS can verify on this workstation checks out. Display windows are launched from the Outputs view." } : { title: "\u26A0 READY WITH NOTES", text: `${failures} item(s) below need attention before the service.` };
     const contentHtml = `
       <div class="preflight-modal-content">
         <div class="preflight-status-banner">
-          <div class="preflight-badge"><span>\u2713</span> SERVICE READY</div>
-          <p>All core presentation engines, display outputs, and audio pipelines passed inspection.</p>
+          <div class="preflight-badge"><span>${banner.title}</span></div>
+          <p>${banner.text}</p>
         </div>
         <div class="preflight-checklist">
           ${checks.map(
@@ -2956,8 +3776,8 @@ var PreflightDiagnostics = class {
             <div class="preflight-row">
               <span class="preflight-check-icon ${c.ok ? "ok" : "warn"}">${c.ok ? "\u2713" : "\u26A0"}</span>
               <div class="preflight-check-info">
-                <strong>${c.name}</strong>
-                <small>${c.status}</small>
+                <strong>${esc(c.name)}</strong>
+                <small>${esc(c.status)}</small>
               </div>
             </div>
           `
@@ -2968,7 +3788,7 @@ var PreflightDiagnostics = class {
     Modal.open({
       title: "SCRINUS System Pre-Flight Diagnostics",
       content: contentHtml,
-      confirmText: "Ready for Service",
+      confirmText: "Done",
       cancelText: null,
       width: "600px"
     });
@@ -2984,19 +3804,19 @@ var PreviewLiveBar = class {
     const state = liveStore2.getState();
     const preview = state.currentPreview || {};
     const live = state.currentLive || {};
-    const previewText = preview.text || preview.title || "No item in preview";
-    const liveText = state.isEmergency ? "EMERGENCY OVERRIDE ACTIVE" : state.isBlackout ? "BLACKOUT ACTIVE (Outputs Dark)" : state.isClear ? "CLEAR SCREEN (Text Hidden)" : live.text || live.title || "Black Output";
+    const previewText = preview.type === "standby" ? "" : preview.text || preview.title || "";
+    const liveText = state.isEmergency ? "EMERGENCY OVERRIDE ACTIVE" : state.isBlackout ? "BLACKOUT ACTIVE (Outputs Dark)" : state.isClear ? "CLEAR SCREEN (Text Hidden)" : live.type === "standby" ? "" : live.text || live.title || "";
     return `
       <div class="scrinus-broadcast-bar" id="scrinus-broadcast-bar">
         <!-- Preview Monitor Card -->
         <div class="broadcast-monitor-card preview-card">
           <div class="monitor-header">
             <span class="monitor-label preview-label">PREVIEW</span>
-            <span class="monitor-sub">${preview.subtitle || preview.reference || "Staged"}</span>
+            <span class="monitor-sub">${preview.type === "standby" ? "" : preview.subtitle || preview.reference || ""}</span>
           </div>
-          <div class="monitor-screen-preview">
+          <div class="monitor-screen-preview${preview.type === "scripture" ? " is-scripture" : ""}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${preview.title || "Ready"}</strong>
+              <strong class="screen-title">${preview.type === "standby" ? "" : preview.title || ""}</strong>
               <p class="screen-text">${previewText.slice(0, 140)}${previewText.length > 140 ? "..." : ""}</p>
             </div>
           </div>
@@ -3018,11 +3838,11 @@ var PreviewLiveBar = class {
         <div class="broadcast-monitor-card live-card ${state.isBlackout ? "is-blackout" : ""} ${state.isEmergency ? "is-emergency" : ""}">
           <div class="monitor-header">
             <span class="monitor-label live-label"><i></i> LIVE ON-AIR</span>
-            <span class="monitor-sub">${state.isEmergency ? "OVERRIDE" : live.subtitle || live.reference || "Auditorium"}</span>
+            <span class="monitor-sub">${state.isEmergency ? "OVERRIDE" : live.type === "standby" ? "" : live.subtitle || live.reference || ""}</span>
           </div>
           <div class="monitor-screen-preview ${state.isFrozen ? "frozen-glow" : ""}">
             <div class="monitor-screen-inner">
-              <strong class="screen-title">${state.isEmergency ? "Emergency Backup" : state.isBlackout ? "Screen Black" : live.title || "Live"}</strong>
+              <strong class="screen-title">${state.isEmergency ? "Emergency Backup" : state.isBlackout ? "Screen Black" : live.type === "standby" ? "" : live.title || ""}</strong>
               <p class="screen-text">${liveText.slice(0, 140)}${liveText.length > 140 ? "..." : ""}</p>
             </div>
           </div>
@@ -3159,7 +3979,7 @@ var AIPresentationBuilder = class {
 
         <div class="form-grid" style="margin-top:16px;">
           <label>Sermon Topic / Title
-            <input id="builder-topic" placeholder="e.g. Walking By Faith In Difficult Seasons" value="Walking By Faith In Difficult Seasons" required />
+            <input id="builder-topic" placeholder="e.g. Your sermon title" required />
           </label>
           <label>Preacher Name
             <input id="builder-preacher" placeholder="Preacher Name" value="${church.pastor}" required />
@@ -3168,7 +3988,7 @@ var AIPresentationBuilder = class {
 
         <div class="form-grid">
           <label>Anchor Scripture References (Comma-separated)
-            <input id="builder-scriptures" placeholder="e.g. Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7" value="Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7" required />
+            <input id="builder-scriptures" placeholder="e.g. Romans 8:28, Hebrews 11:1" required />
           </label>
           <label>Visual Theme Mode
             <select id="builder-theme">
@@ -3180,7 +4000,7 @@ var AIPresentationBuilder = class {
         </div>
 
         <label>Primary Homiletic Focus & Subtitle
-          <input id="builder-focus" placeholder="e.g. Anchoring your soul when circumstances shake" value="Anchoring your soul when circumstances shake" />
+          <input id="builder-focus" placeholder="e.g. The one idea the congregation should leave with" />
         </label>
       </div>
     `;
@@ -3190,11 +4010,11 @@ var AIPresentationBuilder = class {
       confirmText: "Generate Deck \u2733",
       width: "640px",
       onConfirm: async () => {
-        const topic = document.getElementById("builder-topic")?.value?.trim() || "Walking By Faith";
+        const topic = document.getElementById("builder-topic")?.value?.trim() || "Untitled Sermon";
         const preacher = document.getElementById("builder-preacher")?.value?.trim() || church.pastor;
-        const scriptures = document.getElementById("builder-scriptures")?.value?.trim() || "Romans 8:28, Hebrews 11:1";
+        const scriptures = document.getElementById("builder-scriptures")?.value?.trim() || "";
         const theme = document.getElementById("builder-theme")?.value || "dark-broadcast";
-        const focus = document.getElementById("builder-focus")?.value?.trim() || "A message of unwavering trust";
+        const focus = document.getElementById("builder-focus")?.value?.trim() || "";
         await this.generateDeck({ topic, preacher, scriptures, theme, focus });
       }
     });
@@ -3337,121 +4157,6 @@ var AIPresentationBuilder = class {
       message: `Created 8-slide presentation deck: "${topic}" with stage notes.`
     });
     eventBus.emit("view:refresh");
-  }
-};
-
-// src/features/ai/geminiClient.js
-init_appStore();
-init_eventBus();
-var GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-var GeminiClient = class {
-  static getApiKey() {
-    return localStorage.getItem("scrinus.gemini.apiKey") || localStorage.getItem("keryx.gemini.apiKey") || appStore.getState().geminiApiKey || "";
-  }
-  static setApiKey(key) {
-    const cleanKey = (key || "").trim();
-    localStorage.setItem("scrinus.gemini.apiKey", cleanKey);
-    appStore.update({ geminiApiKey: cleanKey });
-    eventBus.emit("gemini:key_changed", cleanKey);
-  }
-  static getModel() {
-    return localStorage.getItem("scrinus.gemini.model") || localStorage.getItem("keryx.gemini.model") || appStore.getState().aiModel || "gemini-2.5-flash";
-  }
-  static setModel(model) {
-    localStorage.setItem("scrinus.gemini.model", model);
-    appStore.update({ aiModel: model });
-  }
-  static isAvailable() {
-    const key = this.getApiKey();
-    return Boolean(key && key.length > 10 && navigator.onLine);
-  }
-  /**
-   * Send a prompt to Google Gemini API
-   * @param {string} prompt
-   * @param {object} [options]
-   * @returns {Promise<string|null>}
-   */
-  static async generateText(prompt, options = {}) {
-    const apiKey = this.getApiKey();
-    if (!apiKey) {
-      return null;
-    }
-    const model = options.model || this.getModel();
-    const temperature = options.temperature ?? 0.7;
-    const maxTokens = options.maxTokens ?? 2048;
-    const systemInstruction = options.systemInstruction;
-    const payload = {
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: prompt }]
-        }
-      ],
-      generationConfig: {
-        temperature,
-        maxOutputTokens: maxTokens
-      }
-    };
-    if (systemInstruction) {
-      payload.systemInstruction = {
-        parts: [{ text: systemInstruction }]
-      };
-    }
-    try {
-      const url = `${GEMINI_API_URL}/${model}:generateContent?key=${apiKey}`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify(payload)
-      });
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
-        console.warn("[SCRINUS Gemini API Notice]:", message);
-        eventBus.emit("toast:notify", {
-          type: "warning",
-          title: "Gemini Cloud Notice",
-          message: `Cloud AI error: ${message}. Using local engine.`
-        });
-        return null;
-      }
-      const data = await response.json();
-      const candidate = data.candidates?.[0];
-      const text = candidate?.content?.parts?.[0]?.text;
-      return text || null;
-    } catch (err) {
-      console.warn("[SCRINUS Gemini Network Error]:", err);
-      return null;
-    }
-  }
-  /**
-   * Validate an API key by making a lightweight test call
-   */
-  static async testConnection(keyToTest = null) {
-    const key = keyToTest || this.getApiKey();
-    if (!key) {
-      return { ok: false, message: "No API key provided." };
-    }
-    try {
-      const url = `${GEMINI_API_URL}/gemini-2.5-flash:generateContent?key=${key}`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: "Respond with the single word: READY" }] }],
-          generationConfig: { maxOutputTokens: 10 }
-        })
-      });
-      if (response.ok) {
-        return { ok: true, message: "Connected successfully to Google Gemini Live Cloud!" };
-      }
-      const err = await response.json().catch(() => ({}));
-      return { ok: false, message: err.error?.message || `HTTP error ${response.status}` };
-    } catch (e) {
-      return { ok: false, message: e.message || "Network unreachable" };
-    }
   }
 };
 
@@ -4358,7 +5063,7 @@ ${item.notes || ""}`,
                 <input id="modal-item-title" placeholder="e.g. Communion & Altar Call" required />
               </label>
               <label>Scheduled Start Time
-                <input id="modal-item-time" placeholder="10:30" value="10:30" />
+                <input id="modal-item-time" placeholder="10:30" />
               </label>
             </div>
             <div class="form-grid">
@@ -4373,7 +5078,7 @@ ${item.notes || ""}`,
                 </select>
               </label>
               <label>Estimated Duration
-                <input id="modal-item-dur" placeholder="15m" value="15m" />
+                <input id="modal-item-dur" placeholder="15m" />
               </label>
             </div>
             <label>Director & Preacher Notes
@@ -5590,29 +6295,9 @@ var BibleView = class {
     { id: "PurpleWorship", name: "PurpleWorship02", bg: "linear-gradient(135deg, #6b21a8 0%, #3b0764 60%, #09090b 100%)", motif: "\u{1F451} Majesty" }
   ];
   static chapterVerses = ScriptureEngine.getChapterVerses("Mark", 16, "NIV");
-  static programList = [
-    { ref: "Mk 16:15", trans: "NIV", text: 'He said to them, "Go into all the world and preach the gospel to all creation."' },
-    { ref: "2Ti 4:2", trans: "NIV", text: "Preach the word; be prepared in season and out of season; correct, rebuke and encourage\u2014with great patience and careful instruction." },
-    { ref: "Jas 3:1", trans: "NIV", text: "Not many of you should become teachers, my fellow believers, because you know that we who teach will be judged more strictly." },
-    { ref: "1Co 1:21", trans: "NIV", text: "For since in the wisdom of God the world through its wisdom did not know him, God was pleased through the foolishness of what was preached to save those who believe." },
-    { ref: "1Jn 4:1", trans: "NIV", text: "Dear friends, do not believe every spirit, but test the spirits to see whether they are from God, because many false prophets have gone out into the world." },
-    { ref: "Mt 7:15", trans: "NIV", text: "Watch out for false prophets. They come to you in sheep's clothing, but inwardly they are ferocious wolves." },
-    { ref: "2Pe 2:1", trans: "NIV", text: "But there were also false prophets among the people, just as there will be false teachers among you." }
-  ];
-  static historyList = [
-    { ref: "Mk 16:15", trans: "NIV" },
-    { ref: "Jas 3:1", trans: "KJV" },
-    { ref: "Jas 3:1", trans: "NLT" },
-    { ref: "Mt 7:15", trans: "NIV" },
-    { ref: "Mar 9:39", trans: "NIV" }
-  ];
-  static autoplayQueue = [
-    { ref: "Ro 1:16", text: "For I am not ashamed of the gospel, because it is the power of God that brings salvation to everyone who believes." },
-    { ref: "Ro 10:9-13", text: 'If you declare with your mouth, "Jesus is Lord," and believe in your heart that God raised him from the dead, you will be saved.' },
-    { ref: "1Co 15:1-28", text: "Now, brothers and sisters, I want to remind you of the gospel I preached to you, which you received and on which you have taken your stand." },
-    { ref: "Jn 3:16", text: "For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life." },
-    { ref: "Mk 16:15", text: 'He said to them, "Go into all the world and preach the gospel to all creation."' }
-  ];
+  static programList = [];
+  static historyList = [];
+  static autoplayQueue = [];
   static getBooksList() {
     return BIBLE_BOOKS;
   }
@@ -5958,11 +6643,11 @@ var BibleView = class {
                     <span>Search</span>
                   </div>
                   <div class="bshow-search-box">
-                    <input type="text" class="bshow-search-input" id="bshow-search-text" placeholder="e.g. preach, faith, love" value="preach" />
+                    <input type="text" class="bshow-search-input" id="bshow-search-text" placeholder="e.g. preach, faith, love" />
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                       <span style="font-size: 9.5px; color: #8fa598;">Range: Entire Bible</span>
                       <label style="font-size: 9px; color: #8fa598;">
-                        <input type="checkbox" id="bshow-search-wildcards" checked /> Wildcards
+                        <span>Matches partial words &amp; references</span>
                       </label>
                     </div>
                     <button class="bshow-ctrl-btn" id="bshow-btn-run-search" style="padding: 2px; font-size: 10px; margin-top: 2px;">Search</button>
@@ -6057,8 +6742,8 @@ var BibleView = class {
           <footer style="height: 24px; background: #0c1511; border-top: 1px solid #182c21; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: #8fa598; flex-shrink: 0;">
             <span id="bshow-footer-status">Ready \u2014 ${this.activeReference}</span>
             <div style="display: flex; align-items: center; gap: 12px;">
-              <span>Public Domain Bible DB</span>
-              <a href="http://www.BibleShow.net" target="_blank" style="color: #10b981; text-decoration: none;">www.BibleShow.net</a>
+              <span>Offline Bible \u2014 WEB &amp; KJV</span>
+              <span>Public Domain Bibles</span>
             </div>
           </footer>
 
@@ -6451,6 +7136,80 @@ var BibleView = class {
     root.querySelector("#bshow-ap-btn-preview")?.addEventListener("click", () => {
       triggerPreview();
     });
+    const loadPresetRecord = async (id) => {
+      try {
+        const rec = await db.getById(TABLE_NAMES.SETTINGS, id);
+        return rec?.presets || {};
+      } catch (e) {
+        return {};
+      }
+    };
+    const savePresetRecord = async (id, presets) => {
+      await db.set(TABLE_NAMES.SETTINGS, { id, presets, updatedAt: (/* @__PURE__ */ new Date()).toISOString() });
+    };
+    const pickPreset = (presets, onPick) => {
+      const names = Object.keys(presets);
+      if (names.length === 0) {
+        toastManager.show('No saved lists yet \u2014 use "Save as..." first.');
+        return;
+      }
+      Modal.open({
+        title: "Open Saved List",
+        content: `<div class="roles-choice-list">${names.map((n) => `<div class="role-choice-card" data-preset-name="${n.replace(/"/g, "&quot;")}"><strong>${n}</strong><small>${presets[n].length} item(s)</small></div>`).join("")}</div>`,
+        confirmText: "Cancel",
+        cancelText: null
+      });
+      document.querySelectorAll("[data-preset-name]").forEach((card) => {
+        card.addEventListener("click", () => {
+          document.querySelector(".scrinus-modal-backdrop")?.remove();
+          onPick(card.dataset.presetName, presets[card.dataset.presetName]);
+        });
+      });
+    };
+    const namePreset = (cb) => {
+      const name = typeof window !== "undefined" ? window.prompt("Name this list:") : null;
+      if (name && name.trim()) cb(name.trim());
+    };
+    root.querySelector("#bshow-ap-btn-save")?.addEventListener("click", () => {
+      if (this.autoplayQueue.length === 0) {
+        toastManager.show("AutoPlay queue is empty \u2014 nothing to save.");
+        return;
+      }
+      namePreset(async (name) => {
+        const presets = await loadPresetRecord("bible_ap_presets");
+        presets[name] = [...this.autoplayQueue];
+        await savePresetRecord("bible_ap_presets", presets);
+        toastManager.show(`Saved AutoPlay list "${name}" (${this.autoplayQueue.length} items)`);
+      });
+    });
+    root.querySelector("#bshow-ap-btn-load")?.addEventListener("click", async () => {
+      const presets = await loadPresetRecord("bible_ap_presets");
+      pickPreset(presets, (name, items) => {
+        this.autoplayQueue = [...items];
+        this.refreshAutoPlayList(root);
+        toastManager.show(`Loaded AutoPlay list "${name}"`);
+      });
+    });
+    root.querySelector("#bshow-btn-pl-save")?.addEventListener("click", () => {
+      if (this.programList.length === 0) {
+        toastManager.show("Program rundown is empty \u2014 nothing to save.");
+        return;
+      }
+      namePreset(async (name) => {
+        const presets = await loadPresetRecord("bible_pl_presets");
+        presets[name] = [...this.programList];
+        await savePresetRecord("bible_pl_presets", presets);
+        toastManager.show(`Saved program rundown "${name}" (${this.programList.length} items)`);
+      });
+    });
+    root.querySelector("#bshow-btn-pl-open")?.addEventListener("click", async () => {
+      const presets = await loadPresetRecord("bible_pl_presets");
+      pickPreset(presets, (name, items) => {
+        this.programList = [...items];
+        this.refreshProgramList(root);
+        toastManager.show(`Loaded program rundown "${name}"`);
+      });
+    });
     root.querySelector("#bshow-ap-btn-hide")?.addEventListener("click", () => {
       if (this.isAutoPlaying) this.toggleAutoPlay(root);
     });
@@ -6659,10 +7418,21 @@ var BibleView = class {
         return;
       }
       toastManager.show(`BibleShow AutoPlay started (${this.autoPlayDuration}s cycle)`);
+      const loop = root.querySelector("#bshow-ap-loop, #sb-ap-loop")?.checked !== false;
+      const shuffle = !!root.querySelector("#bshow-ap-shuffle, #sb-ap-shuffle")?.checked;
+      const order = shuffle ? [...this.autoplayQueue].sort(() => Math.random() - 0.5) : [...this.autoplayQueue];
       let idx = 0;
       this.autoPlayTimer = setInterval(() => {
         if (!this.isAutoPlaying) return;
-        const item = this.autoplayQueue[idx % this.autoplayQueue.length];
+        if (idx >= order.length) {
+          if (!loop) {
+            this.toggleAutoPlay(root);
+            toastManager.show("AutoPlay finished (loop is off)");
+            return;
+          }
+          idx = 0;
+        }
+        const item = order[idx];
         idx++;
         this.activeReference = `${item.ref} (${this.activeVersion})`;
         this.activeVerseText = item.text;
@@ -7063,6 +7833,45 @@ var SongsView = class {
         });
       });
     };
+    container.querySelector("#btn-song-setlist")?.addEventListener("click", () => {
+      if (!allSongs || allSongs.length === 0) {
+        eventBus.emit("toast:notify", { type: "info", title: "No Songs Yet", message: "Add songs to your library first, then build a setlist from them." });
+        return;
+      }
+      Modal.open({
+        title: "Build Worship Setlist",
+        content: `
+          <p style="margin-bottom:10px;">Pick the songs for this service. They will be added to the <strong>Service timeline</strong> as Worship moments, in the order listed.</p>
+          <div class="setlist-picker-list">
+            ${allSongs.map((song, i) => `
+              <label style="display:flex; gap:10px; align-items:center; padding:8px 10px; border:1px solid rgba(255,255,255,0.08); border-radius:8px; margin-bottom:6px; cursor:pointer;">
+                <input type="checkbox" class="setlist-song-check" value="${esc(song.title)}" ${i < 5 ? "checked" : ""} />
+                <span><strong>${esc(song.title)}</strong> <small style="color:#94a3b8;">${esc(song.artist || "")}</small></span>
+              </label>`).join("")}
+          </div>`,
+        confirmText: "Add to Service Timeline",
+        onConfirm: async () => {
+          const picked = [...document.querySelectorAll(".setlist-song-check:checked")].map((c) => c.value);
+          if (picked.length === 0) {
+            eventBus.emit("toast:notify", { type: "warning", title: "Nothing Picked", message: "Tick at least one song for the setlist." });
+            return;
+          }
+          for (const title of picked) {
+            const song = allSongs.find((x) => x.title === title);
+            await db.set(TABLE_NAMES.SERVICE_ITEMS, {
+              id: "item_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+              title: `Worship \u2014 ${title}`,
+              time: "",
+              type: "Worship",
+              duration: "5m",
+              notes: song ? [song.artist, song.key ? `Key ${song.key}` : ""].filter(Boolean).join(" \xB7 ") : "",
+              status: "Ready"
+            });
+          }
+          eventBus.emit("toast:notify", { type: "success", title: "Setlist Added", message: `${picked.length} song(s) added to the Service timeline. Open Service to arrange them.` });
+        }
+      });
+    });
     const sendSectionToPreview = (sec) => {
       liveStore2.setPreview({
         type: "lyrics",
@@ -7140,17 +7949,17 @@ var SongsView = class {
             </div>
             <div class="form-grid">
               <label>Musical Key
-                <input id="modal-song-key" placeholder="e.g. D" value="D" />
+                <input id="modal-song-key" placeholder="e.g. D" />
               </label>
               <label>Tempo / BPM
-                <input id="modal-song-bpm" placeholder="e.g. 68 BPM" value="68 BPM" />
+                <input id="modal-song-bpm" placeholder="e.g. 68 BPM" />
               </label>
             </div>
             <label>Verse 1 Lyrics
-              <textarea id="modal-song-v1" rows="3" placeholder="Worthy of every song we could ever sing..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
+              <textarea id="modal-song-v1" rows="3" placeholder="Type or paste the verse lyrics..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
             </label>
             <label>Chorus Lyrics
-              <textarea id="modal-song-ch" rows="3" placeholder="Holy, there is no one like You..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
+              <textarea id="modal-song-ch" rows="3" placeholder="Type or paste the chorus lyrics..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
             </label>
           </div>
         `,
@@ -7935,272 +8744,7 @@ init_aiStore();
 
 // src/features/ai/speechEngine.js
 init_aiStore();
-
-// src/features/ai/groqTranscriber.js
-var GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
-var GROQ_WHISPER_MODEL = "whisper-large-v3-turbo";
-var GROQ_CHUNK_MS = 5e3;
-var PROVIDER_KEY = "scrinus.transcription.provider";
-var LEGACY_PROVIDER_KEY = "keryx.transcription.provider";
-var API_KEY_KEY = "scrinus.groq.apiKey";
-var LEGACY_API_KEY_KEY = "keryx.groq.apiKey";
-var TranscriptionSettings = class {
-  /** @returns {'browser'|'groq'} the selected provider ('browser' is the default) */
-  static getProvider() {
-    try {
-      return (localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY)) === "groq" ? "groq" : "browser";
-    } catch (e) {
-      return "browser";
-    }
-  }
-  static setProvider(provider) {
-    try {
-      localStorage.setItem(PROVIDER_KEY, provider === "groq" ? "groq" : "browser");
-    } catch (e) {
-    }
-  }
-  static getApiKey() {
-    try {
-      return (localStorage.getItem(API_KEY_KEY) || localStorage.getItem(LEGACY_API_KEY_KEY) || "").trim();
-    } catch (e) {
-      return "";
-    }
-  }
-  static setApiKey(key) {
-    try {
-      localStorage.setItem(API_KEY_KEY, (key || "").trim());
-    } catch (e) {
-    }
-  }
-  static hasApiKey() {
-    return this.getApiKey().length > 10;
-  }
-};
-function filenameForBlob(blob) {
-  const type = blob && blob.type || "";
-  if (type.includes("mp4")) return "sermon-chunk.mp4";
-  if (type.includes("ogg")) return "sermon-chunk.ogg";
-  if (type.includes("wav")) return "sermon-chunk.wav";
-  if (type.includes("mpeg")) return "sermon-chunk.mp3";
-  return "sermon-chunk.webm";
-}
-var GroqTranscriber = class _GroqTranscriber {
-  /**
-   * @param {object} options
-   * @param {string} options.apiKey operator's Groq API key
-   * @param {(text: string) => void} [options.onFinalText] called with each final transcript segment
-   * @param {(result: object) => void} [options.onError] called once when the session fails fatally
-   * @param {Function} [options.fetchImpl] fetch implementation (injectable for tests)
-   * @param {number} [options.chunkMs] rolling chunk length (default 5000)
-   */
-  constructor(options = {}) {
-    this.apiKey = (options.apiKey || "").trim();
-    this.onFinalText = options.onFinalText || null;
-    this.onError = options.onError || null;
-    this.fetchImpl = options.fetchImpl || null;
-    this.chunkMs = options.chunkMs || GROQ_CHUNK_MS;
-    this.active = false;
-    this.failed = false;
-    this.stopping = false;
-    this.stream = null;
-    this.recorder = null;
-    this.chunks = [];
-    this.chunkTimer = null;
-  }
-  /** Build the multipart form body for one audio chunk. */
-  static buildFormData(blob) {
-    const form = new FormData();
-    form.append("file", blob, filenameForBlob(blob));
-    form.append("model", GROQ_WHISPER_MODEL);
-    form.append("response_format", "json");
-    return form;
-  }
-  /** Build the exact fetch arguments for one transcription request. */
-  static buildRequest(blob, apiKey) {
-    return {
-      url: GROQ_TRANSCRIPTION_URL,
-      options: {
-        method: "POST",
-        headers: { Authorization: `Bearer ${(apiKey || "").trim()}` },
-        body: _GroqTranscriber.buildFormData(blob)
-      }
-    };
-  }
-  /**
-   * Transcribe one audio chunk.
-   * @returns {Promise<{ok:true, text:string} | {ok:false, code:string, message:string, status?:number}>}
-   * Never throws for expected failures and never fabricates text.
-   */
-  static async transcribeBlob(blob, apiKey, fetchImpl) {
-    const key = (apiKey || "").trim();
-    if (!key) {
-      return {
-        ok: false,
-        code: "NO_KEY",
-        message: "No Groq API key is saved. Add your free Groq API key in Settings \u2192 AI & Intelligence to use Groq transcription."
-      };
-    }
-    if (!blob || !blob.size) {
-      return { ok: false, code: "EMPTY_CHUNK", message: "Empty audio chunk." };
-    }
-    const doFetch = fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
-    if (!doFetch) {
-      return { ok: false, code: "NO_FETCH", message: "No network fetch implementation is available in this browser." };
-    }
-    const { url, options } = _GroqTranscriber.buildRequest(blob, key);
-    let response;
-    try {
-      response = await doFetch(url, options);
-    } catch (err) {
-      return {
-        ok: false,
-        code: "NETWORK_ERROR",
-        message: `Could not reach Groq (${err && err.message || "network error"}). Check the internet connection on this machine.`
-      };
-    }
-    if (!response.ok) {
-      let detail = `HTTP ${response.status}`;
-      try {
-        const errData = await response.json();
-        if (errData && errData.error && errData.error.message) detail = errData.error.message;
-      } catch (e) {
-      }
-      return {
-        ok: false,
-        code: "API_ERROR",
-        status: response.status,
-        message: `Groq transcription failed: ${detail}`
-      };
-    }
-    let data = null;
-    try {
-      data = await response.json();
-    } catch (e) {
-      return { ok: false, code: "BAD_RESPONSE", message: "Groq returned an unreadable response." };
-    }
-    return { ok: true, text: (data && data.text || "").trim() };
-  }
-  /**
-   * Start rolling-chunk capture on an existing microphone stream.
-   * @param {MediaStream} stream
-   * @returns {boolean} true if capture started
-   */
-  start(stream) {
-    if (this.active) return true;
-    if (typeof MediaRecorder === "undefined") {
-      this.fail({
-        ok: false,
-        code: "UNSUPPORTED",
-        message: "This browser does not support MediaRecorder, which Groq transcription needs to capture audio."
-      });
-      return false;
-    }
-    if (!stream) {
-      this.fail({ ok: false, code: "NO_STREAM", message: "No microphone stream is available for Groq transcription." });
-      return false;
-    }
-    this.stream = stream;
-    this.active = true;
-    this.failed = false;
-    this.stopping = false;
-    this.cycleRecorder();
-    return true;
-  }
-  pickMimeType() {
-    if (typeof MediaRecorder === "undefined" || !MediaRecorder.isTypeSupported) return "";
-    const candidates = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus", "audio/ogg"];
-    for (const candidate of candidates) {
-      try {
-        if (MediaRecorder.isTypeSupported(candidate)) return candidate;
-      } catch (e) {
-      }
-    }
-    return "";
-  }
-  cycleRecorder() {
-    if (!this.active) return;
-    const mimeType = this.pickMimeType();
-    let recorder;
-    try {
-      recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
-    } catch (err) {
-      this.fail({ ok: false, code: "RECORDER_ERROR", message: `Could not start audio recording: ${err && err.message || err}` });
-      return;
-    }
-    this.recorder = recorder;
-    this.chunks = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data && event.data.size) this.chunks.push(event.data);
-    };
-    recorder.onstop = async () => {
-      const wasStopping = this.stopping;
-      this.stopping = false;
-      const parts = this.chunks;
-      this.chunks = [];
-      if (this.active && !wasStopping) this.cycleRecorder();
-      if (wasStopping || !parts.length) return;
-      const blob = new Blob(parts, { type: recorder.mimeType || mimeType || "audio/webm" });
-      if (blob.size < 1e3) return;
-      const result = await _GroqTranscriber.transcribeBlob(blob, this.apiKey, this.fetchImpl || void 0);
-      if (result.ok) {
-        if (result.text && this.onFinalText) {
-          try {
-            this.onFinalText(result.text);
-          } catch (e) {
-            console.warn("[SCRINUS Groq] Transcript handler error:", e);
-          }
-        }
-      } else if (result.code !== "EMPTY_CHUNK") {
-        this.fail(result);
-      }
-    };
-    try {
-      recorder.start();
-    } catch (err) {
-      this.fail({ ok: false, code: "RECORDER_ERROR", message: `Could not start audio recording: ${err && err.message || err}` });
-      return;
-    }
-    this.chunkTimer = setTimeout(() => {
-      if (this.recorder && this.recorder.state !== "inactive") {
-        try {
-          this.recorder.stop();
-        } catch (e) {
-        }
-      }
-    }, this.chunkMs);
-  }
-  /** Fatal failure: stop the session and report exactly once. */
-  fail(result) {
-    if (this.failed) return;
-    this.failed = true;
-    this.stop();
-    if (this.onError) {
-      try {
-        this.onError(result);
-      } catch (e) {
-        console.warn("[SCRINUS Groq] Error handler error:", e);
-      }
-    }
-  }
-  /** Stop capture. The in-flight partial chunk is discarded, not transcribed. */
-  stop() {
-    this.active = false;
-    if (this.chunkTimer) {
-      clearTimeout(this.chunkTimer);
-      this.chunkTimer = null;
-    }
-    if (this.recorder && this.recorder.state !== "inactive") {
-      this.stopping = true;
-      try {
-        this.recorder.stop();
-      } catch (e) {
-        this.stopping = false;
-      }
-    }
-    this.recorder = null;
-    this.stream = null;
-  }
-};
+init_appStore();
 
 // src/features/ai/localBibleIndex.js
 var BASE_CANONICAL_VERSES = [
@@ -9563,6 +10107,25 @@ var SpeechEngine = class {
     this.lastInterimProcessed = "";
     this.initSpeechRecognition();
   }
+  /**
+   * Acquire the microphone, honouring the input device the operator picked
+   * in Settings → Audio (stored in appStore settings). Falls back to the
+   * default device if the saved one is gone.
+   */
+  async _getMicStream() {
+    let deviceId = "";
+    try {
+      deviceId = appStore.getState().settings?.audioInputDeviceId || "";
+    } catch (e) {
+    }
+    if (deviceId) {
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+      } catch (e) {
+      }
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
   initSpeechRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRecognition) {
@@ -9733,7 +10296,7 @@ var SpeechEngine = class {
     let hasMicStream = false;
     try {
       if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const stream = await this._getMicStream();
         this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         const source = this.audioContext.createMediaStreamSource(stream);
@@ -9784,7 +10347,7 @@ var SpeechEngine = class {
     }
     let stream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await this._getMicStream();
     } catch (e) {
       eventBus.emit("toast:notify", {
         type: "danger",
@@ -10537,293 +11100,82 @@ var AICenterView = class {
   }
 };
 
-// src/features/outputs/outputsView.js
-init_db();
-init_schema();
-init_liveStore();
-init_eventBus();
-var OutputsView = class {
-  static render() {
-    return `
-      <section class="page outputs-page">
-        <div class="page-heading">
-          <div>
-            <span class="eyebrow">MULTI-SCREEN ENGINE</span>
-            <h1>Output Routing & Displays</h1>
-            <p class="subheading">Route independent content to Auditorium Projectors, Pastor's Confidence Stage Monitor, Lobby Screens, and Livestream.</p>
-          </div>
-          <div class="heading-actions">
-            <button class="secondary-button" id="out-btn-launch-stage">
-              <span>\u{1F5A5}</span> Open Stage Display Window
-            </button>
-            <button class="primary-button" id="out-btn-launch-main">
-              <span>\u{1F4FD}</span> Open Main Screen Window
-            </button>
-          </div>
-        </div>
-
-        <!-- Displays Routing Table Panel -->
-        <div class="outputs-grid panel">
-          <div class="panel-header">
-            <div>
-              <span class="eyebrow">PHYSICAL & VIRTUAL OUTPUTS</span>
-              <h3>Active Screen Matrix</h3>
-            </div>
-            <span class="offline-label"><i></i> Hardware Sync Active</span>
-          </div>
-
-          <div class="screens-table-wrap">
-            <table class="scrinus-table">
-              <thead>
-                <tr>
-                  <th>Display Target</th>
-                  <th>Hardware Device</th>
-                  <th>Resolution</th>
-                  <th>Current Routing Assignment</th>
-                  <th>Status</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="outputs-table-body">
-                <tr data-target="main">
-                  <td><strong>Auditorium Main Screen</strong><small>Center LED Wall / Projector</small></td>
-                  <td>Display #1 (HDMI / DP)</td>
-                  <td>1920x1080 (16:9)</td>
-                  <td>
-                    <select class="output-route-select" data-screen="main">
-                      <option selected>Live Slide / Scripture / Lyrics</option>
-                      <option>Black Screen</option>
-                      <option>Church Logo Loop</option>
-                    </select>
-                  </td>
-                  <td><span class="status-pill online">Online</span></td>
-                  <td><button class="secondary-button small btn-test-screen" data-target="main">Identify</button></td>
-                </tr>
-                <tr data-target="stage">
-                  <td><strong>Stage Display (Confidence)</strong><small>Downstage Presenter Monitor</small></td>
-                  <td>Display #2 (HDMI / SDI)</td>
-                  <td>1920x1080 (16:9)</td>
-                  <td>
-                    <select class="output-route-select" data-screen="stage">
-                      <option selected>Speaker Notes + Service Clock + Next Slide</option>
-                      <option>Auditorium Mirror</option>
-                      <option>Sermon Outline Only</option>
-                    </select>
-                  </td>
-                  <td><span class="status-pill online">Online</span></td>
-                  <td><button class="secondary-button small btn-test-screen" data-target="stage">Identify</button></td>
-                </tr>
-                <tr data-target="lobby">
-                  <td><strong>Lobby & Overflow Foyer</strong><small>Welcome Area TV Network</small></td>
-                  <td>Display #3 (NDI Network)</td>
-                  <td>1920x1080 (16:9)</td>
-                  <td>
-                    <select class="output-route-select" data-screen="lobby">
-                      <option selected>Welcome Announcements & Countdown</option>
-                      <option>Auditorium Live Feed</option>
-                    </select>
-                  </td>
-                  <td><span class="status-pill standby">Standby</span></td>
-                  <td><button class="secondary-button small btn-test-screen" data-target="lobby">Identify</button></td>
-                </tr>
-                <tr data-target="stream">
-                  <td><strong>Livestream Video Feed</strong><small>OBS Studio / vMix / RTMP Output</small></td>
-                  <td>Virtual NDI Alpha Channel</td>
-                  <td>1920x1080 (60 FPS)</td>
-                  <td>
-                    <select class="output-route-select" data-screen="stream">
-                      <option selected>Lower Thirds & Scripture Overlays (Transparent)</option>
-                      <option>Full Screen Presentation</option>
-                    </select>
-                  </td>
-                  <td><span class="status-pill online">Armed</span></td>
-                  <td><button class="secondary-button small btn-test-screen" data-target="stream">Test</button></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Live Stage Confidence Monitor Preview Box -->
-        <div class="stage-monitor-preview-section">
-          <div class="section-header compact">
-            <div>
-              <span class="eyebrow">CONFIDENCE MONITOR SIMULATOR</span>
-              <h3>What the Pastor Sees on Stage</h3>
-            </div>
-            <span class="time-clock-display" id="stage-clock-ticker">10:15:22 AM</span>
-          </div>
-
-          <div class="stage-monitor-sim panel" id="stage-monitor-sim">
-            <div class="stage-sim-top">
-              <div class="stage-sim-time">
-                <span class="sim-label">SERVICE CLOCK</span>
-                <strong id="sim-clock-val">10:15 AM</strong>
-              </div>
-              <div class="stage-sim-countdown">
-                <span class="sim-label">REMAINING TIME</span>
-                <strong class="timer-warning">32:45</strong>
-              </div>
-            </div>
-            <div class="stage-sim-main">
-              <span class="sim-label">PRESENTER NOTES</span>
-              <div class="stage-notes-box" id="sim-notes-val">
-                ${liveStore2.getState().currentLive.speakerNotes || "Welcome the church and online congregation."}
-              </div>
-            </div>
-            <div class="stage-sim-bottom">
-              <div class="stage-next-preview">
-                <span class="sim-label">NEXT SLIDE IN QUEUE</span>
-                <p id="sim-next-val">${liveStore2.getState().currentPreview.title || "Next moment"}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-    `;
-  }
-  static attachEvents(container) {
-    container.querySelector("#out-btn-launch-stage")?.addEventListener("click", () => {
-      this.openStageWindow();
-    });
-    container.querySelector("#out-btn-launch-main")?.addEventListener("click", () => {
-      this.openMainWindow();
-    });
-    container.querySelectorAll(".btn-test-screen").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        eventBus.emit("toast:notify", {
-          type: "info",
-          title: "Screen Test Pattern Sent",
-          message: `Flashing test pattern to ${btn.dataset.target.toUpperCase()} display.`
-        });
-      });
-    });
-    const clockVal = container.querySelector("#sim-clock-val");
-    const clockTicker = container.querySelector("#stage-clock-ticker");
-    const updateTime = () => {
-      const now = /* @__PURE__ */ new Date();
-      const timeStr = now.toLocaleTimeString();
-      if (clockVal) clockVal.textContent = timeStr;
-      if (clockTicker) clockTicker.textContent = timeStr;
-    };
-    setInterval(updateTime, 1e3);
-    updateTime();
-  }
-  static openStageWindow() {
-    const stageWindow = window.open("", "ScrinusStageDisplay", "width=960,height=540");
-    if (!stageWindow) {
-      alert("Please allow popups to open the separate Stage Display.");
-      return;
-    }
-    const state = liveStore2.getState();
-    const notes = state.currentLive.speakerNotes || "No notes for current slide.";
-    stageWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>SCRINUS Stage Display (Live Foldback)</title>
-        <style>
-          body { background:#0a0f12; color:#fff; font-family:sans-serif; margin:0; padding:24px; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; user-select:none; }
-          .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding-bottom:12px; }
-          .clock { font-size:42px; font-weight:bold; color:#df654e; font-family:monospace; }
-          .live-badge { display:inline-block; background:#df654e; color:#fff; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:4px; margin-bottom:4px; }
-          .notes { flex:1; margin:24px 0; font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; }
-          .bottom { border-top:2px solid #222e33; padding-top:12px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
-        </style>
-      </head>
-      <body>
-        <div class="top">
-          <div>
-            <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
-            <div><strong id="stage-title" style="font-size:24px;">${state.currentLive.title || "Live"}</strong></div>
-          </div>
-          <div class="clock" id="clock">--:--:--</div>
-        </div>
-        <div class="notes" id="notes">${notes}</div>
-        <div class="bottom">
-          <span id="stage-next">Next in queue: ${state.currentPreview.title || "Next slide"}</span>
-          <span style="color:#3d8a6b;">\u25CF Hardware Sync Active</span>
-        </div>
-        <script>
-          const updateClock = () => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); };
-          setInterval(updateClock, 1000);
-          updateClock();
-
-          // Real-time synchronization bus
-          const bc = new BroadcastChannel('scrinus_display_bus');
-          bc.onmessage = (e) => {
-            if (e.data && e.data.type === 'LIVE_STATE') {
-              const s = e.data.payload;
-              const titleEl = document.getElementById('stage-title');
-              const notesEl = document.getElementById('notes');
-              const nextEl = document.getElementById('stage-next');
-              if (titleEl) titleEl.textContent = s.currentLive?.title || 'Live';
-              if (notesEl) notesEl.textContent = s.currentLive?.speakerNotes || s.currentLive?.text || 'No speaker notes.';
-              if (nextEl) nextEl.textContent = 'Next in queue: ' + (s.currentPreview?.title || 'Next slide');
-            }
-          };
-        <\/script>
-      </body>
-      </html>
-    `);
-    stageWindow.document.close();
-  }
-  static openMainWindow() {
-    const mainWindow = window.open("", "ScrinusMainAuditoriumScreen", "width=1280,height=720");
-    if (!mainWindow) {
-      alert("Please allow popups to open the separate Auditorium Screen.");
-      return;
-    }
-    const state = liveStore2.getState();
-    const liveText = state.isBlackout ? "" : state.currentLive.text || state.currentLive.title || "";
-    mainWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>SCRINUS Live Output (Auditorium Projection)</title>
-        <style>
-          body { background:#0d1417; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:6vw; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
-          .slide-box { max-width:1400px; margin:0 auto; transition:opacity 0.25s ease; }
-          h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
-          p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
-          .blackout { opacity:0 !important; }
-        </style>
-      </head>
-      <body>
-        <div class="slide-box ${state.isBlackout ? "blackout" : ""}" id="slide-box">
-          <h1 id="screen-title">${state.isBlackout ? "" : state.currentLive.title || ""}</h1>
-          <p id="screen-text">${liveText}</p>
-        </div>
-        <script>
-          // Real-time synchronization bus
-          const bc = new BroadcastChannel('scrinus_display_bus');
-          bc.onmessage = (e) => {
-            if (e.data && e.data.type === 'LIVE_STATE') {
-              const s = e.data.payload;
-              const box = document.getElementById('slide-box');
-              const titleEl = document.getElementById('screen-title');
-              const textEl = document.getElementById('screen-text');
-              if (s.isBlackout) {
-                box.classList.add('blackout');
-              } else {
-                box.classList.remove('blackout');
-                if (titleEl) titleEl.textContent = s.currentLive?.title || '';
-                if (textEl) textEl.textContent = s.currentLive?.text || '';
-              }
-            }
-          };
-        <\/script>
-      </body>
-      </html>
-    `);
-    mainWindow.document.close();
-  }
-};
-
 // src/features/streaming/streamView.js
 init_liveStore();
 init_appStore();
 init_eventBus();
+
+// src/core/programRecorder.js
+var ProgramRecorder = class {
+  static recorder = null;
+  static stream = null;
+  static chunks = [];
+  static startedAt = 0;
+  static onStateChange = null;
+  static get isRecording() {
+    return !!this.recorder && this.recorder.state === "recording";
+  }
+  static async start() {
+    if (this.isRecording) return true;
+    if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === "undefined") {
+      throw new Error("This browser cannot record the screen (no display capture support).");
+    }
+    this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    this.chunks = [];
+    const mime = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((m) => {
+      try {
+        return MediaRecorder.isTypeSupported(m);
+      } catch (e) {
+        return false;
+      }
+    }) || "";
+    this.recorder = new MediaRecorder(this.stream, mime ? { mimeType: mime } : void 0);
+    this.recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size) this.chunks.push(e.data);
+    };
+    this.recorder.onstop = () => this._finish();
+    const track = this.stream.getVideoTracks()[0];
+    if (track) track.addEventListener("ended", () => {
+      if (this.isRecording) this.stop();
+    });
+    this.startedAt = Date.now();
+    this.recorder.start(1e3);
+    this.onStateChange?.(true);
+    return true;
+  }
+  static stop() {
+    if (this.recorder && this.recorder.state !== "inactive") {
+      this.recorder.stop();
+    } else {
+      this._finish();
+    }
+  }
+  static _finish() {
+    const wasRecording = !!this.recorder;
+    if (this.stream) {
+      this.stream.getTracks().forEach((t) => t.stop());
+      this.stream = null;
+    }
+    if (wasRecording && this.chunks.length) {
+      const type = this.recorder.mimeType || "video/webm";
+      const ext = type.includes("mp4") ? "mp4" : "webm";
+      const blob = new Blob(this.chunks, { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `scrinus-recording-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4e3);
+    }
+    this.recorder = null;
+    this.chunks = [];
+    this.onStateChange?.(false);
+  }
+};
+
+// src/features/streaming/streamView.js
 var StreamView = class {
   static render() {
     const { church } = appStore.getState();
@@ -10846,16 +11198,16 @@ var StreamView = class {
         <!-- Broadcast Telemetry Strip -->
         <div class="stream-telemetry-bar panel">
           <div class="telemetry-item">
-            <span class="tele-label">NDI OUTPUT STATUS</span>
-            <strong class="status-online"><i></i> Broadcasting Alpha (60 FPS)</strong>
+            <span class="tele-label">OVERLAY OUTPUT</span>
+            <strong>Browser alpha feed \u2014 capture it in OBS / vMix</strong>
           </div>
           <div class="telemetry-item">
-            <span class="tele-label">RTMP BITRATE</span>
-            <strong>6,000 kbps (Stable)</strong>
+            <span class="tele-label">RTMP STREAMING</span>
+            <strong>Sent by your encoder, not the browser</strong>
           </div>
           <div class="telemetry-item">
-            <span class="tele-label">DROPPED FRAMES</span>
-            <strong>0 (0.0%)</strong>
+            <span class="tele-label">DESTINATION KEYS</span>
+            <strong>Managed in Super Admin</strong>
           </div>
           <div class="telemetry-item">
             <span class="tele-label">RECORDING TIME</span>
@@ -10975,7 +11327,7 @@ var StreamView = class {
                   <button class="primary-button small btn-cue-lt" data-title="Stay Connected With Us" data-sub="Follow @${church.name.replace(/\s+/g, "").toLowerCase()} on all platforms">Project <span>\u2192</span></button>
                 </div>
                 <strong>Stay Connected With Us</strong>
-                <small>Follow @${church.name.replace(/\s+/g, "").toLowerCase()} on all platforms</small>
+                <small>Follow ${church.name} on all platforms</small>
               </div>
             </div>
           </div>
@@ -10994,24 +11346,38 @@ var StreamView = class {
     let isRecording = false;
     let recSeconds = 0;
     let recInterval = null;
-    recBtn?.addEventListener("click", () => {
-      isRecording = !isRecording;
-      if (isRecording) {
-        recLabel.textContent = "Stop Recording \u25CF";
-        recBtn.classList.add("recording-pulsing");
+    const setRecUi = (on) => {
+      isRecording = on;
+      if (recLabel) recLabel.textContent = on ? "Stop Recording \u25CF" : "Start Local Recording";
+      recBtn?.classList.toggle("recording-pulsing", on);
+      if (on) {
+        recSeconds = 0;
         recInterval = setInterval(() => {
           recSeconds++;
           const h = Math.floor(recSeconds / 3600).toString().padStart(2, "0");
           const m = Math.floor(recSeconds % 3600 / 60).toString().padStart(2, "0");
-          const s = (recSeconds % 60).toString().padStart(2, "0");
-          if (recTimer) recTimer.textContent = `${h}:${m}:${s}`;
+          const sec = (recSeconds % 60).toString().padStart(2, "0");
+          if (recTimer) recTimer.textContent = `${h}:${m}:${sec}`;
         }, 1e3);
-        eventBus.emit("toast:notify", { type: "success", title: "Recording Started", message: "Saving local high-bitrate MP4 archive." });
       } else {
-        recLabel.textContent = "Start Local Recording";
-        recBtn.classList.remove("recording-pulsing");
         clearInterval(recInterval);
-        eventBus.emit("toast:notify", { type: "info", title: "Recording Saved", message: `Saved ${recTimer.textContent} archive to local library.` });
+      }
+    };
+    ProgramRecorder.onStateChange = (on) => {
+      if (on !== isRecording) setRecUi(on);
+    };
+    recBtn?.addEventListener("click", async () => {
+      if (isRecording) {
+        ProgramRecorder.stop();
+        eventBus.emit("toast:notify", { type: "info", title: "Recording Stopped", message: "The recording file is downloading to this device now." });
+        return;
+      }
+      try {
+        await ProgramRecorder.start();
+        setRecUi(true);
+        eventBus.emit("toast:notify", { type: "success", title: "Recording Started", message: "Recording the screen you picked. Stop to save the file to this device." });
+      } catch (err) {
+        eventBus.emit("toast:notify", { type: "warning", title: "Recording Not Started", message: err.message || "Screen selection was cancelled." });
       }
     });
     container.querySelectorAll(".scene-btn").forEach((btn) => {
@@ -12216,11 +12582,12 @@ var ChurchView = class {
 
 // src/features/settings/settingsView.js
 init_appStore();
+init_liveStore();
 init_aiStore();
 init_eventBus();
 var SettingsView = class {
   static render() {
-    const { church, currentUser, offlineMode } = appStore.getState();
+    const { church, currentUser, offlineMode, settings } = appStore.getState();
     const { autopilotMode, autoApproveThreshold, reviewThreshold } = aiStore.getState();
     return `
       <section class="page settings-page">
@@ -12306,42 +12673,34 @@ var SettingsView = class {
               <p>Customize the operator console aesthetic for low-light control rooms or high-contrast rehearsal stages.</p>
 
               <div class="settings-form-grid">
-                <label>Visual Theme Mode
+                <label>Console Theme
                   <select id="set-theme-mode">
-                    <option value="cosmic-violet" selected>\u2726 Cosmic Violet Glass (Standard Control Room)</option>
-                    <option value="obsidian-dark">\u2726 Midnight Obsidian (Ultra Low Light)</option>
-                    <option value="neon-cyber">\u2726 Cyber Emerald (High Visibility)</option>
-                    <option value="royal-indigo">\u2726 Deep Royal Indigo</option>
+                    <option value="slate" ${settings.consoleTheme === "slate" ? "selected" : ""}>Slate Pro (Standard Control Room)</option>
+                    <option value="obsidian" ${settings.consoleTheme === "obsidian" ? "selected" : ""}>Obsidian (Ultra Low Light)</option>
+                    <option value="contrast" ${settings.consoleTheme === "contrast" ? "selected" : ""}>High Contrast (Bright Rooms)</option>
                   </select>
                 </label>
                 <label>Operator UI Density
                   <select id="set-ui-density">
-                    <option selected>Comfortable (Recommended for 1080p & 4K Displays)</option>
-                    <option>Compact (High-Density Multi-Monitor Rigs)</option>
+                    <option value="comfortable" ${settings.consoleDensity === "comfortable" ? "selected" : ""}>Comfortable (Recommended for 1080p & 4K Displays)</option>
+                    <option value="compact" ${settings.consoleDensity === "compact" ? "selected" : ""}>Compact (High-Density Multi-Monitor Rigs)</option>
                   </select>
                 </label>
                 <label>Accent Glow Intensity
                   <select id="set-glow-level">
-                    <option selected>Radiant Violet Glow (Standard)</option>
-                    <option>Subtle / Minimal Distraction</option>
-                    <option>High Luminescence (Stage View)</option>
+                    <option value="standard" ${settings.glowLevel === "standard" ? "selected" : ""}>Standard</option>
+                    <option value="subtle" ${settings.glowLevel === "subtle" ? "selected" : ""}>Subtle / Minimal Distraction</option>
+                    <option value="high" ${settings.glowLevel === "high" ? "selected" : ""}>High (Stage View)</option>
                   </select>
                 </label>
                 <label>Glass Frosting Effect (Blur)
                   <select id="set-glass-blur">
-                    <option selected>Hardware Accelerated (24px Gaussian Blur)</option>
-                    <option>Performance Mode (Low Blur / Lower GPU Load)</option>
+                    <option value="full" ${settings.glassBlur === "full" ? "selected" : ""}>Full (24px Gaussian Blur)</option>
+                    <option value="performance" ${settings.glassBlur === "performance" ? "selected" : ""}>Performance Mode (Low Blur / Lower GPU Load)</option>
                   </select>
                 </label>
               </div>
 
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>High-Resolution Glass Reflections</strong>
-                  <small>Enables soft specular lighting effects on cards, modals, and monitors matching modern glass OS aesthetics.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
             </div>
 
             <!-- 3. BRANDING PANE -->
@@ -12352,7 +12711,7 @@ var SettingsView = class {
 
               <div class="settings-form-grid">
                 <label>Projection Watermark / Bug Text
-                  <input id="set-brand-watermark" value="${church.branding?.watermark || "GRACE CITY CHURCH"}" />
+                  <input id="set-brand-watermark" value="${church.branding?.watermark || ""}" placeholder="e.g. Your Church Name" />
                 </label>
                 <label>Default Projection Font
                   <select id="set-brand-font">
@@ -12376,7 +12735,7 @@ var SettingsView = class {
                   <strong>Show Watermark on Output Projections</strong>
                   <small>Renders a subtle, non-intrusive church watermark in the lower corner of live screen feeds.</small>
                 </div>
-                <button class="toggle-switch on"><i></i></button>
+                <button class="toggle-switch ${church.branding?.showWatermark === false ? "" : "on"}" id="set-toggle-watermark"><i></i></button>
               </div>
             </div>
 
@@ -12397,34 +12756,18 @@ var SettingsView = class {
                 </label>
                 <label>Scripture Slide Layout Mode
                   <select id="set-bible-layout">
-                    <option selected>Hero Verse with Reference Pill (Centered High-Impact)</option>
-                    <option>Two-Column Side-by-Side (Comparative Scripture)</option>
-                    <option>Broadcast Lower-Third Scripture Banner (Livestream Ready)</option>
+                    <option value="hero" ${settings.bibleLayout === "hero" ? "selected" : ""}>Hero Verse with Reference Pill (Centered High-Impact)</option>
+                    <option value="lower-third" ${settings.bibleLayout === "lower-third" ? "selected" : ""}>Broadcast Lower-Third Scripture Banner (Livestream Ready)</option>
                   </select>
                 </label>
                 <label>Reference Tag Position
                   <select id="set-bible-ref-pos">
-                    <option selected>Top-Right Violet Glow Pill (\u2726 John 3:16 WEB)</option>
-                    <option>Bottom Subtitle Bar</option>
-                    <option>Integrated Footnote</option>
-                  </select>
-                </label>
-                <label>Words of Christ Color
-                  <select id="set-bible-redletter">
-                    <option selected>Radiant Red Accent (#ef4444)</option>
-                    <option>Luminous Amber Accent (#f59e0b)</option>
-                    <option>Standard White (High Contrast)</option>
+                    <option value="top-right" ${settings.bibleRefPos === "top-right" ? "selected" : ""}>Top-Right Gradient Pill</option>
+                    <option value="bottom" ${settings.bibleRefPos === "bottom" ? "selected" : ""}>Bottom Subtitle Bar</option>
                   </select>
                 </label>
               </div>
 
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Auto-Split Extended Verses</strong>
-                  <small>Automatically distributes lengthy Bible passages across multiple readable slides so text never overflows.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
             </div>
 
             <!-- 5. PRESENTATION PANE -->
@@ -12444,37 +12787,23 @@ var SettingsView = class {
                 </label>
                 <label>Default Transition Style
                   <select id="set-pres-transition">
-                    <option value="fade" selected>Smooth Cross-Fade (Cinematic)</option>
-                    <option value="cut">Instant Cut (0ms Direct Switch)</option>
-                    <option value="merge">Smart Merge Motion</option>
-                    <option value="wipe">Broadcast Wipe</option>
-                    <option value="fly">Zoom Fly Motion</option>
+                    <option value="fade" ${settings.transitionStyle === "fade" ? "selected" : ""}>Smooth Cross-Fade (Cinematic)</option>
+                    <option value="cut" ${settings.transitionStyle === "cut" ? "selected" : ""}>Instant Cut (0ms Direct Switch)</option>
+                    <option value="merge" ${settings.transitionStyle === "merge" ? "selected" : ""}>Smart Merge Motion</option>
+                    <option value="wipe" ${settings.transitionStyle === "wipe" ? "selected" : ""}>Broadcast Wipe</option>
+                    <option value="fly" ${settings.transitionStyle === "fly" ? "selected" : ""}>Zoom Fly Motion</option>
                   </select>
                 </label>
                 <label>Default Transition Speed
                   <select id="set-pres-speed">
-                    <option value="300">Fast (300 ms)</option>
-                    <option value="500" selected>Standard Smooth (500 ms)</option>
-                    <option value="800">Gentle Worship Fade (800 ms)</option>
-                    <option value="1200">Slow Ambient Morph (1200 ms)</option>
-                  </select>
-                </label>
-                <label>Default Slide Background
-                  <select id="set-pres-bg">
-                    <option selected>Deep Cosmic Violet Radial Void</option>
-                    <option>Pure Black (#000000) for OLED / LED Screens</option>
-                    <option>Dynamic Ambient Video Particle Loop</option>
+                    <option value="300" ${settings.transitionSpeed === "300" ? "selected" : ""}>Fast (300 ms)</option>
+                    <option value="500" ${settings.transitionSpeed === "500" ? "selected" : ""}>Standard Smooth (500 ms)</option>
+                    <option value="800" ${settings.transitionSpeed === "800" ? "selected" : ""}>Gentle Worship Fade (800 ms)</option>
+                    <option value="1200" ${settings.transitionSpeed === "1200" ? "selected" : ""}>Slow Ambient Morph (1200 ms)</option>
                   </select>
                 </label>
               </div>
 
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Sub-Pixel Antialiasing for Large LED Walls</strong>
-                  <small>Applies ultra-sharp vector glyph rendering to avoid pixelation on pitch LED stage panels.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
             </div>
 
             <!-- 6. OUTPUTS & NDI PANE -->
@@ -12483,19 +12812,10 @@ var SettingsView = class {
               <h3>Display Outputs</h3>
               <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Super Admin.)</p>
 
-              <div class="settings-form-grid">
-                <label>Output 1 (Auditorium Main Projector)
-                  <select id="set-out-1">
-                    <option selected>Display 1: 1920\xD71080 @ 60Hz (HDMI-0) \xB7 ACTIVE</option>
-                    <option>Display 1: 3840\xD72160 @ 60Hz 4K UHD</option>
-                  </select>
-                </label>
-                <label>Output 2 (Stage Confidence / Foldback)
-                  <select id="set-out-2">
-                    <option selected>Display 2: 1920\xD71080 @ 60Hz (Confidence HDMI-1) \xB7 ACTIVE</option>
-                    <option>Disabled / Standby</option>
-                  </select>
-                </label>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55;">SCRINUS runs in the browser, so it cannot detect which physical displays are plugged in \u2014 display routing lives in the Outputs view, where you launch the real stage and auditorium windows. Use the calibration patterns below to check any open output window.</p>
+              <div style="margin-bottom: 14px;">
+                <button class="secondary-button small" id="settings-btn-open-outputs" type="button">Open Outputs View \u2192</button>
+              </div>
               </div>
 
               <div style="margin-top: 18px;">
@@ -12516,44 +12836,13 @@ var SettingsView = class {
               <p>Configure hardware audio input interfaces, sample rates, noise gating, and speech detection microphones.</p>
 
               <div class="settings-form-grid">
-                <label>Primary Audio Input Device
+                <label>Speech Input Microphone
                   <select id="set-audio-device">
-                    <option selected>USB Core Audio Mixer (Behringer X32 / Allen & Heath SQ)</option>
-                    <option>Line In (Realtek High Definition Audio)</option>
-                    <option>Built-in System Microphone</option>
-                  </select>
-                </label>
-                <label>Sampling Rate
-                  <select id="set-audio-samplerate">
-                    <option selected>48,000 Hz (48 kHz Broadcast Standard)</option>
-                    <option>44,100 Hz (44.1 kHz CD Audio)</option>
-                    <option>96,000 Hz (96 kHz Studio Master)</option>
-                  </select>
-                </label>
-                <label>Audio Channel Setup
-                  <select id="set-audio-channels">
-                    <option selected>Stereo (Left & Right 2-Channel Master)</option>
-                    <option>Mono Summed</option>
-                    <option>Multi-Channel 4-Bus</option>
-                  </select>
-                </label>
-                <label>Software Noise Gate Threshold
-                  <select id="set-audio-noisegate">
-                    <option selected>-48 dB (Standard Vocal Gate)</option>
-                    <option>-40 dB (Aggressive Gate)</option>
-                    <option>-60 dB (Gentle Gate)</option>
-                    <option>Disabled (Raw In)</option>
+                    <option value="">Default microphone</option>
                   </select>
                 </label>
               </div>
-
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Master Anti-Clipping Limiter (-0.1 dB TruePeak)</strong>
-                  <small>Prevents harsh digital distortion during loud musical climaxes on the live stream feed.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:14px;">The microphone list is read from this device when you open this pane (the browser may ask for microphone permission to show device names). The AI listener uses the device you pick here. Live mixing levels are controlled in the Studio's audio mixer.</p>
             </div>
 
             <!-- 8. AI PANE -->
@@ -12577,23 +12866,9 @@ var SettingsView = class {
                     <option value="Manual" ${autopilotMode === "Manual" ? "selected" : ""}>Manual (AI suggestions disabled)</option>
                   </select>
                 </label>
-                <label>Live Translation Language Pair
-                  <select id="set-ai-translation-target">
-                    <option selected>English \u2794 French (Fran\xE7ais)</option>
-                    <option>English \u2794 Spanish (Espa\xF1ol)</option>
-                    <option>English \u2794 Portuguese (Portugu\xEAs)</option>
-                    <option>English \u2794 Yoruba</option>
-                  </select>
-                </label>
               </div>
 
-              <div class="setting-toggle-row" style="margin-top:20px;">
-                <div>
-                  <strong>Offline-First Graceful Fallback</strong>
-                  <small>When offline or without an API key, SCRINUS continues using high-speed local regex, fuzzy matching, and local offline Bibles.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:20px; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">Offline-First Graceful Fallback is always on: when offline or without an API key, SCRINUS continues using local matching and the offline Bibles. Provider keys live in Super Admin.</p>
             </div>
 
             <!-- 9. STREAMING & RECORDING PANE -->
@@ -12603,28 +12878,27 @@ var SettingsView = class {
               <p>Manage simultaneous live streaming to YouTube, Facebook, TikTok, Twitch, and local archival recordings.</p>
 
               <div class="settings-form-grid">
-                <label>Master Stream Resolution & Framerate
+                <label>Broadcast Resolution Preference
                   <select id="set-stream-res">
-                    <option selected>1080p 60 fps (1920\xD71080 @ 6000 kbps) \xB7 High Quality</option>
-                    <option>1080p 30 fps (1920\xD71080 @ 4500 kbps) \xB7 Bandwidth Saver</option>
-                    <option>720p 60 fps (1280\xD7720 @ 3500 kbps)</option>
+                    <option value="1080p60" ${settings.streamRes === "1080p60" ? "selected" : ""}>1080p 60 fps (1920\xD71080) \xB7 High Quality</option>
+                    <option value="1080p30" ${settings.streamRes === "1080p30" ? "selected" : ""}>1080p 30 fps (1920\xD71080) \xB7 Bandwidth Saver</option>
+                    <option value="720p60" ${settings.streamRes === "720p60" ? "selected" : ""}>720p 60 fps (1280\xD7720)</option>
                   </select>
                 </label>
-                <label>Master Archive Recording Format
+                <label>Local Recording Format
                   <select id="set-rec-format">
-                    <option selected>MP4 (H.264 High Profile / AAC 320 kbps)</option>
-                    <option>Apple ProRes 422 HQ (Broadcast Master)</option>
-                    <option>MKV (Crash-Resilient Container)</option>
+                    <option value="webm" ${settings.recFormat === "webm" ? "selected" : ""}>WebM (browser recorder default)</option>
+                    <option value="mp4" ${settings.recFormat === "mp4" ? "selected" : ""}>MP4 (where the browser supports it)</option>
                   </select>
                 </label>
               </div>
 
               <div class="setting-toggle-row">
                 <div>
-                  <strong>Auto-Record Master Program on Stream Start</strong>
-                  <small>Automatically triggers local ProRes/MP4 recording as soon as the live stream begins.</small>
+                  <strong>Auto-Record on Stream Start</strong>
+                  <small>When the Studio stream state goes live, also start a local recording (you will be asked to pick the screen to record).</small>
                 </div>
-                <button class="toggle-switch on"><i></i></button>
+                <button class="toggle-switch ${settings.autoRecordOnStream ? "on" : ""}" id="set-toggle-autorecord" title="Toggle Auto-Record"><i></i></button>
               </div>
 
             </div>
@@ -12697,10 +12971,32 @@ var SettingsView = class {
           watermark: watermark || current.branding?.watermark,
           font: font || current.branding?.font,
           primaryColor: primaryColor || current.branding?.primaryColor,
-          secondaryColor: secondaryColor || current.branding?.secondaryColor
+          secondaryColor: secondaryColor || current.branding?.secondaryColor,
+          showWatermark: container.querySelector("#set-toggle-watermark") ? container.querySelector("#set-toggle-watermark").classList.contains("on") : current.branding?.showWatermark
         }
       };
       appStore.setChurch(updatedChurch);
+      const autopilot = container.querySelector("#set-ai-autopilot")?.value;
+      if (autopilot) aiStore.setAutopilotMode(autopilot);
+      const autoThreshold = container.querySelector("#set-ai-auto-threshold")?.value;
+      if (autoThreshold) aiStore.setAutoApproveThreshold(autoThreshold);
+      const presAspect = container.querySelector("#set-pres-aspect")?.value;
+      if (presAspect) presentationStore.setAspectRatio(presAspect);
+      appStore.setSettings({
+        consoleTheme: container.querySelector("#set-theme-mode")?.value || "slate",
+        consoleDensity: container.querySelector("#set-ui-density")?.value || "comfortable",
+        glowLevel: container.querySelector("#set-glow-level")?.value || "standard",
+        glassBlur: container.querySelector("#set-glass-blur")?.value || "full",
+        bibleLayout: container.querySelector("#set-bible-layout")?.value || "hero",
+        bibleRefPos: container.querySelector("#set-bible-ref-pos")?.value || "top-right",
+        transitionStyle: container.querySelector("#set-pres-transition")?.value || "fade",
+        transitionSpeed: container.querySelector("#set-pres-speed")?.value || "500",
+        streamRes: container.querySelector("#set-stream-res")?.value || "1080p60",
+        recFormat: container.querySelector("#set-rec-format")?.value || "webm",
+        audioInputDeviceId: container.querySelector("#set-audio-device")?.value || "",
+        aiAutopilot: autopilot || "Assisted",
+        aiAutoThreshold: Number(autoThreshold) || 95
+      });
       eventBus.emit("toast:notify", {
         type: "success",
         title: "Settings Saved \u2713",
@@ -12716,23 +13012,49 @@ var SettingsView = class {
         message: appStore.offlineMode ? "Running 100% on local storage and indexed database." : "Online network sync enabled."
       });
     });
-    container.querySelectorAll(".toggle-switch:not(#set-toggle-offline)").forEach((sw) => {
+    container.querySelector("#set-toggle-autorecord")?.addEventListener("click", (e) => {
+      const next = !appStore.getState().settings?.autoRecordOnStream;
+      appStore.setSettings({ autoRecordOnStream: next });
+      e.currentTarget.classList.toggle("on", next);
+    });
+    container.querySelector("#settings-btn-open-outputs")?.addEventListener("click", () => {
+      appStore.setActiveView("Outputs");
+      eventBus.emit("view:refresh");
+    });
+    (async () => {
+      const sel = container.querySelector("#set-audio-device");
+      if (!sel || !navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter((d) => d.kind === "audioinput");
+        const saved = appStore.getState().settings?.audioInputDeviceId || "";
+        mics.forEach((d, i) => {
+          const opt = document.createElement("option");
+          opt.value = d.deviceId;
+          opt.textContent = d.label || `Microphone ${i + 1}`;
+          if (d.deviceId === saved) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      } catch (err) {
+      }
+    })();
+    container.querySelectorAll(".toggle-switch:not(#set-toggle-offline):not(#set-toggle-autorecord)").forEach((sw) => {
       sw.addEventListener("click", () => {
         sw.classList.toggle("on");
       });
     });
-    container.querySelector("#btn-test-colorbars")?.addEventListener("click", () => {
-      eventBus.emit("toast:notify", { type: "info", title: "Test Pattern", message: "Broadcasting SMPTE Color Bars to Output 1 & NDI." });
-    });
-    container.querySelector("#btn-test-grid")?.addEventListener("click", () => {
-      eventBus.emit("toast:notify", { type: "info", title: "Test Pattern", message: "Broadcasting 16:9 Grid Alignment Pattern." });
-    });
-    container.querySelector("#btn-test-white")?.addEventListener("click", () => {
-      eventBus.emit("toast:notify", { type: "info", title: "Test Pattern", message: "Broadcasting White Balance calibration." });
-    });
-    container.querySelector("#btn-test-black")?.addEventListener("click", () => {
-      eventBus.emit("toast:notify", { type: "info", title: "Blackout Active", message: "All outputs blacked out." });
-    });
+    const pattern = (kind, label) => () => {
+      const sent = liveStore2.flashTestPattern(kind);
+      eventBus.emit("toast:notify", {
+        type: "info",
+        title: "Test Pattern",
+        message: sent ? `${label} flashed on open output windows for a moment.` : "Could not reach the display bus in this browser."
+      });
+    };
+    container.querySelector("#btn-test-colorbars")?.addEventListener("click", pattern("colorbars", "SMPTE Color Bars"));
+    container.querySelector("#btn-test-grid")?.addEventListener("click", pattern("grid", "16:9 Grid Alignment"));
+    container.querySelector("#btn-test-white")?.addEventListener("click", pattern("white", "White Balance"));
+    container.querySelector("#btn-test-black")?.addEventListener("click", pattern("black", "Full Black"));
   }
 };
 
@@ -13847,6 +14169,10 @@ var StudioView = class _StudioView {
   static _eventsInitialized = false;
   // Active Broadcast Preset
   static activePreset = "Sunday Live Service";
+  static outputAspect = "16:9";
+  // '16:9' | '9:16' | '4:3' — applied to the program monitor
+  static outputGrade = "neutral";
+  // 'neutral' | 'warm' | 'vivid' — CSS filter on the program monitor
   // Bible Show Manual Scripture State
   static isBibleShowModalOpen = false;
   static bibleShowBook = "John";
@@ -14172,10 +14498,10 @@ var StudioView = class _StudioView {
   static render() {
     const previewInput = this.inputsList.find((i) => i.isPreview) || null;
     const liveInput = this.inputsList.find((i) => i.isLive) || null;
-    const previewTitle = previewInput ? previewInput.title : "(Standby)";
+    const previewTitle = previewInput ? previewInput.title : "";
     const previewText = previewInput ? previewInput.text : "";
-    const previewSub = previewInput ? previewInput.sub : "No input in preview \xB7 Click an input card below to stage";
-    const liveTitle = liveInput ? liveInput.title : "Standby Slate";
+    const previewSub = previewInput ? previewInput.sub : "";
+    const liveTitle = liveInput ? liveInput.title : "";
     const liveText = liveInput ? liveInput.text : "";
     const liveSub = liveInput ? liveInput.sub : "SCRINUS Broadcast";
     const activeDestCount = this.getActiveDestinations().length;
@@ -14345,13 +14671,13 @@ var StudioView = class _StudioView {
                 </div>
 
                 <!-- Overlay 2 Alternate: Watermark Bug Overlay on Program -->
-                <div class="vmix-watermark-overlay" id="vmix-watermark-overlay" style="display: ${this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout ? "block" : "none"};">
-                  \u2726 GRACE CITY BROADCAST
+                <div class="vmix-watermark-overlay" id="vmix-watermark-overlay" style="display: ${this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && appStore.getState().church?.branding?.showWatermark !== false && (appStore.getState().church?.branding?.watermark || appStore.getState().church?.name) ? "block" : "none"};">
+                  \u2726 ${appStore.getState().church?.branding?.watermark || appStore.getState().church?.name || ""}
                 </div>
 
                 <!-- Overlay 3: Scripture / Reference Pill Overlay -->
                 <div class="vmix-ref-overlay" id="vmix-ref-overlay" style="display: ${this.activeOverlays[3] && !this.isClear && !this.isBlackout ? "block" : "none"};">
-                  <span id="vref-text">${ol3Input ? ol3Input.sub || ol3Input.title : liveInput ? liveInput.sub : "Romans 8:28"}</span>
+                  <span id="vref-text">${ol3Input ? ol3Input.sub || ol3Input.title : liveInput ? liveInput.sub : ""}</span>
                 </div>
 
                 <!-- Overlay 4: Digital Countdown / Clock Overlay -->
@@ -14770,15 +15096,7 @@ var StudioView = class _StudioView {
    */
   static renderScreenContent(input, text, sub, isLive) {
     if (!input) {
-      return `
-        <div class="vmix-standby-screen-view">
-          <div class="standby-center-box">
-            <span class="standby-icon">${isLive ? "\u{1F534}" : "\u{1F7E7}"}</span>
-            <h3>${isLive ? "PROGRAM OUTPUT STANDBY" : "PREVIEW MONITOR STANDBY"}</h3>
-            <p>${isLive ? "NDI / SDI Output Feed Active \xB7 Standby Slate" : 'No input selected \xB7 Click an input card below or "+ Add Input" to stage'}</p>
-          </div>
-        </div>
-      `;
+      return `<div class="vmix-standby-screen-view is-clean"></div>`;
     }
     if (input.type === "camera") {
       return `
@@ -15812,17 +16130,17 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
             <div class="vmodal-field-group">
               <label>Aspect Ratio</label>
               <select class="vmodal-select" id="output-aspect-ratio">
-                <option value="16:9" selected>16:9 Widescreen (1920\xD71080 / 4K)</option>
-                <option value="9:16">9:16 Vertical Reel / TikTok Stream</option>
-                <option value="4:3">4:3 Legacy Standard</option>
+                <option value="16:9" ${this.outputAspect === "16:9" ? "selected" : ""}>16:9 Widescreen (1920\xD71080 / 4K)</option>
+                <option value="9:16" ${this.outputAspect === "9:16" ? "selected" : ""}>9:16 Vertical Reel / TikTok Stream</option>
+                <option value="4:3" ${this.outputAspect === "4:3" ? "selected" : ""}>4:3 Legacy Standard</option>
               </select>
             </div>
             <div class="vmodal-field-group">
               <label>Color Contrast Grade</label>
               <select class="vmodal-select" id="output-color-grade">
-                <option value="neutral" selected>Rec.709 Natural Broadcast Grade</option>
-                <option value="warm">Warm Sanctuary Amber</option>
-                <option value="vivid">Vivid High Contrast (Outdoor / LED)</option>
+                <option value="neutral" ${this.outputGrade === "neutral" ? "selected" : ""}>Rec.709 Natural Broadcast Grade</option>
+                <option value="warm" ${this.outputGrade === "warm" ? "selected" : ""}>Warm Sanctuary Amber</option>
+                <option value="vivid" ${this.outputGrade === "vivid" ? "selected" : ""}>Vivid High Contrast (Outdoor / LED)</option>
               </select>
             </div>
             <div class="vmodal-actions-row">
@@ -15921,18 +16239,29 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.openModal("preset", root);
     });
     const streamBtn = root.querySelector("#btn-vmix-stream");
-    streamBtn?.addEventListener("click", () => {
+    streamBtn?.addEventListener("click", async () => {
+      const activeCount = this.getActiveDestinations().length;
+      if (!this.isStreaming && activeCount === 0) {
+        toastManager.show("No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Super Admin) before going live.");
+        return;
+      }
       this.isStreaming = !this.isStreaming;
       streamBtn.classList.toggle("active-emerald", this.isStreaming);
-      const activeCount = this.getActiveDestinations().length;
       if (this.isStreaming) {
+        try {
+          if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
+            await ProgramRecorder.start();
+            toastManager.show("Auto-record on: recording the screen you picked. Stop recording from the REC button.");
+          }
+        } catch (err) {
+        }
         this.streamSeconds = 0;
         this.streamTimerInterval = setInterval(() => {
           this.streamSeconds++;
           const strText = root.querySelector("#btn-vmix-stream-text");
           if (strText) strText.textContent = `STREAM ${this.formatDuration(this.streamSeconds)} (${activeCount} LIVE)`;
         }, 1e3);
-        toastManager.show(`\u{1F534} Synchronized Simulcast Live to ${activeCount} Platforms!`, "success");
+        toastManager.show(`\u{1F534} Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser \u2014 your encoder (OBS/vMix) sends the feed using the destination keys.`, "success");
       } else {
         clearInterval(this.streamTimerInterval);
         const strText = root.querySelector("#btn-vmix-stream-text");
@@ -15942,22 +16271,37 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.updateMonitors(root);
     });
     const recBtn = root.querySelector("#btn-vmix-rec");
-    recBtn?.addEventListener("click", () => {
-      this.isRecording = !this.isRecording;
-      recBtn.classList.toggle("active-ruby", this.isRecording);
-      if (this.isRecording) {
+    const setRecUi = (on) => {
+      this.isRecording = on;
+      recBtn?.classList.toggle("active-ruby", on);
+      const recText = root.querySelector("#btn-vmix-rec-text");
+      if (on) {
         this.recordSeconds = 0;
         this.recordTimerInterval = setInterval(() => {
           this.recordSeconds++;
-          const recText = root.querySelector("#btn-vmix-rec-text");
-          if (recText) recText.textContent = `REC ${this.formatDuration(this.recordSeconds)}`;
+          const t = root.querySelector("#btn-vmix-rec-text");
+          if (t) t.textContent = `REC ${this.formatDuration(this.recordSeconds)}`;
         }, 1e3);
-        toastManager.show("Master Program Recording Started (1080p60 ProRes/H.264)");
       } else {
         clearInterval(this.recordTimerInterval);
-        const recText = root.querySelector("#btn-vmix-rec-text");
         if (recText) recText.textContent = "REC";
-        toastManager.show("Master Recording Saved to Disk");
+      }
+    };
+    ProgramRecorder.onStateChange = (on) => {
+      if (on !== this.isRecording) setRecUi(on);
+    };
+    recBtn?.addEventListener("click", async () => {
+      if (this.isRecording) {
+        ProgramRecorder.stop();
+        toastManager.show("Recording stopped \u2014 the file is downloading to this device.");
+        return;
+      }
+      try {
+        await ProgramRecorder.start();
+        setRecUi(true);
+        toastManager.show("Recording started \u2014 capturing the screen you picked.");
+      } catch (err) {
+        toastManager.show(`Recording not started: ${err.message || "screen selection cancelled"}`);
       }
     });
     root.querySelector("#btn-vmix-fullscreen")?.addEventListener("click", () => {
@@ -16444,6 +16788,11 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const sub = root.querySelector("#output-church-subtitle")?.value;
       const ltSub = root.querySelector("#vlt-subtitle");
       if (ltSub && sub) ltSub.textContent = sub;
+      const aspect = root.querySelector("#output-aspect-ratio")?.value;
+      if (aspect) this.outputAspect = aspect;
+      const grade = root.querySelector("#output-color-grade")?.value;
+      if (grade) this.outputGrade = grade;
+      this.updateMonitors(root);
       this.closeModal("output_settings", root);
       toastManager.show("Output configuration updated");
     });
@@ -16675,9 +17024,9 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     const pNum = root.querySelector("#preview-input-num");
     const pContent = root.querySelector("#preview-monitor-content");
     const pMeta = root.querySelector("#preview-footer-meta");
-    if (pTitle) pTitle.textContent = previewInput ? `Preview: ${previewInput.title}` : "Preview: (Standby)";
+    if (pTitle) pTitle.textContent = previewInput ? `Preview: ${previewInput.title}` : "Preview:";
     if (pNum) pNum.textContent = previewInput ? previewInput.num : "-";
-    if (pMeta) pMeta.textContent = previewInput ? previewInput.sub : "No input selected \xB7 Click an input card below to stage";
+    if (pMeta) pMeta.textContent = previewInput ? previewInput.sub : "";
     if (pContent) {
       pContent.innerHTML = this.renderScreenContent(previewInput, previewInput ? previewInput.text : "", previewInput ? previewInput.sub : "", false);
     }
@@ -16696,10 +17045,12 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     const clkOverlay = root.querySelector("#vmix-clock-overlay");
     const blackoutBtn = root.querySelector("#btn-live-blackout");
     const clearBtn = root.querySelector("#btn-live-clear");
-    if (lTitle) lTitle.textContent = liveInput ? `Active: ${liveInput.title}` : "Active: Standby Slate";
+    if (lTitle) lTitle.textContent = liveInput ? `Active: ${liveInput.title}` : "Active:";
     if (lNum) lNum.textContent = liveInput ? liveInput.num : "-";
     if (lCanvas) {
       lCanvas.style.background = this.isBlackout ? "#000000" : this.activeTheme.bg;
+      lCanvas.style.aspectRatio = this.outputAspect.replace(":", " / ");
+      lCanvas.style.filter = this.outputGrade === "warm" ? "sepia(0.22) saturate(1.12)" : this.outputGrade === "vivid" ? "contrast(1.14) saturate(1.28)" : "";
     }
     if (lContent) {
       lContent.style.opacity = this.isBlackout ? "0" : "1";
@@ -16730,8 +17081,10 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       }
     }
     if (wmOverlay) {
-      const showWm = this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout;
+      const wmChurch = appStore.getState().church;
+      const showWm = this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && wmChurch?.branding?.showWatermark !== false && !!(wmChurch?.branding?.watermark || wmChurch?.name);
       wmOverlay.style.display = showWm ? "block" : "none";
+      if (showWm) wmOverlay.textContent = `\u2726 ${wmChurch.branding?.watermark || wmChurch.name}`;
     }
     const ol3Input = this.inputsList.find((i) => i.id === this.overlayInputs[3]) || liveInput;
     if (refOverlay) {
@@ -19835,6 +20188,9 @@ var AppRouter = class _AppRouter {
     root.querySelector("#top-btn-user-avatar")?.addEventListener("click", () => {
       root.querySelector("#sidebar-role-btn")?.click();
     });
+    root.querySelector("#sidebar-workspace-switcher")?.addEventListener("click", () => {
+      appStore.setActiveView("Church");
+    });
     root.querySelector("#sidebar-role-btn")?.addEventListener("click", () => {
       const current = appStore.getState().currentUser;
       Modal.open({
@@ -19972,9 +20328,20 @@ var SafeBoundary = class {
 
 // src/app/main.js
 init_liveStore();
+init_appStore();
+init_aiStore();
+init_permissions();
 init_eventBus();
 async function bootstrap() {
   console.log("[SCRINUS] Bootstrapping Church Presentation & Ministry OS...");
+  try {
+    appStore.applyConsoleSettings();
+    if (PermissionsEngine.hasPermission(appStore.getState().currentUser, "can_manage_ai")) {
+      if (appStore.settings?.aiAutopilot) aiStore.setAutopilotMode(appStore.settings.aiAutopilot);
+      if (appStore.settings?.aiAutoThreshold) aiStore.setAutoApproveThreshold(appStore.settings.aiAutoThreshold);
+    }
+  } catch (err) {
+  }
   try {
     AppRouter.init();
     console.log("[SCRINUS Router] Shell and navigation mounted.");

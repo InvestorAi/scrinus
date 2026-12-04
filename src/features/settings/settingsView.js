@@ -5,12 +5,14 @@
  */
 
 import { appStore } from '../../stores/appStore.js';
+import { liveStore } from '../../stores/liveStore.js';
 import { aiStore } from '../../stores/aiStore.js';
+import { presentationStore } from '../../stores/presentationStore.js';
 import { eventBus } from '../../core/eventBus.js';
 
 export class SettingsView {
   static render() {
-    const { church, currentUser, offlineMode } = appStore.getState();
+    const { church, currentUser, offlineMode, settings } = appStore.getState();
     const { autopilotMode, autoApproveThreshold, reviewThreshold } = aiStore.getState();
 
     return `
@@ -97,42 +99,34 @@ export class SettingsView {
               <p>Customize the operator console aesthetic for low-light control rooms or high-contrast rehearsal stages.</p>
 
               <div class="settings-form-grid">
-                <label>Visual Theme Mode
+                <label>Console Theme
                   <select id="set-theme-mode">
-                    <option value="cosmic-violet" selected>✦ Cosmic Violet Glass (Standard Control Room)</option>
-                    <option value="obsidian-dark">✦ Midnight Obsidian (Ultra Low Light)</option>
-                    <option value="neon-cyber">✦ Cyber Emerald (High Visibility)</option>
-                    <option value="royal-indigo">✦ Deep Royal Indigo</option>
+                    <option value="slate" ${settings.consoleTheme === 'slate' ? 'selected' : ''}>Slate Pro (Standard Control Room)</option>
+                    <option value="obsidian" ${settings.consoleTheme === 'obsidian' ? 'selected' : ''}>Obsidian (Ultra Low Light)</option>
+                    <option value="contrast" ${settings.consoleTheme === 'contrast' ? 'selected' : ''}>High Contrast (Bright Rooms)</option>
                   </select>
                 </label>
                 <label>Operator UI Density
                   <select id="set-ui-density">
-                    <option selected>Comfortable (Recommended for 1080p & 4K Displays)</option>
-                    <option>Compact (High-Density Multi-Monitor Rigs)</option>
+                    <option value="comfortable" ${settings.consoleDensity === 'comfortable' ? 'selected' : ''}>Comfortable (Recommended for 1080p & 4K Displays)</option>
+                    <option value="compact" ${settings.consoleDensity === 'compact' ? 'selected' : ''}>Compact (High-Density Multi-Monitor Rigs)</option>
                   </select>
                 </label>
                 <label>Accent Glow Intensity
                   <select id="set-glow-level">
-                    <option selected>Radiant Violet Glow (Standard)</option>
-                    <option>Subtle / Minimal Distraction</option>
-                    <option>High Luminescence (Stage View)</option>
+                    <option value="standard" ${settings.glowLevel === 'standard' ? 'selected' : ''}>Standard</option>
+                    <option value="subtle" ${settings.glowLevel === 'subtle' ? 'selected' : ''}>Subtle / Minimal Distraction</option>
+                    <option value="high" ${settings.glowLevel === 'high' ? 'selected' : ''}>High (Stage View)</option>
                   </select>
                 </label>
                 <label>Glass Frosting Effect (Blur)
                   <select id="set-glass-blur">
-                    <option selected>Hardware Accelerated (24px Gaussian Blur)</option>
-                    <option>Performance Mode (Low Blur / Lower GPU Load)</option>
+                    <option value="full" ${settings.glassBlur === 'full' ? 'selected' : ''}>Full (24px Gaussian Blur)</option>
+                    <option value="performance" ${settings.glassBlur === 'performance' ? 'selected' : ''}>Performance Mode (Low Blur / Lower GPU Load)</option>
                   </select>
                 </label>
               </div>
 
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>High-Resolution Glass Reflections</strong>
-                  <small>Enables soft specular lighting effects on cards, modals, and monitors matching modern glass OS aesthetics.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
             </div>
 
             <!-- 3. BRANDING PANE -->
@@ -143,7 +137,7 @@ export class SettingsView {
 
               <div class="settings-form-grid">
                 <label>Projection Watermark / Bug Text
-                  <input id="set-brand-watermark" value="${church.branding?.watermark || 'GRACE CITY CHURCH'}" />
+                  <input id="set-brand-watermark" value="${church.branding?.watermark || ''}" placeholder="e.g. Your Church Name" />
                 </label>
                 <label>Default Projection Font
                   <select id="set-brand-font">
@@ -167,7 +161,7 @@ export class SettingsView {
                   <strong>Show Watermark on Output Projections</strong>
                   <small>Renders a subtle, non-intrusive church watermark in the lower corner of live screen feeds.</small>
                 </div>
-                <button class="toggle-switch on"><i></i></button>
+                <button class="toggle-switch ${church.branding?.showWatermark === false ? '' : 'on'}" id="set-toggle-watermark"><i></i></button>
               </div>
             </div>
 
@@ -188,34 +182,18 @@ export class SettingsView {
                 </label>
                 <label>Scripture Slide Layout Mode
                   <select id="set-bible-layout">
-                    <option selected>Hero Verse with Reference Pill (Centered High-Impact)</option>
-                    <option>Two-Column Side-by-Side (Comparative Scripture)</option>
-                    <option>Broadcast Lower-Third Scripture Banner (Livestream Ready)</option>
+                    <option value="hero" ${settings.bibleLayout === 'hero' ? 'selected' : ''}>Hero Verse with Reference Pill (Centered High-Impact)</option>
+                    <option value="lower-third" ${settings.bibleLayout === 'lower-third' ? 'selected' : ''}>Broadcast Lower-Third Scripture Banner (Livestream Ready)</option>
                   </select>
                 </label>
                 <label>Reference Tag Position
                   <select id="set-bible-ref-pos">
-                    <option selected>Top-Right Violet Glow Pill (✦ John 3:16 WEB)</option>
-                    <option>Bottom Subtitle Bar</option>
-                    <option>Integrated Footnote</option>
-                  </select>
-                </label>
-                <label>Words of Christ Color
-                  <select id="set-bible-redletter">
-                    <option selected>Radiant Red Accent (#ef4444)</option>
-                    <option>Luminous Amber Accent (#f59e0b)</option>
-                    <option>Standard White (High Contrast)</option>
+                    <option value="top-right" ${settings.bibleRefPos === 'top-right' ? 'selected' : ''}>Top-Right Gradient Pill</option>
+                    <option value="bottom" ${settings.bibleRefPos === 'bottom' ? 'selected' : ''}>Bottom Subtitle Bar</option>
                   </select>
                 </label>
               </div>
 
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Auto-Split Extended Verses</strong>
-                  <small>Automatically distributes lengthy Bible passages across multiple readable slides so text never overflows.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
             </div>
 
             <!-- 5. PRESENTATION PANE -->
@@ -235,37 +213,23 @@ export class SettingsView {
                 </label>
                 <label>Default Transition Style
                   <select id="set-pres-transition">
-                    <option value="fade" selected>Smooth Cross-Fade (Cinematic)</option>
-                    <option value="cut">Instant Cut (0ms Direct Switch)</option>
-                    <option value="merge">Smart Merge Motion</option>
-                    <option value="wipe">Broadcast Wipe</option>
-                    <option value="fly">Zoom Fly Motion</option>
+                    <option value="fade" ${settings.transitionStyle === 'fade' ? 'selected' : ''}>Smooth Cross-Fade (Cinematic)</option>
+                    <option value="cut" ${settings.transitionStyle === 'cut' ? 'selected' : ''}>Instant Cut (0ms Direct Switch)</option>
+                    <option value="merge" ${settings.transitionStyle === 'merge' ? 'selected' : ''}>Smart Merge Motion</option>
+                    <option value="wipe" ${settings.transitionStyle === 'wipe' ? 'selected' : ''}>Broadcast Wipe</option>
+                    <option value="fly" ${settings.transitionStyle === 'fly' ? 'selected' : ''}>Zoom Fly Motion</option>
                   </select>
                 </label>
                 <label>Default Transition Speed
                   <select id="set-pres-speed">
-                    <option value="300">Fast (300 ms)</option>
-                    <option value="500" selected>Standard Smooth (500 ms)</option>
-                    <option value="800">Gentle Worship Fade (800 ms)</option>
-                    <option value="1200">Slow Ambient Morph (1200 ms)</option>
-                  </select>
-                </label>
-                <label>Default Slide Background
-                  <select id="set-pres-bg">
-                    <option selected>Deep Cosmic Violet Radial Void</option>
-                    <option>Pure Black (#000000) for OLED / LED Screens</option>
-                    <option>Dynamic Ambient Video Particle Loop</option>
+                    <option value="300" ${settings.transitionSpeed === '300' ? 'selected' : ''}>Fast (300 ms)</option>
+                    <option value="500" ${settings.transitionSpeed === '500' ? 'selected' : ''}>Standard Smooth (500 ms)</option>
+                    <option value="800" ${settings.transitionSpeed === '800' ? 'selected' : ''}>Gentle Worship Fade (800 ms)</option>
+                    <option value="1200" ${settings.transitionSpeed === '1200' ? 'selected' : ''}>Slow Ambient Morph (1200 ms)</option>
                   </select>
                 </label>
               </div>
 
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Sub-Pixel Antialiasing for Large LED Walls</strong>
-                  <small>Applies ultra-sharp vector glyph rendering to avoid pixelation on pitch LED stage panels.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
             </div>
 
             <!-- 6. OUTPUTS & NDI PANE -->
@@ -274,19 +238,10 @@ export class SettingsView {
               <h3>Display Outputs</h3>
               <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Super Admin.)</p>
 
-              <div class="settings-form-grid">
-                <label>Output 1 (Auditorium Main Projector)
-                  <select id="set-out-1">
-                    <option selected>Display 1: 1920×1080 @ 60Hz (HDMI-0) · ACTIVE</option>
-                    <option>Display 1: 3840×2160 @ 60Hz 4K UHD</option>
-                  </select>
-                </label>
-                <label>Output 2 (Stage Confidence / Foldback)
-                  <select id="set-out-2">
-                    <option selected>Display 2: 1920×1080 @ 60Hz (Confidence HDMI-1) · ACTIVE</option>
-                    <option>Disabled / Standby</option>
-                  </select>
-                </label>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55;">SCRINUS runs in the browser, so it cannot detect which physical displays are plugged in — display routing lives in the Outputs view, where you launch the real stage and auditorium windows. Use the calibration patterns below to check any open output window.</p>
+              <div style="margin-bottom: 14px;">
+                <button class="secondary-button small" id="settings-btn-open-outputs" type="button">Open Outputs View →</button>
+              </div>
               </div>
 
               <div style="margin-top: 18px;">
@@ -307,44 +262,13 @@ export class SettingsView {
               <p>Configure hardware audio input interfaces, sample rates, noise gating, and speech detection microphones.</p>
 
               <div class="settings-form-grid">
-                <label>Primary Audio Input Device
+                <label>Speech Input Microphone
                   <select id="set-audio-device">
-                    <option selected>USB Core Audio Mixer (Behringer X32 / Allen & Heath SQ)</option>
-                    <option>Line In (Realtek High Definition Audio)</option>
-                    <option>Built-in System Microphone</option>
-                  </select>
-                </label>
-                <label>Sampling Rate
-                  <select id="set-audio-samplerate">
-                    <option selected>48,000 Hz (48 kHz Broadcast Standard)</option>
-                    <option>44,100 Hz (44.1 kHz CD Audio)</option>
-                    <option>96,000 Hz (96 kHz Studio Master)</option>
-                  </select>
-                </label>
-                <label>Audio Channel Setup
-                  <select id="set-audio-channels">
-                    <option selected>Stereo (Left & Right 2-Channel Master)</option>
-                    <option>Mono Summed</option>
-                    <option>Multi-Channel 4-Bus</option>
-                  </select>
-                </label>
-                <label>Software Noise Gate Threshold
-                  <select id="set-audio-noisegate">
-                    <option selected>-48 dB (Standard Vocal Gate)</option>
-                    <option>-40 dB (Aggressive Gate)</option>
-                    <option>-60 dB (Gentle Gate)</option>
-                    <option>Disabled (Raw In)</option>
+                    <option value="">Default microphone</option>
                   </select>
                 </label>
               </div>
-
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Master Anti-Clipping Limiter (-0.1 dB TruePeak)</strong>
-                  <small>Prevents harsh digital distortion during loud musical climaxes on the live stream feed.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:14px;">The microphone list is read from this device when you open this pane (the browser may ask for microphone permission to show device names). The AI listener uses the device you pick here. Live mixing levels are controlled in the Studio's audio mixer.</p>
             </div>
 
             <!-- 8. AI PANE -->
@@ -368,23 +292,9 @@ export class SettingsView {
                     <option value="Manual" ${autopilotMode === 'Manual' ? 'selected' : ''}>Manual (AI suggestions disabled)</option>
                   </select>
                 </label>
-                <label>Live Translation Language Pair
-                  <select id="set-ai-translation-target">
-                    <option selected>English ➔ French (Français)</option>
-                    <option>English ➔ Spanish (Español)</option>
-                    <option>English ➔ Portuguese (Português)</option>
-                    <option>English ➔ Yoruba</option>
-                  </select>
-                </label>
               </div>
 
-              <div class="setting-toggle-row" style="margin-top:20px;">
-                <div>
-                  <strong>Offline-First Graceful Fallback</strong>
-                  <small>When offline or without an API key, SCRINUS continues using high-speed local regex, fuzzy matching, and local offline Bibles.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:20px; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">Offline-First Graceful Fallback is always on: when offline or without an API key, SCRINUS continues using local matching and the offline Bibles. Provider keys live in Super Admin.</p>
             </div>
 
             <!-- 9. STREAMING & RECORDING PANE -->
@@ -394,28 +304,27 @@ export class SettingsView {
               <p>Manage simultaneous live streaming to YouTube, Facebook, TikTok, Twitch, and local archival recordings.</p>
 
               <div class="settings-form-grid">
-                <label>Master Stream Resolution & Framerate
+                <label>Broadcast Resolution Preference
                   <select id="set-stream-res">
-                    <option selected>1080p 60 fps (1920×1080 @ 6000 kbps) · High Quality</option>
-                    <option>1080p 30 fps (1920×1080 @ 4500 kbps) · Bandwidth Saver</option>
-                    <option>720p 60 fps (1280×720 @ 3500 kbps)</option>
+                    <option value="1080p60" ${settings.streamRes === '1080p60' ? 'selected' : ''}>1080p 60 fps (1920×1080) · High Quality</option>
+                    <option value="1080p30" ${settings.streamRes === '1080p30' ? 'selected' : ''}>1080p 30 fps (1920×1080) · Bandwidth Saver</option>
+                    <option value="720p60" ${settings.streamRes === '720p60' ? 'selected' : ''}>720p 60 fps (1280×720)</option>
                   </select>
                 </label>
-                <label>Master Archive Recording Format
+                <label>Local Recording Format
                   <select id="set-rec-format">
-                    <option selected>MP4 (H.264 High Profile / AAC 320 kbps)</option>
-                    <option>Apple ProRes 422 HQ (Broadcast Master)</option>
-                    <option>MKV (Crash-Resilient Container)</option>
+                    <option value="webm" ${settings.recFormat === 'webm' ? 'selected' : ''}>WebM (browser recorder default)</option>
+                    <option value="mp4" ${settings.recFormat === 'mp4' ? 'selected' : ''}>MP4 (where the browser supports it)</option>
                   </select>
                 </label>
               </div>
 
               <div class="setting-toggle-row">
                 <div>
-                  <strong>Auto-Record Master Program on Stream Start</strong>
-                  <small>Automatically triggers local ProRes/MP4 recording as soon as the live stream begins.</small>
+                  <strong>Auto-Record on Stream Start</strong>
+                  <small>When the Studio stream state goes live, also start a local recording (you will be asked to pick the screen to record).</small>
                 </div>
-                <button class="toggle-switch on"><i></i></button>
+                <button class="toggle-switch ${settings.autoRecordOnStream ? 'on' : ''}" id="set-toggle-autorecord" title="Toggle Auto-Record"><i></i></button>
               </div>
 
             </div>
@@ -500,11 +409,42 @@ export class SettingsView {
           watermark: watermark || current.branding?.watermark,
           font: font || current.branding?.font,
           primaryColor: primaryColor || current.branding?.primaryColor,
-          secondaryColor: secondaryColor || current.branding?.secondaryColor
+          secondaryColor: secondaryColor || current.branding?.secondaryColor,
+          showWatermark: container.querySelector('#set-toggle-watermark')
+            ? container.querySelector('#set-toggle-watermark').classList.contains('on')
+            : current.branding?.showWatermark
         }
       };
 
       appStore.setChurch(updatedChurch);
+
+      // AI behaviour (live consumers in aiStore; its setters enforce RBAC)
+      const autopilot = container.querySelector('#set-ai-autopilot')?.value;
+      if (autopilot) aiStore.setAutopilotMode(autopilot);
+      const autoThreshold = container.querySelector('#set-ai-auto-threshold')?.value;
+      if (autoThreshold) aiStore.setAutoApproveThreshold(autoThreshold);
+
+      // Presentation geometry (live consumer in presentationStore)
+      const presAspect = container.querySelector('#set-pres-aspect')?.value;
+      if (presAspect) presentationStore.setAspectRatio(presAspect);
+
+      // Operator preferences (persisted in app state; applied via
+      // appStore.applyConsoleSettings + the scripture/transition consumers)
+      appStore.setSettings({
+        consoleTheme: container.querySelector('#set-theme-mode')?.value || 'slate',
+        consoleDensity: container.querySelector('#set-ui-density')?.value || 'comfortable',
+        glowLevel: container.querySelector('#set-glow-level')?.value || 'standard',
+        glassBlur: container.querySelector('#set-glass-blur')?.value || 'full',
+        bibleLayout: container.querySelector('#set-bible-layout')?.value || 'hero',
+        bibleRefPos: container.querySelector('#set-bible-ref-pos')?.value || 'top-right',
+        transitionStyle: container.querySelector('#set-pres-transition')?.value || 'fade',
+        transitionSpeed: container.querySelector('#set-pres-speed')?.value || '500',
+        streamRes: container.querySelector('#set-stream-res')?.value || '1080p60',
+        recFormat: container.querySelector('#set-rec-format')?.value || 'webm',
+        audioInputDeviceId: container.querySelector('#set-audio-device')?.value || '',
+        aiAutopilot: autopilot || 'Assisted',
+        aiAutoThreshold: Number(autoThreshold) || 95
+      });
       eventBus.emit('toast:notify', {
         type: 'success',
         title: 'Settings Saved ✓',
@@ -523,27 +463,57 @@ export class SettingsView {
       });
     });
 
+    // Auto-record preference toggle (persisted immediately)
+    container.querySelector('#set-toggle-autorecord')?.addEventListener('click', (e) => {
+      const next = !appStore.getState().settings?.autoRecordOnStream;
+      appStore.setSettings({ autoRecordOnStream: next });
+      e.currentTarget.classList.toggle('on', next);
+    });
+
+    // Open Outputs view from the Outputs pane
+    container.querySelector('#settings-btn-open-outputs')?.addEventListener('click', () => {
+      appStore.setActiveView('Outputs');
+      eventBus.emit('view:refresh');
+    });
+
+    // Populate the microphone list with REAL devices from this machine
+    (async () => {
+      const sel = container.querySelector('#set-audio-device');
+      if (!sel || !navigator.mediaDevices?.enumerateDevices) return;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const mics = devices.filter((d) => d.kind === 'audioinput');
+        const saved = appStore.getState().settings?.audioInputDeviceId || '';
+        mics.forEach((d, i) => {
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.textContent = d.label || `Microphone ${i + 1}`;
+          if (d.deviceId === saved) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      } catch (err) { /* device list unavailable — default mic still works */ }
+    })();
+
     // 6. Generic interactive toggle switches
-    container.querySelectorAll('.toggle-switch:not(#set-toggle-offline)').forEach((sw) => {
+    container.querySelectorAll('.toggle-switch:not(#set-toggle-offline):not(#set-toggle-autorecord)').forEach((sw) => {
       sw.addEventListener('click', () => {
         sw.classList.toggle('on');
       });
     });
 
-    // 7. Output test patterns
-    container.querySelector('#btn-test-colorbars')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', { type: 'info', title: 'Test Pattern', message: 'Broadcasting SMPTE Color Bars to Output 1 & NDI.' });
-    });
-    container.querySelector('#btn-test-grid')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', { type: 'info', title: 'Test Pattern', message: 'Broadcasting 16:9 Grid Alignment Pattern.' });
-    });
-    container.querySelector('#btn-test-white')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', { type: 'info', title: 'Test Pattern', message: 'Broadcasting White Balance calibration.' });
-    });
-    container.querySelector('#btn-test-black')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', { type: 'info', title: 'Blackout Active', message: 'All outputs blacked out.' });
-    });
-
+    // 7. Output test patterns — really flashed to any open output windows
+    const pattern = (kind, label) => () => {
+      const sent = liveStore.flashTestPattern(kind);
+      eventBus.emit('toast:notify', {
+        type: 'info',
+        title: 'Test Pattern',
+        message: sent ? `${label} flashed on open output windows for a moment.` : 'Could not reach the display bus in this browser.'
+      });
+    };
+    container.querySelector('#btn-test-colorbars')?.addEventListener('click', pattern('colorbars', 'SMPTE Color Bars'));
+    container.querySelector('#btn-test-grid')?.addEventListener('click', pattern('grid', '16:9 Grid Alignment'));
+    container.querySelector('#btn-test-white')?.addEventListener('click', pattern('white', 'White Balance'));
+    container.querySelector('#btn-test-black')?.addEventListener('click', pattern('black', 'Full Black'));
   }
 }
 

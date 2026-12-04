@@ -33,6 +33,7 @@ import { AICopilot } from '../ai/aiCopilot.js';
 import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
 import { timerWidget } from '../tools/timerWidget.js';
 import { toastManager } from '../../components/toast.js';
+import { ProgramRecorder } from '../../core/programRecorder.js';
 import { OutputsView } from '../outputs/outputsView.js';
 import { BibleView } from '../bible/bibleView.js';
 import { ScriptureEngine, BIBLE_BOOKS, getBookChapterCount, BOOK_CHAPTER_COUNTS } from '../bible/scriptureEngine.js';
@@ -64,6 +65,8 @@ export class StudioView {
 
   // Active Broadcast Preset
   static activePreset = 'Sunday Live Service';
+  static outputAspect = '16:9'; // '16:9' | '9:16' | '4:3' — applied to the program monitor
+  static outputGrade = 'neutral'; // 'neutral' | 'warm' | 'vivid' — CSS filter on the program monitor
 
   // Bible Show Manual Scripture State
   static isBibleShowModalOpen = false;
@@ -399,11 +402,11 @@ export class StudioView {
     const previewInput = this.inputsList.find(i => i.isPreview) || null;
     const liveInput = this.inputsList.find(i => i.isLive) || null;
 
-    const previewTitle = previewInput ? previewInput.title : '(Standby)';
+    const previewTitle = previewInput ? previewInput.title : '';
     const previewText = previewInput ? previewInput.text : '';
-    const previewSub = previewInput ? previewInput.sub : 'No input in preview · Click an input card below to stage';
+    const previewSub = previewInput ? previewInput.sub : '';
 
-    const liveTitle = liveInput ? liveInput.title : 'Standby Slate';
+    const liveTitle = liveInput ? liveInput.title : '';
     const liveText = liveInput ? liveInput.text : '';
     const liveSub = liveInput ? liveInput.sub : 'SCRINUS Broadcast';
 
@@ -578,13 +581,13 @@ export class StudioView {
                 </div>
 
                 <!-- Overlay 2 Alternate: Watermark Bug Overlay on Program -->
-                <div class="vmix-watermark-overlay" id="vmix-watermark-overlay" style="display: ${this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout ? 'block' : 'none'};">
-                  ✦ GRACE CITY BROADCAST
+                <div class="vmix-watermark-overlay" id="vmix-watermark-overlay" style="display: ${this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && appStore.getState().church?.branding?.showWatermark !== false && (appStore.getState().church?.branding?.watermark || appStore.getState().church?.name) ? 'block' : 'none'};">
+                  ✦ ${appStore.getState().church?.branding?.watermark || appStore.getState().church?.name || ''}
                 </div>
 
                 <!-- Overlay 3: Scripture / Reference Pill Overlay -->
                 <div class="vmix-ref-overlay" id="vmix-ref-overlay" style="display: ${this.activeOverlays[3] && !this.isClear && !this.isBlackout ? 'block' : 'none'};">
-                  <span id="vref-text">${ol3Input ? (ol3Input.sub || ol3Input.title) : (liveInput ? liveInput.sub : 'Romans 8:28')}</span>
+                  <span id="vref-text">${ol3Input ? (ol3Input.sub || ol3Input.title) : (liveInput ? liveInput.sub : '')}</span>
                 </div>
 
                 <!-- Overlay 4: Digital Countdown / Clock Overlay -->
@@ -1016,15 +1019,9 @@ export class StudioView {
    */
   static renderScreenContent(input, text, sub, isLive) {
     if (!input) {
-      return `
-        <div class="vmix-standby-screen-view">
-          <div class="standby-center-box">
-            <span class="standby-icon">${isLive ? '🔴' : '🟧'}</span>
-            <h3>${isLive ? 'PROGRAM OUTPUT STANDBY' : 'PREVIEW MONITOR STANDBY'}</h3>
-            <p>${isLive ? 'NDI / SDI Output Feed Active · Standby Slate' : 'No input selected · Click an input card below or "+ Add Input" to stage'}</p>
-          </div>
-        </div>
-      `;
+      // Idle monitor: a clean, empty screen. No standby write-ups are drawn
+      // on the monitor surface (owner direction, 2026-12-04 Phase 6).
+      return `<div class="vmix-standby-screen-view is-clean"></div>`;
     }
 
     if (input.type === 'camera') {
@@ -2130,17 +2127,17 @@ export class StudioView {
             <div class="vmodal-field-group">
               <label>Aspect Ratio</label>
               <select class="vmodal-select" id="output-aspect-ratio">
-                <option value="16:9" selected>16:9 Widescreen (1920×1080 / 4K)</option>
-                <option value="9:16">9:16 Vertical Reel / TikTok Stream</option>
-                <option value="4:3">4:3 Legacy Standard</option>
+                <option value="16:9" ${this.outputAspect === '16:9' ? 'selected' : ''}>16:9 Widescreen (1920×1080 / 4K)</option>
+                <option value="9:16" ${this.outputAspect === '9:16' ? 'selected' : ''}>9:16 Vertical Reel / TikTok Stream</option>
+                <option value="4:3" ${this.outputAspect === '4:3' ? 'selected' : ''}>4:3 Legacy Standard</option>
               </select>
             </div>
             <div class="vmodal-field-group">
               <label>Color Contrast Grade</label>
               <select class="vmodal-select" id="output-color-grade">
-                <option value="neutral" selected>Rec.709 Natural Broadcast Grade</option>
-                <option value="warm">Warm Sanctuary Amber</option>
-                <option value="vivid">Vivid High Contrast (Outdoor / LED)</option>
+                <option value="neutral" ${this.outputGrade === 'neutral' ? 'selected' : ''}>Rec.709 Natural Broadcast Grade</option>
+                <option value="warm" ${this.outputGrade === 'warm' ? 'selected' : ''}>Warm Sanctuary Amber</option>
+                <option value="vivid" ${this.outputGrade === 'vivid' ? 'selected' : ''}>Vivid High Contrast (Outdoor / LED)</option>
               </select>
             </div>
             <div class="vmodal-actions-row">
@@ -2268,19 +2265,31 @@ export class StudioView {
 
     // Simulcast Stream Toggle
     const streamBtn = root.querySelector('#btn-vmix-stream');
-    streamBtn?.addEventListener('click', () => {
+    streamBtn?.addEventListener('click', async () => {
+      const activeCount = this.getActiveDestinations().length;
+      if (!this.isStreaming && activeCount === 0) {
+        toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Super Admin) before going live.');
+        return;
+      }
       this.isStreaming = !this.isStreaming;
       streamBtn.classList.toggle('active-emerald', this.isStreaming);
-      const activeCount = this.getActiveDestinations().length;
 
       if (this.isStreaming) {
+        // Auto-record preference (Settings → Streaming): start a real local
+        // recording alongside the stream state.
+        try {
+          if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
+            await ProgramRecorder.start();
+            toastManager.show('Auto-record on: recording the screen you picked. Stop recording from the REC button.');
+          }
+        } catch (err) { /* recording is optional; never block the stream state */ }
         this.streamSeconds = 0;
         this.streamTimerInterval = setInterval(() => {
           this.streamSeconds++;
           const strText = root.querySelector('#btn-vmix-stream-text');
           if (strText) strText.textContent = `STREAM ${this.formatDuration(this.streamSeconds)} (${activeCount} LIVE)`;
         }, 1000);
-        toastManager.show(`🔴 Synchronized Simulcast Live to ${activeCount} Platforms!`, 'success');
+        toastManager.show(`🔴 Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser — your encoder (OBS/vMix) sends the feed using the destination keys.`, 'success');
       } else {
         clearInterval(this.streamTimerInterval);
         const strText = root.querySelector('#btn-vmix-stream-text');
@@ -2290,25 +2299,38 @@ export class StudioView {
       this.updateMonitors(root);
     });
 
-    // Record Toggle
+    // Record Toggle — REAL local recording (ProgramRecorder captures the
+    // screen/window the operator picks and downloads the file on stop).
     const recBtn = root.querySelector('#btn-vmix-rec');
-    recBtn?.addEventListener('click', () => {
-      this.isRecording = !this.isRecording;
-      recBtn.classList.toggle('active-ruby', this.isRecording);
-
-      if (this.isRecording) {
+    const setRecUi = (on) => {
+      this.isRecording = on;
+      recBtn?.classList.toggle('active-ruby', on);
+      const recText = root.querySelector('#btn-vmix-rec-text');
+      if (on) {
         this.recordSeconds = 0;
         this.recordTimerInterval = setInterval(() => {
           this.recordSeconds++;
-          const recText = root.querySelector('#btn-vmix-rec-text');
-          if (recText) recText.textContent = `REC ${this.formatDuration(this.recordSeconds)}`;
+          const t = root.querySelector('#btn-vmix-rec-text');
+          if (t) t.textContent = `REC ${this.formatDuration(this.recordSeconds)}`;
         }, 1000);
-        toastManager.show('Master Program Recording Started (1080p60 ProRes/H.264)');
       } else {
         clearInterval(this.recordTimerInterval);
-        const recText = root.querySelector('#btn-vmix-rec-text');
         if (recText) recText.textContent = 'REC';
-        toastManager.show('Master Recording Saved to Disk');
+      }
+    };
+    ProgramRecorder.onStateChange = (on) => { if (on !== this.isRecording) setRecUi(on); };
+    recBtn?.addEventListener('click', async () => {
+      if (this.isRecording) {
+        ProgramRecorder.stop();
+        toastManager.show('Recording stopped — the file is downloading to this device.');
+        return;
+      }
+      try {
+        await ProgramRecorder.start();
+        setRecUi(true);
+        toastManager.show('Recording started — capturing the screen you picked.');
+      } catch (err) {
+        toastManager.show(`Recording not started: ${err.message || 'screen selection cancelled'}`);
       }
     });
 
@@ -2919,6 +2941,11 @@ export class StudioView {
       const sub = root.querySelector('#output-church-subtitle')?.value;
       const ltSub = root.querySelector('#vlt-subtitle');
       if (ltSub && sub) ltSub.textContent = sub;
+      const aspect = root.querySelector('#output-aspect-ratio')?.value;
+      if (aspect) this.outputAspect = aspect;
+      const grade = root.querySelector('#output-color-grade')?.value;
+      if (grade) this.outputGrade = grade;
+      this.updateMonitors(root);
       this.closeModal('output_settings', root);
       toastManager.show('Output configuration updated');
     });
@@ -3185,9 +3212,9 @@ export class StudioView {
     const pContent = root.querySelector('#preview-monitor-content');
     const pMeta = root.querySelector('#preview-footer-meta');
 
-    if (pTitle) pTitle.textContent = previewInput ? `Preview: ${previewInput.title}` : 'Preview: (Standby)';
+    if (pTitle) pTitle.textContent = previewInput ? `Preview: ${previewInput.title}` : 'Preview:';
     if (pNum) pNum.textContent = previewInput ? previewInput.num : '-';
-    if (pMeta) pMeta.textContent = previewInput ? previewInput.sub : 'No input selected · Click an input card below to stage';
+    if (pMeta) pMeta.textContent = previewInput ? previewInput.sub : '';
     if (pContent) {
       pContent.innerHTML = this.renderScreenContent(previewInput, previewInput ? previewInput.text : '', previewInput ? previewInput.sub : '', false);
     }
@@ -3209,12 +3236,20 @@ export class StudioView {
     const blackoutBtn = root.querySelector('#btn-live-blackout');
     const clearBtn = root.querySelector('#btn-live-clear');
 
-    if (lTitle) lTitle.textContent = liveInput ? `Active: ${liveInput.title}` : 'Active: Standby Slate';
+    if (lTitle) lTitle.textContent = liveInput ? `Active: ${liveInput.title}` : 'Active:';
     if (lNum) lNum.textContent = liveInput ? liveInput.num : '-';
 
     // Handle Blackout visually
     if (lCanvas) {
       lCanvas.style.background = this.isBlackout ? '#000000' : this.activeTheme.bg;
+      // Output configuration (Program Output settings modal): aspect ratio
+      // and colour grade genuinely applied to the program monitor.
+      lCanvas.style.aspectRatio = this.outputAspect.replace(':', ' / ');
+      lCanvas.style.filter = this.outputGrade === 'warm'
+        ? 'sepia(0.22) saturate(1.12)'
+        : this.outputGrade === 'vivid'
+          ? 'contrast(1.14) saturate(1.28)'
+          : '';
     }
     if (lContent) {
       lContent.style.opacity = this.isBlackout ? '0' : '1';
@@ -3253,8 +3288,10 @@ export class StudioView {
 
     // Watermark Bug (shown if Overlay 2 is ON without specific input)
     if (wmOverlay) {
-      const showWm = this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout;
+      const wmChurch = appStore.getState().church;
+      const showWm = this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && wmChurch?.branding?.showWatermark !== false && !!(wmChurch?.branding?.watermark || wmChurch?.name);
       wmOverlay.style.display = showWm ? 'block' : 'none';
+      if (showWm) wmOverlay.textContent = `✦ ${wmChurch.branding?.watermark || wmChurch.name}`;
     }
 
     // Overlay 3: Scripture / Reference Floating Tag

@@ -18,6 +18,7 @@ import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { eventBus } from '../../core/eventBus.js';
 import { toastManager } from '../../components/toast.js';
+import { Modal } from '../../components/modal.js';
 import { ScriptureEngine, BIBLE_BOOKS } from './scriptureEngine.js';
 
 export class BibleView {
@@ -49,31 +50,11 @@ export class BibleView {
 
   static chapterVerses = ScriptureEngine.getChapterVerses('Mark', 16, 'NIV');
 
-  static programList = [
-    { ref: 'Mk 16:15', trans: 'NIV', text: 'He said to them, "Go into all the world and preach the gospel to all creation."' },
-    { ref: '2Ti 4:2', trans: 'NIV', text: 'Preach the word; be prepared in season and out of season; correct, rebuke and encourage—with great patience and careful instruction.' },
-    { ref: 'Jas 3:1', trans: 'NIV', text: 'Not many of you should become teachers, my fellow believers, because you know that we who teach will be judged more strictly.' },
-    { ref: '1Co 1:21', trans: 'NIV', text: 'For since in the wisdom of God the world through its wisdom did not know him, God was pleased through the foolishness of what was preached to save those who believe.' },
-    { ref: '1Jn 4:1', trans: 'NIV', text: 'Dear friends, do not believe every spirit, but test the spirits to see whether they are from God, because many false prophets have gone out into the world.' },
-    { ref: 'Mt 7:15', trans: 'NIV', text: "Watch out for false prophets. They come to you in sheep's clothing, but inwardly they are ferocious wolves." },
-    { ref: '2Pe 2:1', trans: 'NIV', text: 'But there were also false prophets among the people, just as there will be false teachers among you.' }
-  ];
+  static programList = [];
 
-  static historyList = [
-    { ref: 'Mk 16:15', trans: 'NIV' },
-    { ref: 'Jas 3:1', trans: 'KJV' },
-    { ref: 'Jas 3:1', trans: 'NLT' },
-    { ref: 'Mt 7:15', trans: 'NIV' },
-    { ref: 'Mar 9:39', trans: 'NIV' }
-  ];
+  static historyList = [];
 
-  static autoplayQueue = [
-    { ref: 'Ro 1:16', text: 'For I am not ashamed of the gospel, because it is the power of God that brings salvation to everyone who believes.' },
-    { ref: 'Ro 10:9-13', text: 'If you declare with your mouth, "Jesus is Lord," and believe in your heart that God raised him from the dead, you will be saved.' },
-    { ref: '1Co 15:1-28', text: 'Now, brothers and sisters, I want to remind you of the gospel I preached to you, which you received and on which you have taken your stand.' },
-    { ref: 'Jn 3:16', text: 'For God so loved the world that he gave his one and only Son, that whoever believes in him shall not perish but have eternal life.' },
-    { ref: 'Mk 16:15', text: 'He said to them, "Go into all the world and preach the gospel to all creation."' }
-  ];
+  static autoplayQueue = [];
 
   static getBooksList() {
     return BIBLE_BOOKS;
@@ -429,11 +410,11 @@ export class BibleView {
                     <span>Search</span>
                   </div>
                   <div class="bshow-search-box">
-                    <input type="text" class="bshow-search-input" id="bshow-search-text" placeholder="e.g. preach, faith, love" value="preach" />
+                    <input type="text" class="bshow-search-input" id="bshow-search-text" placeholder="e.g. preach, faith, love" />
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                       <span style="font-size: 9.5px; color: #8fa598;">Range: Entire Bible</span>
                       <label style="font-size: 9px; color: #8fa598;">
-                        <input type="checkbox" id="bshow-search-wildcards" checked /> Wildcards
+                        <span>Matches partial words &amp; references</span>
                       </label>
                     </div>
                     <button class="bshow-ctrl-btn" id="bshow-btn-run-search" style="padding: 2px; font-size: 10px; margin-top: 2px;">Search</button>
@@ -528,8 +509,8 @@ export class BibleView {
           <footer style="height: 24px; background: #0c1511; border-top: 1px solid #182c21; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: #8fa598; flex-shrink: 0;">
             <span id="bshow-footer-status">Ready — ${this.activeReference}</span>
             <div style="display: flex; align-items: center; gap: 12px;">
-              <span>Public Domain Bible DB</span>
-              <a href="http://www.BibleShow.net" target="_blank" style="color: #10b981; text-decoration: none;">www.BibleShow.net</a>
+              <span>Offline Bible — WEB &amp; KJV</span>
+              <span>Public Domain Bibles</span>
             </div>
           </footer>
 
@@ -1001,6 +982,77 @@ export class BibleView {
       triggerPreview();
     });
 
+    // AutoPlay queue presets + Program rundown presets — persisted as named
+    // lists in the db SETTINGS table (these Save/Load buttons previously had
+    // no handlers at all).
+    const loadPresetRecord = async (id) => {
+      try {
+        const rec = await db.getById(TABLE_NAMES.SETTINGS, id);
+        return rec?.presets || {};
+      } catch (e) { return {}; }
+    };
+    const savePresetRecord = async (id, presets) => {
+      await db.set(TABLE_NAMES.SETTINGS, { id, presets, updatedAt: new Date().toISOString() });
+    };
+    const pickPreset = (presets, onPick) => {
+      const names = Object.keys(presets);
+      if (names.length === 0) {
+        toastManager.show('No saved lists yet — use "Save as..." first.');
+        return;
+      }
+      Modal.open({
+        title: 'Open Saved List',
+        content: `<div class="roles-choice-list">${names.map((n) => `<div class="role-choice-card" data-preset-name="${n.replace(/"/g, '&quot;')}"><strong>${n}</strong><small>${presets[n].length} item(s)</small></div>`).join('')}</div>`,
+        confirmText: 'Cancel',
+        cancelText: null
+      });
+      document.querySelectorAll('[data-preset-name]').forEach((card) => {
+        card.addEventListener('click', () => {
+          document.querySelector('.scrinus-modal-backdrop')?.remove();
+          onPick(card.dataset.presetName, presets[card.dataset.presetName]);
+        });
+      });
+    };
+    const namePreset = (cb) => {
+      const name = typeof window !== 'undefined' ? window.prompt('Name this list:') : null;
+      if (name && name.trim()) cb(name.trim());
+    };
+
+    root.querySelector('#bshow-ap-btn-save')?.addEventListener('click', () => {
+      if (this.autoplayQueue.length === 0) { toastManager.show('AutoPlay queue is empty — nothing to save.'); return; }
+      namePreset(async (name) => {
+        const presets = await loadPresetRecord('bible_ap_presets');
+        presets[name] = [...this.autoplayQueue];
+        await savePresetRecord('bible_ap_presets', presets);
+        toastManager.show(`Saved AutoPlay list "${name}" (${this.autoplayQueue.length} items)`);
+      });
+    });
+    root.querySelector('#bshow-ap-btn-load')?.addEventListener('click', async () => {
+      const presets = await loadPresetRecord('bible_ap_presets');
+      pickPreset(presets, (name, items) => {
+        this.autoplayQueue = [...items];
+        this.refreshAutoPlayList(root);
+        toastManager.show(`Loaded AutoPlay list "${name}"`);
+      });
+    });
+    root.querySelector('#bshow-btn-pl-save')?.addEventListener('click', () => {
+      if (this.programList.length === 0) { toastManager.show('Program rundown is empty — nothing to save.'); return; }
+      namePreset(async (name) => {
+        const presets = await loadPresetRecord('bible_pl_presets');
+        presets[name] = [...this.programList];
+        await savePresetRecord('bible_pl_presets', presets);
+        toastManager.show(`Saved program rundown "${name}" (${this.programList.length} items)`);
+      });
+    });
+    root.querySelector('#bshow-btn-pl-open')?.addEventListener('click', async () => {
+      const presets = await loadPresetRecord('bible_pl_presets');
+      pickPreset(presets, (name, items) => {
+        this.programList = [...items];
+        this.refreshProgramList(root);
+        toastManager.show(`Loaded program rundown "${name}"`);
+      });
+    });
+
     root.querySelector('#bshow-ap-btn-hide')?.addEventListener('click', () => {
       if (this.isAutoPlaying) this.toggleAutoPlay(root);
     });
@@ -1246,10 +1298,25 @@ export class BibleView {
       }
 
       toastManager.show(`BibleShow AutoPlay started (${this.autoPlayDuration}s cycle)`);
+      // Honour the operator's Loop / Shuffle choices (previously these
+      // checkboxes were decorative — playback always looped in order).
+      const loop = root.querySelector('#bshow-ap-loop, #sb-ap-loop')?.checked !== false;
+      const shuffle = !!root.querySelector('#bshow-ap-shuffle, #sb-ap-shuffle')?.checked;
+      const order = shuffle
+        ? [...this.autoplayQueue].sort(() => Math.random() - 0.5)
+        : [...this.autoplayQueue];
       let idx = 0;
       this.autoPlayTimer = setInterval(() => {
         if (!this.isAutoPlaying) return;
-        const item = this.autoplayQueue[idx % this.autoplayQueue.length];
+        if (idx >= order.length) {
+          if (!loop) {
+            this.toggleAutoPlay(root);
+            toastManager.show('AutoPlay finished (loop is off)');
+            return;
+          }
+          idx = 0;
+        }
+        const item = order[idx];
         idx++;
         this.activeReference = `${item.ref} (${this.activeVersion})`;
         this.activeVerseText = item.text;

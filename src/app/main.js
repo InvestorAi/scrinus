@@ -1,6 +1,6 @@
 /**
  * SCRINUS Main Bootstrapper
- * Initializes offline database engine, seeds initial church assets, and launches AppRouter.
+ * Initializes offline database engine and launches AppRouter.
  */
 
 import { db } from '../database/db.js';
@@ -8,10 +8,24 @@ import { AppRouter } from './router.js';
 import { toastManager } from '../components/toast.js';
 import { SafeBoundary } from '../core/errors.js';
 import { liveStore } from '../stores/liveStore.js';
+import { appStore } from '../stores/appStore.js';
+import { aiStore } from '../stores/aiStore.js';
+import { PermissionsEngine } from '../core/permissions.js';
 import { eventBus } from '../core/eventBus.js';
 
 async function bootstrap() {
   console.log('[SCRINUS] Bootstrapping Church Presentation & Ministry OS...');
+
+  // 0. Apply saved console preferences (theme, density, transitions)
+  try {
+    appStore.applyConsoleSettings();
+    // Only for operators allowed to configure AI — a saved preference must
+    // never trigger a permission-denied toast during boot.
+    if (PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_manage_ai')) {
+      if (appStore.settings?.aiAutopilot) aiStore.setAutopilotMode(appStore.settings.aiAutopilot);
+      if (appStore.settings?.aiAutoThreshold) aiStore.setAutoApproveThreshold(appStore.settings.aiAutoThreshold);
+    }
+  } catch (err) { /* preferences must never block boot */ }
 
   // 1. Initialize main application router IMMEDIATELY so the entire workspace renders
   try {

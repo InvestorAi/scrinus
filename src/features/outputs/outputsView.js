@@ -117,30 +117,30 @@ export class OutputsView {
               <span class="eyebrow">CONFIDENCE MONITOR SIMULATOR</span>
               <h3>What the Pastor Sees on Stage</h3>
             </div>
-            <span class="time-clock-display" id="stage-clock-ticker">10:15:22 AM</span>
+            <span class="time-clock-display" id="stage-clock-ticker">--:--:--</span>
           </div>
 
           <div class="stage-monitor-sim panel" id="stage-monitor-sim">
             <div class="stage-sim-top">
               <div class="stage-sim-time">
                 <span class="sim-label">SERVICE CLOCK</span>
-                <strong id="sim-clock-val">10:15 AM</strong>
+                <strong id="sim-clock-val">--:--</strong>
               </div>
               <div class="stage-sim-countdown">
                 <span class="sim-label">REMAINING TIME</span>
-                <strong class="timer-warning">32:45</strong>
+                <strong class="timer-warning">—</strong>
               </div>
             </div>
             <div class="stage-sim-main">
               <span class="sim-label">PRESENTER NOTES</span>
               <div class="stage-notes-box" id="sim-notes-val">
-                ${liveStore.getState().currentLive.speakerNotes || 'Welcome the church and online congregation.'}
+                ${liveStore.getState().currentLive.type === 'standby' ? '' : (liveStore.getState().currentLive.speakerNotes || liveStore.getState().currentLive.text || '')}
               </div>
             </div>
             <div class="stage-sim-bottom">
               <div class="stage-next-preview">
                 <span class="sim-label">NEXT SLIDE IN QUEUE</span>
-                <p id="sim-next-val">${liveStore.getState().currentPreview.title || 'Next moment'}</p>
+                <p id="sim-next-val">${liveStore.getState().currentPreview.title || ''}</p>
               </div>
             </div>
           </div>
@@ -160,10 +160,13 @@ export class OutputsView {
 
     container.querySelectorAll('.btn-test-screen').forEach((btn) => {
       btn.addEventListener('click', () => {
+        const sent = liveStore.flashTestPattern('screen');
         eventBus.emit('toast:notify', {
           type: 'info',
-          title: 'Screen Test Pattern Sent',
-          message: `Flashing test pattern to ${btn.dataset.target.toUpperCase()} display.`
+          title: 'Screen Test Pattern',
+          message: sent
+            ? `Test pattern flashed on open output windows (${btn.dataset.target.toUpperCase()} routing is indicative — all open windows receive the display bus).`
+            : 'Could not reach the display bus in this browser.'
         });
       });
     });
@@ -189,7 +192,7 @@ export class OutputsView {
     }
 
     const state = liveStore.getState();
-    const notes = state.currentLive.speakerNotes || 'No notes for current slide.';
+    const notes = state.currentLive.type === 'standby' ? '' : (state.currentLive.speakerNotes || state.currentLive.text || '');
 
     stageWindow.document.write(`
       <!DOCTYPE html>
@@ -209,13 +212,13 @@ export class OutputsView {
         <div class="top">
           <div>
             <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
-            <div><strong id="stage-title" style="font-size:24px;">${state.currentLive.title || 'Live'}</strong></div>
+            <div><strong id="stage-title" style="font-size:24px;">${state.currentLive.title || ''}</strong></div>
           </div>
           <div class="clock" id="clock">--:--:--</div>
         </div>
         <div class="notes" id="notes">${notes}</div>
         <div class="bottom">
-          <span id="stage-next">Next in queue: ${state.currentPreview.title || 'Next slide'}</span>
+          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${state.currentPreview.title}` : ''}</span>
           <span style="color:#3d8a6b;">● Hardware Sync Active</span>
         </div>
         <script>
@@ -231,9 +234,9 @@ export class OutputsView {
               const titleEl = document.getElementById('stage-title');
               const notesEl = document.getElementById('notes');
               const nextEl = document.getElementById('stage-next');
-              if (titleEl) titleEl.textContent = s.currentLive?.title || 'Live';
-              if (notesEl) notesEl.textContent = s.currentLive?.speakerNotes || s.currentLive?.text || 'No speaker notes.';
-              if (nextEl) nextEl.textContent = 'Next in queue: ' + (s.currentPreview?.title || 'Next slide');
+              if (titleEl) titleEl.textContent = s.currentLive?.title || '';
+              if (notesEl) notesEl.textContent = s.currentLive?.type === 'standby' ? '' : (s.currentLive?.speakerNotes || s.currentLive?.text || '');
+              if (nextEl) nextEl.textContent = s.currentPreview?.title ? 'Next in queue: ' + s.currentPreview.title : '';
             }
           };
         </script>
