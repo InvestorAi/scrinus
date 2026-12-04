@@ -903,7 +903,7 @@ var VIEW_LOADERS = {
   Outputs: () => import("./chunks/outputsView-P5TJWENV.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-ATLR5XPD.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-KTOJ64OI.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-I4T4AZF5.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-JRD2G4PX.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-KVOPZN5X.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-XXHQILUI.js").then((m) => m.SettingsView)
 };

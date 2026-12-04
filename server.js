@@ -342,11 +342,12 @@ function pushMjpegFrame(code, buffer) {
 //
 // Internet meetings: when this server is deployed at a public address,
 // guests anywhere can join from the link/QR on their own connection —
-// the meeting page builds its peer connections with public STUN servers
-// (plus the operator's own TURN server when one is configured), and a
-// console on any other origin can host the room over plain HTTPS calls
-// plus the host-stream SSE endpoint below (CORS is wide open for the
-// API; every route still demands its token).
+// the meeting page fetches its peer-connection (ICE) configuration from
+// this server (public STUN, plus a TURN relay when the operator has
+// configured one in this server's environment — see meetingIceConfig),
+// and a console on any other origin can host the room over plain HTTPS
+// calls plus the host-stream SSE endpoint below (CORS is wide open for
+// the API; every route still demands its token).
 //
 // v2 adds the control plane the big platforms have, all of it enforced
 // here on the server: a waiting room (lobby) with host admission, host
@@ -359,12 +360,72 @@ function pushMjpegFrame(code, buffer) {
 // server only broadcasts the recording state so everyone can see it.
 const meetingRooms = new Map(); // code -> room
 const MEETING_TTL_MS = 2 * 60 * 60 * 1000;
-const MEETING_STREAM_GRACE_MS = 30 * 1000;
+// Presence grace: how long a seat survives a dropped signalling stream
+// before the peer is removed. 30 seconds proved far too short in the
+// owner's first real test (2026-12-04 audit F5): a network blink, a tab
+// freeze or a server hiccup permanently ejected people who still
+// believed they were in the meeting. Five minutes, plus the /resume
+// seat-reclaim below, makes drops recoverable instead of final.
+const MEETING_STREAM_GRACE_MS = 5 * 60 * 1000;
+// How long a departed participant's seat stays reclaimable via
+// /meetings/resume after the grace window expires (or after an explicit
+// leave). Removed/denied peers are never tombstoned — see
+// removeMeetingPeer.
+const MEETING_RESUME_TOMBSTONE_MS = 10 * 60 * 1000;
 const MEETING_CHAT_CAP = 100;
 const MEETING_FILE_MAX_BYTES = 10 * 1024 * 1024;
 const MEETING_WHITEBOARD_CAP = 300;
 const meetingMediaDir = path.join(__dirname, 'meeting-media');
 try { fs.mkdirSync(meetingMediaDir, { recursive: true }); } catch { /* read-only fs: chat file saves will report honestly */ }
+
+// --- Meeting connection configuration (audit 2026-12-04, F1) -------------
+// The meeting page used to assemble its own ICE servers in the browser:
+// public STUN plus a TURN server read from localStorage — storage that
+// belongs to a DIFFERENT origin (the app) than the meeting page (this
+// server), so in production the TURN entry could never be read at all,
+// and guests never had one. Meetings ran STUN-only and media simply
+// never connected on strict networks (CGNAT / symmetric NAT). The ICE
+// configuration now comes from THIS server — GET
+// /api/v1/meetings/ice-config — which is the one channel that reaches
+// hosts, guests and every origin. TURN is env-driven on the server:
+//   TURN_URLS       comma-separated turn:/turns: URLs
+//   TURN_USERNAME   TURN account username
+//   TURN_CREDENTIAL TURN account credential
+// Credentials are read from the environment only — never committed,
+// never logged. With no TURN_* set, the endpoint honestly returns
+// STUN-only with turn_configured:false.
+const MEETING_STUN_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+];
+function meetingTurnUrls() {
+  return String(process.env.TURN_URLS || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+function meetingIceConfig() {
+  const iceServers = MEETING_STUN_SERVERS.map((s) => ({ ...s }));
+  const urls = meetingTurnUrls();
+  if (urls.length) {
+    const turn = { urls };
+    const username = String(process.env.TURN_USERNAME || '').trim();
+    const credential = String(process.env.TURN_CREDENTIAL || '');
+    if (username) turn.username = username;
+    if (credential) turn.credential = credential;
+    iceServers.push(turn);
+  }
+  return { ice_servers: iceServers, turn_configured: urls.length > 0 };
+}
+
+// --- Meeting lifecycle logging (audit 2026-12-04, F8) --------------------
+// One structured line per lifecycle/connection event, so the next failed
+// meeting is diagnosable from the server log instead of from a
+// photograph of a participant's screen. Lifecycle and connection state
+// only: no media content, no tokens, no credentials.
+function meetingLog(event, fields = {}) {
+  try {
+    console.log(JSON.stringify({ at: new Date().toISOString(), scope: 'meeting', event, ...fields }));
+  } catch { /* logging must never break a meeting */ }
+}
 
 function newMeetingRoom(name, lobby) {
   let code = '';
@@ -384,9 +445,11 @@ function newMeetingRoom(name, lobby) {
     poll: null,       // { id, question, options, votes: Map(peerId -> optionIndex), open, createdAt }
     recording: null,  // { by, name, at } while someone is recording locally
     whiteboard: [],   // stroke objects, oldest dropped past MEETING_WHITEBOARD_CAP
-    hostStreams: new Set() // SSE responses of remote hosts (see /meetings/host-stream)
+    hostStreams: new Set(), // SSE responses of remote hosts (see /meetings/host-stream)
+    departed: new Map() // peerId -> seat tombstone for /meetings/resume (see removeMeetingPeer)
   };
   meetingRooms.set(code, room);
+  meetingLog('room-created', { code, lobby: room.lobby });
   return room;
 }
 function getMeetingRoom(code) {
@@ -489,6 +552,25 @@ function notifyMeetingWaiting(room) {
 function removeMeetingPeer(room, peer, reason = 'left') {
   const wasAdmitted = peer.state === 'admitted';
   if (!room.peers.delete(peer.id)) return;
+  // Seat tombstone: a participant who vanished (grace expiry / ghost
+  // sweep) or who left may reclaim their seat via /meetings/resume for a
+  // few minutes — including the host seat, so a dropped host does not
+  // leave a leaderless room. A peer the host REMOVED or DENIED gets no
+  // tombstone: their exclusion is a decision, not an accident.
+  if (reason === 'gone' || reason === 'left') {
+    room.departed.set(peer.id, {
+      token: peer.token,
+      name: peer.name,
+      isHost: !!peer.isHost,
+      state: peer.state,
+      handRaised: !!peer.handRaised,
+      departedAt: Date.now()
+    });
+    for (const [id, t] of room.departed) {
+      if (Date.now() - t.departedAt > MEETING_RESUME_TOMBSTONE_MS) room.departed.delete(id);
+    }
+  }
+  meetingLog('peer-removed', { code: room.code, peer_id: peer.id, reason, was_host: !!peer.isHost });
   if (peer.graceTimer) { clearTimeout(peer.graceTimer); peer.graceTimer = null; }
   if (peer.heartbeat) { clearInterval(peer.heartbeat); peer.heartbeat = null; }
   if (peer.res) { try { peer.res.end(); } catch { /* already closed */ } peer.res = null; }
@@ -508,6 +590,7 @@ function removeMeetingPeer(room, peer, reason = 'left') {
     endMeetingHostStreams(room);
     cleanupMeetingFiles(room);
     meetingRooms.delete(room.code);
+    meetingLog('room-destroyed', { code: room.code, why: 'empty' });
   }
 }
 // Chat files are the only meeting data written to disk; they belong to
@@ -538,6 +621,7 @@ function closeMeetingRoom(room) {
   endMeetingHostStreams(room);
   cleanupMeetingFiles(room);
   meetingRooms.delete(room.code);
+  meetingLog('room-closed', { code: room.code });
 }
 function meetingAuthPeer(room, peerId, token) {
   const peer = room.peers.get(peerId);
@@ -699,6 +783,16 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
 
     // --- Meetings ---
+    // ICE configuration for the meeting page (audit F1): served by this
+    // server, on the meeting page's own origin, to hosts and guests
+    // alike, BEFORE any peer connection is created. Public by design —
+    // a participant's browser cannot connect without these values, and
+    // the TURN account behind them is rate-limited by its provider; the
+    // values come from this server's environment, never from code.
+    if (req.method === 'GET' && pathname === '/api/v1/meetings/ice-config') {
+      if (rateLimited(req, 'meetings-ice', 600)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many requests — wait a moment.' });
+      return apiJson(res, 200, meetingIceConfig());
+    }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/create') {
       if (rateLimited(req, 'meetings-create', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
       const body = await apiReadBody(req).catch(() => ({}));
@@ -740,6 +834,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const existing = meetingAdmittedList(room);
       room.peers.set(peer.id, peer);
       room.everHadPeers = true;
+      meetingLog(admitted ? 'peer-joined' : 'peer-waiting', { code: room.code, peer_id: peer.id, host: isHost });
       if (!admitted) {
         // Waiting room: the peer exists (and may open its stream to hear
         // the verdict) but is invisible to the meeting and cannot signal,
@@ -765,13 +860,94 @@ async function handleApi(req, res, pathname, parsedUrl) {
         recording: room.recording
       });
     }
+    // Resume (audit F2/F5): a participant whose connection dropped —
+    // network blink, tab freeze, server restart of their stream — asks
+    // for their place back with the credentials they already hold.
+    // Three honest outcomes: (1) their seat is still here (the grace
+    // window has not expired) — hand back the room snapshot; (2) the
+    // seat expired but its tombstone is still warm — restore the seat
+    // under a fresh peer id, WITH its admission state and, for the
+    // host, the host seat itself (presenting the room's host_token also
+    // reclaims host); (3) nothing matches — 401, and the client tells
+    // the user plainly to join again from the link. A peer the host
+    // removed or denied has no tombstone and cannot resume.
+    if (req.method === 'POST' && pathname === '/api/v1/meetings/resume') {
+      if (rateLimited(req, 'meetings-resume', 120)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many resume attempts — wait a moment and try again.' });
+      const body = await apiReadBody(req).catch(() => ({}));
+      const room = getMeetingRoom(String(body.code || ''));
+      if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
+      const peerId = String(body.peer_id || '');
+      const token = String(body.token || '');
+      const hostOk = !!body.host_token && safeEqual(body.host_token, room.hostToken);
+      const snapshot = (peer) => ({
+        ok: true,
+        peer_id: peer.id,
+        token: peer.token,
+        state: peer.state,
+        is_host: !!peer.isHost,
+        room: meetingRoomInfo(room),
+        peers: meetingAdmittedList(room).filter((p) => p.peer_id !== peer.id),
+        chat: room.chat,
+        poll: meetingPollSummary(room),
+        whiteboard: room.whiteboard,
+        recording: room.recording
+      });
+      const seated = room.peers.get(peerId);
+      if (seated && safeEqual(seated.token, token)) {
+        if (seated.graceTimer) { clearTimeout(seated.graceTimer); seated.graceTimer = null; }
+        meetingLog('peer-resumed', { code: room.code, peer_id: seated.id, mode: 'seated', host: !!seated.isHost });
+        if (seated.state !== 'admitted') {
+          return apiJson(res, 200, { ok: true, peer_id: seated.id, token: seated.token, state: 'waiting', is_host: !!seated.isHost, room: meetingRoomInfo(room) });
+        }
+        return apiJson(res, 200, snapshot(seated));
+      }
+      const tomb = room.departed.get(peerId);
+      if (tomb && safeEqual(tomb.token, token) && Date.now() - tomb.departedAt <= MEETING_RESUME_TOMBSTONE_MS) {
+        const wasAdmitted = tomb.state === 'admitted';
+        // A locked room bars new joins; someone who was already ADMITTED
+        // is not new — they may reclaim. A waiting guest may not use a
+        // stale seat to slip past a lock the host set after they left.
+        if (!wasAdmitted && room.locked && !hostOk && !tomb.isHost) {
+          meetingLog('resume-rejected', { code: room.code, peer_id: peerId, why: 'locked' });
+          return apiJson(res, 403, { error: 'meeting_locked', message: 'The host has locked this meeting — no new participants can join right now.' });
+        }
+        room.departed.delete(peerId);
+        const peer = {
+          id: 'peer_' + crypto.randomBytes(6).toString('hex'),
+          name: tomb.name,
+          token: crypto.randomBytes(16).toString('hex'),
+          joinedAt: new Date().toISOString(),
+          joinedAtMs: Date.now(),
+          res: null,
+          heartbeat: null,
+          graceTimer: null,
+          state: wasAdmitted ? 'admitted' : 'waiting',
+          isHost: tomb.isHost || hostOk,
+          handRaised: !!tomb.handRaised
+        };
+        room.peers.set(peer.id, peer);
+        room.everHadPeers = true;
+        meetingLog('peer-resumed', { code: room.code, peer_id: peer.id, mode: 'seat-reclaimed', host: peer.isHost });
+        if (peer.state !== 'admitted') {
+          notifyMeetingWaiting(room);
+          return apiJson(res, 200, { ok: true, peer_id: peer.id, token: peer.token, state: 'waiting', is_host: peer.isHost, room: meetingRoomInfo(room) });
+        }
+        for (const other of meetingAdmitted(room)) {
+          if (other.id !== peer.id) sendToPeer(other, 'peer-joined', { peer_id: peer.id, name: peer.name, is_host: peer.isHost });
+        }
+        notifyMeetingConsoles('meeting.peer-joined', { code: room.code, peer_id: peer.id, name: peer.name, participants: meetingAdmittedList(room) });
+        return apiJson(res, 200, snapshot(peer));
+      }
+      meetingLog('resume-rejected', { code: room.code, peer_id: peerId, why: 'no-seat' });
+      return apiJson(res, 401, { error: 'resume_failed', message: 'Your place in this meeting could not be restored. Join again from the meeting link.' });
+    }
     if (req.method === 'GET' && pathname === '/api/v1/meetings/stream') {
       const room = getMeetingRoom(parsedUrl.searchParams.get('code') || '');
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
       const peer = meetingAuthPeer(room, parsedUrl.searchParams.get('peer_id') || '', parsedUrl.searchParams.get('token') || '');
       if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token. Rejoin the meeting.' });
       // (Re)connected within the grace window: cancel any pending removal.
-      if (peer.graceTimer) { clearTimeout(peer.graceTimer); peer.graceTimer = null; }
+      if (peer.graceTimer) { clearTimeout(peer.graceTimer); peer.graceTimer = null; meetingLog('stream-reconnected', { code: room.code, peer_id: peer.id }); }
       if (peer.heartbeat) { clearInterval(peer.heartbeat); peer.heartbeat = null; }
       if (peer.res) { try { peer.res.end(); } catch { /* replaced below */ } }
       res.writeHead(200, {
@@ -804,7 +980,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
         // browser may reconnect (EventSource retries automatically). Give
         // it a grace window; only then is the peer removed and the room
         // told. An explicit /leave never waits.
-        peer.graceTimer = setTimeout(() => removeMeetingPeer(room, peer), MEETING_STREAM_GRACE_MS);
+        meetingLog('stream-dropped', { code: room.code, peer_id: peer.id });
+        peer.graceTimer = setTimeout(() => removeMeetingPeer(room, peer, 'gone'), MEETING_STREAM_GRACE_MS);
       });
       return;
     }
@@ -872,7 +1049,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has already ended.' });
       const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
       if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token.' });
-      removeMeetingPeer(room, peer);
+      removeMeetingPeer(room, peer, 'left');
       return apiJson(res, 200, { ok: true });
     }
     // --- Host controls (console host_token or a host peer's credentials) ---
@@ -885,6 +1062,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!target) return apiJson(res, 404, { error: 'peer_not_found', message: 'That person is no longer waiting.' });
       if (target.state === 'admitted') return apiJson(res, 200, { ok: true, already_admitted: true });
       target.state = 'admitted';
+      meetingLog('peer-admitted', { code: room.code, peer_id: target.id });
       sendToPeer(target, 'admitted', {
         room: meetingRoomInfo(room),
         peers: meetingAdmittedList(room).filter((p) => p.peer_id !== target.id),
@@ -1605,6 +1783,12 @@ function startServer(port) {
     });
     console.log('================================================================');
     console.log('  Ready for Sanctuary LED walls, Stage displays, and Remotes.');
+    // Meeting relay status, stated once at boot (audit F1): whether a
+    // TURN relay is configured in this server's environment. Status
+    // only — credentials are never printed.
+    console.log(meetingTurnUrls().length
+      ? '  ScrinusMeet relay: TURN configured — meetings can relay media on strict networks.'
+      : '  ScrinusMeet relay: NOT configured (STUN only) — set TURN_URLS / TURN_USERNAME / TURN_CREDENTIAL to add a relay.');
   });
 }
 

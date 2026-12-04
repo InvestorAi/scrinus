@@ -969,6 +969,115 @@ try {
   sseL2.close();
   sseL1.close();
 
+  // --- ScrinusMeet fix phase 2026-12-04: server-delivered ICE config,
+  //     resume/seat-reclaim, config-gap honesty (audit F1/F2/F5) ---
+  const iceRes = await get('/api/v1/meetings/ice-config');
+  let ice = {};
+  try { ice = JSON.parse(iceRes.body); } catch (e) { /* reported below */ }
+  check('ICE config endpoint answers on the meeting origin', iceRes.status === 200 && Array.isArray(ice.ice_servers), `got ${iceRes.status}`);
+  check('ICE config carries the public STUN servers', Array.isArray(ice.ice_servers) && ice.ice_servers.length >= 3 && ice.ice_servers.every((s) => typeof s.urls === 'string' && s.urls.startsWith('stun:')), `got ${JSON.stringify(ice.ice_servers || []).slice(0, 120)}`);
+  check('ICE config is honest about the missing relay (no TURN_* in this test env)', ice.turn_configured === false, `got ${ice.turn_configured}`);
+
+  const mtPage2 = await get(`/meeting/${mt.code}`);
+  check('meeting page fetches its ICE config from the server', mtPage2.body.includes('/api/v1/meetings/ice-config'));
+  check('meeting page no longer reads TURN from local storage (retired)', !mtPage2.body.includes('scrinus.turn') && !mtPage2.body.includes('buildIceServers'));
+  check('meeting page carries the tap-to-hear affordance and the failure banner', mtPage2.body.includes('Tap to hear everyone') && mtPage2.body.includes('connBanner'));
+  check('meeting page is width-capped and the primary button is form-scoped', mtPage2.body.includes('.wrap { max-width:1060px') && mtPage2.body.includes('#joinCard .btn-primary { width:100%'));
+
+  // Resume while the seat is still held (stream dropped, grace running).
+  const rsCreate = await jp('/api/v1/meetings/create', { name: 'Resume Meeting' });
+  const rs = rsCreate.json;
+  check('resume-test room created', rsCreate.status === 201 && !!rs.code, `got ${rsCreate.status}`);
+  const joinR = await jp('/api/v1/meetings/join', { code: rs.code, peer_name: 'Resumable Peer' });
+  const r = joinR.json;
+  check('resume-test peer joins', joinR.status === 200 && !!r.peer_id, `got ${joinR.status}`);
+  const sseR = openSse(`/api/v1/meetings/stream?code=${rs.code}&peer_id=${r.peer_id}&token=${r.token}`);
+  await sseR.waitFor((e) => e.event === 'ready');
+  sseR.close(); // the stream drops — the seat must survive the grace window
+  await new Promise((res2) => setTimeout(res2, 300));
+  const rsList = await get(`/api/v1/meetings/participants?code=${rs.code}&host_token=${rs.host_token}`);
+  const rsListJson = JSON.parse(rsList.body);
+  check('a dropped stream does not instantly eject the peer (grace)', rsList.status === 200 && rsListJson.participants.some((p) => p.peer_id === r.peer_id), `got ${rsList.status}`);
+  const resumeSeated = await jp('/api/v1/meetings/resume', { code: rs.code, peer_id: r.peer_id, token: r.token });
+  check('resume restores a still-held seat under the same peer id', resumeSeated.status === 200 && resumeSeated.json.peer_id === r.peer_id && resumeSeated.json.state === 'admitted' && Array.isArray(resumeSeated.json.peers), `got ${resumeSeated.status}`);
+  const resumeBad = await jp('/api/v1/meetings/resume', { code: rs.code, peer_id: r.peer_id, token: 'wrong-token-value' });
+  check('resume with a wrong token is a 401', resumeBad.status === 401 && resumeBad.json.error === 'resume_failed', `got ${resumeBad.status}`);
+  const resumeGhostRoom = await jp('/api/v1/meetings/resume', { code: 'ZZZZZZ', peer_id: r.peer_id, token: r.token });
+  check('resume in an unknown room is a 404', resumeGhostRoom.status === 404, `got ${resumeGhostRoom.status}`);
+
+  // Resume after the seat expired: an explicit leave tombstones the
+  // seat, so the same credentials restore it under a fresh peer id.
+  const joinR2 = await jp('/api/v1/meetings/join', { code: rs.code, peer_name: 'Returning Peer' });
+  const r2 = joinR2.json;
+  const sseR2 = openSse(`/api/v1/meetings/stream?code=${rs.code}&peer_id=${r2.peer_id}&token=${r2.token}`);
+  await sseR2.waitFor((e) => e.event === 'ready');
+  await jp('/api/v1/meetings/leave', { code: rs.code, peer_id: r2.peer_id, token: r2.token });
+  sseR2.close();
+  const resumeTomb = await jp('/api/v1/meetings/resume', { code: rs.code, peer_id: r2.peer_id, token: r2.token });
+  check('resume reclaims a tombstoned seat under a fresh peer id', resumeTomb.status === 200 && !!resumeTomb.json.peer_id && resumeTomb.json.peer_id !== r2.peer_id && resumeTomb.json.state === 'admitted', `got ${resumeTomb.status}`);
+  const sigOldCreds = await jp('/api/v1/meetings/signal', { code: rs.code, peer_id: r2.peer_id, token: r2.token, to: resumeTomb.json.peer_id, data: offer });
+  check('the reclaimed seat retires the old credentials (401)', sigOldCreds.status === 401, `got ${sigOldCreds.status}`);
+
+  // Host-seat reclaim: a host who dropped out returns AS host. (A
+  // second participant keeps the room alive — a room with nobody in
+  // it ends, by design.)
+  const lob2Create = await jp('/api/v1/meetings/create', { name: 'Host Reclaim Meeting', lobby: true });
+  const lob2 = lob2Create.json;
+  const joinHost2 = await jp('/api/v1/meetings/join', { code: lob2.code, peer_name: 'Returning Host', host_token: lob2.host_token });
+  const hh = joinHost2.json;
+  check('host-reclaim host joins as host', joinHost2.status === 200 && hh.is_host === true, `got ${joinHost2.status}`);
+  const joinKeeper = await jp('/api/v1/meetings/join', { code: lob2.code, peer_name: 'Room Keeper' });
+  const keeper = joinKeeper.json;
+  const sseKeeper = openSse(`/api/v1/meetings/stream?code=${lob2.code}&peer_id=${keeper.peer_id}&token=${keeper.token}`);
+  await sseKeeper.waitFor((e) => e.event === 'ready');
+  const sseHH = openSse(`/api/v1/meetings/stream?code=${lob2.code}&peer_id=${hh.peer_id}&token=${hh.token}`);
+  await sseHH.waitFor((e) => e.event === 'ready');
+  await jp('/api/v1/meetings/leave', { code: lob2.code, peer_id: hh.peer_id, token: hh.token });
+  sseHH.close();
+  const resumeHost = await jp('/api/v1/meetings/resume', { code: lob2.code, peer_id: hh.peer_id, token: hh.token, host_token: lob2.host_token });
+  check('a dropped host reclaims the host seat on resume', resumeHost.status === 200 && resumeHost.json.is_host === true && resumeHost.json.state === 'admitted', `got ${resumeHost.status}`);
+
+  // A removed peer has NO tombstone: exclusion is a decision.
+  const joinR3 = await jp('/api/v1/meetings/join', { code: rs.code, peer_name: 'Removable Peer' });
+  const r3 = joinR3.json;
+  const sseR3 = openSse(`/api/v1/meetings/stream?code=${rs.code}&peer_id=${r3.peer_id}&token=${r3.token}`);
+  await sseR3.waitFor((e) => e.event === 'ready');
+  await jp('/api/v1/meetings/remove', { code: rs.code, host_token: rs.host_token, target_id: r3.peer_id });
+  sseR3.close();
+  const resumeRemoved = await jp('/api/v1/meetings/resume', { code: rs.code, peer_id: r3.peer_id, token: r3.token });
+  check('a host-removed peer cannot resume (401)', resumeRemoved.status === 401, `got ${resumeRemoved.status}`);
+  await jp('/api/v1/meetings/end', { code: rs.code, host_token: rs.host_token });
+  await jp('/api/v1/meetings/end', { code: lob2.code, host_token: lob2.host_token });
+
+  // TURN wiring: a second instance WITH the env set must serve the
+  // relay in its ICE config (structure only — the test values are
+  // throwaway and never printed).
+  const PORT2 = PORT + 7;
+  const server2 = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(PORT2), TURN_URLS: 'turn:turn.example.test:3478,turns:turn.example.test:5349', TURN_USERNAME: 'smoke-user', TURN_CREDENTIAL: 'smoke-pass' },
+    stdio: 'ignore',
+  });
+  try {
+    let up2 = false;
+    for (let i = 0; i < 40 && !up2; i++) {
+      try {
+        const rr = await fetch(`http://127.0.0.1:${PORT2}/api/v1/health`);
+        up2 = rr.status === 200;
+      } catch { await new Promise((res2) => setTimeout(res2, 250)); }
+    }
+    check('second instance (TURN env set) comes up', up2);
+    if (up2) {
+      const ice2Res = await fetch(`http://127.0.0.1:${PORT2}/api/v1/meetings/ice-config`);
+      const ice2 = await ice2Res.json();
+      const turnEntry = (ice2.ice_servers || []).find((s) => String(s.urls).includes('turn'));
+      check('with TURN env set, the ICE config includes the relay', ice2Res.status === 200 && ice2.turn_configured === true && !!turnEntry && turnEntry.username === 'smoke-user' && turnEntry.credential === 'smoke-pass' && Array.isArray(turnEntry.urls) && turnEntry.urls.length === 2, `got ${ice2Res.status}`);
+      check('the TURN instance still serves STUN alongside the relay', (ice2.ice_servers || []).some((s) => String(s.urls).startsWith('stun:')));
+    }
+  } finally {
+    server2.kill();
+  }
+
   // --- Full-codebase audit 2026-12-04: server robustness regressions ---
   const malformed = await raw('GET', '/%E0%A4%A');
   check('a malformed URL escape gets a 400, not a server crash', malformed.status === 400, `got ${malformed.status}`);
@@ -1017,7 +1126,7 @@ try {
 
   // --- Internet meetings: ICE config, host stream, CORS ---
   check('meeting page ships public STUN servers', mtPage.body.includes('stun:stun.l.google.com:19302') && mtPage.body.includes('stun:stun.cloudflare.com:3478'));
-  check('meeting page ships the optional TURN settings keys', mtPage.body.includes('scrinus.turn.url') && mtPage.body.includes('scrinus.turn.credential'));
+  check('meeting page takes its connection settings from the server, not local storage (fix phase 2026-12-04)', mtPage.body.includes('/api/v1/meetings/ice-config') && !mtPage.body.includes('scrinus.turn.url') && !mtPage.body.includes('scrinus.turn.credential'));
   check('meeting page carries the plain internet-joining line', mtPage.body.includes('You are joining over the internet'));
   check('app ships the internet-meeting settings', jsBody.includes('scrinus.meetings.publicUrl') && jsBody.includes('scrinus.turn.url'));
   check('app ships the remote host-stream client', jsBody.includes('/api/v1/meetings/host-stream'));

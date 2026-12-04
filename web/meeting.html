@@ -9,6 +9,11 @@
   :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding:18px 16px 40px; }
+  /* Width cap (audit F7): without it every card, button and tile
+     stretched to the full viewport — on a laptop the page rendered as
+     giant slabs, including a full-width "Rejoin Meeting" bar. The door
+     page caps at 1060px; the meeting page now matches it. */
+  .wrap { max-width:1060px; margin:0 auto; }
   .brand { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
   .brand-mark { width:38px; height:38px; flex:none; border-radius:10px; display:block; }
   h1 { font-size:20px; letter-spacing:.02em; }
@@ -18,7 +23,10 @@
   label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
   input[type="text"], textarea { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; font-family:inherit; }
   button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; }
-  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; width:100%; }
+  .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
+  /* Full-width primaries belong to the join form only — elsewhere a
+     primary button is a normal button (audit F7). */
+  #joinCard .btn-primary { width:100%; }
   .btn-ghost { background:#1c1832; color:var(--text); border:1px solid var(--line); }
   .btn-danger { background:#3a1420; color:#ffb4b4; border:1px solid #66202f; }
   .btn-ghost.off { background:#3a1420; color:#ffb4b4; border-color:#66202f; }
@@ -27,11 +35,11 @@
   .status { font-size:13.5px; line-height:1.55; color:var(--muted); }
   .status .ok { color:var(--ok); } .status .warn { color:var(--warn); } .status .err { color:var(--err); }
   .hidden { display:none !important; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:14px; }
-  body.speaker .grid { display:flex; overflow-x:auto; padding-bottom:6px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,420px)); justify-content:center; gap:12px; margin-bottom:14px; }
+  body.speaker .grid { display:flex; overflow-x:auto; padding-bottom:6px; justify-content:flex-start; }
   body.speaker .grid .tile { flex:0 0 200px; }
-  #stageArea { margin-bottom:12px; }
-  #stageArea .tile { aspect-ratio:16/9; }
+  #stageArea { margin:0 auto 12px; max-width:920px; }
+  #stageArea .tile { aspect-ratio:16/9; max-height:72vh; margin:0 auto; }
   .tile { position:relative; background:#000; border:1px solid var(--line); border-radius:14px; overflow:hidden; aspect-ratio:4/3; }
   .tile.pinned { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
   .tile.speaking { border-color:var(--ok); }
@@ -48,7 +56,7 @@
   .tile .reaction-float { position:absolute; right:14px; bottom:44px; font-size:34px; pointer-events:none; animation:floatUp 2.6s ease-out forwards; }
   @keyframes floatUp { 0% { transform:translateY(6px); opacity:0; } 15% { opacity:1; } 100% { transform:translateY(-72px); opacity:0; } }
   .controls { display:flex; gap:10px; flex-wrap:wrap; }
-  .controls button { flex:1 1 130px; }
+  .controls button { flex:0 1 auto; }
   .viewbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .viewbar button { padding:10px 14px; font-size:14px; position:relative; }
   .badge { position:absolute; top:-6px; right:-6px; background:var(--err); color:#fff; font-size:11px; font-weight:800; border-radius:999px; padding:2px 7px; }
@@ -64,7 +72,11 @@
   .roster-row .who { display:flex; gap:8px; align-items:center; }
   .mini-btn { padding:7px 12px; font-size:13px; border-radius:9px; }
   .host-grid { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
-  .host-grid button { flex:1 1 150px; }
+  .host-grid button { flex:1 1 150px; max-width:280px; }
+  /* "Tap to hear everyone" — shown only when the browser refused to
+     play remote sound on its own (audit F3). */
+  #unmuteBar { position:fixed; left:50%; bottom:84px; transform:translateX(-50%); background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; border-radius:999px; padding:13px 22px; font-size:15px; font-weight:700; z-index:61; max-width:92vw; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+  #connBanner { border-color:var(--err); }
   /* Chat drawer */
   #chatPanel { position:fixed; top:0; right:0; bottom:0; width:min(360px,94vw); background:var(--panel); border-left:1px solid var(--line); z-index:50; display:flex; flex-direction:column; transform:translateX(105%); transition:transform .22s ease; }
   #chatPanel.open { transform:translateX(0); }
@@ -101,12 +113,14 @@
 </style>
 </head>
 <body>
+<div class="wrap">
   <div class="brand"><img class="brand-mark" src="/assets/scrinus-app-icon.png" alt="SCRINUS logo" /><h1>SCRINUS ScrinusMeet</h1></div>
   <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span>. Video and voice travel directly between the people in the meeting where possible — small groups (about 2–6) work best.</p>
   <p class="sub" id="netNote" style="margin-top:-10px"></p>
 
   <div class="rec-badge hidden" id="recBadge"><span class="rec-dot"></span><span id="recText">Recording</span></div>
   <div id="toast" class="hidden"></div>
+  <button id="unmuteBar" class="hidden" type="button">🔊 Tap to hear everyone</button>
 
   <div class="card" id="joinCard">
     <label for="peerName">Your name</label>
@@ -184,6 +198,12 @@
       <div class="reactions" id="reactions"></div>
       <p class="status" id="connStatus" style="margin-top:10px">Connecting…</p>
     </div>
+
+    <div class="card hidden" id="connBanner">
+      <p class="status" id="connBannerText" style="color:var(--text);font-size:14.5px"></p>
+      <div style="height:10px"></div>
+      <button class="btn-primary" id="connBannerRejoin" type="button">Rejoin the meeting</button>
+    </div>
   </div>
 
   <aside id="chatPanel" aria-label="Meeting chat">
@@ -208,6 +228,7 @@
     <label>Activity</label>
     <ul class="log" id="log"><li>Waiting to join…</li></ul>
   </div>
+</div>
 
 <script>
   const MEETING_CODE = "__MEETING_CODE__";
@@ -245,33 +266,41 @@
       : 'You are joining over the internet — your video travels directly between participants where possible.';
   })();
 
-  // ICE servers: public STUN is built in, so connections work across the
-  // internet — STUN helps each side find a direct path to the other. The
-  // operator may also save their own TURN server in SCRINUS Settings
-  // (scrinus.turn.* in this browser's local storage): TURN relays the media
-  // for strict networks where no direct path exists. Guests on their own
-  // devices use the STUN defaults.
+  // ICE servers come from the meeting server itself (audit F1). This
+  // page used to read a TURN server from this browser's local storage —
+  // but that storage belongs to a different origin than the meeting
+  // page, so the setting could never be read here, and guests never had
+  // it at all: meetings ran STUN-only and media never connected on
+  // strict networks. The server now hands the configuration to EVERY
+  // participant (hosts and guests) at /api/v1/meetings/ice-config —
+  // public STUN, plus a TURN relay when the operator has configured one
+  // on the server. The built-in STUN list below is only the fallback if
+  // the server cannot be reached for the config.
   const DEFAULT_STUN_SERVERS = [
     { urls: 'stun:stun.l.google.com:19302' },
     { urls: 'stun:stun1.l.google.com:19302' },
     { urls: 'stun:stun.cloudflare.com:3478' }
   ];
-  function buildIceServers() {
-    const servers = [...DEFAULT_STUN_SERVERS];
+  let ICE_SERVERS = [...DEFAULT_STUN_SERVERS];
+  let iceConfigLoaded = false;
+  let turnConfigured = false;
+  async function loadIceConfig() {
     try {
-      const turnUrl = (localStorage.getItem('scrinus.turn.url') || localStorage.getItem('keryx.turn.url') || '').trim();
-      if (turnUrl) {
-        const turn = { urls: turnUrl };
-        const turnUser = (localStorage.getItem('scrinus.turn.username') || localStorage.getItem('keryx.turn.username') || '').trim();
-        const turnCred = localStorage.getItem('scrinus.turn.credential') || localStorage.getItem('keryx.turn.credential') || '';
-        if (turnUser) turn.username = turnUser;
-        if (turnCred) turn.credential = turnCred;
-        servers.push(turn);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 2500);
+      const res = await fetch('/api/v1/meetings/ice-config', { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data && Array.isArray(data.ice_servers) && data.ice_servers.length) {
+        ICE_SERVERS = data.ice_servers;
+        turnConfigured = !!data.turn_configured;
+        iceConfigLoaded = true;
+        return true;
       }
-    } catch (e) { /* storage unavailable — STUN only */ }
-    return servers;
+    } catch (e) { /* server unreachable for config — STUN fallback stays */ }
+    return false;
   }
-  const ICE_SERVERS = buildIceServers();
 
   let myId = null;
   let myToken = null;
@@ -310,9 +339,19 @@
     return data;
   }
   const creds = () => ({ code: MEETING_CODE, peer_id: myId, token: myToken });
+  let signalFailures = 0;
   function sendSignal(to, data) {
     return api('/api/v1/meetings/signal', { method: 'POST', body: JSON.stringify({ ...creds(), to, data }) })
-      .catch(() => { /* a failed candidate is not fatal; a failed SDP surfaces in the tile state */ });
+      .then(() => { signalFailures = 0; })
+      .catch((err) => {
+        // A 401 means our seat is gone (it expired while we were away) —
+        // that is recoverable through resume, not a dead end (audit F2).
+        if (err && err.status === 401 && myId && !leftOnPurpose) { resumeWithBackoff(); return; }
+        // One failed candidate is not fatal; a persistently failing
+        // signal channel is worth saying out loud (audit F8/F9).
+        signalFailures++;
+        if (signalFailures === 3) log('Signalling is having trouble — check your connection.');
+      });
   }
   function postEvent(event, data) {
     return api('/api/v1/meetings/event', { method: 'POST', body: JSON.stringify({ ...creds(), event, data }) })
@@ -381,6 +420,45 @@
     tile.el.appendChild(span);
     setTimeout(() => span.remove(), 2700);
   }
+
+  // ------------------------------------------------------------- playback
+  // Remote media used to rely on the `autoplay` attribute alone: there
+  // was no play() call anywhere, so a browser that refused autoplay left
+  // a "connected" tile paused and silent (audit F3). Now every attach
+  // plays explicitly; a refusal surfaces one clear affordance.
+  const pendingPlay = new Set(); // tile keys whose playback the browser refused
+  function playTileVideo(tile) {
+    if (!tile || !tile.video) return;
+    const v = tile.video;
+    if (tile.peerId === 'local') v.muted = true;
+    let p = null;
+    try { p = v.play(); } catch (e) { /* very old browsers return undefined */ }
+    if (p && typeof p.catch === 'function') {
+      p.then(() => { pendingPlay.delete(tile.key); maybeHideUnmuteBar(); }).catch((err) => {
+        if (err && err.name === 'NotAllowedError' && tile.peerId !== 'local') {
+          pendingPlay.add(tile.key);
+          $('unmuteBar').classList.remove('hidden');
+        }
+      });
+    }
+  }
+  function maybeHideUnmuteBar() {
+    if (!pendingPlay.size) $('unmuteBar').classList.add('hidden');
+  }
+  function retryPendingPlays() {
+    for (const tile of tiles.values()) {
+      if (tile.peerId !== 'local' && tile.video && tile.video.srcObject) playTileVideo(tile);
+    }
+  }
+  $('unmuteBar').addEventListener('click', () => {
+    // Inside a real click handler the browser allows playback: play
+    // every remote element, not just the ones that were refused.
+    retryPendingPlays();
+    setTimeout(maybeHideUnmuteBar, 350);
+  });
+  // Any tap/click in the meeting is also a user activation the browser
+  // accepts — quietly retry refused playback then.
+  document.addEventListener('pointerdown', () => { if (pendingPlay.size) retryPendingPlays(); });
 
   // ------------------------------------------------------------------ views
   function setView(mode) {
@@ -478,24 +556,46 @@
       }
       return entry;
     }
-    // Public STUN servers by default (+ the operator's own TURN server
-    // when one is saved in Settings): on the church LAN the direct host
-    // candidates win; over the internet STUN finds a direct path for
-    // most home networks, and TURN relays the rest.
-    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const entry = {
       id: peerId,
       name: name || 'Guest',
-      pc,
+      pc: null,
       makingOffer: false,
       ignoreOffer: false,
       pendingCandidates: [],
       camStreamId: null,
       shareStreamIds: new Set(),
-      streams: new Set()
+      streams: new Set(),
+      recovery: { restarts: 0, rebuilds: 0, discTimer: null, failTimer: null, state: 'new', lastIceState: '' },
+      connectedAt: 0,
+      statsBytes: null,
+      statsStallWarned: false
     };
     entry.polite = myId < peerId; // deterministic per pair — resolves offer collisions
     makeTile(`cam:${peerId}`, 'camera', peerId, entry.name);
+    attachPc(entry);
+    peers.set(peerId, entry);
+    return entry;
+  }
+
+  // Builds (or rebuilds) the RTCPeerConnection for a peer entry and
+  // wires every handler. Split out of ensurePeer so a dead connection
+  // can be rebuilt from scratch (audit F2) instead of being restarted
+  // forever with the same settings.
+  function attachPc(entry) {
+    const peerId = entry.id;
+    // ICE configuration delivered by the meeting server (audit F1):
+    // STUN plus a TURN relay when the server has one configured.
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+    entry.pc = pc;
+    entry.makingOffer = false;
+    entry.ignoreOffer = false;
+    entry.pendingCandidates = [];
+    entry.camStreamId = null;
+    entry.streams = new Set();
+    entry.connectedAt = 0;
+    entry.statsBytes = null;
+    entry.statsStallWarned = false;
 
     if (localStream) {
       for (const track of localStream.getTracks()) pc.addTrack(track, localStream);
@@ -517,6 +617,7 @@
         if (!tiles.has(key)) {
           const tile = makeTile(key, 'share', peerId, `${entry.name}'s screen`);
           tile.video.srcObject = stream;
+          playTileVideo(tile);
           setTileState(tile, 'connected', 'screen');
           log(`${entry.name} is sharing their screen.`);
           layout();
@@ -524,7 +625,7 @@
       } else if (!entry.camStreamId) {
         entry.camStreamId = stream.id;
         const tile = tiles.get(`cam:${peerId}`);
-        if (tile) tile.video.srcObject = stream;
+        if (tile) { tile.video.srcObject = stream; playTileVideo(tile); }
         attachAnalyser(peerId, stream);
       } else if (stream.id !== entry.camStreamId) {
         // Any further stream from this peer is a screen share.
@@ -532,6 +633,7 @@
         if (!tiles.has(key)) {
           const tile = makeTile(key, 'share', peerId, `${entry.name}'s screen`);
           tile.video.srcObject = stream;
+          playTileVideo(tile);
           setTileState(tile, 'connected', 'screen');
           log(`${entry.name} is sharing their screen.`);
           layout();
@@ -555,21 +657,160 @@
         entry.makingOffer = false;
       }
     };
-    pc.onconnectionstatechange = () => {
-      const tile = tiles.get(`cam:${peerId}`);
-      const s = pc.connectionState;
-      if (s === 'connected') setTileState(tile, 'connected');
-      else if (s === 'connecting' || s === 'new') setTileState(tile, 'connecting');
-      else if (s === 'disconnected') setTileState(tile, 'reconnecting');
-      else if (s === 'failed') {
-        setTileState(tile, 'failed');
-        try { pc.restartIce(); } catch (e) { /* older browsers */ }
-      } else if (s === 'closed') setTileState(tile, 'failed', 'left');
-      updateConnStatus();
+    pc.oniceconnectionstatechange = () => {
+      // Connection-state transitions are written to the Activity log so
+      // a failed meeting leaves evidence on the user's own screen
+      // (audit F8) — previously the log recorded only successes.
+      const s = pc.iceConnectionState;
+      if (s === entry.recovery.lastIceState) return;
+      entry.recovery.lastIceState = s;
+      if (s === 'disconnected') log(`The link to ${entry.name} was interrupted — reconnecting…`);
+      else if (s === 'failed') log(`The link to ${entry.name} failed.`);
     };
-    peers.set(peerId, entry);
-    return entry;
+    pc.onconnectionstatechange = () => onPeerConnState(entry);
   }
+
+  // ------------------------------------------------------- recovery (F2)
+  // A failed peer connection used to get one remedy — restartIce with
+  // the same configuration, forever — and no explanation. Now:
+  // 'disconnected' gets a grace period, then an ICE restart; 'failed'
+  // gets a bounded number of full rebuilds (with a fresh fetch of the
+  // server's ICE config, so a relay configured since is picked up) and
+  // the peer is asked to rebuild their side too; if recovery is
+  // exhausted, the participant is told in plain words what happened and
+  // offered a working Rejoin.
+  function onPeerConnState(entry) {
+    const pc = entry.pc;
+    if (!pc) return;
+    const s = pc.connectionState;
+    const tile = tiles.get(`cam:${entry.id}`);
+    const rec = entry.recovery;
+    if (s === 'connected') {
+      if (rec.discTimer) { clearTimeout(rec.discTimer); rec.discTimer = null; }
+      if (rec.failTimer) { clearTimeout(rec.failTimer); rec.failTimer = null; }
+      if (rec.state !== 'connected' && rec.state !== 'new') log(`The video link to ${entry.name} is connected.`);
+      rec.state = 'connected';
+      rec.restarts = 0;
+      rec.rebuilds = 0;
+      entry.connectedAt = Date.now();
+      entry.statsBytes = null;
+      entry.statsStallWarned = false;
+      setTileState(tile, 'connected');
+      maybeAnnounceShare();
+      maybeHideConnBanner();
+    } else if (s === 'connecting' || s === 'new') {
+      setTileState(tile, rec.state === 'connected' || rec.state === 'disconnected' ? 'reconnecting' : 'connecting');
+    } else if (s === 'disconnected') {
+      setTileState(tile, 'reconnecting');
+      rec.state = 'disconnected';
+      if (rec.discTimer) clearTimeout(rec.discTimer);
+      rec.discTimer = setTimeout(() => {
+        rec.discTimer = null;
+        if (peers.get(entry.id) === entry && entry.pc === pc && pc.connectionState === 'disconnected') {
+          rec.restarts++;
+          try { pc.restartIce(); } catch (e) { /* older browsers */ }
+          log(`Still trying to reconnect to ${entry.name}…`);
+        }
+      }, 10000);
+    } else if (s === 'failed') {
+      setTileState(tile, 'failed');
+      rec.state = 'failed';
+      schedulePeerRecovery(entry);
+    } else if (s === 'closed') {
+      setTileState(tile, 'failed', 'left');
+    }
+    updateConnStatus();
+  }
+
+  function schedulePeerRecovery(entry) {
+    const rec = entry.recovery;
+    if (rec.failTimer || leftOnPurpose) return;
+    if (rec.rebuilds >= 2) { showConnBanner(entry); return; }
+    const delay = rec.rebuilds === 0 ? 1500 : 6000;
+    rec.failTimer = setTimeout(async () => {
+      rec.failTimer = null;
+      if (!peers.has(entry.id) || leftOnPurpose) return;
+      rec.rebuilds++;
+      // Fresh ICE config for the rebuild: if a relay has been
+      // configured on the server since we joined, this is where it
+      // reaches us.
+      await loadIceConfig();
+      // Ask the other side to rebuild too — a one-sided rebuild leaves
+      // their half pointing at a connection that no longer exists.
+      sendSignal(entry.id, { type: 'reconnect' });
+      rebuildPeer(entry);
+    }, delay);
+  }
+
+  function rebuildPeer(entry) {
+    const old = entry.pc;
+    if (old) {
+      old.onconnectionstatechange = null;
+      old.oniceconnectionstatechange = null;
+      old.ontrack = null;
+      try { old.close(); } catch (e) { /* already closed */ }
+    }
+    // Their share classification survives: the share stream keeps its
+    // id on their side, so keep shareStreamIds; camera binding resets.
+    attachPc(entry);
+    log(`Rebuilding the connection to ${entry.name}…`);
+  }
+
+  function showConnBanner(entry, customText) {
+    const text = customText || `Your connection to ${entry ? entry.name : 'a participant'} could not be established. This network may be blocking direct connections between participants. Try another network, or rejoin the meeting.`;
+    $('connBannerText').textContent = text;
+    $('connBanner').classList.remove('hidden');
+  }
+  function maybeHideConnBanner() {
+    if ([...peers.values()].every((p) => p.pc && p.pc.connectionState === 'connected')) {
+      $('connBanner').classList.add('hidden');
+    }
+  }
+  $('connBannerRejoin').addEventListener('click', async () => {
+    $('connBanner').classList.add('hidden');
+    await softRejoin();
+  });
+
+  // Tears down every peer connection and restores our seat through the
+  // server (resume), rebuilding the room from the snapshot. Falls back
+  // to a plain reload if there is no seat to restore.
+  async function softRejoin() {
+    for (const peerId of [...peers.keys()]) {
+      const entry = peers.get(peerId);
+      if (entry) { try { entry.pc.close(); } catch (e) { /* already closed */ } }
+      peers.delete(peerId);
+    }
+    for (const key of [...tiles.keys()]) {
+      if (tiles.get(key).peerId !== 'local') removeTile(key);
+    }
+    const ok = myId ? await resumeSession() : false;
+    if (!ok) location.reload();
+  }
+
+  // "Connected but nothing arriving" watchdog (audit F8): a pair can
+  // report connected while zero media bytes flow. Sample inbound bytes
+  // per peer; if a connected pair stays at zero well after connecting,
+  // say so in the log instead of leaving a silent green badge.
+  setInterval(async () => {
+    if (!inMeeting) return;
+    for (const entry of peers.values()) {
+      const pc = entry.pc;
+      if (!pc || pc.connectionState !== 'connected' || typeof pc.getStats !== 'function') continue;
+      try {
+        const stats = await pc.getStats();
+        let bytes = 0;
+        stats.forEach((r) => {
+          if (r && r.type === 'inbound-rtp' && (r.kind === 'audio' || r.kind === 'video' || r.mediaType === 'audio' || r.mediaType === 'video')) bytes += r.bytesReceived || 0;
+        });
+        if (entry.statsBytes !== null && bytes === entry.statsBytes && entry.connectedAt && Date.now() - entry.connectedAt > 20000 && !entry.statsStallWarned) {
+          entry.statsStallWarned = true;
+          log(`The link to ${entry.name} shows connected, but no sound or picture is arriving — their network may be blocking the media.`);
+        }
+        if (entry.statsBytes !== null && bytes > entry.statsBytes) entry.statsStallWarned = false;
+        entry.statsBytes = bytes;
+      } catch (e) { /* stats are best-effort diagnostics */ }
+    }
+  }, 6000);
 
   async function handleSignal(from, data) {
     if (!data) return;
@@ -577,6 +818,18 @@
     if (!entry) return; // departed peer — a late signal must not resurrect them
     const pc = entry.pc;
     try {
+      if (data.type === 'reconnect') {
+        // The peer's connection failed and they rebuilt their side;
+        // rebuild ours to match, unless our side is healthy (audit F2).
+        const cs = pc.connectionState;
+        if (cs === 'failed' || cs === 'disconnected' || cs === 'closed') {
+          const rec = entry.recovery;
+          if (rec.failTimer) { clearTimeout(rec.failTimer); rec.failTimer = null; }
+          if (rec.discTimer) { clearTimeout(rec.discTimer); rec.discTimer = null; }
+          rebuildPeer(entry);
+        }
+        return;
+      }
       if (data.type === 'description') {
         const description = data.description;
         const readyForOffer = !entry.makingOffer && (pc.signalingState === 'stable' || entry.ignoreOffer);
@@ -610,6 +863,10 @@
     roster.delete(peerId);
     renderRoster();
     if (!entry) return;
+    if (entry.recovery) {
+      if (entry.recovery.discTimer) clearTimeout(entry.recovery.discTimer);
+      if (entry.recovery.failTimer) clearTimeout(entry.recovery.failTimer);
+    }
     try { entry.pc.close(); } catch (e) { /* already closed */ }
     for (const key of [...tiles.keys()]) {
       if (tiles.get(key).peerId === peerId) removeTile(key);
@@ -945,36 +1202,74 @@
   $('recordBtn').title = 'Records the meeting on THIS device only and downloads the file when you stop. Everyone in the meeting sees a recording indicator.';
 
   // ------------------------------------------------------------------ screen share
+  // Honesty rules for this section (audit F4): a share failure is never
+  // silent, and "sharing" is only announced once a peer connection is
+  // actually live to carry it — local capture alone proves nothing.
   const shareBtn = $('shareBtn');
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
-    shareBtn.disabled = true;
-    shareBtn.title = 'Screen sharing needs a browser that supports it (Chrome/Edge on desktop, from localhost or HTTPS).';
+  let shareAnnounced = false; // true once a connected peer can receive the share
+  function shareSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  }
+  function maybeAnnounceShare() {
+    if (!shareStream || shareAnnounced) return;
+    const live = [...peers.values()].some((p) => p.pc && p.pc.connectionState === 'connected');
+    if (!live) return;
+    shareAnnounced = true;
+    const tile = tiles.get('share:local');
+    if (tile) setTileState(tile, 'connected', 'sharing');
+    log('Your screen is now being shared — guests can see it.');
   }
   async function startShare() {
+    let stream = null;
     try {
-      shareStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
     } catch (err) {
-      return; // the browser's own picker was cancelled or refused
+      // Every failure gets words (audit F4): a cancelled picker, a
+      // browser refusal and an unsupported context are different things
+      // and the user deserves to know which one happened.
+      if (err && err.name === 'NotAllowedError') {
+        toast('Screen sharing was cancelled or blocked — nothing was shared.');
+        log('Screen sharing was cancelled or blocked by the browser — nothing was shared.');
+      } else {
+        toast('Screen sharing could not start in this browser.');
+        log(`Screen sharing could not start (${(err && err.name) || 'error'}).`);
+      }
+      return;
     }
+    shareStream = stream;
+    shareAnnounced = false;
     const tile = makeTile('share:local', 'share', 'local', 'Your screen');
     tile.video.srcObject = shareStream;
     tile.video.muted = true;
-    setTileState(tile, 'connected', 'sharing');
+    playTileVideo(tile);
+    setTileState(tile, 'connecting', 'starting share');
     for (const entry of peers.values()) {
       for (const track of shareStream.getTracks()) entry.pc.addTrack(track, shareStream);
     }
     postEvent('share-start', { stream_id: shareStream.id });
     shareBtn.textContent = '🖥 Stop Sharing';
     shareBtn.classList.add('off');
-    log('You started sharing your screen.');
+    // Local capture has started; whether guests can SEE it depends on
+    // the connections. Say exactly that, and let maybeAnnounceShare()
+    // confirm delivery when a peer connection is live.
+    log('Screen share started on this device.');
+    if (!peers.size) {
+      setTileState(tile, 'connecting', 'waiting for guests');
+      log('No one else is connected yet — your screen will appear for guests as soon as a connection is live.');
+    }
+    maybeAnnounceShare();
+    if (!shareAnnounced && peers.size) {
+      setTileState(tile, 'connecting', 'connecting to guests');
+    }
     // The browser's own "Stop sharing" bar fires the track's ended event.
-    shareStream.getVideoTracks()[0].addEventListener('ended', stopShare);
+    shareStream.getVideoTracks()[0].addEventListener('ended', () => stopShare('browser'));
     layout();
   }
-  function stopShare() {
+  function stopShare(cause) {
     if (!shareStream) return;
     const stream = shareStream;
     shareStream = null;
+    shareAnnounced = false;
     postEvent('share-stop', { stream_id: stream.id });
     for (const entry of peers.values()) {
       for (const sender of entry.pc.getSenders()) {
@@ -987,9 +1282,19 @@
     removeTile('share:local');
     shareBtn.textContent = '🖥 Share Screen';
     shareBtn.classList.remove('off');
-    log('You stopped sharing your screen.');
+    log(cause === 'browser' ? 'You stopped sharing your screen (from the browser’s stop bar).' : 'You stopped sharing your screen.');
   }
-  shareBtn.addEventListener('click', () => { shareStream ? stopShare() : startShare(); });
+  shareBtn.addEventListener('click', () => {
+    if (shareStream) { stopShare('button'); return; }
+    if (!shareSupported()) {
+      // Not a dead button with a hover-only excuse (audit F4): a plain
+      // explanation, in words, on every device including touch.
+      toast('Screen sharing is not available in this browser. It needs a browser with screen capture — such as Chrome or Edge on a computer.');
+      log('Screen sharing is not available in this browser.');
+      return;
+    }
+    startShare();
+  });
 
   // ------------------------------------------------------------------ hand + reactions
   $('handBtn').addEventListener('click', () => {
@@ -1155,6 +1460,7 @@
 
   // ------------------------------------------------------------------ signaling channel
   function openSignaling() {
+    if (events) { try { events.close(); } catch (e) { /* already closed */ } events = null; }
     events = new EventSource(`/api/v1/meetings/stream?code=${encodeURIComponent(MEETING_CODE)}&peer_id=${encodeURIComponent(myId)}&token=${encodeURIComponent(myToken)}`);
     const on = (name, fn) => events.addEventListener(name, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { /* malformed event */ } });
     on('signal', (m) => handleSignal(m.from, m.data));
@@ -1192,6 +1498,7 @@
             if (!tiles.has(key)) {
               const tile = makeTile(key, 'share', m.peer_id, `${entry.name}'s screen`);
               tile.video.srcObject = stream;
+              playTileVideo(tile);
               setTileState(tile, 'connected', 'screen');
               layout();
             }
@@ -1266,28 +1573,223 @@
       if (events.readyState === EventSource.CONNECTING) {
         if (inMeeting) setConn('<span class="warn">Connection to the meeting server dropped — reconnecting…</span>');
       } else if (events.readyState === EventSource.CLOSED) {
-        if (inMeeting) setConn('<span class="err">Connection to the meeting server was lost. Rejoin the meeting to continue.</span>');
+        // The stream is gone for good (the server refused it — our
+        // seat may have expired while we were away). This used to be a
+        // dead end: one grey line and a frozen page. Now it triggers
+        // the resume flow (audit F2/F5).
+        if (myId) {
+          if (inMeeting) setConn('<span class="warn">Connection to the meeting server was lost — trying to restore your place…</span>');
+          resumeWithBackoff();
+        }
       }
     };
   }
 
+  // ------------------------------------------------------------- resume
+  // Asks the server for our place back (see /api/v1/meetings/resume):
+  // the seat may still be held, or restorable from its tombstone — in
+  // which case the server hands us a fresh peer id and, for the host,
+  // the host seat itself. Retries with backoff; a meeting that has
+  // genuinely ended ends us honestly.
+  let resumeInFlight = false;
+  async function resumeSession() {
+    if (resumeInFlight || leftOnPurpose || !myId) return false;
+    resumeInFlight = true;
+    try {
+      const body = { code: MEETING_CODE, peer_id: myId, token: myToken };
+      if (HOST_TOKEN) body.host_token = HOST_TOKEN;
+      const data = await api('/api/v1/meetings/resume', { method: 'POST', body: JSON.stringify(body) });
+      if (data.peer_id && data.peer_id !== myId) {
+        // Restored under a new seat: adopt the fresh credentials.
+        myId = data.peer_id;
+        myToken = data.token;
+      }
+      isHost = !!data.is_host;
+      if (data.state === 'waiting') {
+        inMeeting = false;
+        $('meetingArea').classList.add('hidden');
+        $('waitingCard').classList.remove('hidden');
+        openSignaling();
+        log('Reconnected — you are back in the waiting room.');
+        return true;
+      }
+      restoreMeeting(data);
+      log('Reconnected to the meeting.');
+      return true;
+    } catch (err) {
+      if (err && err.status === 404) {
+        endLocally('This meeting has ended.');
+        return true; // handled — not a failure to retry
+      }
+      return false;
+    } finally {
+      resumeInFlight = false;
+    }
+  }
+
+  let resumeTimer = null;
+  function resumeWithBackoff() {
+    if (resumeTimer || leftOnPurpose || !myId) return;
+    const delays = [0, 3000, 8000, 20000];
+    let attempt = 0;
+    const tryOnce = async () => {
+      resumeTimer = null;
+      if (leftOnPurpose || !myId) return;
+      const ok = await resumeSession();
+      if (ok || leftOnPurpose || !myId) return;
+      attempt++;
+      if (attempt < delays.length) {
+        resumeTimer = setTimeout(tryOnce, delays[attempt]);
+      } else {
+        setConn('<span class="err">Connection to the meeting server was lost and could not be restored.</span>');
+        showConnBanner(null, 'Your connection to the meeting server was lost and could not be restored. Rejoin the meeting to continue.');
+        log('Reconnection to the meeting server failed after several attempts.');
+      }
+    };
+    resumeTimer = setTimeout(tryOnce, delays[0]);
+  }
+
+  // Rebuilds the in-meeting state from a resume snapshot: peers who
+  // left while we were away are dropped, peers whose connection died
+  // are rebuilt, healthy connections are kept as they are.
+  function restoreMeeting(data) {
+    const snapshotIds = new Set((data.peers || []).map((p) => p.peer_id));
+    for (const peerId of [...peers.keys()]) {
+      if (snapshotIds.has(peerId)) continue;
+      const entry = peers.get(peerId);
+      if (entry) {
+        if (entry.recovery) {
+          if (entry.recovery.discTimer) clearTimeout(entry.recovery.discTimer);
+          if (entry.recovery.failTimer) clearTimeout(entry.recovery.failTimer);
+        }
+        try { entry.pc.close(); } catch (e) { /* already closed */ }
+      }
+      peers.delete(peerId);
+      for (const key of [...tiles.keys()]) {
+        if (tiles.get(key).peerId === peerId) removeTile(key);
+      }
+      analysers.delete(peerId);
+    }
+    roster.clear();
+    for (const peerId of snapshotIds) {
+      departedPeerIds.delete(peerId);
+      const entry = peers.get(peerId);
+      if (entry && entry.pc && (entry.pc.connectionState === 'failed' || entry.pc.connectionState === 'closed')) {
+        rebuildPeer(entry);
+      }
+    }
+    // The snapshot carries the full whiteboard history; reset ours so
+    // enterMeeting does not draw every stroke twice.
+    boardState.strokes = [];
+    boardCtx.clearRect(0, 0, boardCanvas.width, boardCanvas.height);
+    openSignaling();
+    enterMeeting(data);
+  }
+
   // ------------------------------------------------------------------ join flow
+  // Device acquisition with an honest fallback chain (audit F6):
+  // camera+microphone together, then microphone only, then camera
+  // only, then neither (join as a listener). One failing device must
+  // never take the other down with it, and the participant is always
+  // told which mode they actually got.
+  let mediaMode = 'none'; // 'av' | 'audio' | 'video' | 'none'
+  async function acquireLocalMedia() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return { stream: null, mode: 'none' };
+    }
+    const tries = [
+      { constraints: { video: true, audio: true }, mode: 'av' },
+      { constraints: { audio: true }, mode: 'audio' },
+      { constraints: { video: true }, mode: 'video' }
+    ];
+    for (const t of tries) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia(t.constraints);
+        return { stream, mode: t.mode };
+      } catch (e) { /* fall through to the next, smaller request */ }
+    }
+    return { stream: null, mode: 'none' };
+  }
+
+  function bindLocalTile() {
+    if (!localStream) return;
+    const tile = makeTile('cam:local', 'camera', 'local', `${myName} (you)`);
+    tile.video.srcObject = localStream;
+    tile.video.muted = true;
+    playTileVideo(tile);
+    setTileState(tile, 'connected', mediaMode === 'audio' ? 'voice only' : mediaMode === 'video' ? 'no mic' : 'you');
+  }
+
+  function updateDeviceButtons() {
+    const audio = localStream ? localStream.getAudioTracks() : [];
+    const video = localStream ? localStream.getVideoTracks() : [];
+    muteBtn.textContent = !audio.length ? '🎙 No Microphone' : audio[0].enabled ? '🎙 Mute' : '🔇 Unmute';
+    muteBtn.classList.toggle('off', !!audio.length && !audio[0].enabled);
+    camBtn.textContent = !video.length ? '📷 No Camera' : video[0].enabled ? '📷 Camera Off' : '📷 Camera On';
+    camBtn.classList.toggle('off', !!video.length && !video[0].enabled);
+  }
+
+  // Re-attempts a single device mid-meeting (the Mute / Camera buttons
+  // when the device was missing at join).
+  async function ensureDevice(kind) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia(kind === 'audio' ? { audio: true } : { video: true });
+      const track = kind === 'audio' ? s.getAudioTracks()[0] : s.getVideoTracks()[0];
+      if (!track) { s.getTracks().forEach((t) => t.stop()); return false; }
+      if (!localStream) localStream = new MediaStream();
+      localStream.addTrack(track);
+      for (const entry of peers.values()) {
+        if (!entry.pc.getSenders().some((sd) => sd.track === track)) entry.pc.addTrack(track, localStream);
+      }
+      if (kind === 'audio') {
+        mediaMode = mediaMode === 'video' ? 'av' : 'audio';
+        attachAnalyser('self', localStream);
+      } else {
+        mediaMode = mediaMode === 'audio' ? 'av' : 'video';
+      }
+      bindLocalTile();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   async function startCamera() {
-    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    // Anyone whose connection was created while the camera prompt was up
-    // gets our tracks now.
+    // Resume path: our devices are already running — just rebind.
+    if (localStream && localStream.getTracks().some((t) => t.readyState === 'live')) {
+      bindLocalTile();
+      updateDeviceButtons();
+      return;
+    }
+    const { stream, mode } = await acquireLocalMedia();
+    mediaMode = mode;
+    if (!stream) {
+      setConn('<span class="err">Camera and microphone are both unavailable. Check this site’s camera and microphone permissions in the browser. You are in the meeting as a listener — you can watch, listen and use chat, but nobody can see or hear you.</span>');
+      log('Camera and microphone unavailable — joined as a listener.');
+      updateDeviceButtons();
+      return;
+    }
+    localStream = stream;
+    // Anyone whose connection was created while the device prompt was
+    // up gets our tracks now.
     for (const entry of peers.values()) {
       const senders = entry.pc.getSenders();
       for (const track of localStream.getTracks()) {
         if (!senders.some((s) => s.track === track)) entry.pc.addTrack(track, localStream);
       }
     }
-    const tile = makeTile('cam:local', 'camera', 'local', `${myName} (you)`);
-    tile.video.srcObject = localStream;
-    tile.video.muted = true;
-    setTileState(tile, 'connected', 'you');
+    bindLocalTile();
     attachAnalyser('self', localStream);
-    log('Camera and microphone ready.');
+    if (mode === 'av') {
+      log('Camera and microphone ready.');
+    } else if (mode === 'audio') {
+      log('Camera unavailable — you joined with your microphone only.');
+      setConn('<span class="warn">Your camera could not be started, so you joined with microphone only. The Camera button tries again.</span>');
+    } else if (mode === 'video') {
+      log('Microphone unavailable — you joined with camera only; nobody can hear you.');
+      setConn('<span class="warn">Your microphone could not be started, so nobody can hear you. Check the browser’s microphone permission — the Mute button tries again.</span>');
+    }
+    updateDeviceButtons();
   }
 
   function enterMeeting(payload) {
@@ -1321,8 +1823,10 @@
       try {
         await startCamera();
       } catch (err) {
-        setConn('<span class="err">Camera and microphone could not be started. Allow access in the browser — on some browsers this only works from localhost or an HTTPS address, so ask the operator if it keeps failing. You are in the meeting without video for now.</span>');
-        log('Camera/microphone unavailable — joined without video.');
+        // Device failures are handled inside startCamera with the
+        // fallback chain; this catch is for the unexpected.
+        setConn('<span class="err">Your camera and microphone could not be started. You are in the meeting without them for now — the Mute and Camera buttons try again.</span>');
+        log('Camera/microphone unavailable — joined without devices.');
       }
       // The new joiner offers to everyone already here (adding tracks in
       // ensurePeer / startCamera triggers negotiation automatically).
@@ -1344,6 +1848,14 @@
     const status = $('joinStatus');
     myName = $('peerName').value.trim() || 'Guest';
     status.textContent = 'Joining…';
+    // Fetch the server's ICE configuration BEFORE joining, so every
+    // peer connection created from here on is built with it (audit F1).
+    await loadIceConfig();
+    if (iceConfigLoaded && !turnConfigured) {
+      // Honest configuration note: with no relay on the server, strict
+      // networks can still block direct connections.
+      log('This meeting server has no media relay configured — connections use direct paths only, which some strict networks block.');
+    }
     try {
       const body = { code: MEETING_CODE, peer_name: myName };
       if (HOST_TOKEN) body.host_token = HOST_TOKEN;
@@ -1367,10 +1879,20 @@
   });
 
   const muteBtn = $('muteBtn');
-  muteBtn.addEventListener('click', () => {
-    if (!localStream) return;
-    const tracks = localStream.getAudioTracks();
-    if (!tracks.length) return;
+  muteBtn.addEventListener('click', async () => {
+    const tracks = localStream ? localStream.getAudioTracks() : [];
+    if (!tracks.length) {
+      // No microphone yet (denied or missing at join): the button is a
+      // retry, not a dead toggle (audit F6).
+      if (await ensureDevice('audio')) {
+        toast('Your microphone is on.');
+        log('Microphone started.');
+      } else {
+        toast('The microphone could not be started. Check this site’s microphone permission in the browser.');
+      }
+      updateDeviceButtons();
+      return;
+    }
     const next = !tracks[0].enabled;
     tracks.forEach((t) => { t.enabled = next; });
     muteBtn.textContent = next ? '🎙 Mute' : '🔇 Unmute';
@@ -1378,10 +1900,18 @@
   });
 
   const camBtn = $('camBtn');
-  camBtn.addEventListener('click', () => {
-    if (!localStream) return;
-    const tracks = localStream.getVideoTracks();
-    if (!tracks.length) return;
+  camBtn.addEventListener('click', async () => {
+    const tracks = localStream ? localStream.getVideoTracks() : [];
+    if (!tracks.length) {
+      if (await ensureDevice('video')) {
+        toast('Your camera is on.');
+        log('Camera started.');
+      } else {
+        toast('The camera could not be started. Check this site’s camera permission in the browser.');
+      }
+      updateDeviceButtons();
+      return;
+    }
     const next = !tracks[0].enabled;
     tracks.forEach((t) => { t.enabled = next; });
     camBtn.textContent = next ? '📷 Camera Off' : '📷 Camera On';

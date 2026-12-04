@@ -204,13 +204,13 @@ export class AdminView {
                   <label style="grid-column: span 2;">Public ScrinusMeet Server URL
                     <input type="text" id="sa-meetings-public-url" value="${esc(MeetingSettings.getPublicUrl())}" placeholder="e.g. https://meet.yourchurch.org — leave empty to disable internet meetings" style="margin-top:6px;" />
                   </label>
-                  <label style="grid-column: span 2;">TURN Server URL (optional)
+                  <label style="grid-column: span 2;">TURN Server URL (legacy — no longer used, see below)
                     <input type="text" id="sa-turn-url" value="${esc(MeetingSettings.getTurn().url)}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
                   </label>
-                  <label>TURN Username (optional)
+                  <label>TURN Username (legacy)
                     <input type="text" id="sa-turn-username" value="${esc(MeetingSettings.getTurn().username)}" placeholder="TURN account username" style="margin-top:6px;" />
                   </label>
-                  <label>TURN Credential (optional)
+                  <label>TURN Credential (legacy)
                     <div style="display:flex; gap:10px; margin-top:6px;">
                       <input type="password" id="sa-turn-credential" value="${esc(MeetingSettings.getTurn().credential)}" placeholder="TURN account credential" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-turn-vis" type="button">Show</button>
@@ -220,7 +220,7 @@ export class AdminView {
                 <div style="margin-top:14px;">
                   <button class="primary-button" id="sa-btn-save-meeting-net" type="button">Save ScrinusMeet Network Settings</button>
                 </div>
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by SCRINUS, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not — that is the honest limit of a free setup. These details are saved in this browser only.</p>
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. The meeting page now receives its connection settings from the ScrinusMeet server itself, so they reach every participant and guest: to add a relay, set TURN_URLS, TURN_USERNAME and TURN_CREDENTIAL in the meeting server's environment. The TURN fields above are kept from an older setup and are no longer read by the meeting page. The Public ScrinusMeet Server URL above still applies — it tells this console where the meeting house lives. These details are saved in this browser only.</p>
               </div>
             </div>
 

@@ -11,10 +11,16 @@
  *   on THAT server: guests anywhere open the join link/QR on their own
  *   connection. Empty = internet meetings disabled.
  * - `scrinus.turn.url` / `scrinus.turn.username` / `scrinus.turn.credential` —
- *   the operator's OWN TURN server (a free-tier TURN account is fine).
- *   TURN relays meeting media for strict networks where STUN cannot
- *   find a direct path. The meeting page reads the same keys from local
- *   storage on the device it runs on; SCRINUS itself provides no TURN.
+ *   LEGACY (audit fix 2026-12-04): these keys held the operator's own
+ *   TURN server, on the theory that the meeting page would read the
+ *   same keys from local storage. It never could — the meeting page is
+ *   served from the meetings server's origin, not this app's, so the
+ *   storage it saw was a different, empty store, and guests never had
+ *   the keys at all. Connection settings are now delivered BY THE
+ *   MEETINGS SERVER (its TURN_URLS / TURN_USERNAME / TURN_CREDENTIAL
+ *   environment) to every participant via /api/v1/meetings/ice-config.
+ *   These keys are retained so existing stored values are not lost,
+ *   but nothing reads them anymore; the Admin card says so plainly.
  */
 
 const PUBLIC_URL_KEY = 'scrinus.meetings.publicUrl';
