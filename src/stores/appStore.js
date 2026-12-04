@@ -41,12 +41,22 @@ const initialChurch = {
   campuses: []
 };
 
+/**
+ * The factory-default operator: deliberately NAMELESS. A fresh install
+ * must never inherit a pre-named person — the first-run setup (account
+ * signup, or onboarding in this-device mode) collects the operator's own
+ * name and that person becomes this workspace's owner. The role starts
+ * at role_owner because whoever sets up a workspace owns it; the Super
+ * Admin visibility rule is role-based and unchanged. An install that
+ * already has a stored user record keeps it exactly as-is (see
+ * loadFromStorage) — only the factory seeding of a named person stopped.
+ */
 const initialUser = {
-  id: 'user_admin',
-  name: 'Godswill Johnson',
+  id: 'user_local_owner',
+  name: '',
   email: '',
   role: 'role_owner',
-  title: 'Senior Pastor & System Overseer'
+  title: ''
 };
 
 const initialHealth = {

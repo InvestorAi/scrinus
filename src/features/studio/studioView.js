@@ -42,6 +42,7 @@ import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ScriptureDetector } from '../ai/scriptureDetector.js';
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
+import { PreviewLiveBar } from '../preview-live/previewLiveBar.js';
 
 export class StudioView {
   static activeCategory = 'all'; // 'all' | 'cameras' | 'scriptures' | 'worship' | 'slides' | 'media' | 'titles' | 'ai'
@@ -797,6 +798,17 @@ export class StudioView {
             <span>GPU: 14%</span>
             <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${activeDestCount} ON AIR` : (this.isExternalActive ? 'NDI: 1080p60 [ON AIR]' : 'NDI: 1080p60 [STANDBY]')}</span>
           </div>
+        </footer>
+
+        <!-- 5b. Broadcast Controller Bar — the live transfer/override
+             strip (preview monitor, GO LIVE, Prev/Next, LIVE ON-AIR,
+             Black/Clear/Freeze/Logo/Emergency, AI Suite). It lives here
+             in Church Studio, its proper home — it used to be fixed
+             shell chrome on every view (moved 2026-12-04). The strip
+             keeps its well-known id: the router's live:changed wiring
+             refreshes it in place. -->
+        <footer class="scrinus-bottom-broadcast-strip studio-broadcast-dock" id="scrinus-bottom-broadcast-strip">
+          ${PreviewLiveBar.render()}
         </footer>
 
         <!-- 6. Church Asset Drawer / Modal -->
@@ -2221,6 +2233,12 @@ export class StudioView {
    */
   static attachEvents(container) {
     const root = container || document.querySelector('#scrinus-studio-workspace') || document;
+
+    // Broadcast controller bar (hosted by this view since 2026-12-04):
+    // wire its controls; liveStore changes re-render it via the router's
+    // live:changed → updateBroadcastBar path, which re-attaches too.
+    const broadcastStrip = root.querySelector('#scrinus-bottom-broadcast-strip');
+    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
 
     this.initGlobalEvents();
     this.startClockTimer(root);

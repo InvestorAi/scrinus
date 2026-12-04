@@ -845,11 +845,11 @@ var init_appStore = __esm({
       campuses: []
     };
     initialUser = {
-      id: "user_admin",
-      name: "Godswill Johnson",
+      id: "user_local_owner",
+      name: "",
       email: "",
       role: "role_owner",
-      title: "Senior Pastor & System Overseer"
+      title: ""
     };
     initialHealth = {
       audio: { label: "Audio In", status: "Standby", ok: true },
@@ -5272,6 +5272,15 @@ var PresentationView = class {
             </div>
           </div>
         </div>
+
+        <!-- Broadcast Controller Bar \u2014 Present is the other live-running
+             surface, so it hosts the same strip as Church Studio
+             (preview/live monitors, GO LIVE, Prev/Next, overrides).
+             Moved out of the app shell 2026-12-04; the strip keeps its
+             well-known id for the router's live:changed refresh. -->
+        <footer class="scrinus-bottom-broadcast-strip present-broadcast-dock" id="scrinus-bottom-broadcast-strip">
+          ${PreviewLiveBar.render()}
+        </footer>
       </section>
     `;
   }
@@ -5310,6 +5319,8 @@ var PresentationView = class {
     `;
   }
   static attachEvents(container) {
+    const broadcastStrip = container.querySelector("#scrinus-bottom-broadcast-strip");
+    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
     const thumbList = container.querySelector("#slides-thumbnail-list");
     const aspectSelect = container.querySelector("#pres-select-aspect");
     const titleInput = container.querySelector("#insp-slide-title");
@@ -15902,6 +15913,17 @@ var StudioView = class _StudioView {
           </div>
         </footer>
 
+        <!-- 5b. Broadcast Controller Bar \u2014 the live transfer/override
+             strip (preview monitor, GO LIVE, Prev/Next, LIVE ON-AIR,
+             Black/Clear/Freeze/Logo/Emergency, AI Suite). It lives here
+             in Church Studio, its proper home \u2014 it used to be fixed
+             shell chrome on every view (moved 2026-12-04). The strip
+             keeps its well-known id: the router's live:changed wiring
+             refreshes it in place. -->
+        <footer class="scrinus-bottom-broadcast-strip studio-broadcast-dock" id="scrinus-bottom-broadcast-strip">
+          ${PreviewLiveBar.render()}
+        </footer>
+
         <!-- 6. Church Asset Drawer / Modal -->
         ${this.renderAddInputModal()}
 
@@ -17233,6 +17255,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
    */
   static attachEvents(container) {
     const root = container || document.querySelector("#scrinus-studio-workspace") || document;
+    const broadcastStrip = root.querySelector("#scrinus-bottom-broadcast-strip");
+    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
     this.initGlobalEvents();
     this.startClockTimer(root);
     this.startAudioMeters(root);
@@ -20832,6 +20856,11 @@ var AuthView = class {
             <p class="form-intro">Start with your primary church details. All slides, scriptures, and media operate locally without cloud lock-in.</p>
 
             <form id="onboarding-church-form">
+              <label>Your Full Name
+                <input name="operatorName" required placeholder="The person setting up this workspace" />
+              </label>
+              <p class="form-intro" style="margin: 2px 0 10px;">You become this workspace's owner \u2014 your name, your church, your Super Admin. Nothing here is pre-filled with anyone else's identity.</p>
+
               <label>Church Ministry Name
                 <input name="name" required placeholder="e.g. Grace Community Church" />
               </label>
@@ -20908,6 +20937,16 @@ var AuthView = class {
         language: formData.get("language"),
         timezone: formData.get("timezone")
       });
+      const operatorName = String(formData.get("operatorName") || "").trim();
+      if (operatorName) {
+        appStore.setCurrentUser({
+          id: "user_local_owner",
+          name: operatorName,
+          email: "",
+          role: "role_owner",
+          title: "Workspace Owner"
+        });
+      }
       appStore.setActiveView("Dashboard");
       eventBus.emit("view:refresh");
     });
@@ -21079,6 +21118,24 @@ function friendlyError(err) {
   }
 }
 
+// src/app/shellPrefs.js
+var SIDEBAR_COLLAPSED_KEY = "scrinus.shell.sidebarCollapsed";
+var ShellPrefs = {
+  isSidebarCollapsed() {
+    try {
+      return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+    } catch (err) {
+      return false;
+    }
+  },
+  setSidebarCollapsed(collapsed) {
+    try {
+      localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? "1" : "0");
+    } catch (err) {
+    }
+  }
+};
+
 // src/app/router.js
 var AppRouter = class _AppRouter {
   static init() {
@@ -21140,15 +21197,15 @@ var AppRouter = class _AppRouter {
     try {
       const state = appStore.getState() || {};
       const church = state.church || { name: "" };
-      const currentUser = state.currentUser || { name: "Godswill Johnson", role: "role_owner", title: "Senior Pastor & System Overseer" };
+      const currentUser = state.currentUser || { name: "", role: "role_owner", title: "" };
       let activeView = state.activeView || "Dashboard";
       if (activeView === "SuperAdmin" && !PermissionsEngine.hasPermission(currentUser, "can_access_super_admin")) {
         requirePermission("can_access_super_admin", "open Super Admin");
         activeView = "Dashboard";
       }
       const liveState = liveStore2.getState() || {};
-      const userName = currentUser.name || "Godswill Johnson";
-      const userInitials = (userName.slice(0, 2) || "GJ").toUpperCase();
+      const userName = currentUser.name || "Workspace Owner";
+      const userInitials = (userName.slice(0, 2) || "WO").toUpperCase();
       if (AccountsClient.needsGate()) {
         root.innerHTML = AccountGateView.render();
         AccountGateView.attachEvents(root);
@@ -21160,6 +21217,7 @@ var AppRouter = class _AppRouter {
         return;
       }
       const canSuperAdmin = PermissionsEngine.hasPermission(currentUser, "can_access_super_admin");
+      const sidebarCollapsed = ShellPrefs.isSidebarCollapsed();
       const navGroups = [
         { title: "MAIN", items: [
           { id: "Dashboard", icon: "\u25A6", label: "Dashboard" },
@@ -21190,7 +21248,7 @@ var AppRouter = class _AppRouter {
         ] }
       ];
       root.innerHTML = `
-        <div class="scrinus-desktop-root ${activeView === "Studio" ? "is-studio-mode" : ""}">
+        <div class="scrinus-desktop-root ${activeView === "Studio" ? "is-studio-mode" : ""} ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}">
           <div class="scrinus-window-frame">
             <!-- Top bar: the full professional menu bar lives ONLY inside
                  Church Studio (Phase 7). Every other view gets the slim
@@ -21200,6 +21258,7 @@ var AppRouter = class _AppRouter {
                 <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
               </div>
+              <button class="shell-sidebar-toggle" id="sidebar-collapse-toggle" type="button" aria-label="Collapse or expand the navigation bar" title="${sidebarCollapsed ? "Expand the navigation bar" : "Collapse the navigation bar"}">${sidebarCollapsed ? "\xBB" : "\xAB"}</button>
               ${activeView === "Studio" ? MegaMenuController.renderBar() : `
               <div class="slim-workspace-name" title="Active Church Workspace">
                 <span class="slim-ws-label">Workspace</span>
@@ -21263,7 +21322,7 @@ var AppRouter = class _AppRouter {
                   ${navGroups.map((group) => `
                     <span class="aeux-nav-section-title">${group.title}</span>
                     ${group.items.map((item) => `
-                    <button class="nav-item aeux-nav-item ${item.sub ? "aeux-nav-subitem" : ""} ${activeView === item.id ? "active" : ""} ${item.id === "Studio" ? "studio-nav-highlight" : ""}" data-nav-target="${item.id}">
+                    <button class="nav-item aeux-nav-item ${item.sub ? "aeux-nav-subitem" : ""} ${activeView === item.id ? "active" : ""} ${item.id === "Studio" ? "studio-nav-highlight" : ""}" data-nav-target="${item.id}" title="${item.label}">
                       <span class="nav-icon">${item.icon}</span>
                       <span class="nav-text">${item.label}</span>
                       ${item.badge ? `<span class="aeux-nav-badge ${item.id === "Studio" ? "badge-live" : "badge-count"}">${item.badge}</span>` : ""}
@@ -21307,12 +21366,12 @@ var AppRouter = class _AppRouter {
                   ${this.renderActiveViewContent(activeView)}
                 </div>
 
-                <!-- Bottom Broadcast Controller Bar \u2014 Included inside layout flow (No more hanging fixed bar!) -->
-                ${activeView !== "Studio" ? `<div class="scrinus-integrated-dock-container">
-                        <footer class="scrinus-bottom-broadcast-strip" id="scrinus-bottom-broadcast-strip">
-                          ${PreviewLiveBar.render()}
-                        </footer>
-                      </div>` : ""}
+                <!-- The broadcast controller bar (PreviewLiveBar) is NOT
+                     shell chrome: it lives inside Church Studio and the
+                     Present view, the two live-production surfaces, and
+                     each of those views renders + wires its own strip.
+                     The shell keeps only the slim top bar's ON AIR /
+                     STANDBY status chip. -->
               </main>
             </div>
           </div>
@@ -21400,6 +21459,13 @@ var AppRouter = class _AppRouter {
     root.querySelector(".brand-badge-mini")?.addEventListener("click", () => {
       appStore.setActiveView("Dashboard");
     });
+    root.querySelector("#sidebar-collapse-toggle")?.addEventListener("click", (e) => {
+      const collapsed = !ShellPrefs.isSidebarCollapsed();
+      ShellPrefs.setSidebarCollapsed(collapsed);
+      root.querySelector(".scrinus-desktop-root")?.classList.toggle("sidebar-is-collapsed", collapsed);
+      e.currentTarget.textContent = collapsed ? "\xBB" : "\xAB";
+      e.currentTarget.title = collapsed ? "Expand the navigation bar" : "Collapse the navigation bar";
+    });
     root.querySelector("#top-btn-studio")?.addEventListener("click", () => {
       const current = appStore.getState().activeView;
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
@@ -21451,8 +21517,6 @@ var AppRouter = class _AppRouter {
         });
       });
     });
-    const broadcastBar = root.querySelector("#scrinus-bottom-broadcast-strip");
-    if (broadcastBar) PreviewLiveBar.attachEvents(broadcastBar);
     const viewContainer = root.querySelector("#view-content-wrapper");
     if (viewContainer) {
       switch (activeView) {
@@ -21510,6 +21574,13 @@ var AppRouter = class _AppRouter {
       }
     }
   }
+  /**
+   * Live-state refresh for the broadcast bar, wherever it currently
+   * lives: the strip keeps its well-known id inside Church Studio / the
+   * Present view, and on every other view there is simply no strip to
+   * update (this no-ops). Driven by the live:changed subscription in
+   * init(), so the mini monitors track liveStore exactly as before.
+   */
   static updateBroadcastBar() {
     const strip = document.querySelector("#scrinus-bottom-broadcast-strip");
     if (strip) {

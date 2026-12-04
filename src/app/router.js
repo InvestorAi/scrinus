@@ -1,6 +1,8 @@
 /**
  * SCRINUS Application Router & Shell Coordinator
- * Orchestrates mega menu, sidebar navigation, view rendering, and broadcast controller bar.
+ * Orchestrates mega menu, sidebar navigation and view rendering. (The
+ * broadcast controller bar lives inside Church Studio / Present, not in
+ * this shell — see PreviewLiveBar's host views.)
  * Expanded with V2 features: Stream Studio, Analytics, Super Admin, and AI Copilot.
  */
 
@@ -41,6 +43,7 @@ import { StudioView } from '../features/studio/studioView.js';
 import { AuthView } from '../features/auth/authView.js';
 import { AccountsClient } from '../features/accounts/accountsClient.js';
 import { AccountGateView } from '../features/accounts/accountGateView.js';
+import { ShellPrefs } from './shellPrefs.js';
 
 export class AppRouter {
   static init() {
@@ -112,7 +115,7 @@ export class AppRouter {
     try {
       const state = appStore.getState() || {};
       const church = state.church || { name: '' };
-      const currentUser = state.currentUser || { name: 'Godswill Johnson', role: 'role_owner', title: 'Senior Pastor & System Overseer' };
+      const currentUser = state.currentUser || { name: '', role: 'role_owner', title: '' };
       let activeView = state.activeView || 'Dashboard';
       // SUPER ADMIN ROUTE GUARD: the Super Admin area is owner-only. A
       // non-owner who navigates here directly (hash, palette, stale state)
@@ -125,8 +128,8 @@ export class AppRouter {
       }
       const liveState = liveStore.getState() || {};
 
-      const userName = currentUser.name || 'Godswill Johnson';
-      const userInitials = (userName.slice(0, 2) || 'GJ').toUpperCase();
+      const userName = currentUser.name || 'Workspace Owner';
+      const userInitials = (userName.slice(0, 2) || 'WO').toUpperCase();
 
       // ACCOUNT GATE (accounts phase, 2026-12-04): the hosted app opens
       // account-first. With no account session — and no device-only choice
@@ -152,6 +155,9 @@ export class AppRouter {
       // reachable; nothing was removed. Super Admin appears only for the
       // owner role (and the route guard above enforces it regardless).
       const canSuperAdmin = PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin');
+      // Collapsible navigation: the operator's saved choice (ShellPrefs).
+      // On narrow screens the stylesheet rails the sidebar on its own.
+      const sidebarCollapsed = ShellPrefs.isSidebarCollapsed();
       const navGroups = [
         { title: 'MAIN', items: [
           { id: 'Dashboard', icon: '▦', label: 'Dashboard' },
@@ -183,7 +189,7 @@ export class AppRouter {
       ];
 
       root.innerHTML = `
-        <div class="scrinus-desktop-root ${activeView === 'Studio' ? 'is-studio-mode' : ''}">
+        <div class="scrinus-desktop-root ${activeView === 'Studio' ? 'is-studio-mode' : ''} ${sidebarCollapsed ? 'sidebar-is-collapsed' : ''}">
           <div class="scrinus-window-frame">
             <!-- Top bar: the full professional menu bar lives ONLY inside
                  Church Studio (Phase 7). Every other view gets the slim
@@ -193,6 +199,7 @@ export class AppRouter {
                 <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
               </div>
+              <button class="shell-sidebar-toggle" id="sidebar-collapse-toggle" type="button" aria-label="Collapse or expand the navigation bar" title="${sidebarCollapsed ? 'Expand the navigation bar' : 'Collapse the navigation bar'}">${sidebarCollapsed ? '»' : '«'}</button>
               ${activeView === 'Studio' ? MegaMenuController.renderBar() : `
               <div class="slim-workspace-name" title="Active Church Workspace">
                 <span class="slim-ws-label">Workspace</span>
@@ -260,7 +267,7 @@ export class AppRouter {
                   ${navGroups.map((group) => `
                     <span class="aeux-nav-section-title">${group.title}</span>
                     ${group.items.map((item) => `
-                    <button class="nav-item aeux-nav-item ${item.sub ? 'aeux-nav-subitem' : ''} ${activeView === item.id ? 'active' : ''} ${item.id === 'Studio' ? 'studio-nav-highlight' : ''}" data-nav-target="${item.id}">
+                    <button class="nav-item aeux-nav-item ${item.sub ? 'aeux-nav-subitem' : ''} ${activeView === item.id ? 'active' : ''} ${item.id === 'Studio' ? 'studio-nav-highlight' : ''}" data-nav-target="${item.id}" title="${item.label}">
                       <span class="nav-icon">${item.icon}</span>
                       <span class="nav-text">${item.label}</span>
                       ${item.badge ? `<span class="aeux-nav-badge ${item.id === 'Studio' ? 'badge-live' : 'badge-count'}">${item.badge}</span>` : ''}
@@ -304,16 +311,12 @@ export class AppRouter {
                   ${this.renderActiveViewContent(activeView)}
                 </div>
 
-                <!-- Bottom Broadcast Controller Bar — Included inside layout flow (No more hanging fixed bar!) -->
-                ${
-                  activeView !== 'Studio'
-                    ? `<div class="scrinus-integrated-dock-container">
-                        <footer class="scrinus-bottom-broadcast-strip" id="scrinus-bottom-broadcast-strip">
-                          ${PreviewLiveBar.render()}
-                        </footer>
-                      </div>`
-                    : ''
-                }
+                <!-- The broadcast controller bar (PreviewLiveBar) is NOT
+                     shell chrome: it lives inside Church Studio and the
+                     Present view, the two live-production surfaces, and
+                     each of those views renders + wires its own strip.
+                     The shell keeps only the slim top bar's ON AIR /
+                     STANDBY status chip. -->
               </main>
             </div>
           </div>
@@ -412,6 +415,18 @@ export class AppRouter {
       appStore.setActiveView('Dashboard');
     });
 
+    // Sidebar collapse toggle: persist the choice (ShellPrefs) and flip
+    // the class on the LIVE root element so the width transition animates
+    // instead of snapping through a re-render. The next full render reads
+    // the same preference and paints in the saved state.
+    root.querySelector('#sidebar-collapse-toggle')?.addEventListener('click', (e) => {
+      const collapsed = !ShellPrefs.isSidebarCollapsed();
+      ShellPrefs.setSidebarCollapsed(collapsed);
+      root.querySelector('.scrinus-desktop-root')?.classList.toggle('sidebar-is-collapsed', collapsed);
+      e.currentTarget.textContent = collapsed ? '»' : '«';
+      e.currentTarget.title = collapsed ? 'Expand the navigation bar' : 'Collapse the navigation bar';
+    });
+
     root.querySelector('#top-btn-studio')?.addEventListener('click', () => {
       const current = appStore.getState().activeView;
       appStore.setActiveView(current === 'Studio' ? 'Dashboard' : 'Studio');
@@ -470,9 +485,8 @@ export class AppRouter {
       });
     });
 
-    // Attach broadcast bar events
-    const broadcastBar = root.querySelector('#scrinus-bottom-broadcast-strip');
-    if (broadcastBar) PreviewLiveBar.attachEvents(broadcastBar);
+    // The broadcast bar's events are attached by the views that host it
+    // (StudioView / PresentationView) — the shell no longer renders it.
 
     // Attach active feature view events
     const viewContainer = root.querySelector('#view-content-wrapper');
@@ -533,6 +547,13 @@ export class AppRouter {
     }
   }
 
+  /**
+   * Live-state refresh for the broadcast bar, wherever it currently
+   * lives: the strip keeps its well-known id inside Church Studio / the
+   * Present view, and on every other view there is simply no strip to
+   * update (this no-ops). Driven by the live:changed subscription in
+   * init(), so the mini monitors track liveStore exactly as before.
+   */
   static updateBroadcastBar() {
     const strip = document.querySelector('#scrinus-bottom-broadcast-strip');
     if (strip) {

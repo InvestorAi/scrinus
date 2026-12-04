@@ -46,6 +46,11 @@ export class AuthView {
             <p class="form-intro">Start with your primary church details. All slides, scriptures, and media operate locally without cloud lock-in.</p>
 
             <form id="onboarding-church-form">
+              <label>Your Full Name
+                <input name="operatorName" required placeholder="The person setting up this workspace" />
+              </label>
+              <p class="form-intro" style="margin: 2px 0 10px;">You become this workspace's owner — your name, your church, your Super Admin. Nothing here is pre-filled with anyone else's identity.</p>
+
               <label>Church Ministry Name
                 <input name="name" required placeholder="e.g. Grace Community Church" />
               </label>
@@ -123,6 +128,19 @@ export class AuthView {
         language: formData.get('language'),
         timezone: formData.get('timezone')
       });
+      // First-run identity: the person setting up this device becomes
+      // the workspace owner under their OWN name (never a shipped
+      // default). Account sign-ups do the same via the account session.
+      const operatorName = String(formData.get('operatorName') || '').trim();
+      if (operatorName) {
+        appStore.setCurrentUser({
+          id: 'user_local_owner',
+          name: operatorName,
+          email: '',
+          role: 'role_owner',
+          title: 'Workspace Owner'
+        });
+      }
       appStore.setActiveView('Dashboard');
       eventBus.emit('view:refresh');
     });

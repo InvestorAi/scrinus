@@ -12926,3 +12926,108 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .sa-plan-pill.free { background: rgba(148, 163, 184, .18); color: #cbd5e1; }
 .sa-plan-pill.premium { background: rgba(245, 196, 81, .18); color: #f5c451; }
 .sa-plan-pill.suspended { background: rgba(248, 113, 113, .16); color: #f87171; }
+
+/* ---------------------------------------------------------------------------
+   SHELL UNIFICATION + COLLAPSIBLE NAV (owner direction, 2026-12-04)
+   1. The sidebar and the main content share ONE surface token
+      (--shell-surface). No separate darker panel colour for the nav —
+      only a hairline divider separates them. Because both sides read the
+      same token, they stay matched in every appearance variant that
+      redefines --paper.
+   2. The sidebar collapses to an icon rail (state persisted in
+      ShellPrefs, scrinus.shell.sidebarCollapsed) with a smooth width
+      transition; nav buttons carry title attributes, which become the
+      rail's hover labels. Narrow screens (<= 900px) are already railed
+      by the responsive rules above, so the manual collapse is scoped to
+      wide screens only.
+   3. Nav tidy: one spacing rhythm, a fixed icon box so labels align on
+      a single axis, sub-items indented under their parent page, one
+      clear active state.
+   --------------------------------------------------------------------------- */
+:root { --shell-surface: var(--paper); }
+
+.scrinus-workspace-body { background: var(--shell-surface); }
+
+.sidebar.aeux-sidebar {
+  background: var(--shell-surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-right: 1px solid var(--line);
+  transition: width 0.25s ease, flex-basis 0.25s ease, padding 0.25s ease;
+}
+
+.shell-sidebar-toggle {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  margin-left: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted-light);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.shell-sidebar-toggle:hover { color: #ffffff; border-color: var(--glass-border-hover); }
+
+/* Nav tidy — one rhythm for every item */
+.aeux-nav-list { gap: 2px; padding-right: 2px; }
+.aeux-nav-section-title {
+  color: var(--muted);
+  margin: 14px 4px 4px;
+  padding: 0 6px;
+}
+.aeux-nav-list .aeux-nav-section-title:first-child { margin-top: 2px; }
+.aeux-nav-item {
+  min-height: 34px;
+  padding: 7px 10px;
+  gap: 10px;
+  color: var(--muted-light);
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.aeux-nav-item .nav-icon {
+  flex: 0 0 20px;
+  width: 20px;
+  text-align: center;
+}
+.aeux-nav-item.aeux-nav-subitem { padding-left: 20px; }
+.aeux-nav-item:hover { background: rgba(148, 163, 184, 0.10); color: #ffffff; transform: none; }
+.aeux-nav-item.active {
+  background: linear-gradient(90deg, rgba(43, 125, 225, 0.32) 0%, rgba(56, 130, 246, 0.16) 100%);
+  border: 1px solid rgba(100, 160, 225, 0.38);
+  color: #ffffff;
+  font-weight: 600;
+}
+.aeux-user-section { border-top: 1px solid var(--line); }
+
+/* Collapsed icon rail (wide screens; narrow screens rail themselves) */
+@media (min-width: 901px) {
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar.aeux-sidebar {
+    width: 72px;
+    flex: 0 0 72px;
+    padding: 18px 10px 14px;
+  }
+  .scrinus-desktop-root.sidebar-is-collapsed .aeux-workspace-pill { justify-content: center; padding: 8px 0; }
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .ws-info,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .ws-chevron,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .aeux-nav-section-title,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .nav-text,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .aeux-nav-badge,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .sidebar-recent-section,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .aeux-user-meta,
+  .scrinus-desktop-root.sidebar-is-collapsed .sidebar .aeux-more-btn { display: none; }
+  .scrinus-desktop-root.sidebar-is-collapsed .aeux-nav-item {
+    justify-content: center;
+    padding: 8px 0;
+  }
+  .scrinus-desktop-root.sidebar-is-collapsed .aeux-nav-item.aeux-nav-subitem { padding-left: 0; }
+  .scrinus-desktop-root.sidebar-is-collapsed .aeux-user-card { justify-content: center; }
+}
+
+/* Broadcast bar docks (2026-12-04): the strip now lives inside Church
+   Studio (a flex column — the dock takes its natural height at the
+   bottom) and the Present page (normal flow, breathing room above). */
+.studio-broadcast-dock { flex: 0 0 auto; }
+.present-broadcast-dock { margin-top: 14px; }

@@ -7,6 +7,7 @@ import { presentationStore } from '../../stores/presentationStore.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
+import { PreviewLiveBar } from '../preview-live/previewLiveBar.js';
 
 export class PresentationView {
   static render() {
@@ -124,6 +125,15 @@ export class PresentationView {
             </div>
           </div>
         </div>
+
+        <!-- Broadcast Controller Bar — Present is the other live-running
+             surface, so it hosts the same strip as Church Studio
+             (preview/live monitors, GO LIVE, Prev/Next, overrides).
+             Moved out of the app shell 2026-12-04; the strip keeps its
+             well-known id for the router's live:changed refresh. -->
+        <footer class="scrinus-bottom-broadcast-strip present-broadcast-dock" id="scrinus-bottom-broadcast-strip">
+          ${PreviewLiveBar.render()}
+        </footer>
       </section>
     `;
   }
@@ -168,6 +178,10 @@ export class PresentationView {
   }
 
   static attachEvents(container) {
+    // Broadcast controller bar (hosted by this view since 2026-12-04).
+    const broadcastStrip = container.querySelector('#scrinus-bottom-broadcast-strip');
+    if (broadcastStrip) PreviewLiveBar.attachEvents(broadcastStrip);
+
     const thumbList = container.querySelector('#slides-thumbnail-list');
     const aspectSelect = container.querySelector('#pres-select-aspect');
     const titleInput = container.querySelector('#insp-slide-title');
