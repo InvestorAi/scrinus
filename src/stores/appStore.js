@@ -7,31 +7,38 @@ import { eventBus } from '../core/eventBus.js';
 
 const APP_STATE_KEY = 'scrinus.app.state.v2';
 
+// A fresh install has NO church yet: the empty name is what routes the
+// first run into onboarding, where the owner sets up their real church.
+// (Before the 2026-12-04 production pass this default was a fictional
+// "Grace City Community Church" — demo data presented as the user's own
+// church. loadFromStorage below recognises that exact old seed in saved
+// state and treats it as not-set-up, so installs that never customised it
+// land in onboarding; any church a user actually edited is untouched.)
+export const LEGACY_SEED_CHURCH_NAME = 'Grace City Community Church';
+export const LEGACY_SEED_CHURCH_EMAIL = 'media@gracecity.org';
+
 const initialChurch = {
   id: 'church_default',
-  name: 'Grace City Community Church',
-  email: 'media@gracecity.org',
-  phone: '+234 800 123 4567',
+  name: '',
+  email: '',
+  phone: '',
   country: 'Nigeria',
-  city: 'Lagos',
-  address: '12 Faith Avenue, Victoria Island',
-  website: 'https://gracecity.org',
-  pastor: 'Godswill Johnson',
+  city: '',
+  address: '',
+  website: '',
+  pastor: '',
   language: 'English',
   timezone: 'West Africa Time (WAT)',
   currency: 'NGN (₦)',
   bibleTranslation: 'World English Bible (WEB)',
   branding: {
-    primaryColor: '#df654e',
-    secondaryColor: '#172226',
-    accentColor: '#3d8a6b',
+    primaryColor: '#2e7cf6',
+    secondaryColor: '#0a1f3d',
+    accentColor: '#53c8e8',
     font: 'Manrope',
-    watermark: 'GRACE CITY CHURCH'
+    watermark: ''
   },
-  campuses: [
-    { id: 'campus_main', name: 'Main Campus (Central)', address: 'Victoria Island, Lagos' },
-    { id: 'campus_lekki', name: 'Lekki Campus', address: 'Admiralty Way, Lekki' }
-  ]
+  campuses: []
 };
 
 const initialUser = {
@@ -43,14 +50,14 @@ const initialUser = {
 };
 
 const initialHealth = {
-  audio: { label: 'Audio In', status: 'Ready', ok: true },
-  displays: { label: 'Displays', status: '4 Active', ok: true },
+  audio: { label: 'Audio In', status: 'Standby', ok: true },
+  displays: { label: 'Displays', status: 'Not configured', ok: true },
   bible: { label: 'Bible DB', status: 'Indexed (Offline)', ok: true },
   media: { label: 'Media Library', status: 'Ready', ok: true },
   ai: { label: 'AI Speech Engine', status: 'Standby', ok: true },
-  streaming: { label: 'Livestream NDI', status: 'Ready', ok: true },
-  storage: { label: 'Local Storage', status: 'Optimal', ok: true },
-  backup: { label: 'Backup Engine', status: 'Synced', ok: true }
+  streaming: { label: 'Livestream NDI', status: 'Not configured', ok: true },
+  storage: { label: 'Local Storage', status: 'Local', ok: true },
+  backup: { label: 'Backup Engine', status: 'Manual export', ok: true }
 };
 
 class AppStore {
@@ -69,7 +76,16 @@ class AppStore {
       const saved = localStorage.getItem(APP_STATE_KEY) || localStorage.getItem('keryx.app.state.v2') || localStorage.getItem('keryx.app.state.v1');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (parsed.church) this.church = parsed.church;
+        if (parsed.church) {
+          // Retire the old fictional seed church: if the saved profile is
+          // exactly the pre-production demo default (same name AND email,
+          // never edited), it was never a real church — treat the install
+          // as not set up so onboarding runs. Any edited profile is kept.
+          const isLegacySeed =
+            parsed.church.name === LEGACY_SEED_CHURCH_NAME &&
+            parsed.church.email === LEGACY_SEED_CHURCH_EMAIL;
+          this.church = isLegacySeed ? { ...initialChurch } : parsed.church;
+        }
         if (parsed.currentUser) this.currentUser = parsed.currentUser;
       }
       // Check if URL specifies a view via hash, e.g. #Studio
@@ -162,9 +178,10 @@ class AppStore {
       'outputs': 'Outputs',
       'remote': 'Remote',
       'analytics': 'Analytics',
-      'marketplace': 'Marketplace',
       'church': 'Church',
-      'settings': 'Settings'
+      'settings': 'Settings',
+      'superadmin': 'SuperAdmin',
+      'admin': 'SuperAdmin'
     };
     const target = map[clean] || view;
     this.activeView = target;
@@ -188,7 +205,7 @@ class AppStore {
 
   setView(view) {
     if (!view) return;
-    const views = ['Dashboard', 'Studio', 'Service', 'Present', 'Bible', 'CustomScripture', 'Songs', 'Media', 'Sermons', 'AI Center', 'Stream', 'Outputs', 'Remote', 'Settings'];
+    const views = ['Dashboard', 'Studio', 'Service', 'Present', 'Bible', 'CustomScripture', 'Songs', 'Media', 'Sermons', 'AI Center', 'Stream', 'Outputs', 'Remote', 'Settings', 'SuperAdmin'];
     const matched = views.find((v) => v.toLowerCase() === String(view).trim().toLowerCase());
     const normalized = matched || (view.charAt(0).toUpperCase() + view.slice(1));
     this.setActiveView(normalized);

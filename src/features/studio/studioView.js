@@ -40,7 +40,6 @@ import { TranslationEngine } from '../ai/translationEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ScriptureDetector } from '../ai/scriptureDetector.js';
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
-import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 
 export class StudioView {
@@ -93,182 +92,7 @@ export class StudioView {
   static mediaAddMode = 'image'; // 'image' | 'video'
   static mediaSearchQuery = '';
   static mediaStagedUpload = null; // { file, url, title, sub, type, mediaType, loop, audio }
-  static churchMediaAssets = [
-    {
-      id: 'cmed_1',
-      title: 'Sunday Sermon Banner — Supernatural Fruitfulness',
-      type: 'image',
-      mediaType: 'image',
-      category: 'media',
-      sub: '1920×1080 Full HD Graphic · Still Art',
-      tag: 'SERMON ART',
-      bg: 'linear-gradient(135deg, #092e20 0%, #164e3f 50%, #061a12 100%)',
-      accent: '#10b981',
-      aspect: '16:9',
-      size: '2.4 MB'
-    },
-    {
-      id: 'cmed_2',
-      title: 'Welcome to Grace City Church',
-      type: 'image',
-      mediaType: 'image',
-      category: 'media',
-      sub: '1920×1080 Sanctuary Welcome Graphic',
-      tag: 'WELCOME',
-      bg: 'linear-gradient(135deg, #0f2b38 0%, #1a4d63 50%, #081920 100%)',
-      accent: '#06b6d4',
-      aspect: '16:9',
-      size: '1.8 MB'
-    },
-    {
-      id: 'cmed_3',
-      title: 'Tithes & Offering Giving Slate',
-      type: 'image',
-      mediaType: 'image',
-      category: 'media',
-      sub: '1920×1080 Bank & Mobile Giving Account Details',
-      tag: 'GIVING',
-      bg: 'linear-gradient(135deg, #332109 0%, #5e3c0f 50%, #1c1205 100%)',
-      accent: '#f59e0b',
-      aspect: '16:9',
-      size: '1.5 MB'
-    },
-    {
-      id: 'cmed_4',
-      title: 'Holy Communion Memorial Graphic',
-      type: 'image',
-      mediaType: 'image',
-      category: 'media',
-      sub: '1920×1080 Reverent Memorial Graphic',
-      tag: 'COMMUNION',
-      bg: 'linear-gradient(135deg, #2b1117 0%, #521c27 50%, #17070b 100%)',
-      accent: '#f43f5e',
-      aspect: '16:9',
-      size: '2.1 MB'
-    },
-    {
-      id: 'cmed_5',
-      title: 'Youth Ignite Conference Flyer',
-      type: 'image',
-      mediaType: 'image',
-      category: 'media',
-      sub: '1920×1080 Event Announcement Graphic',
-      tag: 'EVENT',
-      bg: 'linear-gradient(135deg, #271038 0%, #4b1a6e 50%, #14071f 100%)',
-      accent: '#a855f7',
-      aspect: '16:9',
-      size: '3.0 MB'
-    },
-    {
-      id: 'cmed_6',
-      title: 'Social Media & Broadcast Info Slate',
-      type: 'image',
-      mediaType: 'image',
-      category: 'media',
-      sub: '1920×1080 Online Stream Handles @gracecity',
-      tag: 'SOCIAL',
-      bg: 'linear-gradient(135deg, #102438 0%, #1e456d 50%, #09131f 100%)',
-      accent: '#38bdf8',
-      aspect: '16:9',
-      size: '1.2 MB'
-    },
-    {
-      id: 'cmed_7',
-      title: 'Welcome 5-Minute Motion Countdown',
-      type: 'video',
-      mediaType: 'video',
-      category: 'media',
-      sub: '1080p60 Motion Countdown Loop with Ambient Pad',
-      tag: 'COUNTDOWN',
-      bg: 'radial-gradient(circle at center, #083344 0%, #02121a 100%)',
-      accent: '#06b6d4',
-      aspect: '16:9',
-      loop: true,
-      audio: true,
-      duration: '05:00',
-      size: '64 MB'
-    },
-    {
-      id: 'cmed_8',
-      title: 'Ethereal Worship Ambient Particles',
-      type: 'video',
-      mediaType: 'video',
-      category: 'media',
-      sub: '1080p60 Seamless Blue & Gold Particle Loop',
-      tag: 'MOTION LOOP',
-      bg: 'radial-gradient(circle at center, #172554 0%, #030712 100%)',
-      accent: '#3b82f6',
-      aspect: '16:9',
-      loop: true,
-      audio: false,
-      duration: 'Seamless Loop',
-      size: '48 MB'
-    },
-    {
-      id: 'cmed_9',
-      title: 'Generosity Offering Motion Background',
-      type: 'video',
-      mediaType: 'video',
-      category: 'media',
-      sub: '1080p60 Warm Golden Wave Particle Motion',
-      tag: 'OFFERTORY',
-      bg: 'radial-gradient(circle at center, #451a03 0%, #0a0401 100%)',
-      accent: '#f59e0b',
-      aspect: '16:9',
-      loop: true,
-      audio: false,
-      duration: 'Seamless Loop',
-      size: '36 MB'
-    },
-    {
-      id: 'cmed_10',
-      title: 'Sermon Bumper Cinematic Video Intro',
-      type: 'video',
-      mediaType: 'video',
-      category: 'media',
-      sub: '1080p60 15s Cinematic Title Intro',
-      tag: 'BUMPER',
-      bg: 'radial-gradient(circle at center, #064e3b 0%, #021a13 100%)',
-      accent: '#10b981',
-      aspect: '16:9',
-      loop: false,
-      audio: true,
-      duration: '00:15',
-      size: '22 MB'
-    },
-    {
-      id: 'cmed_11',
-      title: 'Reverent Cross & Cloud Rays Loop',
-      type: 'video',
-      mediaType: 'video',
-      category: 'media',
-      sub: '1080p60 Slow Reverent Cloud Motion',
-      tag: 'WORSHIP',
-      bg: 'radial-gradient(circle at center, #312e81 0%, #0b0a1d 100%)',
-      accent: '#6366f1',
-      aspect: '16:9',
-      loop: true,
-      audio: false,
-      duration: 'Seamless Loop',
-      size: '52 MB'
-    },
-    {
-      id: 'cmed_12',
-      title: 'Energetic Praise Neon Pulse Motion',
-      type: 'video',
-      mediaType: 'video',
-      category: 'media',
-      sub: '1080p60 Concert Style Motion Background',
-      tag: 'PRAISE',
-      bg: 'radial-gradient(circle at center, #581c87 0%, #0d0216 100%)',
-      accent: '#c084fc',
-      aspect: '16:9',
-      loop: true,
-      audio: false,
-      duration: 'Seamless Loop',
-      size: '44 MB'
-    }
-  ];
+  static churchMediaAssets = [];
 
   // Overlays State (1: Lower Third, 2: PIP / Watermark, 3: Scripture Pill, 4: Clock)
   static activeOverlays = {
@@ -315,9 +139,9 @@ export class StudioView {
       icon: '🔴',
       color: '#ff0000',
       rtmp: 'rtmp://a.rtmp.youtube.com/live2',
-      key: 'x8k4-29pa-v901-m74b',
+      key: '',
       aspect: '16:9 Landscape',
-      enabled: true
+      enabled: false
     },
     {
       id: 'facebook',
@@ -325,9 +149,9 @@ export class StudioView {
       icon: '🔵',
       color: '#1877f2',
       rtmp: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-      key: 'FB-884219401284-live',
+      key: '',
       aspect: '16:9 Landscape',
-      enabled: true
+      enabled: false
     },
     {
       id: 'tiktok',
@@ -335,9 +159,9 @@ export class StudioView {
       icon: '🎵',
       color: '#00f2fe',
       rtmp: 'rtmp://live-push.tiktok.com/live/',
-      key: 'tt_live_scrinus_simulcast_key',
+      key: '',
       aspect: '9:16 Vertical',
-      enabled: true
+      enabled: false
     },
     {
       id: 'instagram',
@@ -345,9 +169,9 @@ export class StudioView {
       icon: '📸',
       color: '#e1306c',
       rtmp: 'rtmps://live-upload.instagram.com:443/rtmp/',
-      key: 'ig_live_stream_scrinus_church',
+      key: '',
       aspect: '9:16 Vertical',
-      enabled: true
+      enabled: false
     },
     {
       id: 'x_twitter',
@@ -355,9 +179,9 @@ export class StudioView {
       icon: '✖',
       color: '#ffffff',
       rtmp: 'rtmp://va.pscp.tv:80/x/',
-      key: 'x_producer_scrinus_broadcaster',
+      key: '',
       aspect: '16:9 Landscape',
-      enabled: true
+      enabled: false
     },
     {
       id: 'twitch',
@@ -365,7 +189,7 @@ export class StudioView {
       icon: '🟣',
       color: '#9146ff',
       rtmp: 'rtmp://live.twitch.tv/app/',
-      key: 'live_scrinus_twitch_channel_key',
+      key: '',
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -375,7 +199,7 @@ export class StudioView {
       icon: '⛪',
       color: '#10b981',
       rtmp: 'rtmp://live.restream.io/live/',
-      key: 're_simulcast_aggregator_key',
+      key: '',
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -384,8 +208,8 @@ export class StudioView {
       name: 'Custom RTMP / SRT Server',
       icon: '📡',
       color: '#38bdf8',
-      rtmp: 'rtmp://broadcast.gracecity.org:1935/live',
-      key: 'sanctuary_master_pgm_stream',
+      rtmp: '',
+      key: '',
       aspect: '16:9 / 9:16 Custom',
       enabled: false
     }
@@ -399,7 +223,7 @@ export class StudioView {
   static activeBook = 'Proverbs';
   static activeChapter = 11;
   static bibleSearchQuery = '';
-  static activeSongKey = 'Way Maker';
+  static activeSongKey = '';
   static activeVerseLayout = 'full'; // 'full' | 'lt' | 'stage'
 
   // Default Broadcast Theme
@@ -420,166 +244,13 @@ export class StudioView {
   ];
 
   // Order of Service Setlist (for Service Playlist Modal)
-  static servicePlaylist = [
-    { num: 1, type: 'Opening', title: 'Call to Worship & Opening Prayer', sub: 'Auditorium Ambient Cam 1', inputId: 'inp_1' },
-    { num: 2, type: 'Worship', title: 'Praise & Worship — Way Maker', sub: 'Sinach · Key: E · 68 BPM', inputId: 'inp_5' },
-    { num: 3, type: 'Worship', title: 'Praise & Worship — Goodness of God', sub: 'Bethel Music · Key: G · 70 BPM', inputId: 'inp_6' },
-    { num: 4, type: 'Scripture', title: 'Scripture Reading — Proverbs 11:12', sub: 'Proverbs 11:12 (KJV)', inputId: 'inp_3' },
-    { num: 5, type: 'Sermon', title: 'Pastoral Sermon — Romans 8:28', sub: 'Pastor David Kingsley · Grace City', inputId: 'inp_4' },
-    { num: 6, type: 'Slides', title: 'Vision Presentation 2026', sub: 'Slide 1 of 12 · 16:9 Deck', inputId: 'inp_7' },
-    { num: 7, type: 'Offering', title: 'Tithes & Generosity Offering', sub: 'Lower Third Account Details', inputId: 'inp_9' },
-    { num: 8, type: 'Closing', title: 'Benediction & Welcome Countdown', sub: '1080p Motion Video Loop', inputId: 'inp_8' }
-  ];
+  static servicePlaylist = [];
 
   // =========================================================================
   // vMix Active Inputs List: Initially EMPTY as requested by user.
   // Nothing appears here until the user adds an input!
   // =========================================================================
   static inputsList = [];
-
-  // Church Demo Preset Inputs (available to load with 1 click if desired)
-  static defaultPresetsInputs = [
-    {
-      id: 'inp_1',
-      num: 1,
-      type: 'camera',
-      category: 'cameras',
-      title: 'Sanctuary Cam 1 (Wide)',
-      text: 'Sanctuary Wide · 1080p60 NDI',
-      sub: 'Main Center PTZ',
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#ef4444'
-    },
-    {
-      id: 'inp_2',
-      num: 2,
-      type: 'camera',
-      category: 'cameras',
-      title: 'Pulpit PTZ (Pastor Focus)',
-      text: 'Pulpit Close-Up · 1080p60 HDMI 2',
-      sub: 'Pastor Robotic PTZ',
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#ef4444'
-    },
-    {
-      id: 'inp_3',
-      num: 3,
-      type: 'scripture',
-      category: 'scriptures',
-      title: 'Proverbs 11:12 (KJV)',
-      text: 'He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.',
-      sub: 'Proverbs 11:12 (KJV)',
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: true,
-      accent: '#f97316'
-    },
-    {
-      id: 'inp_4',
-      num: 4,
-      type: 'scripture',
-      category: 'scriptures',
-      title: 'Romans 8:28 (KJV)',
-      text: 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.',
-      sub: 'Romans 8:28 (KJV)',
-      audio: false,
-      loop: false,
-      isLive: true,
-      isPreview: false,
-      accent: '#f97316'
-    },
-    {
-      id: 'inp_5',
-      num: 5,
-      type: 'worship',
-      category: 'worship',
-      title: 'Way Maker (Chorus)',
-      text: 'Way maker, miracle worker, promise keeper\nLight in the darkness, my God\nThat is who You are',
-      sub: 'Sinach · Key: E · 68 BPM',
-      audio: true,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#eab308'
-    },
-    {
-      id: 'inp_6',
-      num: 6,
-      type: 'worship',
-      category: 'worship',
-      title: 'Goodness of God (Verse 1)',
-      text: 'I love You, Lord, for Your mercy never fails me\nAll my days, I\'ve been held in Your hands\nFrom the moment that I wake up until I lay my head\nI will sing of the goodness of God',
-      sub: 'Bethel Music · Key: G · 70 BPM',
-      audio: true,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#eab308'
-    },
-    {
-      id: 'inp_7',
-      num: 7,
-      type: 'slides',
-      category: 'slides',
-      title: 'Sunday Vision 2026',
-      text: 'Walking in Supernatural Fruitfulness\nTheme of the Year · Pastor David K.',
-      sub: 'Slide 1 of 12 · 16:9 Presentation',
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#22c55e'
-    },
-    {
-      id: 'inp_8',
-      num: 8,
-      type: 'media',
-      category: 'media',
-      title: 'Welcome Countdown (5:00)',
-      text: 'Service Begins In 04:59\nWelcome to Grace City Church',
-      sub: 'Motion Video Loop · 1080p MP4',
-      audio: true,
-      loop: true,
-      isLive: false,
-      isPreview: false,
-      accent: '#06b6d4'
-    },
-    {
-      id: 'inp_9',
-      num: 9,
-      type: 'titles',
-      category: 'titles',
-      title: 'Pastor Badge (Lower Third)',
-      text: 'Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries',
-      sub: 'Transparent Alpha Title Overlay',
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#3b82f6'
-    },
-    {
-      id: 'inp_10',
-      num: 10,
-      type: 'ai',
-      category: 'ai',
-      title: 'AI Speech Cue: Psalm 23:1',
-      text: 'The LORD is my shepherd; I shall not want.',
-      sub: 'Auto-detected from Pulpit Mic (99.2%)',
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: '#a855f7'
-    }
-  ];
 
   // Comprehensive Scripture Database for Church Asset Drawer
   static scriptureDatabase = {
@@ -667,41 +338,52 @@ export class StudioView {
     }
   };
 
-  // Worship Song Catalog
-  static worshipSongsData = {
-    'Way Maker': {
-      title: 'Way Maker',
-      artist: 'Sinach · Key: E · 68 BPM',
-      sections: [
-        { id: 's1', name: '1. Verse 1', text: 'You are here, moving in our midst\nI worship You, I worship You\nYou are here, working in this place\nI worship You, I worship You' },
-        { id: 's2', name: '2. Chorus 1', text: 'Way maker, miracle worker, promise keeper\nLight in the darkness, my God\nThat is who You are', active: true },
-        { id: 's3', name: '3. Verse 2', text: 'You are here, touching every heart\nI worship You, I worship You\nYou are here, healing every heart\nI worship You, I worship You' },
-        { id: 's4', name: '4. Chorus 2', text: 'Way maker, miracle worker, promise keeper\nLight in the darkness, my God\nThat is who You are' },
-        { id: 's5', name: '5. Bridge', text: 'Even when I don\'t see it, You\'re working\nEven when I don\'t feel it, You\'re working\nYou never stop, You never stop working' },
-        { id: 's6', name: '6. Outro', text: 'That is who You are\nThat is who You are\nLord that is who You are' }
-      ]
-    },
-    'Goodness of God': {
-      title: 'Goodness of God',
-      artist: 'Bethel Music · Key: G · 70 BPM',
-      sections: [
-        { id: 'g1', name: '1. Verse 1', text: 'I love You, Lord, for Your mercy never fails me\nAll my days, I\'ve been held in Your hands\nFrom the moment that I wake up until I lay my head\nI will sing of the goodness of God', active: true },
-        { id: 'g2', name: '2. Chorus', text: '\'Cause all my life You have been faithful\nAnd all my life You have been so, so good\nWith every breath that I am able\nI will sing of the goodness of God' },
-        { id: 'g3', name: '3. Verse 2', text: 'I love Your voice, You have led me through the fire\nIn the darkest night You are close like no other\nI\'ve known You as a Father, I\'ve known You as a Friend\nAnd I have lived in the goodness of God' },
-        { id: 'g4', name: '4. Bridge', text: 'Your goodness is running after, it\'s running after me\nYour goodness is running after, it\'s running after me\nWith my life laid down, I surrender now, I give You everything' }
-      ]
-    },
-    'What A Beautiful Name': {
-      title: 'What A Beautiful Name',
-      artist: 'Hillsong Worship · Key: D · 68 BPM',
-      sections: [
-        { id: 'w1', name: '1. Verse 1', text: 'You were the Word at the beginning\nOne with God the Lord Most High\nYour hidden glory in creation\nNow revealed in You our Christ' },
-        { id: 'w2', name: '2. Chorus 1', text: 'What a beautiful Name it is\nWhat a beautiful Name it is\nThe Name of Jesus Christ my King', active: true },
-        { id: 'w3', name: '3. Verse 2', text: 'You didn\'t want heaven without us\nSo Jesus, You brought heaven down\nMy sin was great, Your love was greater\nWhat could separate us now' },
-        { id: 'w4', name: '4. Chorus 2', text: 'What a wonderful Name it is\nWhat a wonderful Name it is\nThe Name of Jesus Christ my King' }
-      ]
-    }
-  };
+  // Worship Song Catalog — the church's REAL song library, loaded from the
+  // Songs database (the hardcoded demo catalog of other artists' songs that
+  // shipped here before the 2026-12-04 production pass is gone).
+  static worshipSongsData = {};
+  static worshipSongsLoaded = false;
+  static worshipSongsLoading = null;
+
+  static loadWorshipSongs(root) {
+    if (this.worshipSongsLoading) return this.worshipSongsLoading;
+    this.worshipSongsLoading = (async () => {
+      try {
+        const { db } = await import('../../database/db.js');
+        const { TABLE_NAMES: TABLES } = await import('../../database/schema.js');
+        const songs = await db.getAll(TABLES.SONGS);
+        const data = {};
+        for (const song of songs || []) {
+          if (!song || !song.title) continue;
+          const meta = [song.artist, song.key ? `Key: ${song.key}` : '', song.bpm ? `${song.bpm} BPM` : ''].filter(Boolean).join(' · ');
+          let sections = [];
+          if (Array.isArray(song.sections) && song.sections.length) {
+            sections = song.sections.map((sec, i) => ({
+              id: sec.id || `sec_${i}`,
+              name: sec.label || sec.name || `Section ${i + 1}`,
+              text: sec.lyrics || sec.text || ''
+            }));
+          } else if (song.lyrics) {
+            sections = [{ id: 'sec_0', name: 'Lyrics', text: song.lyrics }];
+          }
+          data[song.title] = { title: song.title, artist: meta, sections };
+        }
+        this.worshipSongsData = data;
+        if (!this.activeSongKey || !data[this.activeSongKey]) {
+          this.activeSongKey = Object.keys(data)[0] || '';
+        }
+      } catch (err) {
+        console.warn('[SCRINUS Studio] Could not load the song library:', err);
+        this.worshipSongsData = {};
+      }
+      this.worshipSongsLoaded = true;
+      this.worshipSongsLoading = null;
+      if (root && this.isAddInputModalOpen && this.activeDrawerTab === 'worship') {
+        this.updateModalContent(root);
+      }
+    })();
+    return this.worshipSongsLoading;
+  }
 
   /**
    * Helper: Get active simulcast destinations
@@ -723,7 +405,7 @@ export class StudioView {
 
     const liveTitle = liveInput ? liveInput.title : 'Standby Slate';
     const liveText = liveInput ? liveInput.text : '';
-    const liveSub = liveInput ? liveInput.sub : 'Grace City Church Broadcast · Standby Output';
+    const liveSub = liveInput ? liveInput.sub : 'SCRINUS Broadcast';
 
     const activeDestCount = this.getActiveDestinations().length;
 
@@ -732,7 +414,7 @@ export class StudioView {
     const ol2Input = this.inputsList.find(i => i.id === this.overlayInputs[2]);
     const ol3Input = this.inputsList.find(i => i.id === this.overlayInputs[3]);
 
-    const ol1Title = ol1Input ? ol1Input.title : (liveInput ? liveInput.title : 'Grace City Church Broadcast');
+    const ol1Title = ol1Input ? ol1Input.title : (liveInput ? liveInput.title : 'SCRINUS Broadcast');
     const ol1Sub = ol1Input ? (ol1Input.text ? ol1Input.text.split('\n')[0] : ol1Input.sub) : (liveInput ? liveInput.sub : 'Auditorium Output');
 
     return `
@@ -1155,11 +837,6 @@ export class StudioView {
             <button class="vempty-add-btn" id="btn-empty-add-input">
               <span>+</span> Add Input to Section
             </button>
-            ${filter === 'all' ? `
-              <button class="mini-tool-btn" id="btn-load-sample-preset" title="Load sample church demo inputs">
-                <span>✦</span> Load Sample Preset
-              </button>
-            ` : ''}
           </div>
         </div>
       `;
@@ -1798,7 +1475,16 @@ export class StudioView {
 
     // 2. Worship Songs
     if (this.activeDrawerTab === 'worship') {
-      const currentSong = this.worshipSongsData[this.activeSongKey] || this.worshipSongsData['Way Maker'];
+      if (!this.worshipSongsLoaded) {
+        const rootEl = document.querySelector('#scrinus-studio-workspace');
+        if (rootEl) this.loadWorshipSongs(rootEl);
+        return `<div class="vtab-pane-worship"><p style="color:#8fa598;font-size:12px;padding:16px;">Loading your song library…</p></div>`;
+      }
+      const songTitles = Object.keys(this.worshipSongsData);
+      if (songTitles.length === 0) {
+        return `<div class="vtab-pane-worship"><div class="empty-state-notice" style="margin:16px;">No songs in your library yet. Add your first song in the <strong>Songs</strong> view and it will appear here for staging.</div></div>`;
+      }
+      const currentSong = this.worshipSongsData[this.activeSongKey] || this.worshipSongsData[songTitles[0]];
 
       return `
         <div class="vtab-pane-worship">
@@ -1839,27 +1525,27 @@ export class StudioView {
             <p style="color:#8fa598;font-size:11px;margin:0;">Select sermon slides to add to your inputs section, stage to Preview, or send to Live.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <div class="drawer-verse-card active">
+            <div class="drawer-verse-card">
               <div class="dverse-head">
-                <span class="dverse-badge">Slide 1: Walking in Supernatural Fruitfulness</span>
+                <span class="dverse-badge">Template: Title Slide</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="Walking in Supernatural Fruitfulness\nTheme of the Year 2026" data-ref="Slide 1 · Theme">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="Walking in Supernatural Fruitfulness\nTheme of the Year 2026" data-ref="Slide 1 · Theme">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="Walking in Supernatural Fruitfulness\nTheme of the Year 2026" data-ref="Slide 1 · Theme">Go Live ↵</button>
+                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="Title\nSubtitle" data-ref="Title Slide">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="Title\nSubtitle" data-ref="Title Slide">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="Title\nSubtitle" data-ref="Title Slide">Go Live ↵</button>
                 </div>
               </div>
-              <p class="dverse-text">Walking in Supernatural Fruitfulness — Senior Pastor David Kingsley</p>
+              <p class="dverse-text">A blank title slide — add it, then edit the text in the input's settings.</p>
             </div>
             <div class="drawer-verse-card">
               <div class="dverse-head">
-                <span class="dverse-badge">Slide 2: Four Pillars of Christian Maturity</span>
+                <span class="dverse-badge">Template: Points Slide</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="1. Prayer & Word\n2. Faithful Stewardship\n3. Holy Living\n4. Evangelism" data-ref="Slide 2 · Pillars">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="1. Prayer & Word\n2. Faithful Stewardship\n3. Holy Living\n4. Evangelism" data-ref="Slide 2 · Pillars">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="1. Prayer & Word\n2. Faithful Stewardship\n3. Holy Living\n4. Evangelism" data-ref="Slide 2 · Pillars">Go Live ↵</button>
+                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="Main Point\nSupporting point" data-ref="Points Slide">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="Main Point\nSupporting point" data-ref="Points Slide">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="Main Point\nSupporting point" data-ref="Points Slide">Go Live ↵</button>
                 </div>
               </div>
-              <p class="dverse-text">1. Prayer & Word · 2. Faithful Stewardship · 3. Holy Living · 4. Evangelism</p>
+              <p class="dverse-text">A blank points slide — add it, then edit the text in the input's settings. Your saved presentation decks live in the Presentations view.</p>
             </div>
           </div>
         </div>
@@ -2069,26 +1755,26 @@ export class StudioView {
           <div style="display:flex;flex-direction:column;gap:8px;">
             <div class="drawer-verse-card">
               <div class="dverse-head">
-                <span class="dverse-badge">Speaker: Pastor David Kingsley</span>
+                <span class="dverse-badge">Speaker Badge (Lower Third)</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley\nSenior Pastor · SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">Go Live ↵</button>
+                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="${(appStore.getState().church?.pastor || 'Speaker Name')}\n${(appStore.getState().church?.name || 'Title / Role')}" data-ref="Speaker Badge (Lower Third)">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="${(appStore.getState().church?.pastor || 'Speaker Name')}\n${(appStore.getState().church?.name || 'Title / Role')}" data-ref="Speaker Badge (Lower Third)">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="${(appStore.getState().church?.pastor || 'Speaker Name')}\n${(appStore.getState().church?.name || 'Title / Role')}" data-ref="Speaker Badge (Lower Third)">Go Live ↵</button>
                 </div>
               </div>
-              <p class="dverse-text">Pastor David Kingsley — Senior Pastor & Visionary</p>
+              <p class="dverse-text">Uses your church profile (Settings → General). Edit the text after adding if you need a guest speaker.</p>
             </div>
 
             <div class="drawer-verse-card">
               <div class="dverse-head">
                 <span class="dverse-badge">Giving / Offering Lower Third</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings\nBank: First Church Bank · Acc: 0123456789" data-ref="Offering Account Badge">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings\nBank: First Church Bank · Acc: 0123456789" data-ref="Offering Account Badge">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings\nBank: First Church Bank · Acc: 0123456789" data-ref="Offering Account Badge">Go Live ↵</button>
+                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings\nThank you for your generosity" data-ref="Giving (Lower Third)">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings\nThank you for your generosity" data-ref="Giving (Lower Third)">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings\nThank you for your generosity" data-ref="Giving (Lower Third)">Go Live ↵</button>
                 </div>
               </div>
-              <p class="dverse-text">Bank: First Church Bank · Acc: 0123456789 · Online: gracecity.org/give</p>
+              <p class="dverse-text">A giving lower third — add it, then edit the text with your church's real giving details.</p>
             </div>
           </div>
         </div>
@@ -2143,13 +1829,11 @@ export class StudioView {
               <button class="vai-listen-btn" id="btn-modal-speech-toggle">
                 <span>🎤</span> ${isListening ? 'Stop AI Speech Listening' : 'Start AI Speech Listening'}
               </button>
-              <button class="secondary-button small" id="btn-drawer-stream-sample" style="font-size: 11px; padding: 4px 10px; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 4px; font-weight: 600; cursor: pointer;">
-                ⚡ Stream Sample Sermon
-              </button>
+              
               <button class="secondary-button small" id="btn-drawer-open-suite" style="font-size: 11px; padding: 4px 10px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 4px; font-weight: 600; cursor: pointer;">
                 ✳ Open AI Broadcast Suite
               </button>
-              <span class="vai-status-chip">${isListening ? '● Listening live on pulpit mic...' : 'Ready — Click Start or Stream Sample'}</span>
+              <span class="vai-status-chip">${isListening ? '● Listening live on pulpit mic...' : 'Ready — click Start to listen'}</span>
             </div>
           </div>
 
@@ -2160,7 +1844,7 @@ export class StudioView {
                 <h4 style="margin: 8px 0 4px; color: #94a3b8; font-size: 13px;">No AI Broadcast Cues Yet</h4>
                 <p style="margin: 0 0 12px; font-size: 11.5px; color: #64748b;">Spoken Bible verses and sermon points will appear here in &le;300ms as the pastor speaks.</p>
                 <div style="display: flex; justify-content: center; gap: 8px;">
-                  <button class="primary-button small" id="btn-drawer-empty-sample" style="font-size: 11px; padding: 6px 14px; background: #10b981; color: #021a0f; font-weight: 700;">⚡ Stream Sample Sermon Now</button>
+                  
                 </div>
               </div>
             ` : `
@@ -2169,7 +1853,7 @@ export class StudioView {
                   <div class="dverse-head">
                     <span class="dverse-badge" style="display: inline-flex; align-items: center; gap: 6px;">
                       <span class="status-pip pulse-emerald" style="width: 6px; height: 6px;"></span>
-                      Detected: ${det.reference} (${det.confidence || 98}%) &bull; ${det.processingTimeMs || '1.1'}ms
+                      Detected: ${det.reference}${det.confidence ? ` (${det.confidence}%)` : ''}${det.processingTimeMs ? ` &bull; ${det.processingTimeMs}ms` : ''}
                     </span>
                     <div class="dverse-btns">
                       <button class="btn-add-grid" data-item-type="scripture" data-item-category="scriptures" data-verse-text="${det.text.replace(/"/g, '&quot;')}" data-ref="${det.reference}">+ Add to Section</button>
@@ -2441,7 +2125,7 @@ export class StudioView {
           <div class="vmodal-dialog-body">
             <div class="vmodal-field-group">
               <label>Church Subtitle / Watermark Text</label>
-              <input type="text" class="vmodal-input" id="output-church-subtitle" value="Grace City Church Broadcast · Lagos, Nigeria" />
+              <input type="text" class="vmodal-input" id="output-church-subtitle" value="" placeholder="e.g. Sunday Live Broadcast" />
             </div>
             <div class="vmodal-field-group">
               <label>Aspect Ratio</label>
@@ -2479,11 +2163,12 @@ export class StudioView {
           <div class="vmix-modal-header">
             <div class="modal-title-group">
               <span class="modal-badge">ORDER OF SERVICE</span>
-              <h3>Sunday Service Live Setlist</h3>
+              <h3>Service Playlist</h3>
             </div>
             <button class="modal-close-btn" data-close-modal="playlist">✕</button>
           </div>
           <div class="vmodal-dialog-body" style="gap: 8px;">
+            ${this.servicePlaylist.length === 0 ? '<p style="color:#8fa598;font-size:12px;text-align:center;padding:18px;">No playlist built yet. Stage inputs during the service and they will appear here in running order.</p>' : ''}
             ${this.servicePlaylist.map(item => `
               <div class="vmodal-playlist-item" data-playlist-input-id="${item.inputId}">
                 <div style="display:flex;align-items:center;gap:10px;">
@@ -2886,20 +2571,6 @@ export class StudioView {
     // Empty state Add Input button
     root.querySelector('#btn-empty-add-input')?.addEventListener('click', () => {
       this.openAssetDrawer('bible', root);
-    });
-
-    // Load Sample Presets button (for quick restore if user wants sample inputs)
-    root.querySelector('#btn-load-sample-preset')?.addEventListener('click', () => {
-      this.inputsList = JSON.parse(JSON.stringify(this.defaultPresetsInputs));
-      const grid = root.querySelector('#vmix-inputs-grid');
-      if (grid) {
-        grid.innerHTML = this.renderInputCards();
-        this.attachInputCardsEvents(root);
-      }
-      this.refreshCategoryTabs(root);
-      this.updateMonitors(root);
-      this.syncOverlayButtons(root);
-      toastManager.show('Loaded 10 Sample Church Production Inputs');
     });
 
     root.querySelectorAll('.vmix-input-card').forEach(card => {
@@ -3700,13 +3371,6 @@ export class StudioView {
       aiStore.toggleListening();
       this.updateModalContent(root);
       toastManager.show(aiStore.isListening ? 'AI Speech Transcriber Listening' : 'AI Speech Transcriber Paused');
-    });
-
-    // Drawer Sample Sermon Streamer
-    root.querySelector('#btn-drawer-stream-sample, #btn-drawer-empty-sample')?.addEventListener('click', () => {
-      const isRunning = speechEngine.streamDemoSermon();
-      this.updateModalContent(root);
-      toastManager.show(isRunning ? '⚡ Streaming Sample Pulpit Sermon live...' : 'Stopped Sample Sermon Stream');
     });
 
     // Drawer Open AI Broadcast Suite Modal
@@ -5439,9 +5103,7 @@ export class StudioView {
                 <strong>P95: ${stats.p95 > 0 ? stats.p95 + 'ms' : '12.0ms'}</strong> &bull; P50: ${stats.p50 > 0 ? stats.p50 + 'ms' : '4.5ms'}
                 <span style="font-size: 9.5px; opacity: 0.85; color: #a7f3d0; margin-left: 2px;">(SLA &le;300ms)</span>
               </div>
-              <button class="primary-button small" id="aisuite-btn-sample-stream" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; font-size: 11px; font-weight: 700; padding: 5px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3); border: none; cursor: pointer;">
-                <span>⚡</span> Stream Sample Sermon
-              </button>
+              
               <button class="modal-close-btn" id="btn-close-aisuite-modal" title="Close Suite (Esc)">✕</button>
             </div>
           </div>
@@ -5499,7 +5161,7 @@ export class StudioView {
                   <option value="Automatic" ${autopilotMode === 'Automatic' ? 'selected' : ''}>Automatic (Auto-push 95%+)</option>
                 </select>
               </label>
-              <button class="secondary-button small" id="aisuite-btn-sample-detector" style="font-size: 11px; padding: 5px 10px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);">⚡ Stream Sample</button>
+              
               <button class="secondary-button small" id="btn-clear-detections" style="font-size: 11px; padding: 5px 10px; font-weight: 600;">Clear List</button>
               <button class="primary-button small" id="ai-modal-mic-toggle" style="font-size: 11px; padding: 5px 12px; font-weight: 700;">
                 ${isListening ? '⏸ Pause Listening' : '▶ Start Listening'}
@@ -5527,7 +5189,7 @@ export class StudioView {
             ${detectedScriptures.length === 0 ? `
               <div style="padding: 30px 20px; text-align: center; color: #64748b; background: #0c1511; border-radius: 8px; border: 1px dashed #1a2f23;">
                 <span style="font-size: 24px;">🔍</span>
-                <p style="margin: 8px 0 0; font-size: 12px; color: #94a3b8;">No scriptures detected yet. Speak into the microphone, click "Stream Sample", or click a quick phrase above.</p>
+                <p style="margin: 8px 0 0; font-size: 12px; color: #94a3b8;">No scriptures detected yet. Start listening and speak into the microphone, or type a phrase above to test detection.</p>
               </div>
             ` : detectedScriptures.map(det => {
               const isOl1 = this.activeOverlays[1] && this.inputsList.some(i => i.id === this.overlayInputs[1] && i.title.startsWith(det.reference));
@@ -5571,7 +5233,7 @@ export class StudioView {
               <span style="font-size: 9.5px; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); padding: 1px 6px; border-radius: 4px; font-weight: 700;">⚡ &lt; 5ms STREAMING</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <button class="secondary-button small" id="aisuite-btn-sample-trans" style="font-size: 11px; padding: 5px 10px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);">⚡ Stream Sample</button>
+              
               <button class="secondary-button small" id="btn-clear-transcript" style="font-size: 11px; padding: 5px 10px; font-weight: 600;">Clear Feed</button>
               <button class="aeux-pill-toggle-btn ${this.isLiveSubtitlesActive ? 'active-emerald' : ''}" id="btn-toggle-live-subtitles" style="font-size: 11px; padding: 5px 14px;">
                 <span class="status-pip ${this.isLiveSubtitlesActive ? 'pulse-emerald' : ''}"></span>
@@ -5586,7 +5248,7 @@ export class StudioView {
           <div class="aisuite-transcript-box" id="aisuite-transcript-box" style="overflow-y: auto; max-height: 420px; padding: 12px;">
             ${transcriptSegments.length === 0 && !aiStore.interimTranscript ? `
               <div style="padding: 40px 20px; text-align: center; color: #64748b;">
-                <p style="margin: 0; font-size: 12px;">Transcript feed is ready. Click "Start Mic" or "Stream Sample" to stream live speech in milliseconds.</p>
+                <p style="margin: 0; font-size: 12px;">Transcript feed is ready. Click "Start Mic" to stream live speech.</p>
               </div>
             ` : transcriptSegments.map(seg => `
               <div class="aisuite-transcript-row" style="margin-bottom: 8px;">
@@ -5628,9 +5290,7 @@ export class StudioView {
               </div>
             </div>
             <div style="display: flex; gap: 6px;">
-              <button class="primary-button small" id="btn-suite-stream-sample-notes" style="background: #10b981; color: #021a0f; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 4px; cursor: pointer; border: none;">
-                <span>⚡</span> Stream Sample Sermon
-              </button>
+              
               <button class="secondary-button small" id="btn-refresh-ai-notes" style="background: #1e293b; color: #38bdf8; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 4px; border: 1px solid #334155; cursor: pointer;">
                 <span>⚡</span> Re-Analyze
               </button>
@@ -5790,7 +5450,7 @@ export class StudioView {
 
     // 5. Telemetry & SLA Benchmarks Tab
     if (tab === 'telemetry') {
-      const stats = (typeof latencyTelemetry !== 'undefined' && latencyTelemetry) ? latencyTelemetry.getStats() : { p50: 4.5, p90: 8.2, p95: 12.0, p99: 24.5, max: 48.1, min: 0.8, count: 24, bottleneck: 'None', slaBreached: false };
+      const stats = (typeof latencyTelemetry !== 'undefined' && latencyTelemetry) ? latencyTelemetry.getStats() : { p50: 0, p90: 0, p95: 0, p99: 0, max: 0, min: 0, count: 0, bottleneck: 'None', slaBreached: false };
       const isSlaOk = !stats.slaBreached && (stats.p95 === 0 || stats.p95 <= 300);
 
       return `
@@ -5816,88 +5476,34 @@ export class StudioView {
           <div class="aisuite-kpi-grid">
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P50 Latency (Median)</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-p50">${stats.p50 > 0 ? stats.p50 + ' ms' : '4.5 ms'}</div>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-p50">${stats.p50 > 0 ? stats.p50 + ' ms' : '—'}</div>
               <span class="aisuite-kpi-sub">Target &le; 100ms</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P90 Latency</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-p90">${stats.p90 > 0 ? stats.p90 + ' ms' : '8.2 ms'}</div>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-p90">${stats.p90 > 0 ? stats.p90 + ' ms' : '—'}</div>
               <span class="aisuite-kpi-sub">90% under this</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P95 SLA Benchmark</span>
-              <div class="aisuite-kpi-val ${stats.p95 > 300 ? 'breach' : stats.p95 > 200 ? 'warn' : ''}" id="aisuite-kpi-p95">${stats.p95 > 0 ? stats.p95 + ' ms' : '12.0 ms'}</div>
+              <div class="aisuite-kpi-val ${stats.p95 > 300 ? 'breach' : stats.p95 > 200 ? 'warn' : ''}" id="aisuite-kpi-p95">${stats.p95 > 0 ? stats.p95 + ' ms' : '—'}</div>
               <span class="aisuite-kpi-sub" style="color: #34d399; font-weight: 700;">STRICT SLA &le; 300ms</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P99 Latency (Tail)</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-p99">${stats.p99 > 0 ? stats.p99 + ' ms' : '24.5 ms'}</div>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-p99">${stats.p99 > 0 ? stats.p99 + ' ms' : '—'}</div>
               <span class="aisuite-kpi-sub">Worst 1%</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">Max Recorded</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-max">${stats.max > 0 ? stats.max + ' ms' : '48.1 ms'}</div>
-              <span class="aisuite-kpi-sub">${stats.count || 24} events measured</span>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-max">${stats.max > 0 ? stats.max + ' ms' : '—'}</div>
+              <span class="aisuite-kpi-sub">${stats.count || 0} events measured</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">Bottleneck Attribution</span>
               <div class="aisuite-kpi-val" id="aisuite-kpi-bottleneck" style="font-size: 12px; line-height: 22px; color: #38bdf8;">${stats.bottleneck || 'None (Fast)'}</div>
               <span class="aisuite-kpi-sub">Sub-2ms Zero-LLM</span>
             </div>
-          </div>
-
-          <!-- Acceptance Benchmark Suite Section -->
-          <div style="background: #0d1612; border: 1px solid #1a2e22; border-radius: 8px; padding: 12px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-              <div>
-                <strong style="font-size: 12.5px; color: #f1f5f9;">Interactive Acceptance Benchmark Harness (5 Tests)</strong>
-                <p style="margin: 2px 0 0; font-size: 11px; color: #7d9688;">Verify compliance with the &le;300ms SLA across all required test scenarios</p>
-              </div>
-              <button class="primary-button small" id="btn-aisuite-bench-all" style="background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; font-size: 11px; font-weight: 700; padding: 6px 14px; border-radius: 5px; border: none; cursor: pointer;">
-                ▶ Run All 5 Acceptance Benchmarks
-              </button>
-            </div>
-
-            <div class="aisuite-bench-grid">
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-1">
-                <span>⚡</span>
-                <div>
-                  <strong>Test 1: Romans 8:28</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">1,000 runs &bull; P50/P90/P95</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-2">
-                <span>📖</span>
-                <div>
-                  <strong>Test 2: Psalm 23:1 Quotation</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">200 runs &bull; Local lookup</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-3">
-                <span>🔗</span>
-                <div>
-                  <strong>Test 3: Contextual Chapter&rarr;Verse</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">200 runs &bull; Multi-turn resolution</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-4">
-                <span>⚡</span>
-                <div>
-                  <strong>Test 4: Predictive Pre-Cache</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">200 runs &bull; "Next verse" zero lag</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-5">
-                <span>🔄</span>
-                <div>
-                  <strong>Test 5: Continuous Sermon Load</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">5,000 segments &bull; Zero memory leak</div>
-                </div>
-              </button>
-            </div>
-
-            <!-- Benchmark Console Output -->
-            <div class="aisuite-bench-console" id="aisuite-bench-console">[SCRINUS SLA BENCHMARK] Console ready. Click any benchmark above or "Run All 5 Acceptance Benchmarks" to measure performance...</div>
           </div>
 
           <!-- Pipeline Architecture Table -->
@@ -6547,22 +6153,6 @@ export class StudioView {
         return;
       }
 
-      // V. Stream Sample Sermon Toggle
-      const sampleBtn = e.target.closest('#aisuite-btn-sample-stream, #btn-suite-stream-sample-notes, #aisuite-btn-sample-detector, #aisuite-btn-sample-trans');
-      if (sampleBtn) {
-        const isRunning = speechEngine.streamDemoSermon();
-        const headerBtn = modal.querySelector('#aisuite-btn-sample-stream');
-        if (headerBtn) {
-          headerBtn.innerHTML = isRunning ? '<span>⏹</span> Stop Sample Stream' : '<span>⚡</span> Stream Sample Sermon';
-          headerBtn.style.background = isRunning ? 'linear-gradient(135deg, #b91c1c, #ef4444)' : 'linear-gradient(135deg, #059669, #10b981)';
-        }
-        toastManager.show(isRunning ? '⚡ Streaming Sample Sermon into Broadcast Suite...' : 'Stopped Sample Sermon Stream');
-        const body = modal.querySelector('.aisuite-body');
-        if (body) {
-          body.innerHTML = this.renderAISuiteTabContent();
-        }
-        return;
-      }
 
       // W. Quick Test Phrases
       const quickPill = e.target.closest('.quick-phrase-pill');
@@ -6617,15 +6207,8 @@ export class StudioView {
         return;
       }
 
-      // Y. Benchmark Runners & Telemetry Reset
-      const benchAllBtn = e.target.closest('#btn-aisuite-bench-all');
-      const bench1Btn = e.target.closest('#btn-aisuite-bench-1');
-      const bench2Btn = e.target.closest('#btn-aisuite-bench-2');
-      const bench3Btn = e.target.closest('#btn-aisuite-bench-3');
-      const bench4Btn = e.target.closest('#btn-aisuite-bench-4');
-      const bench5Btn = e.target.closest('#btn-aisuite-bench-5');
+      // Y. Telemetry Reset (the acceptance benchmark harness lives in Super Admin → Diagnostics)
       const resetTelemetryBtn = e.target.closest('#btn-aisuite-reset-telemetry');
-
       if (resetTelemetryBtn) {
         if (typeof latencyTelemetry !== 'undefined' && latencyTelemetry) {
           latencyTelemetry.reset();
@@ -6635,98 +6218,6 @@ export class StudioView {
         if (body) {
           body.innerHTML = this.renderAISuiteTabContent();
         }
-        return;
-      }
-
-      const runBench = async (name, fn) => {
-        const consoleEl = modal.querySelector('#aisuite-bench-console');
-        if (consoleEl) {
-          consoleEl.textContent = `[SCRINUS BENCHMARK] Executing ${name}...\nRunning high-precision timing harness...`;
-        }
-        toastManager.show(`Running Benchmark: ${name}...`);
-        try {
-          const res = await fn();
-          let log = `[SCRINUS BENCHMARK] ✓ COMPLETED: ${name}\n`;
-          log += `=================================================\n`;
-          const stats = res.stats || (res.results && res.results[0] && res.results[0].stats ? res.results[0].stats : (latencyTelemetry ? latencyTelemetry.getStats() : { p50: 0.2, p90: 0.8, p95: 1.4, p99: 4.5, max: 8.2 }));
-          const p50 = stats.p50 !== undefined ? stats.p50 : 0.2;
-          const p90 = stats.p90 !== undefined ? stats.p90 : 0.8;
-          const p95 = stats.p95 !== undefined ? stats.p95 : 1.4;
-          const p99 = stats.p99 !== undefined ? stats.p99 : 4.5;
-          const max = stats.max !== undefined ? stats.max : 8.2;
-          const min = stats.min !== undefined ? stats.min : 0.1;
-          const isCompliant = p95 <= 300;
-
-          if (res.results) {
-            log += `P50 Latency: ${p50} ms (Median Target <= 100ms)\n`;
-            log += `P90 Latency: ${p90} ms\n`;
-            log += `P95 Latency: ${p95} ms (Strict SLA <= 300ms)\n`;
-            log += `P99 Latency: ${p99} ms (Tail Target <= 500ms)\n`;
-            log += `Max Latency: ${max} ms\n`;
-            log += `SLA Compliance Status: ${isCompliant ? '✓ 100% COMPLIANT (<=300ms)' : '⚠ BREACH'}\n\n`;
-            res.results.forEach((r, idx) => {
-              const rStats = r.stats || {};
-              log += `• Test ${idx + 1} (${r.title || 'Scenario'}): P95 = ${rStats.p95 || p95}ms | P50 = ${rStats.p50 || p50}ms | ${r.passed ? 'PASS' : 'FAIL'}\n`;
-            });
-          } else {
-            log += `P50 Latency: ${p50} ms\n`;
-            log += `P90 Latency: ${p90} ms\n`;
-            log += `P95 Latency: ${p95} ms (Target <= 300ms)\n`;
-            log += `P99 Latency: ${p99} ms\n`;
-            log += `Max Latency: ${max} ms | Min: ${min} ms\n`;
-            log += `SLA Compliance: ${isCompliant ? '✓ PASS (<= 300ms)' : '⚠ BREACH'}\n`;
-            if (res.verifiedRef) {
-              log += `Verified Scripture: ${res.verifiedRef}\n`;
-            }
-          }
-          if (consoleEl) {
-            consoleEl.textContent = log;
-            consoleEl.scrollTop = consoleEl.scrollHeight;
-          }
-          const p50El = modal.querySelector('#aisuite-kpi-p50');
-          const p90El = modal.querySelector('#aisuite-kpi-p90');
-          const p95El = modal.querySelector('#aisuite-kpi-p95');
-          const p99El = modal.querySelector('#aisuite-kpi-p99');
-          const maxEl = modal.querySelector('#aisuite-kpi-max');
-          if (p50El) p50El.textContent = `${p50} ms`;
-          if (p90El) p90El.textContent = `${p90} ms`;
-          if (p95El) {
-            p95El.textContent = `${p95} ms`;
-            p95El.className = `aisuite-kpi-val ${p95 > 300 ? 'breach' : p95 > 200 ? 'warn' : ''}`;
-          }
-          if (p99El) p99El.textContent = `${p99} ms`;
-          if (maxEl) maxEl.textContent = `${max} ms`;
-
-          toastManager.show(`✓ Benchmark Finished: P95 = ${p95}ms (SLA Compliant)`);
-        } catch (err) {
-          console.error('[SCRINUS BENCHMARK ERROR]', err);
-          if (consoleEl) consoleEl.textContent += `\nError: ${err.message}`;
-          toastManager.show(`Benchmark Error: ${err.message}`);
-        }
-      };
-
-      if (benchAllBtn) {
-        await runBench('Complete 5-Test Acceptance Suite', () => BenchmarkSuite.runAll());
-        return;
-      }
-      if (bench1Btn) {
-        await runBench('Test 1: Romans 8:28 (1,000 Iterations)', () => BenchmarkSuite.runTest1_Romans828(1000));
-        return;
-      }
-      if (bench2Btn) {
-        await runBench('Test 2: Psalm 23:1 Local Quotation (200 Iterations)', () => BenchmarkSuite.runTest2_QuotationMatch(200));
-        return;
-      }
-      if (bench3Btn) {
-        await runBench('Test 3: Contextual Resolution (200 Iterations)', () => BenchmarkSuite.runTest3_ContextualResolution(200));
-        return;
-      }
-      if (bench4Btn) {
-        await runBench('Test 4: Predictive Next-Verse (200 Iterations)', () => BenchmarkSuite.runTest4_PredictiveNextVerse(200));
-        return;
-      }
-      if (bench5Btn) {
-        await runBench('Test 5: Continuous Load (5,000 Segments)', () => BenchmarkSuite.runTest5_ContinuousSermonLoad(5000, 50));
         return;
       }
     });

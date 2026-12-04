@@ -1,22 +1,17 @@
 /**
  * SCRINUS System Settings View
- * Comprehensive 16-category control room and ministry operating system preferences.
+ * Operational control room and ministry preferences. Infrastructure (API keys, integrations,
+ * meeting network, stream keys, data) lives in the owner-only Super Admin area.
  */
 
 import { appStore } from '../../stores/appStore.js';
 import { aiStore } from '../../stores/aiStore.js';
-import { db } from '../../database/db.js';
 import { eventBus } from '../../core/eventBus.js';
-import { SermonIntelligence } from '../ai/sermonIntelligence.js';
-import { GeminiClient } from '../ai/geminiClient.js';
-import { TranscriptionSettings } from '../ai/groqTranscriber.js';
-import { MeetingSettings } from '../remote/meetingSettings.js';
 
 export class SettingsView {
   static render() {
     const { church, currentUser, offlineMode } = appStore.getState();
     const { autopilotMode, autoApproveThreshold, reviewThreshold } = aiStore.getState();
-    const transcriptionProvider = TranscriptionSettings.getProvider();
 
     return `
       <section class="page settings-page">
@@ -34,25 +29,21 @@ export class SettingsView {
         </div>
 
         <div class="settings-layout-grid">
-          <!-- Navigation Sidebar (14 Categories) -->
+          <!-- Navigation Sidebar -->
           <div class="settings-category-nav panel">
             <button class="settings-nav-btn active" data-tab="general">⚙ General</button>
             <button class="settings-nav-btn" data-tab="appearance">🎨 Appearance & Themes</button>
             <button class="settings-nav-btn" data-tab="branding">✦ Branding & Styles</button>
             <button class="settings-nav-btn" data-tab="bible">📖 Bible & Scriptures</button>
             <button class="settings-nav-btn" data-tab="presentation">🖥 Presentation & Aspect</button>
-            <button class="settings-nav-btn" data-tab="outputs">📡 Display Outputs & NDI</button>
+            <button class="settings-nav-btn" data-tab="outputs">📡 Display Outputs</button>
             <button class="settings-nav-btn" data-tab="audio">🎙 Audio & Input</button>
             <button class="settings-nav-btn" data-tab="ai">✳ AI & Scripture Detector</button>
             <button class="settings-nav-btn" data-tab="streaming">🔴 Streaming & Recording</button>
-            <button class="settings-nav-btn" data-tab="users">👥 Users & RBAC Roles</button>
-            <button class="settings-nav-btn" data-tab="storage">💾 Storage & Backup</button>
             <button class="settings-nav-btn" data-tab="keyboard">⌨ Keyboard Shortcuts</button>
-            <button class="settings-nav-btn" data-tab="security">🔒 Security & Devices</button>
-            <button class="settings-nav-btn" data-tab="advanced">🛠 Advanced & Logs</button>
           </div>
 
-          <!-- Main Configuration Content Area (All 14 Panes) -->
+          <!-- Main Configuration Content Area -->
           <div class="settings-content-area panel">
 
             <!-- 1. GENERAL PANE -->
@@ -63,16 +54,16 @@ export class SettingsView {
 
               <div class="settings-form-grid">
                 <label>Church Name
-                  <input id="set-church-name" value="${church.name || ''}" placeholder="e.g. Grace City Community Church" />
+                  <input id="set-church-name" value="${church.name || ''}" placeholder="e.g. Grace Community Church" />
                 </label>
                 <label>Senior Pastor / Overseer
-                  <input id="set-pastor-name" value="${church.pastor || ''}" placeholder="e.g. Pastor Godswill Johnson" />
+                  <input id="set-pastor-name" value="${church.pastor || ''}" placeholder="Senior Pastor / Overseer" />
                 </label>
                 <label>Ministry Email Address
-                  <input id="set-church-email" type="email" value="${church.email || ''}" placeholder="media@gracecity.org" />
+                  <input id="set-church-email" type="email" value="${church.email || ''}" placeholder="media@yourchurch.org" />
                 </label>
                 <label>Church Phone Number
-                  <input id="set-church-phone" value="${church.phone || ''}" placeholder="+234 800 123 4567" />
+                  <input id="set-church-phone" value="${church.phone || ''}" placeholder="Church phone number" />
                 </label>
                 <label>City & Country
                   <input id="set-church-city" value="${church.city || ''}, ${church.country || ''}" placeholder="Lagos, Nigeria" />
@@ -91,7 +82,7 @@ export class SettingsView {
               <div class="setting-toggle-row">
                 <div>
                   <strong>Offline-First Production Engine</strong>
-                  <small>Presentation, 31,102 Bible verses, lyrics, and media operate 100% offline without internet dependency.</small>
+                  <small>Presentation, the offline Bible, lyrics, and media operate 100% offline without internet dependency.</small>
                 </div>
                 <button class="toggle-switch ${offlineMode ? 'on' : ''}" id="set-toggle-offline" title="Toggle Offline Production Mode">
                   <i></i>
@@ -280,8 +271,8 @@ export class SettingsView {
             <!-- 6. OUTPUTS & NDI PANE -->
             <div class="settings-pane" id="pane-outputs" style="display:none;">
               <span class="eyebrow">HARDWARE & NETWORK PROJECTION</span>
-              <h3>Display Outputs & NDI Feeds</h3>
-              <p>Configure dedicated graphic outputs for auditorium projectors, stage foldback displays, and NDI network encoders.</p>
+              <h3>Display Outputs</h3>
+              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Super Admin.)</p>
 
               <div class="settings-form-grid">
                 <label>Output 1 (Auditorium Main Projector)
@@ -294,16 +285,6 @@ export class SettingsView {
                   <select id="set-out-2">
                     <option selected>Display 2: 1920×1080 @ 60Hz (Confidence HDMI-1) · ACTIVE</option>
                     <option>Disabled / Standby</option>
-                  </select>
-                </label>
-                <label>NDI Broadcast Output Stream Name
-                  <input id="set-ndi-name" value="SCRINUS-CHURCH-PGM" />
-                </label>
-                <label>NDI Output Video Standard
-                  <select id="set-ndi-format">
-                    <option selected>1080p 59.94 / 60 fps (Broadcast Standard)</option>
-                    <option>1080p 29.97 / 30 fps</option>
-                    <option>720p 60 fps</option>
                   </select>
                 </label>
               </div>
@@ -387,12 +368,6 @@ export class SettingsView {
                     <option value="Manual" ${autopilotMode === 'Manual' ? 'selected' : ''}>Manual (AI suggestions disabled)</option>
                   </select>
                 </label>
-                <label>Speech Transcription Provider
-                  <select id="set-ai-engine">
-                    <option value="browser" ${transcriptionProvider === 'browser' ? 'selected' : ''}>Browser built-in (Web Speech API)</option>
-                    <option value="groq" ${transcriptionProvider === 'groq' ? 'selected' : ''}>Groq Whisper (cloud — your own free Groq key)</option>
-                  </select>
-                </label>
                 <label>Live Translation Language Pair
                   <select id="set-ai-translation-target">
                     <option selected>English ➔ French (Français)</option>
@@ -401,85 +376,6 @@ export class SettingsView {
                     <option>English ➔ Yoruba</option>
                   </select>
                 </label>
-              </div>
-
-              <!-- Google Gemini Live AI Cloud Settings -->
-              <div class="settings-gemini-cloud-card" style="background:rgba(223,101,78,0.08); border:1px solid rgba(223,101,78,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
-                      <span>✳</span> Google Gemini Live AI Cloud
-                    </strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Connect your Google Gemini API key to enable live theological summaries, Copilot reasoning, custom sermon slide deck generation, and real-time multilingual translation.
-                    </small>
-                  </div>
-                  <span id="gemini-status-pill" class="status-pill ${GeminiClient.isAvailable() ? 'online' : 'standby'}">
-                    ${GeminiClient.isAvailable() ? '● Live Cloud Connected' : '○ Offline Mode (Local)'}
-                  </span>
-                </div>
-
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Google Gemini API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="set-gemini-api-key" value="${GeminiClient.getApiKey()}" placeholder="Enter Gemini API key (AIzaSy...)" style="flex:1;" />
-                      <button class="secondary-button" id="btn-toggle-gemini-key-vis" type="button">Show</button>
-                      <button class="primary-button" id="btn-test-gemini-key" type="button">Test &amp; Save</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">
-                      Get a free API key at <a href="https://aistudio.google.com/" target="_blank" style="color:#df654e; text-decoration:underline;">Google AI Studio</a>. Saved securely in local storage.
-                    </small>
-                  </label>
-
-                  <label>Live AI Model
-                    <select id="set-gemini-model">
-                      <option value="gemini-2.5-flash" ${GeminiClient.getModel() === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (Ultra Fast &amp; Recommended)</option>
-                      <option value="gemini-1.5-flash" ${GeminiClient.getModel() === 'gemini-1.5-flash' ? 'selected' : ''}>Gemini 1.5 Flash</option>
-                      <option value="gemini-1.5-pro" ${GeminiClient.getModel() === 'gemini-1.5-pro' ? 'selected' : ''}>Gemini 1.5 Pro (Deep Theological Reasoning)</option>
-                    </select>
-                  </label>
-
-                  <label>Cloud Fallback Policy
-                    <select id="set-gemini-fallback">
-                      <option selected>Automatic Local Fallback (Never blocks live service)</option>
-                      <option>Cloud Preferred with Strict Validation</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <!-- Groq Whisper Transcription Settings -->
-              <div class="settings-groq-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
-                      <span>🎙</span> Groq Whisper Transcription
-                    </strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Optional speech-to-text provider. Select "Groq Whisper" as the Speech Transcription Provider above, add your own free Groq API key, and sermon audio is transcribed by Groq's Whisper model in short chunks — in any browser, not just Chrome.
-                    </small>
-                  </div>
-                  <span id="groq-status-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? 'online' : 'standby'}">
-                    ${TranscriptionSettings.hasApiKey() ? '● Groq Key Saved' : '○ No Groq Key'}
-                  </span>
-                </div>
-
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Groq API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="set-groq-api-key" value="${TranscriptionSettings.getApiKey()}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
-                      <button class="secondary-button" id="btn-toggle-groq-key-vis" type="button">Show</button>
-                      <button class="primary-button" id="btn-save-groq-key" type="button">Save Key</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">
-                      Get a free API key at <a href="https://console.groq.com/" target="_blank" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in local storage on this machine only.
-                    </small>
-                  </label>
-                </div>
-
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
-                  With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.
-                </p>
               </div>
 
               <div class="setting-toggle-row" style="margin-top:20px;">
@@ -512,12 +408,6 @@ export class SettingsView {
                     <option>MKV (Crash-Resilient Container)</option>
                   </select>
                 </label>
-                <label>YouTube Live Stream Key
-                  <input type="password" id="set-key-yt" value="••••••••••••••••••••" placeholder="Enter YouTube Stream Key" />
-                </label>
-                <label>Facebook Live Stream Key
-                  <input type="password" id="set-key-fb" value="••••••••••••••••••••" placeholder="Enter Facebook Stream Key" />
-                </label>
               </div>
 
               <div class="setting-toggle-row">
@@ -528,133 +418,6 @@ export class SettingsView {
                 <button class="toggle-switch on"><i></i></button>
               </div>
 
-              <!-- Meetings over the Internet -->
-              <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
-                      <span>🌍</span> Meetings over the Internet
-                    </strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Meetings normally run on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address (for example on a free-tier host) and put its address here — the Meetings panel can then hold the meeting on that server instead, and anyone with the link or QR code can join from their own connection.
-                    </small>
-                  </div>
-                  <span id="meetings-net-status-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? 'online' : 'standby'}">
-                    ${MeetingSettings.hasPublicUrl() ? '● Internet Meetings On' : '○ Local Meetings Only'}
-                  </span>
-                </div>
-
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Public Meetings Server URL
-                    <input type="text" id="set-meetings-public-url" value="${MeetingSettings.getPublicUrl()}" placeholder="e.g. https://meet.yourchurch.org — leave empty to disable internet meetings" style="margin-top:6px;" />
-                  </label>
-                  <label style="grid-column: span 2;">TURN Server URL (optional)
-                    <input type="text" id="set-turn-url" value="${MeetingSettings.getTurn().url}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
-                  </label>
-                  <label>TURN Username (optional)
-                    <input type="text" id="set-turn-username" value="${MeetingSettings.getTurn().username}" placeholder="TURN account username" style="margin-top:6px;" />
-                  </label>
-                  <label>TURN Credential (optional)
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="set-turn-credential" value="${MeetingSettings.getTurn().credential}" placeholder="TURN account credential" style="flex:1;" />
-                      <button class="secondary-button" id="btn-toggle-turn-cred-vis" type="button">Show</button>
-                    </div>
-                  </label>
-                </div>
-
-                <div style="margin-top:14px;">
-                  <button class="primary-button" id="btn-save-meeting-net" type="button">Save Meeting Network Settings</button>
-                </div>
-
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
-                  How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by SCRINUS, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not — that is the honest limit of a free setup. The public server address and TURN details are saved in this browser only; the TURN details apply to meetings joined from this device.
-                </p>
-              </div>
-            </div>
-
-            <!-- 10. USERS & RBAC TAB -->
-            <div class="settings-pane" id="pane-users" style="display:none;">
-              <span class="eyebrow">ACCESS CONTROL & ROLES</span>
-              <h3>Users & RBAC Permissions</h3>
-              <p>Assign granular presentation, live output, and administrative permissions.</p>
-
-              <div class="users-roles-table-wrap" style="overflow-x: auto; margin-top: 14px;">
-                <table class="scrinus-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
-                  <thead>
-                    <tr style="border-bottom: 1px solid rgba(167, 139, 250, 0.2); color: #c4b5fd; text-align: left;">
-                      <th style="padding: 10px 14px;">Role Name</th>
-                      <th style="padding: 10px 14px;">Description</th>
-                      <th style="padding: 10px 14px;">Live Broadcast Control</th>
-                      <th style="padding: 10px 14px;">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Owner / Pastor</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Full organization oversight, preach notes, approval</td>
-                      <td style="padding: 12px 14px; color: #34d399;">Allowed (Full)</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">● Active</span></td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Media Director</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Controls screens, live broadcast, streams, presentations</td>
-                      <td style="padding: 12px 14px; color: #34d399;">Allowed (Full)</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">● Active</span></td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Presentation Operator</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Live preview, slide advancement, queue review</td>
-                      <td style="padding: 12px 14px; color: #34d399;">Allowed (Restricted)</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">● Active</span></td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Worship Leader</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Songs, setlists, and lyrics structuring</td>
-                      <td style="padding: 12px 14px; color: #fbbf24;">Preview Only</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">● Active</span></td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Volunteer</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Slide next/prev within strict guardrails</td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Assigned Tasks</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">● Active</span></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- 11. STORAGE & BACKUP TAB -->
-            <div class="settings-pane" id="pane-storage" style="display:none;">
-              <span class="eyebrow">LOCAL DATABASE & BACKUPS</span>
-              <h3>Disaster Recovery & Data Export</h3>
-              <p>Export the entire church presentation library, custom scriptures, and settings to an offline backup archive.</p>
-
-              <div class="storage-action-cards">
-                <div class="storage-card panel">
-                  <h4>Full Church Database Backup</h4>
-                  <p>Downloads a single JSON archive containing all presentations, songs, custom scriptures, and configuration.</p>
-                  <button class="primary-button small" id="set-btn-export-backup" style="background: linear-gradient(135deg, #8b5cf6, #6366f1); border: 1px solid rgba(192, 132, 252, 0.4);">
-                    Export Backup File (.json) <span>↓</span>
-                  </button>
-                </div>
-                <div class="storage-card panel">
-                  <h4>Restore From Backup</h4>
-                  <p>Import a previously saved SCRINUS backup file into this workstation's local storage.</p>
-                  <label class="secondary-button small" style="cursor:pointer; display:inline-block; border-color: rgba(167, 139, 250, 0.3);">
-                    Select Backup File (.json)
-                    <input type="file" id="set-file-import-backup" accept=".json" style="display:none;" />
-                  </label>
-                </div>
-              </div>
-
-              <div class="setting-toggle-row" style="margin-top: 24px;">
-                <div>
-                  <strong>Local Database Storage Quota</strong>
-                  <small>Utilized: <strong>28.4 MB</strong> / 5,000 MB available (Optimal Performance)</small>
-                </div>
-                <button class="secondary-button small" id="btn-clear-cache" style="font-size: 11px;">Clear Media Thumbnail Cache</button>
-              </div>
             </div>
 
             <!-- 12. KEYBOARD SHORTCUTS TAB -->
@@ -675,69 +438,6 @@ export class SettingsView {
                 <div class="shortcut-row"><kbd>Ctrl + K</kbd><span>Open Global Command Palette</span></div>
                 <div class="shortcut-row"><kbd>Ctrl + S</kbd><span>Save Church Workspace</span></div>
                 <div class="shortcut-row"><kbd>F11</kbd><span>Toggle Fullscreen Projector</span></div>
-              </div>
-            </div>
-
-            <!-- 13. SECURITY & DEVICES PANE -->
-            <div class="settings-pane" id="pane-security" style="display:none;">
-              <span class="eyebrow">AUTHENTICATION & INTEGRITY</span>
-              <h3>Security & Mobile Remote Devices</h3>
-              <p>Lock on-air broadcast controls with safety PIN codes and manage authorized local WiFi remote controllers.</p>
-
-              <div class="settings-form-grid">
-                <label>Broadcast Cut Protection PIN
-                  <input type="password" id="set-sec-pin" placeholder="Enter 4-digit PIN (Optional)" maxlength="4" />
-                </label>
-                <label>Mobile Remote Control Access
-                  <select id="set-sec-remote-policy">
-                    <option selected>Authorized Team Devices Only (Token Required)</option>
-                    <option>Open Local WiFi Pairing (Rehearsals)</option>
-                    <option>Disabled (Local Workstation Only)</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Audit Log Operator Actions</strong>
-                  <small>Records timestamped log of which operator triggered live moments, scripture cues, and stream switches.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
-            </div>
-
-            <!-- 14. ADVANCED & LOGS PANE -->
-            <div class="settings-pane" id="pane-advanced" style="display:none;">
-              <span class="eyebrow">SYSTEM ENGINE & DIAGNOSTICS</span>
-              <h3>Advanced Configuration & Maintenance</h3>
-              <p>Configure GPU hardware acceleration, diagnostic telemetry logging, and database index rebuilds.</p>
-
-              <div class="settings-form-grid">
-                <label>Graphics Acceleration Engine
-                  <select id="set-adv-gpu">
-                    <option selected>WebGL 2.0 Hardware Accelerated (Active)</option>
-                    <option>Software Canvas Fallback</option>
-                  </select>
-                </label>
-                <label>Diagnostic Log Verbosity
-                  <select id="set-adv-logs">
-                    <option selected>Production (Warnings & Errors Only)</option>
-                    <option>Verbose (All NDI / Stream Telemetry)</option>
-                    <option>Diagnostic Trace</option>
-                  </select>
-                </label>
-              </div>
-
-              <div style="margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap;">
-                <button class="secondary-button" id="btn-reindex-bible" style="border-color: rgba(167, 139, 250, 0.4);">
-                  📖 Re-Index Offline Bible Engine
-                </button>
-                <button class="secondary-button" id="btn-test-ndi-loop" style="border-color: rgba(56, 189, 248, 0.4);">
-                  📡 Test NDI Loopback Feed
-                </button>
-                <button class="danger-button" id="btn-factory-reset" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;">
-                  ⚠️ Reset to Factory Defaults
-                </button>
               </div>
             </div>
 
@@ -786,37 +486,6 @@ export class SettingsView {
       const secondaryColor = container.querySelector('#set-brand-secondary')?.value;
       const bibleTranslation = container.querySelector('#set-bible-translation')?.value;
 
-      // Gemini AI Cloud Settings
-      const geminiKey = container.querySelector('#set-gemini-api-key')?.value;
-      const geminiModel = container.querySelector('#set-gemini-model')?.value;
-      if (geminiKey !== undefined) {
-        GeminiClient.setApiKey(geminiKey);
-      }
-      if (geminiModel) {
-        GeminiClient.setModel(geminiModel);
-      }
-
-      // Transcription provider + Groq key
-      const transcriptionProviderValue = container.querySelector('#set-ai-engine')?.value;
-      if (transcriptionProviderValue) {
-        TranscriptionSettings.setProvider(transcriptionProviderValue);
-      }
-      const groqKey = container.querySelector('#set-groq-api-key')?.value;
-      if (groqKey !== undefined) {
-        TranscriptionSettings.setApiKey(groqKey);
-      }
-
-      // Meeting network settings (public meetings server + optional TURN)
-      const meetingsPublicUrl = container.querySelector('#set-meetings-public-url')?.value;
-      if (meetingsPublicUrl !== undefined) {
-        MeetingSettings.setPublicUrl(meetingsPublicUrl);
-        MeetingSettings.setTurn({
-          url: container.querySelector('#set-turn-url')?.value || '',
-          username: container.querySelector('#set-turn-username')?.value || '',
-          credential: container.querySelector('#set-turn-credential')?.value || ''
-        });
-      }
-
       const current = appStore.getState().church;
       const updatedChurch = {
         ...current,
@@ -839,141 +508,8 @@ export class SettingsView {
       eventBus.emit('toast:notify', {
         type: 'success',
         title: 'Settings Saved ✓',
-        message: 'All control room preferences, Gemini AI settings, and branding updated.'
+        message: 'All control room preferences and branding updated.'
       });
-    });
-
-    // Gemini API Connection Testing
-    const testKeyBtn = container.querySelector('#btn-test-gemini-key');
-    const keyInput = container.querySelector('#set-gemini-api-key');
-    const visBtn = container.querySelector('#btn-toggle-gemini-key-vis');
-    const statusPill = container.querySelector('#gemini-status-pill');
-
-    visBtn?.addEventListener('click', () => {
-      if (keyInput.type === 'password') {
-        keyInput.type = 'text';
-        visBtn.textContent = 'Hide';
-      } else {
-        keyInput.type = 'password';
-        visBtn.textContent = 'Show';
-      }
-    });
-
-    testKeyBtn?.addEventListener('click', async () => {
-      const key = keyInput?.value?.trim();
-      if (!key) {
-        eventBus.emit('toast:notify', { type: 'warning', title: 'API Key Required', message: 'Please enter a Google Gemini API key to test.' });
-        return;
-      }
-      testKeyBtn.textContent = 'Testing...';
-      const result = await GeminiClient.testConnection(key);
-      testKeyBtn.textContent = 'Test & Save';
-      if (result.ok) {
-        GeminiClient.setApiKey(key);
-        if (statusPill) {
-          statusPill.className = 'status-pill online';
-          statusPill.textContent = '● Live Cloud Connected';
-        }
-        eventBus.emit('toast:notify', { type: 'success', title: 'Gemini AI Online ✓', message: result.message });
-      } else {
-        eventBus.emit('toast:notify', { type: 'danger', title: 'Connection Failed', message: result.message });
-      }
-    });
-
-    // Groq API key save / visibility
-    const groqKeyInput = container.querySelector('#set-groq-api-key');
-    const groqVisBtn = container.querySelector('#btn-toggle-groq-key-vis');
-    const groqSaveBtn = container.querySelector('#btn-save-groq-key');
-    const groqStatusPill = container.querySelector('#groq-status-pill');
-
-    groqVisBtn?.addEventListener('click', () => {
-      if (groqKeyInput.type === 'password') {
-        groqKeyInput.type = 'text';
-        groqVisBtn.textContent = 'Hide';
-      } else {
-        groqKeyInput.type = 'password';
-        groqVisBtn.textContent = 'Show';
-      }
-    });
-
-    groqSaveBtn?.addEventListener('click', () => {
-      const key = groqKeyInput?.value?.trim() || '';
-      TranscriptionSettings.setApiKey(key);
-      if (groqStatusPill) {
-        const saved = TranscriptionSettings.hasApiKey();
-        groqStatusPill.className = `status-pill ${saved ? 'online' : 'standby'}`;
-        groqStatusPill.textContent = saved ? '● Groq Key Saved' : '○ No Groq Key';
-      }
-      eventBus.emit('toast:notify', {
-        type: key ? 'success' : 'info',
-        title: key ? 'Groq Key Saved ✓' : 'Groq Key Cleared',
-        message: key
-          ? 'Groq Whisper will be used whenever it is selected as the transcription provider.'
-          : 'No Groq key is saved. Groq transcription will ask for a key before it can start.'
-      });
-    });
-
-    // Meeting network settings: dedicated save + TURN credential visibility
-    const turnCredInput = container.querySelector('#set-turn-credential');
-    const turnCredVisBtn = container.querySelector('#btn-toggle-turn-cred-vis');
-    const meetingNetSaveBtn = container.querySelector('#btn-save-meeting-net');
-    const meetingNetPill = container.querySelector('#meetings-net-status-pill');
-
-    turnCredVisBtn?.addEventListener('click', () => {
-      if (turnCredInput.type === 'password') {
-        turnCredInput.type = 'text';
-        turnCredVisBtn.textContent = 'Hide';
-      } else {
-        turnCredInput.type = 'password';
-        turnCredVisBtn.textContent = 'Show';
-      }
-    });
-
-    meetingNetSaveBtn?.addEventListener('click', () => {
-      MeetingSettings.setPublicUrl(container.querySelector('#set-meetings-public-url')?.value || '');
-      MeetingSettings.setTurn({
-        url: container.querySelector('#set-turn-url')?.value || '',
-        username: container.querySelector('#set-turn-username')?.value || '',
-        credential: turnCredInput?.value || ''
-      });
-      const on = MeetingSettings.hasPublicUrl();
-      if (meetingNetPill) {
-        meetingNetPill.className = `status-pill ${on ? 'online' : 'standby'}`;
-        meetingNetPill.textContent = on ? '● Internet Meetings On' : '○ Local Meetings Only';
-      }
-      eventBus.emit('toast:notify', {
-        type: 'success',
-        title: 'Meeting Network Settings Saved ✓',
-        message: on
-          ? 'The Meetings panel can now hold meetings on your public server, so guests can join from anywhere.'
-          : 'Internet meetings are off. Meetings run on this network only.'
-      });
-    });
-
-    // 3. Export backup
-    container.querySelector('#set-btn-export-backup')?.addEventListener('click', async () => {
-      try {
-        const backupJson = await db.exportBackup();
-        SermonIntelligence.downloadFile(`scrinus-church-backup-${Date.now()}.json`, backupJson, 'application/json');
-        eventBus.emit('toast:notify', { type: 'success', title: 'Backup Exported', message: 'Church database archive saved.' });
-      } catch (err) {
-        eventBus.emit('toast:notify', { type: 'error', title: 'Backup Failed', message: err.message });
-      }
-    });
-
-    // 4. Import backup
-    container.querySelector('#set-file-import-backup')?.addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        const text = await file.text();
-        try {
-          await db.importBackup(text);
-          eventBus.emit('toast:notify', { type: 'success', title: 'Backup Restored', message: 'All church assets and settings restored.' });
-          setTimeout(() => location.reload(), 1200);
-        } catch (err) {
-          eventBus.emit('toast:notify', { type: 'danger', title: 'Restore Failed', message: err.message });
-        }
-      }
     });
 
     // 5. Toggle offline mode
@@ -1008,32 +544,6 @@ export class SettingsView {
       eventBus.emit('toast:notify', { type: 'info', title: 'Blackout Active', message: 'All outputs blacked out.' });
     });
 
-    // 8. Re-Index Bible Database
-    container.querySelector('#btn-reindex-bible')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', {
-        type: 'success',
-        title: 'Bible Database Verified',
-        message: '31,102 verses across WEB & KJV fully indexed and verified.'
-      });
-    });
-
-    // 9. Clear Media Cache
-    container.querySelector('#btn-clear-cache')?.addEventListener('click', () => {
-      eventBus.emit('toast:notify', {
-        type: 'info',
-        title: 'Cache Cleared',
-        message: 'Freed 18.2 MB of cached presentation previews.'
-      });
-    });
-
-    // 10. Factory Reset
-    container.querySelector('#btn-factory-reset')?.addEventListener('click', () => {
-      if (confirm('Are you sure you want to reset all local settings to factory defaults? This will not delete your saved sermon files.')) {
-        localStorage.clear();
-        eventBus.emit('toast:notify', { type: 'info', title: 'Reset Complete', message: 'Reloading default workspace...' });
-        setTimeout(() => location.reload(), 1000);
-      }
-    });
   }
 }
 

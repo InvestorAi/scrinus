@@ -337,7 +337,7 @@ export class RemoteView {
         const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
         if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
       } catch (err) {
-        if (pcStatus) pcStatus.textContent = 'Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website demo.';
+        if (pcStatus) pcStatus.textContent = 'Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website.';
       }
     });
 
@@ -686,7 +686,7 @@ export class RemoteView {
       } catch (err) {
         if (mtStatus) mtStatus.textContent = internet
           ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
-          : 'Meetings need the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — meetings do not run on the public website demo.';
+          : 'Meetings need the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — meetings do not run on the public website.';
         mtBase = '';
       }
     });

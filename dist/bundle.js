@@ -14,7 +14,14 @@ var __export = (target, all) => {
 };
 
 // src/database/schema.js
-var SCHEMA_VERSION, TABLE_NAMES, DEFAULT_ROLES;
+var schema_exports = {};
+__export(schema_exports, {
+  ALL_PERMISSIONS: () => ALL_PERMISSIONS,
+  DEFAULT_ROLES: () => DEFAULT_ROLES,
+  SCHEMA_VERSION: () => SCHEMA_VERSION,
+  TABLE_NAMES: () => TABLE_NAMES
+});
+var SCHEMA_VERSION, TABLE_NAMES, DEFAULT_ROLES, ALL_PERMISSIONS;
 var init_schema = __esm({
   "src/database/schema.js"() {
     SCHEMA_VERSION = 1;
@@ -132,11 +139,31 @@ var init_schema = __esm({
         ]
       }
     ];
+    ALL_PERMISSIONS = [
+      { id: "can_manage_users", label: "Manage Users & Permissions" },
+      { id: "can_manage_church", label: "Manage Church Profile & Campuses" },
+      { id: "can_manage_bible", label: "Manage Bible Translations & Books" },
+      { id: "can_manage_custom_scriptures", label: "Create & Edit Custom Scriptures" },
+      { id: "can_manage_songs", label: "Manage Worship Songs & Lyrics" },
+      { id: "can_manage_media", label: "Manage Media Asset Library" },
+      { id: "can_manage_services", label: "Plan & Build Service Timelines" },
+      { id: "can_edit_presentations", label: "Create & Edit Presentation Slides" },
+      { id: "can_control_live", label: "Control Live Broadcast & Outputs" },
+      { id: "can_control_outputs", label: "Configure Display Screen Routing" },
+      { id: "can_manage_ai", label: "Configure AI Speech & Autopilot Modes" },
+      { id: "can_approve_ai_scriptures", label: "Approve AI Detected Scriptures" },
+      { id: "can_manage_stream", label: "Control Livestream & Recording" },
+      { id: "can_manage_sermons", label: "Manage Sermon Archive & Transcripts" },
+      { id: "can_export_sermons", label: "Export Sermon Notes & Summaries" },
+      { id: "can_view_analytics", label: "View Ministry & Service Analytics" },
+      { id: "can_manage_settings", label: "Manage System & Control Room Settings" },
+      { id: "can_access_super_admin", label: "Access Super Admin (API keys, integrations & data)" }
+    ];
   }
 });
 
 // src/database/seedData.js
-var SEED_BIBLES, SEED_VERSES, SEED_SONGS, SEED_CUSTOM_SCRIPTURES, SEED_SERVICE_ITEMS, SEED_OUTPUT_SCREENS, SEED_PRESENTATION;
+var SEED_BIBLES, SEED_VERSES;
 var init_seedData = __esm({
   "src/database/seedData.js"() {
     SEED_BIBLES = [
@@ -464,308 +491,14 @@ var init_seedData = __esm({
         text: "Go and make disciples of all nations, baptizing them in the name of the Father and of the Son and of the Holy Spirit."
       }
     ];
-    SEED_SONGS = [
-      {
-        id: "song_way_maker",
-        title: "Way Maker",
-        artist: "Sinach",
-        author: "Osinachi Kalu Okoro Egbu",
-        ccli: "7115744",
-        key: "E",
-        tempo: "68 BPM",
-        copyright: "\xA9 2016 Sinach",
-        tags: ["Worship", "Praise", "Faith", "Miracles"],
-        sections: [
-          {
-            id: "sec_wm_v1",
-            name: "Verse 1",
-            type: "verse",
-            lyrics: "You are here, moving in our midst\nI worship You, I worship You\nYou are here, working in this place\nI worship You, I worship You"
-          },
-          {
-            id: "sec_wm_ch",
-            name: "Chorus",
-            type: "chorus",
-            lyrics: "Way Maker, Miracle Worker, Promise Keeper\nLight in the darkness, my God\nThat is who You are"
-          },
-          {
-            id: "sec_wm_v2",
-            name: "Verse 2",
-            type: "verse",
-            lyrics: "You are here, touching every heart\nI worship You, I worship You\nYou are here, healing every heart\nI worship You, I worship You"
-          },
-          {
-            id: "sec_wm_br",
-            name: "Bridge",
-            type: "bridge",
-            lyrics: "Even when I don't see it, You're working\nEven when I don't feel it, You're working\nYou never stop, You never stop working"
-          },
-          {
-            id: "sec_wm_end",
-            name: "Ending",
-            type: "ending",
-            lyrics: "That is who You are\nThat is who You are\nLord, that is who You are"
-          }
-        ]
-      },
-      {
-        id: "song_goodness_of_god",
-        title: "Goodness of God",
-        artist: "Bethel Music / Jenn Johnson",
-        author: "Jenn Johnson, Ed Cash, Jason Ingram, Ben Fielding, Brian Johnson",
-        ccli: "7117726",
-        key: "Ab",
-        tempo: "70 BPM",
-        copyright: "\xA9 2019 Bethel Music Publishing",
-        tags: ["Faithfulness", "Goodness", "Grace", "Worship"],
-        sections: [
-          {
-            id: "sec_gog_v1",
-            name: "Verse 1",
-            type: "verse",
-            lyrics: "I love You, Lord, for Your mercy never fails me\nAll my days, I've been held in Your hands\nFrom the moment that I wake up until I lay my head\nOh, I will sing of the goodness of God"
-          },
-          {
-            id: "sec_gog_ch",
-            name: "Chorus",
-            type: "chorus",
-            lyrics: "And all my life You have been faithful\nAnd all my life You have been so, so good\nWith every breath that I am able\nOh, I will sing of the goodness of God"
-          },
-          {
-            id: "sec_gog_v2",
-            name: "Verse 2",
-            type: "verse",
-            lyrics: "I love Your voice, You have led me through the fire\nIn darkest night You are close like no other\nI've known You as a Father, I've known You as a Friend\nAnd I have lived in the goodness of God"
-          },
-          {
-            id: "sec_gog_br",
-            name: "Bridge",
-            type: "bridge",
-            lyrics: "'Cause Your goodness is running after, it's running after me\nYour goodness is running after, it's running after me\nWith my life laid down, I'm surrendered now, I give You everything"
-          }
-        ]
-      },
-      {
-        id: "song_great_are_you_lord",
-        title: "Great Are You Lord",
-        artist: "All Sons & Daughters",
-        author: "David Leonard, Jason Ingram, Leslie Jordan",
-        ccli: "6460220",
-        key: "A",
-        tempo: "72 BPM",
-        copyright: "\xA9 2012 Integrity's Praise! Music",
-        tags: ["Adoration", "Praise", "Exaltation"],
-        sections: [
-          {
-            id: "sec_gayl_v1",
-            name: "Verse 1",
-            type: "verse",
-            lyrics: "You give life, You are love\nYou bring light to the darkness\nYou give hope, You restore every heart that is broken\nAnd great are You, Lord"
-          },
-          {
-            id: "sec_gayl_ch",
-            name: "Chorus",
-            type: "chorus",
-            lyrics: "It's Your breath in our lungs\nSo we pour out our praise, we pour out our praise\nIt's Your breath in our lungs\nSo we pour out our praise to You only"
-          },
-          {
-            id: "sec_gayl_br",
-            name: "Bridge",
-            type: "bridge",
-            lyrics: "And all the earth will shout Your praise\nOur hearts will cry, these bones will sing\nGreat are You, Lord"
-          }
-        ]
-      },
-      {
-        id: "song_amazing_grace",
-        title: "Amazing Grace (My Chains Are Gone)",
-        artist: "Chris Tomlin",
-        author: "John Newton, Chris Tomlin, Louie Giglio",
-        ccli: "4768436",
-        key: "F",
-        tempo: "64 BPM",
-        copyright: "\xA9 2006 worshipogether.com songs",
-        tags: ["Hymn", "Salvation", "Grace", "Redemption"],
-        sections: [
-          {
-            id: "sec_ag_v1",
-            name: "Verse 1",
-            type: "verse",
-            lyrics: "Amazing grace, how sweet the sound\nThat saved a wretch like me\nI once was lost, but now am found\nWas blind, but now I see"
-          },
-          {
-            id: "sec_ag_ch",
-            name: "Chorus",
-            type: "chorus",
-            lyrics: "My chains are gone, I've been set free\nMy God, my Savior has ransomed me\nAnd like a flood His mercy reigns\nUnending love, amazing grace"
-          },
-          {
-            id: "sec_ag_v2",
-            name: "Verse 2",
-            type: "verse",
-            lyrics: "'Twas grace that taught my heart to fear\nAnd grace my fears relieved\nHow precious did that grace appear\nThe hour I first believed"
-          }
-        ]
-      }
-    ];
-    SEED_CUSTOM_SCRIPTURES = [
-      {
-        id: "custom_scrip_1",
-        reference: "Romans 8:28",
-        translation: "The Passion (TPT-Custom)",
-        language: "English",
-        text: "So we are convinced that every detail of our lives is continually woven together for good, for we are his lovers who have been called to fulfill his designed purpose.",
-        copyright: "Authorized church translation reference",
-        tags: ["Faith", "Comfort", "Purpose"],
-        notes: "Used often by Senior Pastor during communion and altar calls."
-      },
-      {
-        id: "custom_scrip_2",
-        reference: "Psalm 23:1-3",
-        translation: "Amplified Classic (AMPC-Custom)",
-        language: "English",
-        text: "The Lord is my Shepherd [to feed, guide, and shield me], I shall not lack. He makes me lie down in [fresh, tender] green pastures; He leads me beside the still and restful waters.",
-        copyright: "Church study excerpt",
-        tags: ["Comfort", "Peace", "Protection"],
-        notes: "Key anchor verse for Sunday evening prayer vigil."
-      }
-    ];
-    SEED_SERVICE_ITEMS = [
-      { id: "item_1", time: "09:00", title: "Pre-Service Countdown", type: "Countdown", duration: "5m", status: "Ready", notes: "Start precisely 5 minutes before service." },
-      { id: "item_2", time: "09:05", title: "Opening Prayer & Welcome", type: "Service moment", duration: "5m", status: "Ready", notes: "Host pastor on platform." },
-      { id: "item_3", time: "09:10", title: "Praise & Worship Set", type: "Songs", duration: "25m", status: "Ready", notes: "Songs: Way Maker, Great Are You Lord, Goodness of God." },
-      { id: "item_4", time: "09:35", title: "Pastoral Prayer & Intercession", type: "Service moment", duration: "10m", status: "Draft", notes: "Lower third with prayer requests." },
-      { id: "item_5", time: "09:45", title: "Ministry Announcements & Offering", type: "Media", duration: "15m", status: "Ready", notes: "Play weekly church news video reel." },
-      { id: "item_6", time: "10:00", title: "Sermon: Walking By Faith", type: "Presentation", duration: "45m", status: "Draft", notes: "Scriptures: Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7." },
-      { id: "item_7", time: "10:45", title: "Altar Call & Ministry Response", type: "Songs", duration: "15m", status: "Draft", notes: "Soft instrumental worship." },
-      { id: "item_8", time: "11:00", title: "Benediction & Closing", type: "Production", duration: "5m", status: "Ready", notes: "Display fellowship lobby announcements." }
-    ];
-    SEED_OUTPUT_SCREENS = [
-      {
-        id: "out_main",
-        name: "Main Screen",
-        role: "Auditorium Projector / LED Wall",
-        resolution: "1920x1080 (16:9)",
-        activeContent: "Scripture / Lyrics / Slides",
-        status: "Online",
-        isPrimary: true
-      },
-      {
-        id: "out_stage",
-        name: "Stage Display",
-        role: "Confidence Downstage Monitor",
-        resolution: "1920x1080 (16:9)",
-        activeContent: "Speaker Notes + Service Timer + Next Slide",
-        status: "Online",
-        isPrimary: false
-      },
-      {
-        id: "out_lobby",
-        name: "Lobby & Overflow",
-        role: "Welcome Foyer Displays",
-        resolution: "1920x1080 (16:9)",
-        activeContent: "Live Feed + Welcome Notices",
-        status: "Standby",
-        isPrimary: false
-      },
-      {
-        id: "out_stream",
-        name: "Livestream Broadcast",
-        role: "OBS / NDI / Virtual Camera Feed",
-        resolution: "1920x1080 (16:9)",
-        activeContent: "Alpha Channel Lower Thirds & Scripture Overlays",
-        status: "Ready",
-        isPrimary: false
-      }
-    ];
-    SEED_PRESENTATION = {
-      id: "pres_walking_by_faith",
-      title: "Walking By Faith In Difficult Seasons",
-      speaker: "Senior Pastor",
-      aspectRatio: "16:9",
-      theme: "dark-broadcast",
-      slides: [
-        {
-          id: "slide_1",
-          title: "Title Slide",
-          type: "title",
-          bgType: "gradient",
-          bgColor: "#101a1e",
-          elements: [
-            { type: "eyebrow", text: "SERMON SERIES \xB7 UNSHAKABLE" },
-            { type: "heading", text: "Walking By Faith In Difficult Seasons" },
-            { type: "subheading", text: "Pastor Godswill Johnson \xB7 Sunday 13 Sep 2026" }
-          ],
-          notes: "Begin with church welcome, thank media & worship team."
-        },
-        {
-          id: "slide_2",
-          title: "Scripture Foundation",
-          type: "scripture",
-          bgType: "color",
-          bgColor: "#0f171b",
-          elements: [
-            { type: "reference", text: "Hebrews 11:1 (WEB)" },
-            { type: "quote", text: "Now faith is the assurance of things hoped for, proof of things not seen." }
-          ],
-          notes: "Emphasize certainty over feeling. Faith is not blind optimism; it is anchored in God's nature."
-        },
-        {
-          id: "slide_3",
-          title: "Point 1",
-          type: "point",
-          bgType: "color",
-          bgColor: "#141e24",
-          elements: [
-            { type: "pointNumber", text: "01" },
-            { type: "heading", text: "Faith Changes Our Response To Crisis" },
-            { type: "body", text: "Difficulty reveals where our security is placed. When circumstance shakes, our cornerstone remains fixed." }
-          ],
-          notes: "Share personal testimony from previous ministry challenge."
-        },
-        {
-          id: "slide_4",
-          title: "Scripture Anchor",
-          type: "scripture",
-          bgType: "color",
-          bgColor: "#0f171b",
-          elements: [
-            { type: "reference", text: "Romans 8:28 (WEB)" },
-            { type: "quote", text: "We know that all things work together for good for those who love God, to those who are called according to his purpose." }
-          ],
-          notes: "Connect to congregation's current season."
-        },
-        {
-          id: "slide_5",
-          title: "Point 2",
-          type: "point",
-          bgType: "color",
-          bgColor: "#141e24",
-          elements: [
-            { type: "pointNumber", text: "02" },
-            { type: "heading", text: "Faith Requires Deliberate Obedience" },
-            { type: "body", text: "True belief is demonstrated when we take the next step before seeing the entire bridge." }
-          ],
-          notes: "Call for reflection."
-        },
-        {
-          id: "slide_6",
-          title: "Closing Prayer & Call",
-          type: "callToAction",
-          bgType: "gradient",
-          bgColor: "#1b2327",
-          elements: [
-            { type: "heading", text: "Lord, Increase Our Faith." },
-            { type: "body", text: "Altar Ministry \xB7 Prayer Teams Ready at Downstage" }
-          ],
-          notes: "Signal worship team to begin Way Maker instrumental."
-        }
-      ]
-    };
   }
 });
 
 // src/database/db.js
+var db_exports = {};
+__export(db_exports, {
+  db: () => db
+});
 function readMirror(tableName) {
   const raw = localStorage.getItem(FALLBACK_KEY_PREFIX + tableName);
   if (raw !== null && raw !== void 0) return raw;
@@ -855,16 +588,11 @@ var init_db = __esm({
         try {
           const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
           if (verses.length === 0) {
-            console.log("[SCRINUS DB] Seeding initial database assets (Bibles, Songs, Outputs, Services)...");
+            console.log("[SCRINUS DB] Initialising reference data (Bibles, roles). Library starts empty.");
             const tx = this.db.transaction(Object.values(TABLE_NAMES), "readwrite");
             for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
             for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
-            for (const song of SEED_SONGS) tx.objectStore(TABLE_NAMES.SONGS).put(song);
-            for (const scrip of SEED_CUSTOM_SCRIPTURES) tx.objectStore(TABLE_NAMES.CUSTOM_SCRIPTURES).put(scrip);
-            for (const item of SEED_SERVICE_ITEMS) tx.objectStore(TABLE_NAMES.SERVICE_ITEMS).put(item);
-            for (const out of SEED_OUTPUT_SCREENS) tx.objectStore(TABLE_NAMES.OUTPUT_SCREENS).put(out);
             for (const role of DEFAULT_ROLES) tx.objectStore(TABLE_NAMES.ROLES).put(role);
-            tx.objectStore(TABLE_NAMES.PRESENTATIONS).put(SEED_PRESENTATION);
             await new Promise((resolve) => {
               tx.oncomplete = () => resolve();
               tx.onerror = () => resolve();
@@ -872,18 +600,13 @@ var init_db = __esm({
             this._seedLocalStorageIfEmpty();
           }
         } catch (e) {
-          console.warn("[SCRINUS DB] Error during batch seeding:", e);
+          console.warn("[SCRINUS DB] Error during reference-data initialisation:", e);
           this._seedLocalStorageIfEmpty();
         }
       }
       _seedLocalStorageIfEmpty() {
-        if (!readMirror(TABLE_NAMES.SONGS)) {
-          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
-          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.CUSTOM_SCRIPTURES, JSON.stringify(SEED_CUSTOM_SCRIPTURES));
-          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SERVICE_ITEMS, JSON.stringify(SEED_SERVICE_ITEMS));
-          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.OUTPUT_SCREENS, JSON.stringify(SEED_OUTPUT_SCREENS));
+        if (!readMirror(TABLE_NAMES.ROLES)) {
           localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
-          localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.PRESENTATIONS, JSON.stringify([SEED_PRESENTATION]));
         }
       }
       async getAll(tableName) {
@@ -1091,36 +814,35 @@ var init_eventBus = __esm({
 });
 
 // src/stores/appStore.js
-var APP_STATE_KEY, initialChurch, initialUser, initialHealth, AppStore, appStore;
+var APP_STATE_KEY, LEGACY_SEED_CHURCH_NAME, LEGACY_SEED_CHURCH_EMAIL, initialChurch, initialUser, initialHealth, AppStore, appStore;
 var init_appStore = __esm({
   "src/stores/appStore.js"() {
     init_eventBus();
     APP_STATE_KEY = "scrinus.app.state.v2";
+    LEGACY_SEED_CHURCH_NAME = "Grace City Community Church";
+    LEGACY_SEED_CHURCH_EMAIL = "media@gracecity.org";
     initialChurch = {
       id: "church_default",
-      name: "Grace City Community Church",
-      email: "media@gracecity.org",
-      phone: "+234 800 123 4567",
+      name: "",
+      email: "",
+      phone: "",
       country: "Nigeria",
-      city: "Lagos",
-      address: "12 Faith Avenue, Victoria Island",
-      website: "https://gracecity.org",
-      pastor: "Godswill Johnson",
+      city: "",
+      address: "",
+      website: "",
+      pastor: "",
       language: "English",
       timezone: "West Africa Time (WAT)",
       currency: "NGN (\u20A6)",
       bibleTranslation: "World English Bible (WEB)",
       branding: {
-        primaryColor: "#df654e",
-        secondaryColor: "#172226",
-        accentColor: "#3d8a6b",
+        primaryColor: "#2e7cf6",
+        secondaryColor: "#0a1f3d",
+        accentColor: "#53c8e8",
         font: "Manrope",
-        watermark: "GRACE CITY CHURCH"
+        watermark: ""
       },
-      campuses: [
-        { id: "campus_main", name: "Main Campus (Central)", address: "Victoria Island, Lagos" },
-        { id: "campus_lekki", name: "Lekki Campus", address: "Admiralty Way, Lekki" }
-      ]
+      campuses: []
     };
     initialUser = {
       id: "user_admin",
@@ -1130,14 +852,14 @@ var init_appStore = __esm({
       title: "Senior Pastor & System Overseer"
     };
     initialHealth = {
-      audio: { label: "Audio In", status: "Ready", ok: true },
-      displays: { label: "Displays", status: "4 Active", ok: true },
+      audio: { label: "Audio In", status: "Standby", ok: true },
+      displays: { label: "Displays", status: "Not configured", ok: true },
       bible: { label: "Bible DB", status: "Indexed (Offline)", ok: true },
       media: { label: "Media Library", status: "Ready", ok: true },
       ai: { label: "AI Speech Engine", status: "Standby", ok: true },
-      streaming: { label: "Livestream NDI", status: "Ready", ok: true },
-      storage: { label: "Local Storage", status: "Optimal", ok: true },
-      backup: { label: "Backup Engine", status: "Synced", ok: true }
+      streaming: { label: "Livestream NDI", status: "Not configured", ok: true },
+      storage: { label: "Local Storage", status: "Local", ok: true },
+      backup: { label: "Backup Engine", status: "Manual export", ok: true }
     };
     AppStore = class {
       constructor() {
@@ -1154,7 +876,10 @@ var init_appStore = __esm({
           const saved = localStorage.getItem(APP_STATE_KEY) || localStorage.getItem("keryx.app.state.v2") || localStorage.getItem("keryx.app.state.v1");
           if (saved) {
             const parsed = JSON.parse(saved);
-            if (parsed.church) this.church = parsed.church;
+            if (parsed.church) {
+              const isLegacySeed = parsed.church.name === LEGACY_SEED_CHURCH_NAME && parsed.church.email === LEGACY_SEED_CHURCH_EMAIL;
+              this.church = isLegacySeed ? { ...initialChurch } : parsed.church;
+            }
             if (parsed.currentUser) this.currentUser = parsed.currentUser;
           }
           let hash = typeof window !== "undefined" && window.location.hash ? window.location.hash.replace(/^#\/?/, "").trim() : "";
@@ -1239,9 +964,10 @@ var init_appStore = __esm({
           "outputs": "Outputs",
           "remote": "Remote",
           "analytics": "Analytics",
-          "marketplace": "Marketplace",
           "church": "Church",
-          "settings": "Settings"
+          "settings": "Settings",
+          "superadmin": "SuperAdmin",
+          "admin": "SuperAdmin"
         };
         const target = map[clean] || view;
         this.activeView = target;
@@ -1265,7 +991,7 @@ var init_appStore = __esm({
       }
       setView(view) {
         if (!view) return;
-        const views = ["Dashboard", "Studio", "Service", "Present", "Bible", "CustomScripture", "Songs", "Media", "Sermons", "AI Center", "Stream", "Outputs", "Remote", "Settings"];
+        const views = ["Dashboard", "Studio", "Service", "Present", "Bible", "CustomScripture", "Songs", "Media", "Sermons", "AI Center", "Stream", "Outputs", "Remote", "Settings", "SuperAdmin"];
         const matched = views.find((v) => v.toLowerCase() === String(view).trim().toLowerCase());
         const normalized = matched || view.charAt(0).toUpperCase() + view.slice(1);
         this.setActiveView(normalized);
@@ -1376,19 +1102,18 @@ var init_liveStore = __esm({
     LiveStore = class {
       constructor() {
         this.currentPreview = {
-          type: "scripture",
-          title: "Romans 8:28 (WEB)",
-          reference: "Romans 8:28",
-          text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
-          speakerNotes: "Anchor verse for congregation in testing times.",
-          subtitle: "World English Bible"
+          type: "standby",
+          title: "Nothing staged yet",
+          text: "",
+          speakerNotes: "",
+          subtitle: "Preview is empty \u2014 stage a scripture, song or slide"
         };
         this.currentLive = {
-          type: "title",
-          title: "Walking By Faith In Difficult Seasons",
-          subtitle: "Pastor Godswill Johnson \xB7 Sunday Main Service",
-          text: "Walking By Faith In Difficult Seasons",
-          speakerNotes: "Welcome the church and online congregation.",
+          type: "standby",
+          title: "SCRINUS",
+          subtitle: "Live output is idle",
+          text: "",
+          speakerNotes: "",
           theme: "dark-broadcast"
         };
         this.queuedItems = [];
@@ -1858,102 +1583,12 @@ var init_aiStore = __esm({
         this.maxTranscriptSegments = 200;
         this.maxDetectedScriptures = 50;
         this.maxMicroNotes = 50;
-        this.transcriptSegments = [
-          {
-            id: "seg_1",
-            text: "Good morning saints. Turn with your Bibles this morning to the book of Romans chapter eight.",
-            timestamp: "10:14:02",
-            speaker: "Senior Pastor",
-            confidence: 0.98
-          },
-          {
-            id: "seg_2",
-            text: "We are reminded in verse twenty eight that all things work together for good to them that love God.",
-            timestamp: "10:14:18",
-            speaker: "Senior Pastor",
-            confidence: 0.99
-          },
-          {
-            id: "seg_3",
-            text: "No matter what difficulty you faced this past week, the Lord is your shepherd; you shall not lack.",
-            timestamp: "10:15:05",
-            speaker: "Senior Pastor",
-            confidence: 0.96
-          }
-        ];
-        this.detectedScriptures = [
-          {
-            id: "det_1",
-            reference: "Romans 8:28",
-            book: "Romans",
-            chapter: 8,
-            verse: 28,
-            translation: "WEB",
-            text: "We know that all things work together for good for those who love God, to those who are called according to his purpose.",
-            confidence: 99.8,
-            method: "EXPLICIT_REFERENCE",
-            type: "Explicit Reference",
-            status: "confirmed",
-            timestamp: "10:14:20"
-          },
-          {
-            id: "det_2",
-            reference: "Psalms 23:1",
-            book: "Psalms",
-            chapter: 23,
-            verse: 1,
-            translation: "WEB",
-            text: "The Lord is my shepherd; I shall lack nothing.",
-            confidence: 97.4,
-            method: "QUOTATION_EXACT",
-            type: "Quoted Scripture",
-            status: "confirmed",
-            timestamp: "10:15:07"
-          }
-        ];
-        this.microNoteEvents = [
-          {
-            id: "note_evt_1",
-            type: "KEY_IDEA",
-            category: "Core Insight",
-            text: "Crisis reveals what secretly anchors your soul; sovereign purpose outweighs temporary pain.",
-            status: "CONFIRMED",
-            timestamp: "10:14:25"
-          },
-          {
-            id: "note_evt_2",
-            type: "POINT",
-            category: "Sermon Outline Point",
-            text: "Faith requires believers to trust God\u2019s sovereign purpose even when circumstances appear contrary.",
-            status: "CONFIRMED",
-            timestamp: "10:15:10"
-          }
-        ];
-        this.notes = [
-          { id: "note_1", category: "Key Point", content: "Faith re-anchors our perspective during crisis; difficulty reveals where our foundation is built." },
-          { id: "note_2", category: "Scripture Anchor", content: "Romans 8:28 confirms that sovereign purpose outweighs temporary pain." },
-          { id: "note_3", category: "Action Item", content: "Commit this week to praise before answers appear." }
-        ];
-        this.summary = {
-          title: "Walking By Faith In Difficult Seasons",
-          oneLiner: "A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him.",
-          detailed: "In this powerful service, the church explored the resilience of biblical faith. Addressing seasons of uncertainty and difficulty, the sermon unpacked Romans 8:28, Hebrews 11:1, and Psalm 23:1. Believers were encouraged to look beyond temporary affliction into eternal purpose.",
-          keyPoints: [
-            "Crisis does not negate God's sovereign goodness.",
-            "Faith requires active obedience prior to visible resolution.",
-            "The shepherd's presence dispels every fear of the valley."
-          ]
-        };
-        this.detectedSongs = [
-          {
-            id: "det_song_1",
-            title: "Way Maker",
-            artist: "Sinach",
-            confidence: 98.4,
-            matchedPhrase: "Way maker, miracle worker, promise keeper",
-            sectionLabel: "Chorus"
-          }
-        ];
+        this.transcriptSegments = [];
+        this.detectedScriptures = [];
+        this.microNoteEvents = [];
+        this.notes = [];
+        this.summary = { title: "", oneLiner: "", detailed: "", keyPoints: [] };
+        this.detectedSongs = [];
         this.targetLanguage = "French";
         this.supportedLanguages = [
           "English",
@@ -2632,12 +2267,34 @@ init_appStore();
 init_liveStore();
 
 // src/stores/presentationStore.js
-init_seedData();
 init_liveStore();
 init_eventBus();
+function blankPresentation() {
+  return {
+    id: "pres_untitled",
+    title: "Untitled Presentation",
+    speaker: "",
+    aspectRatio: "16:9",
+    theme: "dark-broadcast",
+    slides: [
+      {
+        id: "slide_1",
+        title: "Title Slide",
+        type: "title",
+        bgType: "color",
+        bgColor: "#0a1f3d",
+        elements: [
+          { type: "heading", text: "" },
+          { type: "subheading", text: "" }
+        ],
+        notes: ""
+      }
+    ]
+  };
+}
 var PresentationStore = class {
   constructor() {
-    this.currentPresentation = SEED_PRESENTATION;
+    this.currentPresentation = blankPresentation();
     this.activeSlideIndex = 0;
     this.aspectRatio = "16:9";
     this.theme = "dark-broadcast";
@@ -3042,6 +2699,7 @@ var MegaMenuController = class {
 
 // src/app/commandPalette.js
 init_appStore();
+init_permissions();
 init_liveStore();
 init_bibleStore();
 init_aiStore();
@@ -3099,6 +2757,7 @@ var CommandPalette = class {
       { type: "view", title: "Open AI Center", desc: "Live speech transcription and scripture detection", action: () => appStore.setActiveView("AI Center") },
       { type: "view", title: "Multi-Screen Output Routing", desc: "Configure Main, Stage, Confidence, and Lobby displays", action: () => appStore.setActiveView("Outputs") },
       { type: "view", title: "Control Room Settings", desc: "Church profile, branding, audio, AI, and shortcuts", action: () => appStore.setActiveView("Settings") },
+      ...PermissionsEngine.hasPermission(appStore.getState().currentUser, "can_access_super_admin") ? [{ type: "view", title: "Super Admin", desc: "API keys, integrations, meeting network, data & diagnostics (owner only)", action: () => appStore.setActiveView("SuperAdmin") }] : [],
       { type: "ai", title: "Toggle AI Listening", desc: "Start or pause real-time microphone audio processing", action: () => aiStore.toggleListening() },
       { type: "ai", title: "Set Autopilot: Automatic", desc: "Auto-display scripture detections with 95%+ confidence", action: () => aiStore.setAutopilotMode("Automatic") },
       { type: "ai", title: "Set Autopilot: Assisted", desc: "Recommend scriptures in queue for operator review", action: () => aiStore.setAutopilotMode("Assisted") },
@@ -4271,7 +3930,7 @@ var DashboardView = class {
             <!-- 1. Hero Title Lockup -->
             <div class="chatgpt-hero-lockup">
               <h1 class="chatgpt-hero-title">What would you like to present today?</h1>
-              <p class="chatgpt-hero-subtitle">Grace City Community Church \xB7 Active Worship & Broadcast Hub</p>
+              <p class="chatgpt-hero-subtitle">${church?.name ? `${church.name} \xB7 ` : ""}Worship & Broadcast Workspace</p>
             </div>
 
             <!-- 2. Action Filter Pills Row (Create Image, Summarize Text, etc.) -->
@@ -4318,7 +3977,7 @@ var DashboardView = class {
               <div class="chatgpt-feature-card" data-view="Bible">
                 <div class="feature-card-text">
                   <strong>Scripture Engine</strong>
-                  <small>31,102 verses \xB7 KJV & WEB offline</small>
+                  <small>Offline Bible \xB7 WEB & KJV translations</small>
                 </div>
                 <div class="feature-card-bottom-icon">\u{1F4D6}</div>
               </div>
@@ -4327,7 +3986,7 @@ var DashboardView = class {
               <div class="chatgpt-feature-card" data-view="Songs">
                 <div class="feature-card-text">
                   <strong>Worship Setlists</strong>
-                  <small>420+ CCLI songs, lyrics & chords</small>
+                  <small>Your songs, lyrics & setlists</small>
                 </div>
                 <div class="feature-card-bottom-icon">\u266B</div>
               </div>
@@ -4356,9 +4015,9 @@ var DashboardView = class {
               <div class="chatgpt-card-header-row">
                 <div class="table-title-group">
                   <h3>Live Production Team & Operators</h3>
-                  <small>Active operator stations and control room assignments</small>
+                  <small>Who is operating this console right now</small>
                 </div>
-                <span class="chatgpt-badge-pill">4 Stations Active</span>
+                <span class="chatgpt-badge-pill">This Console</span>
               </div>
 
               <div class="chatgpt-table-responsive">
@@ -4368,8 +4027,7 @@ var DashboardView = class {
                       <th>Operator</th>
                       <th>Station</th>
                       <th>Status</th>
-                      <th>Stream Protocol</th>
-                      <th>Latency</th>
+                      <th>Connection</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -4379,63 +4037,18 @@ var DashboardView = class {
                           <span class="user-avatar-circle">\u{1F468}\u200D\u{1F4BB}</span>
                           <div>
                             <strong>${currentUser.name}</strong>
-                            <small>Senior Director</small>
+                            <small>${currentUser.role || "Operator"}</small>
                           </div>
                         </div>
                       </td>
-                      <td>Church Studio Console</td>
+                      <td>This console</td>
                       <td><span class="glass-status-pill green"><span class="pulse-dot"></span> Active</span></td>
-                      <td>NDI Core / Master</td>
-                      <td>0.8 ms</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <div class="chatgpt-table-user">
-                          <span class="user-avatar-circle">\u{1F3B9}</span>
-                          <div>
-                            <strong>Worship Team Lead</strong>
-                            <small>Music Ministry</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>Stage Confidence Monitor</td>
-                      <td><span class="glass-status-pill green"><span class="pulse-dot"></span> Active</span></td>
-                      <td>HDMI Out 1</td>
-                      <td>1.1 ms</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <div class="chatgpt-table-user">
-                          <span class="user-avatar-circle">\u{1F399}</span>
-                          <div>
-                            <strong>Sound Engineer</strong>
-                            <small>Audio Mixer Station</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>Pulpit & Band Channels</td>
-                      <td><span class="glass-status-pill green"><span class="pulse-dot"></span> Optimal</span></td>
-                      <td>USB Core Audio</td>
-                      <td>2.4 ms</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <div class="chatgpt-table-user">
-                          <span class="user-avatar-circle">\u{1F4F1}</span>
-                          <div>
-                            <strong>Mobile Operator</strong>
-                            <small>Sanctuary Floor</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>Wireless Remote Control</td>
-                      <td><span class="glass-status-pill amber"><span class="pulse-dot"></span> Standby</span></td>
-                      <td>WebSocket Local</td>
-                      <td>4.2 ms</td>
+                      <td>Local session</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
+              <p style="margin: 10px 2px 0; font-size: 11.5px; color: var(--muted, #8a93a6);">Only this signed-in console is shown. Team members appear here when they join from their own devices.</p>
             </div>
           </div>
 
@@ -4448,7 +4061,7 @@ var DashboardView = class {
                   <strong class="side-card-title">SERVICE READY</strong>
                   <span class="purple-sparkle">\u2726</span>
                 </div>
-                <p class="side-card-desc">60 fps NDI Core \xB7 0 dropped frames</p>
+                <p class="side-card-desc">Presentation console</p>
               </div>
 
               <div class="crystal-3d-graphic">
@@ -4457,12 +4070,12 @@ var DashboardView = class {
                 <div class="crystal-orb"></div>
               </div>
 
-              <div class="readiness-status-tag">100% Broadcast Ready</div>
+              <div class="readiness-status-tag">Console Ready</div>
             </div>
 
             <!-- Side Card 2: Output Capabilities (Capabilities Checklist) -->
             <div class="chatgpt-side-card capabilities-card" data-view="Outputs">
-              <h4 class="side-card-subheading">Active Display Outputs</h4>
+              <h4 class="side-card-subheading">Output Capabilities</h4>
               <ul class="capabilities-checklist">
                 <li>
                   <span class="cap-name"><span class="cap-ico">\u{1F5A5}</span> Auditorium Center Projector 16:9</span>
@@ -4487,16 +4100,16 @@ var DashboardView = class {
             <div class="chatgpt-side-card activity-card">
               <h4 class="side-card-subheading">Your Ministry Telemetry</h4>
               <div class="activity-metric-row">
-                <span class="metric-label">Verses Loaded</span>
-                <strong class="metric-val">31,522</strong>
+                <span class="metric-label">Offline Bible</span>
+                <strong class="metric-val">WEB \xB7 KJV</strong>
               </div>
               <div class="activity-metric-row">
                 <span class="metric-label">Worship Songs</span>
-                <strong class="metric-val">42</strong>
+                <strong class="metric-val">Your library</strong>
               </div>
               <div class="activity-metric-row">
                 <span class="metric-label">Engine Latency</span>
-                <strong class="metric-val">0.8 ms</strong>
+                <strong class="metric-val">Measured live</strong>
               </div>
 
               <!-- Neon Glowing Purple/Cyan Sparkline Wave -->
@@ -4519,7 +4132,7 @@ var DashboardView = class {
               <div class="plus-star-icon">\u2605</div>
               <div class="plus-text-group">
                 <strong>SCRINUS Pro Ministry Suite</strong>
-                <small>100% CCLI Licensed & Offline Core</small>
+                <small>Offline core \xB7 your content stays on this device</small>
               </div>
               <span class="plus-arrow">\u2192</span>
             </div>
@@ -4592,7 +4205,7 @@ var ServiceView = class {
           </div>
           <div class="service-meta-item">
             <span class="meta-label">SERVICE MOMENTS</span>
-            <strong id="svc-item-count">8 Items</strong>
+            <strong id="svc-item-count">0 Items</strong>
           </div>
           <div class="service-meta-item">
             <span class="meta-label">LEAD PREACHER</span>
@@ -4600,7 +4213,7 @@ var ServiceView = class {
           </div>
           <div class="service-meta-item">
             <span class="meta-label">WORSHIP LEADER</span>
-            <strong>Grace City Worship Team</strong>
+            <strong>Worship Team</strong>
           </div>
           <div class="service-meta-item" style="margin-left:auto;">
             <span class="offline-label"><i></i> Saved in Local DB</span>
@@ -7383,8 +6996,8 @@ var SongsView = class {
             <div class="panel-header" id="active-song-header">
               <div>
                 <span class="eyebrow">ACTIVE WORSHIP SELECTION</span>
-                <h2 id="active-song-title">Way Maker</h2>
-                <small id="active-song-artist">Sinach \xB7 Key: E \xB7 68 BPM</small>
+                <h2 id="active-song-title">No song selected</h2>
+                <small id="active-song-artist">Pick a song from your library</small>
               </div>
               <div class="heading-actions">
                 <button class="secondary-button small" id="btn-active-song-preview">Preview First Verse</button>
@@ -7474,7 +7087,7 @@ var SongsView = class {
         (s) => s.title.toLowerCase().includes(lower) || s.artist.toLowerCase().includes(lower)
       );
       if (filtered.length === 0) {
-        catalogList.innerHTML = '<div class="empty-state-notice">No songs matching query.</div>';
+        catalogList.innerHTML = '<div class="empty-state-notice">No songs yet \u2014 add your first song.</div>';
         return;
       }
       catalogList.innerHTML = filtered.map(
@@ -7588,14 +7201,6 @@ init_db();
 init_schema();
 init_liveStore();
 init_eventBus();
-var SEED_MEDIA = [
-  { id: "med_1", name: "Deep Nebula Motion Background", type: "video", category: "Backgrounds", resolution: "3840x2160 (4K)", size: "42 MB", url: "", color: "#16222f" },
-  { id: "med_2", name: "Golden Warm Particles Loop", type: "video", category: "Motion Graphics", resolution: "1920x1080 (HD)", size: "18 MB", url: "", color: "#2b2118" },
-  { id: "med_3", name: "Grace City Official Logo High-Res", type: "image", category: "Logos", resolution: "2048x2048", size: "1.2 MB", url: "", color: "#11181c" },
-  { id: "med_4", name: "Communion Bread & Cup Still", type: "image", category: "Backgrounds", resolution: "1920x1080", size: "3.4 MB", url: "", color: "#241a1c" },
-  { id: "med_5", name: "Pre-Service Ambient Pad Instrumental", type: "audio", category: "Audio", duration: "12:45", size: "28 MB", url: "", color: "#142022" },
-  { id: "med_6", name: "Weekly Church News Reel September", type: "video", category: "Videos", resolution: "1920x1080", size: "120 MB", url: "", color: "#19262b" }
-];
 var MediaView = class {
   static render() {
     return `
@@ -7641,12 +7246,6 @@ var MediaView = class {
     const searchInput = container.querySelector("#media-search-input");
     const fileInput = container.querySelector("#media-file-input");
     let allMedia = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
-    if (allMedia.length === 0) {
-      for (const m of SEED_MEDIA) {
-        await db.set(TABLE_NAMES.MEDIA_ASSETS, m);
-      }
-      allMedia = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
-    }
     let activeCategory = "all";
     const renderGrid = () => {
       const q = (searchInput ? searchInput.value : "").toLowerCase();
@@ -7656,7 +7255,7 @@ var MediaView = class {
         return matchesCat && matchesQ;
       });
       if (filtered.length === 0) {
-        grid.innerHTML = '<div class="empty-state-notice">No media assets found in this category.</div>';
+        grid.innerHTML = allMedia.length === 0 ? '<div class="empty-state-notice"><strong>No media yet.</strong><br/>Your library is empty \u2014 use <strong>Import Media File</strong> above to add your first background, video or audio file.</div>' : '<div class="empty-state-notice">No media assets found in this category.</div>';
         return;
       }
       grid.innerHTML = filtered.map(
@@ -7773,12 +7372,12 @@ var SermonIntelligence = class {
     const scriptureRegex = /\b(?:Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1\s*Samuel|2\s*Samuel|1\s*Kings|2\s*Kings|1\s*Chronicles|2\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|1\s*Corinthians|2\s*Corinthians|Galatians|Ephesians|Philippians|Colossians|1\s*Thessalonians|2\s*Thessalonians|1\s*Timothy|2\s*Timothy|Titus|Philemon|Hebrews|James|1\s*Peter|2\s*Peter|1\s*John|2\s*John|3\s*John|Jude|Revelation)\s+\d+(?::\d+)?\b/gi;
     const detectedScriptures = [...new Set(raw.match(scriptureRegex) || [])];
     const spokenQuestion = texts.find((t) => t.includes("?") || /\b(how can|why do|who is|where are|what is|how do)\b/i.test(t));
-    const leadQuote = texts[texts.length - 1] || "Walking in divine purpose";
+    const leadQuote = texts[texts.length - 1] || "";
     let coreThesis = `Preached message: "${leadQuote}" \u2014 Aligning heart and mind with God's Word brings steadfast faith and supernatural breakthrough.`;
     if (texts.length > 2) {
       coreThesis = `Core Thesis: "${texts[0]}" connects with "${leadQuote}". The Word of God equips the believer to stand firm in faith, cultivate spiritual maturity, and fulfill divine calling.`;
     }
-    const anchorScriptures = detectedScriptures.length > 0 ? detectedScriptures.join("; ") : aiStore.detectedScriptures?.[0]?.reference || "Romans 8:28, Psalm 23:1";
+    const anchorScriptures = detectedScriptures.length > 0 ? detectedScriptures.join("; ") : aiStore.detectedScriptures?.[0]?.reference || "None detected in this session";
     let practicalApp = "Actively apply the preached word this week: meditate on the referenced scriptures, align daily choices with biblical truth, and pray for wisdom to walk in victory.";
     if (lower.includes("pray") || lower.includes("intercession")) {
       practicalApp = "Establish an intentional daily rhythm of prayer and communion with the Holy Spirit.";
@@ -7899,50 +7498,53 @@ Return ONLY valid JSON.`;
     }
     return this.generateSummary(transcriptSegments);
   }
+  /**
+   * Build shareable content from the sermon that was ACTUALLY captured in
+   * this session (aiStore summary, key points and detected scriptures).
+   * Before the 2026-12-04 production pass this returned a fixed, fabricated
+   * recap of a sermon that was never preached, no matter what was captured —
+   * that demo content is gone; with nothing captured yet, honest empty
+   * copy is returned instead.
+   */
   static generateRepurposedContent(sermonTitle, pastorName) {
+    const { summary, detectedScriptures } = aiStore.getState();
+    const title = sermonTitle || summary.title || "";
+    const points = Array.isArray(summary.keyPoints) ? summary.keyPoints.filter(Boolean) : [];
+    const leadRef = detectedScriptures && detectedScriptures[0];
+    const preacher = pastorName || "the preacher";
+    if (!title && points.length === 0 && !leadRef) {
+      const empty = "Nothing to repurpose yet \u2014 capture a sermon with the AI Note Taker first, and this will be drafted from what was actually preached.";
+      return { facebook: empty, instagram: empty, carousel: [], shortsScript: empty, whatsapp: empty, prayerPoints: [] };
+    }
+    const pointLines = points.slice(0, 3).map((pt, i) => `${i + 1}. ${pt}`).join("\n");
+    const leadQuote = leadRef ? `\u{1F4D6} "${leadRef.text}" (${leadRef.reference})` : "";
+    const carousel = [{ slide: 1, text: (title || "FROM THIS WEEK\u2019S MESSAGE").toUpperCase() }];
+    points.slice(0, 3).forEach((pt, i) => carousel.push({ slide: i + 2, text: `Point ${i + 1}: ${pt}` }));
+    if (leadRef) carousel.push({ slide: carousel.length + 1, text: `Scripture: ${leadRef.reference}` });
+    carousel.push({ slide: carousel.length + 1, text: "Save & share this reminder with someone who needs it today." });
     return {
-      facebook: `\u{1F4D6} "We know that all things work together for good for those who love God." (Romans 8:28)
+      facebook: `${leadQuote ? leadQuote + "\n\n" : ""}In this message${title ? `, "${title},"` : ""} ${preacher} shared from the Word.${points.length ? "\n\nKey points:\n" + pointLines : ""}
 
-In this Sunday's message, ${pastorName} reminded us that God never wastes a season of hardship. Whatever bridge you are walking across, take comfort knowing your steps are established in His love.
+Catch the full teaching at church this week. #SundaySermon`,
+      instagram: `${title ? `"${title}"
 
-Catch the full teaching at church this week or on the SCRINUS broadcast replay! #WalkingByFaith #SundaySermon #GraceCityChurch`,
-      instagram: `When the circumstance shakes, the Cornerstone remains fixed. \u2693\uFE0F
+` : ""}${points.length ? "Truths from the Word:\n" + pointLines + "\n\n" : ""}Drop an "AMEN" if this speaks to you today! #ChurchOnline #SundaySermon`,
+      carousel,
+      shortsScript: `[Hook: 0-3s] ${points[0] || title || "A word from this week\u2019s message."}
 
-3 Truths from Sunday\u2019s Word:
-1\uFE0F\u20E3 Crisis does not negate God\u2019s goodness.
-2\uFE0F\u20E3 Faith is assurance, not wishful thinking.
-3\uFE0F\u20E3 The Shepherd leads you through, not around, the valley.
+[Body: 3-30s] ${summary.detailed || summary.oneLiner || ""}
 
-Drop a "AMEN" if you are choosing faith over fear today! \u2728
-
-#FaithOverFear #ChurchOnline #Romans828 #DailyGrace`,
-      carousel: [
-        { slide: 1, text: "WHAT TO REMEMBER WHEN SEASONS GET TOUGH" },
-        { slide: 2, text: "Point 1: God is working behind the scenes even when you cannot see it." },
-        { slide: 3, text: "Point 2: Assurance is anchored in His promise, not your feelings." },
-        { slide: 4, text: "Scripture: Romans 8:28 & Psalm 23:1" },
-        { slide: 5, text: "Save & share this reminder with someone who needs strength today." }
-      ],
-      shortsScript: `[Hook: 0-3s] Did you know that difficulty in your life isn't proof that God left you?
-
-[Body: 3-30s] Pastor ${pastorName} taught this Sunday that Romans 8:28 doesn't say all things ARE good. It says God WORKS all things together FOR good. That means the painful chapters are still being woven into His master plan.
-
-[Call to Action: 30-45s] Hold on to your faith today. Like and subscribe for more daily encouragement!`,
-      whatsapp: `\u{1F33F} *Weekly Pastoral Devotional \u2014 Walking By Faith*
+[Call to Action: 30-45s] Share this with someone who needs it today.`,
+      whatsapp: `*Weekly Devotional${title ? ` \u2014 ${title}` : ""}*
 
 Beloved church family,
 
-As we begin this week, remember Hebrews 11:1: "Now faith is the assurance of things hoped for, proof of things not seen."
+${summary.oneLiner || summary.detailed || ""}${leadRef ? `
 
-*Prayer Focus for Today:*
-Lord, strengthen my heart. When things feel uncertain, teach me to walk by faith and not by sight. I declare Your goodness in my home, my work, and my family.
+${leadRef.reference}: "${leadRef.text}"` : ""}
 
-Have a blessed week in His peace! \u{1F64F}`,
-      prayerPoints: [
-        "Pray for families undergoing medical or financial strain to experience supernatural peace.",
-        "Pray for the Holy Spirit to illuminate Romans 8:28 in the hearts of young believers.",
-        "Pray for our city and community to encounter the reality of Christ's love."
-      ]
+Have a blessed week in His peace!`,
+      prayerPoints: points.slice(0, 3).map((pt) => `Pray into this: ${pt}`)
     };
   }
   static exportAsMarkdown() {
@@ -7951,13 +7553,13 @@ Have a blessed week in His peace! \u{1F64F}`,
     let md = `# SERMON INTELLIGENCE REPORT
 
 `;
-    md += `**Church:** ${church?.name || "Grace City Community Church"}
+    md += `**Church:** ${church?.name || "Your Church"}
 `;
-    md += `**Preacher:** Pastor ${church?.pastor || "Godswill Johnson"}
+    md += `**Preacher:** ${church?.pastor ? "Pastor " + church.pastor : "\u2014"}
 `;
     md += `**Date:** ${(/* @__PURE__ */ new Date()).toLocaleDateString()}
 `;
-    md += `**Sermon Title:** ${summary.title || "Walking By Faith In Difficult Seasons"}
+    md += `**Sermon Title:** ${summary.title || "Untitled Sermon"}
 
 `;
     md += `---
@@ -8060,138 +7662,64 @@ ${n.content}
 };
 
 // src/features/sermons/churchBrain.js
-init_appStore();
 init_db();
 init_schema();
-var HISTORICAL_SERMONS = [
-  {
-    id: "sermon_1",
-    title: "Walking By Faith In Difficult Seasons",
-    pastor: "Godswill Johnson",
-    date: "13 Sep 2026",
-    series: "Unshakeable Kingdom",
-    scriptures: ["Romans 8:28", "Hebrews 11:1", "Psalm 23:1", "2 Corinthians 5:7"],
-    topics: ["Faith", "Perseverance", "Trust", "Suffering", "Sovereignty"],
-    oneLiner: "God weaves every painful season together for sovereign purpose.",
-    summary: "An expository message emphasizing that biblical faith is not the absence of trials, but unwavering confidence in God\u2019s unseen character and eternal promises. When crises hit, faith grounds the soul.",
-    notes: [
-      { category: "Theological Anchor", content: "Faith is substance (hypostasis)\u2014the solid bedrock beneath our unseen hopes." },
-      { category: "Homiletic Principle", content: "Crisis does not create character; it reveals what was secretly anchoring your soul." },
-      { category: "Practical Application", content: "Take daily obedience steps even when tomorrow\u2019s outcome is not visible." }
-    ],
-    transcriptExcerpt: "Beloved, when Paul writes in Romans 8:28 that all things work together for good, he does not say all things are pleasant. The cross was agony, yet it wrought our redemption. Faith looks past the momentary storm into the sovereign hand of the Father."
-  },
-  {
-    id: "sermon_2",
-    title: "The God Who Sees: Living In Sovereign Care",
-    pastor: "Godswill Johnson",
-    date: "06 Sep 2026",
-    series: "Names of God",
-    scriptures: ["Genesis 16:13", "Psalm 91:1", "Matthew 6:26"],
-    topics: ["Comfort", "Providence", "Prayer", "Solitude", "Identity"],
-    oneLiner: "El Roi sees our wilderness seasons and provides divine sustenance.",
-    summary: "Examining Hagar in the wilderness of Shur. In isolation and abandonment, God reveals Himself as El Roi\u2014the God who sees. No believer ever walks unseen or forgotten by heaven.",
-    notes: [
-      { category: "Divine Name", content: "El Roi reveals that God\u2019s omnipresence is intimately tender, not coldly observational." },
-      { category: "Sanctuary Truth", content: "You can never wander into a desert where the eyes of the Lord do not watch over you." },
-      { category: "Altar Focus", content: "Surrender the fear of abandonment at the feet of the Good Shepherd." }
-    ],
-    transcriptExcerpt: "Hagar called the name of the Lord who spoke to her, \u201CYou are a God of seeing,\u201D for she said, \u201CTruly here I have seen him who looks after me.\u201D Church, God does not miss your tears. He counts them and redeems them."
-  },
-  {
-    id: "sermon_3",
-    title: "Anchor of the Soul: The Covenant of Peace",
-    pastor: "Godswill Johnson",
-    date: "30 Aug 2026",
-    series: "Covenant Foundations",
-    scriptures: ["Isaiah 54:10", "Hebrews 6:19", "Philippians 4:7"],
-    topics: ["Peace", "Covenant", "Assurance", "Security", "Grace"],
-    oneLiner: "The mountains may depart, but His covenant of peace remains unshaken.",
-    summary: "A study on the unwavering security of believers under the New Covenant. God swore by Himself with two immutable things so that we would have strong consolation.",
-    notes: [
-      { category: "Covenant Promise", content: "God\u2019s peace (Shalom) is wholeness established by divine oath, not human circumstance." },
-      { category: "Theological Distinction", content: "Worldly peace requires tranquility; biblical peace reigns in the tempest." },
-      { category: "Stage Note", content: "Project Hebrews 6:19 on LED wall during communion meditation." }
-    ],
-    transcriptExcerpt: "Hebrews tells us we have this hope as an anchor for the soul, firm and secure. It enters the inner sanctuary behind the curtain, where our forerunner Jesus has entered on our behalf."
-  },
-  {
-    id: "sermon_4",
-    title: "Spiritual Gifts & The Edification of the Body",
-    pastor: "Godswill Johnson",
-    date: "23 Aug 2026",
-    series: "Life in the Spirit",
-    scriptures: ["1 Corinthians 12:4-11", "Romans 12:6-8", "1 Peter 4:10"],
-    topics: ["Spiritual Gifts", "Holy Spirit", "Ministry", "Service", "Unity"],
-    oneLiner: "Every believer is equipped with divine endowments to serve the common good.",
-    summary: "Exposition on spiritual gifts in the local church. Gifts are not personal trophies for self-exaltation, but divine tools for mutual edification and kingdom advancement.",
-    notes: [
-      { category: "Kingdom Principle", content: "There are varieties of gifts, but the same Spirit; varieties of services, but the same Lord." },
-      { category: "Church Health", content: "A church where only the pastor ministers is crippled; every member must minister." },
-      { category: "Action Step", content: "Join a ministry team this week to activate your spiritual calling." }
-    ],
-    transcriptExcerpt: "To each is given the manifestation of the Spirit for the common good. Not for boasting, not for entertainment, but to build up the church of the living God."
-  }
-];
 var ChurchBrain = class {
+  static archive = [];
+  static loaded = false;
+  /** Load (once) the church's archived sermons from local storage. */
+  static async loadArchive() {
+    try {
+      const rows = await db.getAll(TABLE_NAMES.SERMONS);
+      this.archive = Array.isArray(rows) ? rows : [];
+    } catch (e) {
+      this.archive = [];
+    }
+    this.loaded = true;
+    return this.archive;
+  }
+  static getArchive() {
+    return this.archive;
+  }
   /**
-   * Performs semantic Q&A and knowledge retrieval across all church teaching archives.
+   * Keyword search across the archived sermons.
    * @param {string} query
    * @returns {Object} { answer, citations, matchingSermons }
    */
   static query(query) {
+    const sermons = this.archive;
     if (!query || !query.trim()) {
-      return { answer: null, citations: [], matchingSermons: HISTORICAL_SERMONS };
+      return { answer: null, citations: [], matchingSermons: sermons };
+    }
+    if (sermons.length === 0) {
+      return {
+        answer: "The sermon archive is empty \u2014 no sermons have been saved yet, so there is nothing to search. Sermons saved to the archive will be searchable here.",
+        citations: [],
+        matchingSermons: []
+      };
     }
     const q = query.toLowerCase().trim();
-    const matchingSermons = HISTORICAL_SERMONS.filter((s) => {
-      const inTitle = s.title.toLowerCase().includes(q);
-      const inTopics = s.topics.some((t) => t.toLowerCase().includes(q));
-      const inScrip = s.scriptures.some((ref) => ref.toLowerCase().includes(q));
-      const inSummary = s.summary.toLowerCase().includes(q);
-      const inNotes = s.notes.some((n) => n.content.toLowerCase().includes(q));
-      const inTranscript = s.transcriptExcerpt.toLowerCase().includes(q);
-      return inTitle || inTopics || inScrip || inSummary || inNotes || inTranscript;
+    const includes = (value) => typeof value === "string" && value.toLowerCase().includes(q);
+    const matchingSermons = sermons.filter((s) => {
+      return includes(s.title) || includes(s.summary) || includes(s.oneLiner) || includes(s.transcriptExcerpt) || Array.isArray(s.topics) && s.topics.some((t) => includes(t)) || Array.isArray(s.scriptures) && s.scriptures.some((ref) => includes(ref)) || Array.isArray(s.notes) && s.notes.some((n) => includes(n.content));
     });
-    let answer = "";
-    let citations = [];
-    if (q.includes("prayer") || q.includes("pray")) {
-      answer = `Our pulpit teachings emphasize that prayer is not an attempt to bend God\u2019s will to ours, but aligning our heart with His sovereign providence. In the message "The God Who Sees: Living In Sovereign Care", we learned that even in isolated wilderness moments (like Hagar in Genesis 16:13), God hears and sees our petitions before words leave our lips.`;
-      citations = [
-        { sermonId: "sermon_2", title: "The God Who Sees", date: "06 Sep 2026", ref: "Genesis 16:13, Matthew 6:26" }
-      ];
-    } else if (q.includes("faith") || q.includes("difficult") || q.includes("trial") || q.includes("season")) {
-      answer = `In "Walking By Faith In Difficult Seasons" (13 Sep 2026), Pastor Johnson taught that faith is substantive (Hebrews 11:1)\u2014the bedrock anchor beneath our unseen hopes. Biblical faith does not guarantee an absence of crises, but provides sovereign confidence that God works all things together for our eternal good (Romans 8:28).`;
-      citations = [
-        { sermonId: "sermon_1", title: "Walking By Faith In Difficult Seasons", date: "13 Sep 2026", ref: "Romans 8:28, Hebrews 11:1, 2 Corinthians 5:7" }
-      ];
-    } else if (q.includes("gift") || q.includes("spiritual") || q.includes("holy spirit")) {
-      answer = `On 23 Aug 2026, in "Spiritual Gifts & The Edification of the Body", we examined 1 Corinthians 12:4-11. Spiritual gifts are divine endowments distributed by the Holy Spirit strictly for the common good and the mutual edification of the local body, not for personal prestige.`;
-      citations = [
-        { sermonId: "sermon_4", title: "Spiritual Gifts & The Edification of the Body", date: "23 Aug 2026", ref: "1 Corinthians 12:4-11, 1 Peter 4:10" }
-      ];
-    } else if (q.includes("peace") || q.includes("covenant") || q.includes("anchor")) {
-      answer = `In "Anchor of the Soul: The Covenant of Peace" (30 Aug 2026), biblical Shalom was distinguished from worldly calm. While worldly peace depends on ideal circumstances, biblical covenant peace is anchored in the heavenly Holy of Holies through Jesus Christ (Hebrews 6:19) and remains unshaken even when mountains depart (Isaiah 54:10).`;
-      citations = [
-        { sermonId: "sermon_3", title: "Anchor of the Soul: The Covenant of Peace", date: "30 Aug 2026", ref: "Isaiah 54:10, Hebrews 6:19" }
-      ];
-    } else if (matchingSermons.length > 0) {
-      const top = matchingSermons[0];
-      answer = `Found relevant pulpit teaching in "${top.title}" (preached by Pastor ${top.pastor} on ${top.date}). ${top.summary} Key scriptures anchored: ${top.scriptures.join(", ")}.`;
-      citations = matchingSermons.map((s) => ({
+    if (matchingSermons.length === 0) {
+      return {
+        answer: `No archived sermons matched "${query}". Try a scripture reference, a topic, or a word from the sermon title.`,
+        citations: [],
+        matchingSermons: []
+      };
+    }
+    const top = matchingSermons[0];
+    return {
+      answer: `Found ${matchingSermons.length} archived sermon${matchingSermons.length > 1 ? "s" : ""} matching "${query}". The closest match is "${top.title}"${top.date ? ` (${top.date})` : ""}. ${top.summary || top.oneLiner || ""}`,
+      citations: matchingSermons.map((s) => ({
         sermonId: s.id,
         title: s.title,
-        date: s.date,
-        ref: s.scriptures.join(", ")
-      }));
-    } else {
-      answer = `No direct historical sermons matched "${query}". You can archive new sermon transcripts or search across scriptures in the Bible engine.`;
-      citations = [];
-    }
-    return {
-      answer,
-      citations,
-      matchingSermons: matchingSermons.length > 0 ? matchingSermons : HISTORICAL_SERMONS
+        date: s.date || "",
+        ref: Array.isArray(s.scriptures) ? s.scriptures.join(", ") : ""
+      })),
+      matchingSermons
     };
   }
 };
@@ -8203,8 +7731,8 @@ var SermonsView = class {
   static currentSearchResult = null;
   static render() {
     const { church } = appStore.getState();
-    const sermons = this.currentSearchResult ? this.currentSearchResult.matchingSermons : HISTORICAL_SERMONS;
-    const selectedSermon = sermons[this.selectedSermonIndex] || sermons[0] || HISTORICAL_SERMONS[0];
+    const sermons = this.currentSearchResult ? this.currentSearchResult.matchingSermons : ChurchBrain.getArchive();
+    const selectedSermon = sermons[this.selectedSermonIndex] || sermons[0] || null;
     return `
       <section class="page sermons-page">
         <div class="page-heading">
@@ -8269,6 +7797,7 @@ var SermonsView = class {
             </div>
 
             <div class="sermons-catalog-list">
+              ${sermons.length === 0 ? `<div class="empty-state-notice"><strong>No sermons archived yet.</strong><br/>This archive holds your own church's sermons. When a sermon is saved to the archive, it appears here and becomes searchable above.</div>` : ""}
               ${sermons.map(
       (s, idx) => `
                 <div class="sermon-card-entry ${idx === this.selectedSermonIndex ? "selected-sermon" : ""}" data-idx="${idx}">
@@ -8276,10 +7805,10 @@ var SermonsView = class {
                     <strong>${esc(s.title)}</strong>
                     <span class="sermon-status-tag ${s.series ? "series" : ""}">${esc(s.series || "Single")}</span>
                   </div>
-                  <small class="sermon-entry-sub">Pastor ${esc(s.pastor)} \xB7 ${esc(s.date)}</small>
+                  <small class="sermon-entry-sub">${s.pastor ? `Pastor ${esc(s.pastor)} \xB7 ` : ""}${esc(s.date || "")}</small>
                   <p class="sermon-entry-oneliner">${esc(s.oneLiner)}</p>
                   <div class="sermon-refs-pills">
-                    ${s.scriptures.map((ref) => `<span class="ref-pill">\u2726 ${esc(ref)}</span>`).join("")}
+                    ${(s.scriptures || []).map((ref) => `<span class="ref-pill">\u2726 ${esc(ref)}</span>`).join("")}
                   </div>
                 </div>
               `
@@ -8289,11 +7818,12 @@ var SermonsView = class {
 
           <!-- Right Content: Active Selected Sermon Detail -->
           <div class="sermon-detail-panel panel">
+            ${!selectedSermon ? '<div class="empty-state-notice">Select a sermon from the archive to see its summary, key points, scriptures and transcript excerpt.</div>' : `
             <div class="panel-header">
               <div>
                 <span class="eyebrow">SERMON DETAILS & MEMORY</span>
                 <h2>${esc(selectedSermon.title)}</h2>
-                <small>Preached by Pastor ${esc(selectedSermon.pastor)} \xB7 ${esc(selectedSermon.date)} \xB7 Series: ${esc(selectedSermon.series || "Independent")}</small>
+                <small>${selectedSermon.pastor ? `Preached by Pastor ${esc(selectedSermon.pastor)} \xB7 ` : ""}${esc(selectedSermon.date || "")} \xB7 Series: ${esc(selectedSermon.series || "Independent")}</small>
               </div>
             </div>
 
@@ -8306,7 +7836,7 @@ var SermonsView = class {
               <div class="detail-section">
                 <span class="eyebrow">KEY HOMILETIC POINTS & DOCTRINE</span>
                 <div class="detail-notes-grid">
-                  ${selectedSermon.notes.map(
+                  ${(selectedSermon.notes || []).map(
       (n) => `
                     <div class="detail-note-card">
                       <strong>${esc(n.category)}</strong>
@@ -8320,7 +7850,7 @@ var SermonsView = class {
               <div class="detail-section">
                 <span class="eyebrow">SCRIPTURE FOUNDATIONS</span>
                 <div class="detail-scriptures-list">
-                  ${selectedSermon.scriptures.map(
+                  ${(selectedSermon.scriptures || []).map(
       (ref) => `
                     <div class="detail-scrip-row">
                       <strong>\u2726 ${esc(ref)}</strong>
@@ -8338,12 +7868,22 @@ var SermonsView = class {
                 </blockquote>
               </div>
             </div>
+            `}
           </div>
         </div>
       </section>
     `;
   }
   static attachEvents(container) {
+    if (!ChurchBrain.loaded) {
+      ChurchBrain.loadArchive().then(() => {
+        const root = document.querySelector("#main-content") || container;
+        if (root && document.body.contains(container)) {
+          root.innerHTML = this.render();
+          this.attachEvents(root);
+        }
+      });
+    }
     const searchBox = container.querySelector("#sermon-search-box");
     const searchBtn = container.querySelector("#btn-brain-search");
     const clearBtn = container.querySelector("#btn-brain-clear");
@@ -10016,14 +9556,11 @@ var SpeechEngine = class {
     this.audioContext = null;
     this.analyser = null;
     this.vuLevel = 0;
-    this.simulatedTimer = null;
     this.deepLaneDebounceTimer = null;
     this.groq = null;
     this.micStream = null;
     this.usingGroq = false;
     this.lastInterimProcessed = "";
-    this.isDemoStreaming = false;
-    this.demoStreamInterval = null;
     this.initSpeechRecognition();
   }
   initSpeechRecognition() {
@@ -10342,15 +9879,10 @@ var SpeechEngine = class {
       }
       this.micStream = null;
     }
-    if (this.simulatedTimer) {
-      clearInterval(this.simulatedTimer);
-      this.simulatedTimer = null;
-    }
     if (this.deepLaneDebounceTimer) {
       clearTimeout(this.deepLaneDebounceTimer);
       this.deepLaneDebounceTimer = null;
     }
-    this.stopDemoSermon();
     this.vuLevel = 0;
     eventBus.emit("audio:vu", 0);
   }
@@ -10369,74 +9901,6 @@ var SpeechEngine = class {
     };
     update();
   }
-  startSimulatedVU() {
-    const interval = setInterval(() => {
-      if (!aiStore.isListening) {
-        clearInterval(interval);
-        return;
-      }
-      this.vuLevel = Math.round(35 + Math.random() * 45);
-      eventBus.emit("audio:vu", this.vuLevel);
-    }, 150);
-  }
-  startSimulatedSpeechStream() {
-    const demoPhrases = [
-      "Turn with me to Romans chapter eight verse twenty-eight.",
-      "Now look at the next verse.",
-      "The Lord is my shepherd, I shall not want.",
-      "For by wise counsel thou shalt make thy war: and in multitude of counsellors there is safety.",
-      "Remember the Lord your God, for it is He that gives you the ability to produce wealth."
-    ];
-    let idx = 0;
-    this.simulatedTimer = setInterval(async () => {
-      if (!aiStore.isListening) return;
-      const phrase = demoPhrases[idx % demoPhrases.length];
-      idx++;
-      await this.handleFinalTranscript(phrase, 0.98, performance.now());
-    }, 8e3);
-  }
-  /**
-   * Continuous Demo Sermon Stream
-   * Emits a sequence of realistic pulpit sermon sentences every 2.5s
-   * allowing users, operators, and benchmarks to test the live Note Taker in action.
-   */
-  streamDemoSermon(onStep = null) {
-    if (this.isDemoStreaming) {
-      this.stopDemoSermon();
-      return false;
-    }
-    const demoSermonPhrases = [
-      "Good morning saints. Turn with your Bibles to the book of Romans chapter eight verse twenty-eight.",
-      "How can you want to be rich and you do not know battle strategies? God leaves the battles of Canaan to train subsequent generations.",
-      "Point one: Faith is not the absence of crisis, but the unwavering assurance of God\u2019s sovereign purpose.",
-      "Proverbs twenty-four verse six says by wise counsel thou shalt make thy war.",
-      "Write this down: Kingdom wealth demands divine wisdom and spiritual discipline before territory can be sustained.",
-      "The Lord is my shepherd; I shall not lack.",
-      "I declare over your family that no weapon formed against you this season shall prosper.",
-      "Point two: Spiritual maturity is unlocked through battle preparedness and covenant faithfulness.",
-      "Father we pray for every home represented here today to experience supernatural breakthrough."
-    ];
-    this.isDemoStreaming = true;
-    let idx = 0;
-    const pushNext = async () => {
-      if (!this.isDemoStreaming) return;
-      if (idx >= demoSermonPhrases.length) idx = 0;
-      const phrase = demoSermonPhrases[idx++];
-      const t0 = performance.now();
-      await this.handleFinalTranscript(phrase, 0.98, t0);
-      if (onStep) onStep(phrase, idx, demoSermonPhrases.length);
-    };
-    pushNext();
-    this.demoStreamInterval = setInterval(pushNext, 2500);
-    return true;
-  }
-  stopDemoSermon() {
-    this.isDemoStreaming = false;
-    if (this.demoStreamInterval) {
-      clearInterval(this.demoStreamInterval);
-      this.demoStreamInterval = null;
-    }
-  }
 };
 var speechEngine = new SpeechEngine();
 
@@ -10444,266 +9908,6 @@ var speechEngine = new SpeechEngine();
 init_appStore();
 init_eventBus();
 init_latencyTelemetry();
-
-// src/features/ai/benchmarkSuite.js
-init_latencyTelemetry();
-init_aiStore();
-init_eventBus();
-var BenchmarkSuite = class {
-  /**
-   * Helper to compute percentile stats for any array of numbers
-   */
-  static computeStats(latencies) {
-    if (!latencies || latencies.length === 0) return { p50: 0, p90: 0, p95: 0, p99: 0, max: 0, min: 0, avg: 0 };
-    const sorted = [...latencies].sort((a, b) => a - b);
-    const count = sorted.length;
-    const getP = (p) => sorted[Math.min(count - 1, Math.floor(p / 100 * count))];
-    const sum = sorted.reduce((acc, v) => acc + v, 0);
-    return {
-      count,
-      p50: parseFloat(getP(50).toFixed(2)),
-      p90: parseFloat(getP(90).toFixed(2)),
-      p95: parseFloat(getP(95).toFixed(2)),
-      p99: parseFloat(getP(99).toFixed(2)),
-      max: parseFloat(sorted[count - 1].toFixed(2)),
-      min: parseFloat(sorted[0].toFixed(2)),
-      avg: parseFloat((sum / count).toFixed(2))
-    };
-  }
-  /**
-   * ACCEPTANCE TEST 1:
-   * "Turn with me to Romans chapter eight verse twenty-eight."
-   * Run 1,000 times, measuring end-to-end Lane A processing latency.
-   * Target: P50 <= 100ms, P95 <= 300ms, P99 <= 500ms
-   */
-  static async runTest1_Romans828(iterations = 1e3) {
-    console.log(`[SCRINUS BENCHMARK] Starting Test 1 (Romans 8:28) with ${iterations} iterations...`);
-    const latencies = [];
-    let detectedCount = 0;
-    let verifiedRef = null;
-    realtimeContextResolver.reset();
-    localBibleIndex.clearPredictiveCache();
-    for (let i = 0; i < iterations; i++) {
-      const phrase = "Turn with me to Romans chapter eight verse twenty-eight.";
-      const t0 = performance.now();
-      const detected = await ScriptureDetector.analyzeText(phrase, `bench_seg_${i}`, t0);
-      const noteEvent = MicroNoteEngine.extractMicroEvent(phrase, `bench_seg_${i}`);
-      const elapsed = performance.now() - t0;
-      latencies.push(elapsed);
-      if (detected && detected.reference.toLowerCase() === "romans 8:28") {
-        detectedCount++;
-        verifiedRef = detected.reference;
-      }
-    }
-    const stats = this.computeStats(latencies);
-    const passed = stats.p95 <= 300 && detectedCount === iterations;
-    const report = {
-      testId: "TEST_1_ROMANS_8_28_BENCHMARK",
-      title: "1,000-Run Romans 8:28 End-to-End Processing Benchmark",
-      iterations,
-      detectedCount,
-      accuracy: `${(detectedCount / iterations * 100).toFixed(1)}%`,
-      verifiedRef,
-      slaTarget: "<= 300ms P95",
-      passed,
-      stats
-    };
-    console.log("[SCRINUS BENCHMARK] Test 1 Complete:", report);
-    return report;
-  }
-  /**
-   * ACCEPTANCE TEST 2:
-   * "The Lord is my shepherd, I shall not want."
-   * Identify Psalm 23:1 through local in-memory quotation matching.
-   */
-  static async runTest2_QuotationMatch(iterations = 200) {
-    console.log(`[SCRINUS BENCHMARK] Starting Test 2 (Psalm 23:1 quotation match)...`);
-    const phrase = "The Lord is my shepherd, I shall not want.";
-    const latencies = [];
-    let matchSuccess = 0;
-    let matchedRef = null;
-    for (let i = 0; i < iterations; i++) {
-      const t0 = performance.now();
-      const detected = await ScriptureDetector.analyzeText(phrase, `quote_seg_${i}`, t0);
-      const elapsed = performance.now() - t0;
-      latencies.push(elapsed);
-      if (detected && (detected.reference.toLowerCase() === "psalms 23:1" || detected.reference.toLowerCase() === "psalm 23:1")) {
-        matchSuccess++;
-        matchedRef = detected.reference;
-      }
-    }
-    const stats = this.computeStats(latencies);
-    const passed = stats.p95 <= 300 && matchSuccess === iterations;
-    const report = {
-      testId: "TEST_2_PSALM_23_1_QUOTATION",
-      title: "Psalm 23:1 Local In-Memory Quotation Matching",
-      iterations,
-      matchSuccess,
-      accuracy: `${(matchSuccess / iterations * 100).toFixed(1)}%`,
-      matchedRef,
-      slaTarget: "<= 300ms P95",
-      passed,
-      stats
-    };
-    console.log("[SCRINUS BENCHMARK] Test 2 Complete:", report);
-    return report;
-  }
-  /**
-   * ACCEPTANCE TEST 3:
-   * Context: "Turn to Romans chapter eight."
-   * Then: "Read verse twenty-eight."
-   * Resolves Romans 8:28 without an LLM.
-   */
-  static async runTest3_ContextualResolution(iterations = 200) {
-    console.log(`[SCRINUS BENCHMARK] Starting Test 3 (Contextual relative verse resolution)...`);
-    const latencies = [];
-    let successCount = 0;
-    for (let i = 0; i < iterations; i++) {
-      realtimeContextResolver.reset();
-      await ScriptureDetector.analyzeText("Turn to Romans chapter eight.");
-      const t0 = performance.now();
-      const detected = await ScriptureDetector.analyzeText("Read verse twenty-eight.", `ctx_seg_${i}`, t0);
-      const elapsed = performance.now() - t0;
-      latencies.push(elapsed);
-      if (detected && detected.reference.toLowerCase() === "romans 8:28" && detected.method === "CONTEXTUAL_RELATIVE") {
-        successCount++;
-      }
-    }
-    const stats = this.computeStats(latencies);
-    const passed = stats.p95 <= 300 && successCount === iterations;
-    const report = {
-      testId: "TEST_3_CONTEXTUAL_RELATIVE_RESOLUTION",
-      title: "Two-Step Contextual Relative Verse Resolution (No LLM)",
-      iterations,
-      successCount,
-      accuracy: `${(successCount / iterations * 100).toFixed(1)}%`,
-      slaTarget: "<= 300ms P95",
-      passed,
-      stats
-    };
-    console.log("[SCRINUS BENCHMARK] Test 3 Complete:", report);
-    return report;
-  }
-  /**
-   * ACCEPTANCE TEST 4:
-   * Context: "Romans 8:28..."
-   * Then: "Now let's read the next verse."
-   * Resolves Romans 8:29 instantly from predictive pre-cache without network call.
-   */
-  static async runTest4_PredictiveNextVerse(iterations = 200) {
-    console.log(`[SCRINUS BENCHMARK] Starting Test 4 (Predictive next-verse pre-cache)...`);
-    const latencies = [];
-    let successCount = 0;
-    for (let i = 0; i < iterations; i++) {
-      realtimeContextResolver.reset();
-      await ScriptureDetector.analyzeText("Romans 8:28");
-      const t0 = performance.now();
-      const detected = await ScriptureDetector.analyzeText("Now let's read the next verse.", `next_seg_${i}`, t0);
-      const elapsed = performance.now() - t0;
-      latencies.push(elapsed);
-      if (detected && detected.reference.toLowerCase() === "romans 8:29") {
-        successCount++;
-      }
-    }
-    const stats = this.computeStats(latencies);
-    const passed = stats.p95 <= 10 && successCount === iterations;
-    const report = {
-      testId: "TEST_4_PREDICTIVE_NEXT_VERSE",
-      title: "Predictive Next-Verse Pre-Cache Resolution (Zero Network)",
-      iterations,
-      successCount,
-      accuracy: `${(successCount / iterations * 100).toFixed(1)}%`,
-      slaTarget: "<= 10ms (Instant Cache)",
-      passed,
-      stats
-    };
-    console.log("[SCRINUS BENCHMARK] Test 4 Complete:", report);
-    return report;
-  }
-  /**
-   * ACCEPTANCE TEST 5:
-   * 60-Minute Continuous Sermon Load Simulation:
-   * Feeds 10,000 transcript segments and 100 scripture detections under rapid load,
-   * verifying zero memory leak and constant <=300ms P95 latency.
-   */
-  static async runTest5_ContinuousSermonLoad(totalSegments = 1e4, scriptureCadence = 100) {
-    console.log(`[SCRINUS BENCHMARK] Starting Test 5 (Continuous Sermon Load: ${totalSegments} segments)...`);
-    const corpus = [
-      "Beloved church, we are gathered here to understand God\u2019s eternal covenant.",
-      "Faith requires us to trust God even when we don\u2019t understand what He is doing.",
-      "Turn with me to Romans chapter eight verse twenty-eight.",
-      "And we know that all things work together for good for those who love God.",
-      "Now look at the next verse.",
-      "The Lord is my shepherd, I shall not want.",
-      "He makes me lie down in green pastures, he leads me beside still waters.",
-      "Remember the Lord your God, for it is He that gives you the ability to produce wealth.",
-      "For by wise counsel thou shalt make thy war: and in multitude of counsellors there is safety.",
-      "How can you desire breakthrough without battle preparedness?"
-    ];
-    const latenciesFirst1000 = [];
-    const latenciesLast1000 = [];
-    let detectedScriptures = 0;
-    let microNotesExtracted = 0;
-    const tStart = performance.now();
-    for (let i = 0; i < totalSegments; i++) {
-      const phrase = corpus[i % corpus.length];
-      const isScriptureMoment = i % scriptureCadence === 0;
-      const t0 = performance.now();
-      if (isScriptureMoment) {
-        const detected = await ScriptureDetector.analyzeText(phrase, `load_${i}`, t0);
-        if (detected) detectedScriptures++;
-      }
-      const note = MicroNoteEngine.extractMicroEvent(phrase, `load_${i}`);
-      if (note) microNotesExtracted++;
-      const elapsed = performance.now() - t0;
-      if (i < 1e3) {
-        latenciesFirst1000.push(elapsed);
-      } else if (i >= totalSegments - 1e3) {
-        latenciesLast1000.push(elapsed);
-      }
-    }
-    const totalDurationSeconds = parseFloat(((performance.now() - tStart) / 1e3).toFixed(2));
-    const statsFirst1000 = this.computeStats(latenciesFirst1000);
-    const statsLast1000 = this.computeStats(latenciesLast1000);
-    const passed = statsLast1000.p95 <= 300 && statsLast1000.p95 <= statsFirst1000.p95 * 2 + 5;
-    const report = {
-      testId: "TEST_5_CONTINUOUS_SERMON_LOAD",
-      title: "Continuous Sermon Load Simulation (10,000 Segments)",
-      totalSegments,
-      totalDurationSeconds,
-      detectedScriptures,
-      microNotesExtracted,
-      statsFirst1000,
-      statsLast1000,
-      degradationCheck: `${statsLast1000.p95}ms vs initial ${statsFirst1000.p95}ms`,
-      passed
-    };
-    console.log("[SCRINUS BENCHMARK] Test 5 Complete:", report);
-    return report;
-  }
-  /**
-   * Runs the complete test suite and returns consolidated results
-   */
-  static async runAll() {
-    const r1 = await this.runTest1_Romans828(1e3);
-    const r2 = await this.runTest2_QuotationMatch(200);
-    const r3 = await this.runTest3_ContextualResolution(200);
-    const r4 = await this.runTest4_PredictiveNextVerse(200);
-    const r5 = await this.runTest5_ContinuousSermonLoad(5e3, 50);
-    const allPassed = r1.passed && r2.passed && r3.passed && r4.passed && r5.passed;
-    return {
-      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-      allPassed,
-      overallSLA: allPassed ? "COMPLIANT (<=300ms P95 Target Met)" : "BREACHED",
-      results: [r1, r2, r3, r4, r5]
-    };
-  }
-};
-if (typeof window !== "undefined") {
-  window.BenchmarkSuite = BenchmarkSuite;
-}
-
-// src/features/ai/aiCenterView.js
 init_permissions();
 var AICenterView = class {
   static render() {
@@ -10745,10 +9949,6 @@ var AICenterView = class {
               <span>${isListening ? "\u23F8" : "\u25B6"}</span> ${isListening ? "Pause AI Listening" : "Start AI Listening"}
             </button>
 
-            <!-- Continuous Demo Stream Button -->
-            <button class="secondary-button" id="ai-btn-stream-sample-sermon" title="Stream continuous demo sermon speech to watch AI Note Taker write live">
-              <span>\u26A1</span> Stream Sample Sermon
-            </button>
           </div>
         </div>
 
@@ -10994,27 +10194,6 @@ var AICenterView = class {
                   </table>
                 </div>
 
-                <div class="panel telemetry-subpanel">
-                  <h4>300ms SLA Acceptance Benchmark Suite</h4>
-                  <p class="benchmark-desc">Execute automated test scenarios to verify compliance against the aggressive realtime latency contract.</p>
-
-                  <div class="benchmark-btn-grid">
-                    <button class="primary-button small" id="btn-run-all-benchmarks">\u26A1 Run All 5 Acceptance Tests</button>
-                    <button class="secondary-button small" id="btn-run-bench-1">Test 1: Romans 8:28 (1,000 Runs)</button>
-                    <button class="secondary-button small" id="btn-run-bench-2">Test 2: Psalm 23:1 Quotation</button>
-                    <button class="secondary-button small" id="btn-run-bench-3">Test 3: Relative Verse ("verse 28")</button>
-                    <button class="secondary-button small" id="btn-run-bench-4">Test 4: Next Verse Pre-Cache</button>
-                    <button class="secondary-button small" id="btn-run-bench-5">Test 5: 60-Min Continuous Load</button>
-                  </div>
-
-                  <div class="benchmark-results-box" id="benchmark-results-box" style="margin-top:14px; display:none;">
-                    <div class="benchmark-results-header">
-                      <strong>Benchmark Execution Output:</strong>
-                      <span id="benchmark-status-badge">Running...</span>
-                    </div>
-                    <pre id="benchmark-output-log"></pre>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -11046,12 +10225,13 @@ var AICenterView = class {
           <!-- Tab 4: Summary (Lane B) -->
           <div class="intel-tab-content" id="tab-content-summary" style="display:none;">
             <div class="summary-box">
+              ${summary.title ? `
               <h3>${summary.title}</h3>
               <p class="summary-oneliner"><strong>One-Liner:</strong> ${summary.oneLiner}</p>
               <div class="summary-detailed">
                 <strong>Detailed Pastoral Synopsis:</strong>
                 <p>${summary.detailed}</p>
-              </div>
+              </div>` : '<div class="empty-state-notice">No sermon captured yet in this session. Start AI Listening during the message and the summary will be written here from the live transcript.</div>'}
             </div>
           </div>
 
@@ -11301,25 +10481,6 @@ var AICenterView = class {
     testSpeechInput?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") runTestSpeech();
     });
-    const demoStreamBtn = container.querySelector("#ai-btn-stream-sample-sermon");
-    if (demoStreamBtn) {
-      demoStreamBtn.addEventListener("click", () => {
-        const started2 = speechEngine.streamDemoSermon((phrase, idx, total) => {
-          eventBus.emit("toast:notify", {
-            type: "info",
-            title: `Sermon Stream (${idx}/${total})`,
-            message: phrase.slice(0, 50) + "..."
-          });
-        });
-        if (started2) {
-          demoStreamBtn.innerHTML = "<span>\u23F9</span> Stop Sample Sermon";
-          demoStreamBtn.classList.add("listening-active-btn");
-        } else {
-          demoStreamBtn.innerHTML = "<span>\u26A1</span> Stream Sample Sermon";
-          demoStreamBtn.classList.remove("listening-active-btn");
-        }
-      });
-    }
     container.querySelectorAll(".det-btn-preview").forEach((btn) => {
       btn.addEventListener("click", () => aiStore.previewScripture(btn.dataset.id));
     });
@@ -11372,53 +10533,6 @@ var AICenterView = class {
         navigator.clipboard.writeText(text);
         eventBus.emit("toast:notify", { type: "success", title: "Copied to Clipboard", message: "Ready to paste into church social channels." });
       });
-    });
-    const resultsBox = container.querySelector("#benchmark-results-box");
-    const statusBadge = container.querySelector("#benchmark-status-badge");
-    const outputLog = container.querySelector("#benchmark-output-log");
-    const runBenchmark = async (fn, name) => {
-      if (!resultsBox || !outputLog) return;
-      resultsBox.style.display = "block";
-      if (statusBadge) {
-        statusBadge.textContent = `Running ${name}...`;
-        statusBadge.className = "bench-running";
-      }
-      outputLog.textContent = `[BENCHMARK] Executing ${name}...
-Please wait...`;
-      try {
-        const res = await fn();
-        if (statusBadge) {
-          const pass = res.allPassed !== void 0 ? res.allPassed : res.passed;
-          statusBadge.textContent = pass ? "\u2713 PASS" : "\u26A0\uFE0F BREACHED";
-          statusBadge.className = pass ? "bench-pass" : "bench-fail";
-        }
-        outputLog.textContent = JSON.stringify(res, null, 2);
-      } catch (err) {
-        if (statusBadge) {
-          statusBadge.textContent = "ERROR";
-          statusBadge.className = "bench-fail";
-        }
-        outputLog.textContent = `Error executing benchmark:
-${err.stack || err.message}`;
-      }
-    };
-    container.querySelector("#btn-run-all-benchmarks")?.addEventListener("click", () => {
-      runBenchmark(() => BenchmarkSuite.runAll(), "Full Acceptance Benchmark Suite");
-    });
-    container.querySelector("#btn-run-bench-1")?.addEventListener("click", () => {
-      runBenchmark(() => BenchmarkSuite.runTest1_Romans828(1e3), "Test 1 (Romans 8:28 - 1,000 Runs)");
-    });
-    container.querySelector("#btn-run-bench-2")?.addEventListener("click", () => {
-      runBenchmark(() => BenchmarkSuite.runTest2_QuotationMatch(200), "Test 2 (Psalm 23:1 Quotation)");
-    });
-    container.querySelector("#btn-run-bench-3")?.addEventListener("click", () => {
-      runBenchmark(() => BenchmarkSuite.runTest3_ContextualResolution(200), "Test 3 (Contextual Resolution)");
-    });
-    container.querySelector("#btn-run-bench-4")?.addEventListener("click", () => {
-      runBenchmark(() => BenchmarkSuite.runTest4_PredictiveNextVerse(200), "Test 4 (Predictive Pre-Cache)");
-    });
-    container.querySelector("#btn-run-bench-5")?.addEventListener("click", () => {
-      runBenchmark(() => BenchmarkSuite.runTest5_ContinuousSermonLoad(5e3, 50), "Test 5 (Continuous Load)");
     });
   }
 };
@@ -11848,10 +10962,10 @@ var StreamView = class {
               <div class="lt-card panel">
                 <div class="lt-card-top">
                   <span class="lt-badge">GIVING & FELLOWSHIP</span>
-                  <button class="primary-button small btn-cue-lt" data-title="Tithes & Ministry Giving" data-sub="Give securely via church app or online at ${church.website || "gracecity.org"}">Project <span>\u2192</span></button>
+                  <button class="primary-button small btn-cue-lt" data-title="Tithes & Ministry Giving" data-sub="Give securely via church app or online at ${church.website || "your church app"}">Project <span>\u2192</span></button>
                 </div>
                 <strong>Tithes & Ministry Giving</strong>
-                <small>Give securely via mobile app or ${church.website || "gracecity.org"}</small>
+                <small>Give securely via mobile app or ${church.website || "your church app"}</small>
               </div>
 
               <!-- Social Lower Third Card -->
@@ -11930,143 +11044,101 @@ var StreamView = class {
 
 // src/features/analytics/analyticsView.js
 init_appStore();
+init_aiStore();
+init_latencyTelemetry();
 var AnalyticsView = class {
   static render() {
     const { church } = appStore.getState();
-    const topScriptures = [
-      { ref: "Romans 8:28", count: 24, percent: 92 },
-      { ref: "Psalm 23:1", count: 19, percent: 75 },
-      { ref: "John 3:16", count: 16, percent: 64 },
-      { ref: "Hebrews 11:1", count: 14, percent: 55 },
-      { ref: "Philippians 4:13", count: 11, percent: 42 }
-    ];
-    const topSongs = [
-      { title: "Way Maker", artist: "Sinach", plays: 18, percent: 88 },
-      { title: "Goodness of God", artist: "Bethel Music", plays: 15, percent: 72 },
-      { title: "Great Are You Lord", artist: "All Sons & Daughters", plays: 12, percent: 58 },
-      { title: "Amazing Grace", artist: "Chris Tomlin", plays: 9, percent: 45 }
-    ];
+    const ai = aiStore.getState();
+    const telemetry = latencyTelemetry.getStats();
+    const detections = ai.detectedScriptures || [];
+    const segments = ai.transcriptSegments || [];
+    const hasActivity = detections.length > 0 || segments.length > 0 || telemetry.count > 0;
+    const refCounts = /* @__PURE__ */ new Map();
+    for (const d of detections) {
+      if (d.reference) refCounts.set(d.reference, (refCounts.get(d.reference) || 0) + 1);
+    }
+    const topScriptures = [...refCounts.entries()].map(([ref, count]) => ({ ref, count })).sort((a, b) => b.count - a.count).slice(0, 5);
+    const maxCount = topScriptures.length ? topScriptures[0].count : 0;
+    const fmtMs = (v) => v ? `${Math.round(v)} ms` : "\u2014";
     return `
       <section class="page analytics-page">
         <div class="page-heading">
           <div>
             <span class="eyebrow">MINISTRY INSIGHTS & TELEMETRY</span>
             <h1>Service & Preaching Analytics</h1>
-            <p class="subheading">Track service durations, biblical scripture citations, worship rotation, and AI detection accuracy over time.</p>
+            <p class="subheading">Measured on this workstation from real use \u2014 the current AI session and the scripture detector's own latency telemetry${church?.name ? ` for ${esc(church.name)}` : ""}.</p>
           </div>
         </div>
 
+        ${!hasActivity ? `
+        <div class="panel" style="padding: 28px;">
+          <div class="empty-state-notice">
+            <strong>No activity measured yet.</strong><br/>
+            Analytics appear here as your team works: run the AI listener during a service and this page will show the scriptures detected, the transcript captured, and the detector's real measured latency. Nothing here is estimated or pre-filled.
+          </div>
+        </div>` : `
         <!-- KPI Metric Cards Grid -->
         <div class="analytics-kpi-grid">
           <div class="kpi-card panel">
-            <span class="eyebrow">SERVICES LOGGED</span>
-            <strong>48</strong>
-            <small class="kpi-delta positive">\u2191 100% On-Schedule</small>
+            <span class="eyebrow">SCRIPTURES DETECTED (SESSION)</span>
+            <strong>${detections.length}</strong>
+            <small class="kpi-delta">Detected by the AI listener in the current session</small>
           </div>
           <div class="kpi-card panel">
-            <span class="eyebrow">AVG SERMON TIME</span>
-            <strong>42m 15s</strong>
-            <small class="kpi-delta">Target: 45m</small>
+            <span class="eyebrow">TRANSCRIPT SEGMENTS</span>
+            <strong>${segments.length}</strong>
+            <small class="kpi-delta">Captured in the current session</small>
           </div>
           <div class="kpi-card panel">
-            <span class="eyebrow">SCRIPTURES CITED</span>
-            <strong>142</strong>
-            <small class="kpi-delta positive">Across 22 Books</small>
+            <span class="eyebrow">DETECTIONS MEASURED</span>
+            <strong>${telemetry.count}</strong>
+            <small class="kpi-delta">Latency samples recorded by the detector</small>
           </div>
           <div class="kpi-card panel">
-            <span class="eyebrow">AI DETECTION ACCURACY</span>
-            <strong>97.2%</strong>
-            <small class="kpi-delta positive">Avg Latency: 1.3s</small>
+            <span class="eyebrow">AVG DETECTION LATENCY</span>
+            <strong>${fmtMs(telemetry.avg)}</strong>
+            <small class="kpi-delta">P95: ${fmtMs(telemetry.p95)} \xB7 Max: ${fmtMs(telemetry.max)}</small>
           </div>
         </div>
 
-        <!-- 2-Column Analytics Charts -->
         <div class="analytics-charts-grid">
-          <!-- Top Referenced Scriptures Chart -->
           <div class="chart-panel panel">
             <div class="panel-header">
               <div>
                 <span class="eyebrow">PULPIT ANCHORS</span>
-                <h3>Most Referenced Scriptures</h3>
+                <h3>Most Detected Scriptures (Session)</h3>
               </div>
-              <span class="offline-label"><i></i> Historical Data</span>
+              <span class="offline-label"><i></i> Measured Data</span>
             </div>
-
             <div class="bar-chart-list">
-              ${topScriptures.map(
-      (s) => `
+              ${topScriptures.length === 0 ? '<div class="empty-state-notice">No scriptures detected yet in this session.</div>' : topScriptures.map((s) => `
                 <div class="bar-chart-row">
                   <div class="bar-label-wrap">
-                    <strong>${s.ref}</strong>
-                    <span>${s.count} times</span>
+                    <strong>${esc(s.ref)}</strong>
+                    <span>${s.count} time${s.count > 1 ? "s" : ""}</span>
                   </div>
                   <div class="bar-track">
-                    <div class="bar-fill coral-bar" style="width: ${s.percent}%;"></div>
+                    <div class="bar-fill coral-bar" style="width: ${maxCount ? Math.round(s.count / maxCount * 100) : 0}%;"></div>
                   </div>
-                </div>
-              `
-    ).join("")}
+                </div>`).join("")}
             </div>
           </div>
 
-          <!-- Top Worship Songs Chart -->
-          <div class="chart-panel panel">
-            <div class="panel-header">
-              <div>
-                <span class="eyebrow">WORSHIP ROTATION</span>
-                <h3>Most Sung Songs</h3>
-              </div>
-              <span class="offline-label"><i></i> CCLI Compliant</span>
-            </div>
-
-            <div class="bar-chart-list">
-              ${topSongs.map(
-      (song) => `
-                <div class="bar-chart-row">
-                  <div class="bar-label-wrap">
-                    <strong>${song.title}</strong>
-                    <span>${song.artist} (${song.plays}x)</span>
-                  </div>
-                  <div class="bar-track">
-                    <div class="bar-fill green-bar" style="width: ${song.percent}%;"></div>
-                  </div>
-                </div>
-              `
-    ).join("")}
-            </div>
-          </div>
-        </div>
-
-        <!-- AI Accuracy & Topic Breakdown -->
-        <div class="analytics-lower-grid">
           <div class="panel ai-telemetry-detail">
             <div class="panel-header">
-              <span class="eyebrow">AI TELEMETRY AUDIT</span>
-              <h3>Sub-2-Second Pipeline Performance</h3>
+              <span class="eyebrow">AI TELEMETRY</span>
+              <h3>Detector Pipeline (Measured)</h3>
             </div>
             <div class="telemetry-stats-rows">
-              <div class="stat-row"><span>Audio Capture to Transcript:</span><strong>340 ms</strong></div>
-              <div class="stat-row"><span>Transcript to Scripture Match:</span><strong>420 ms</strong></div>
-              <div class="stat-row"><span>Operator Verification to Live Display:</span><strong>620 ms</strong></div>
-              <div class="stat-row"><span>Total Pipeline Latency:</span><strong style="color:var(--green);">1.38 seconds (Exceeds &lt;2s goal)</strong></div>
-              <div class="stat-row"><span>Operator Acceptance Rate:</span><strong>94.6% of suggestions approved</strong></div>
+              <div class="stat-row"><span>Average total processing:</span><strong>${fmtMs(telemetry.avg)}</strong></div>
+              <div class="stat-row"><span>Median (P50):</span><strong>${fmtMs(telemetry.p50)}</strong></div>
+              <div class="stat-row"><span>P95:</span><strong>${fmtMs(telemetry.p95)}</strong></div>
+              <div class="stat-row"><span>Slowest detection:</span><strong>${fmtMs(telemetry.max)}</strong></div>
+              <div class="stat-row"><span>Samples:</span><strong>${telemetry.count}</strong></div>
             </div>
           </div>
-
-          <div class="panel sermon-topics-breakdown">
-            <div class="panel-header">
-              <span class="eyebrow">DOCTRINAL DISTRIBUTION</span>
-              <h3>Sermon Themes</h3>
-            </div>
-            <div class="topics-tags-cloud">
-              <div class="topic-chip large"><span>Faith & Victory</span><b>35%</b></div>
-              <div class="topic-chip med"><span>Prayer & Intercession</span><b>25%</b></div>
-              <div class="topic-chip med"><span>Grace & Salvation</span><b>20%</b></div>
-              <div class="topic-chip small"><span>Spiritual Maturity</span><b>12%</b></div>
-              <div class="topic-chip small"><span>Family & Stewardship</span><b>8%</b></div>
-            </div>
-          </div>
-        </div>
+        </div>`}
       </section>
     `;
   }
@@ -12074,115 +11146,862 @@ var AnalyticsView = class {
   }
 };
 
-// src/features/marketplace/marketplaceView.js
+// src/features/admin/superAdminView.js
+init_appStore();
+init_db();
+init_schema();
 init_eventBus();
-var MARKETPLACE_PACKS = [
-  {
-    id: "pack_1",
-    title: "Radiant Amber Swiss Theme",
-    category: "Themes",
-    author: "SCRINUS Design Lab",
-    size: "14 MB",
-    desc: "High-contrast warm amber & charcoal design system optimized for high-brightness LED sanctuary walls.",
-    installed: true,
-    badge: "INSTALLED"
-  },
-  {
-    id: "pack_2",
-    title: "Deep Sapphire Sanctuary Motion Pack",
-    category: "Motion Graphics",
-    author: "Sanctuary Media Co.",
-    size: "420 MB",
-    desc: "Seamless 60 FPS looping abstract sapphire nebula and particles for worship backgrounds.",
-    installed: false,
-    badge: "FREE"
-  },
-  {
-    id: "pack_3",
-    title: "African Languages Translation Pack",
-    category: "Language Packs",
-    author: "SCRINUS Global Ministry",
-    size: "48 MB",
-    desc: "Theological dictionary and scripture translation packs for Yoruba, Igbo, Hausa, and Swahili.",
-    installed: true,
-    badge: "INSTALLED"
-  },
-  {
-    id: "pack_4",
-    title: "Hymns of the Ages (1,000 Songs)",
-    category: "Worship Packs",
-    author: "Church Heritage Project",
-    size: "18 MB",
-    desc: "Complete public domain hymnal with verses, choruses, authors, CCLI data, and sheet music notes.",
-    installed: false,
-    badge: "FREE"
-  },
-  {
-    id: "pack_5",
-    title: "OBS & vMix Lower Thirds Bundle",
-    category: "Overlays",
-    author: "Broadcast Studio Pro",
-    size: "64 MB",
-    desc: "Alpha-channel transparent motion graphics lower thirds for pastor names, scriptures, and sermon titles.",
-    installed: false,
-    badge: "FREE"
+
+// src/features/remote/meetingSettings.js
+var PUBLIC_URL_KEY = "scrinus.meetings.publicUrl";
+var TURN_URL_KEY = "scrinus.turn.url";
+var TURN_USERNAME_KEY = "scrinus.turn.username";
+var TURN_CREDENTIAL_KEY = "scrinus.turn.credential";
+function read(key) {
+  try {
+    let value = localStorage.getItem(key);
+    if ((value === null || value === void 0 || value === "") && key.indexOf("scrinus.") === 0) {
+      value = localStorage.getItem("keryx." + key.slice("scrinus.".length));
+    }
+    return (value || "").trim();
+  } catch (e) {
+    return "";
   }
-];
-var MarketplaceView = class {
+}
+function write(key, value) {
+  try {
+    localStorage.setItem(key, (value || "").trim());
+  } catch (e) {
+  }
+}
+function normaliseBaseUrl(url) {
+  return (url || "").trim().replace(/\/+$/, "");
+}
+var MeetingSettings = class {
+  /** @returns {string} the public meetings server base URL ('' = unset) */
+  static getPublicUrl() {
+    return normaliseBaseUrl(read(PUBLIC_URL_KEY));
+  }
+  static setPublicUrl(url) {
+    write(PUBLIC_URL_KEY, normaliseBaseUrl(url));
+  }
+  static hasPublicUrl() {
+    return this.getPublicUrl().length > 0;
+  }
+  /** @returns {{url: string, username: string, credential: string}} */
+  static getTurn() {
+    return {
+      url: read(TURN_URL_KEY),
+      username: read(TURN_USERNAME_KEY),
+      credential: read(TURN_CREDENTIAL_KEY)
+    };
+  }
+  static setTurn({ url, username, credential } = {}) {
+    write(TURN_URL_KEY, url);
+    write(TURN_USERNAME_KEY, username);
+    write(TURN_CREDENTIAL_KEY, credential);
+  }
+  static hasTurn() {
+    return this.getTurn().url.length > 0;
+  }
+};
+
+// src/features/ai/benchmarkSuite.js
+init_latencyTelemetry();
+init_aiStore();
+init_eventBus();
+var BenchmarkSuite = class {
+  /**
+   * Helper to compute percentile stats for any array of numbers
+   */
+  static computeStats(latencies) {
+    if (!latencies || latencies.length === 0) return { p50: 0, p90: 0, p95: 0, p99: 0, max: 0, min: 0, avg: 0 };
+    const sorted = [...latencies].sort((a, b) => a - b);
+    const count = sorted.length;
+    const getP = (p) => sorted[Math.min(count - 1, Math.floor(p / 100 * count))];
+    const sum = sorted.reduce((acc, v) => acc + v, 0);
+    return {
+      count,
+      p50: parseFloat(getP(50).toFixed(2)),
+      p90: parseFloat(getP(90).toFixed(2)),
+      p95: parseFloat(getP(95).toFixed(2)),
+      p99: parseFloat(getP(99).toFixed(2)),
+      max: parseFloat(sorted[count - 1].toFixed(2)),
+      min: parseFloat(sorted[0].toFixed(2)),
+      avg: parseFloat((sum / count).toFixed(2))
+    };
+  }
+  /**
+   * ACCEPTANCE TEST 1:
+   * "Turn with me to Romans chapter eight verse twenty-eight."
+   * Run 1,000 times, measuring end-to-end Lane A processing latency.
+   * Target: P50 <= 100ms, P95 <= 300ms, P99 <= 500ms
+   */
+  static async runTest1_Romans828(iterations = 1e3) {
+    console.log(`[SCRINUS BENCHMARK] Starting Test 1 (Romans 8:28) with ${iterations} iterations...`);
+    const latencies = [];
+    let detectedCount = 0;
+    let verifiedRef = null;
+    realtimeContextResolver.reset();
+    localBibleIndex.clearPredictiveCache();
+    for (let i = 0; i < iterations; i++) {
+      const phrase = "Turn with me to Romans chapter eight verse twenty-eight.";
+      const t0 = performance.now();
+      const detected = await ScriptureDetector.analyzeText(phrase, `bench_seg_${i}`, t0);
+      const noteEvent = MicroNoteEngine.extractMicroEvent(phrase, `bench_seg_${i}`);
+      const elapsed = performance.now() - t0;
+      latencies.push(elapsed);
+      if (detected && detected.reference.toLowerCase() === "romans 8:28") {
+        detectedCount++;
+        verifiedRef = detected.reference;
+      }
+    }
+    const stats = this.computeStats(latencies);
+    const passed = stats.p95 <= 300 && detectedCount === iterations;
+    const report = {
+      testId: "TEST_1_ROMANS_8_28_BENCHMARK",
+      title: "1,000-Run Romans 8:28 End-to-End Processing Benchmark",
+      iterations,
+      detectedCount,
+      accuracy: `${(detectedCount / iterations * 100).toFixed(1)}%`,
+      verifiedRef,
+      slaTarget: "<= 300ms P95",
+      passed,
+      stats
+    };
+    console.log("[SCRINUS BENCHMARK] Test 1 Complete:", report);
+    return report;
+  }
+  /**
+   * ACCEPTANCE TEST 2:
+   * "The Lord is my shepherd, I shall not want."
+   * Identify Psalm 23:1 through local in-memory quotation matching.
+   */
+  static async runTest2_QuotationMatch(iterations = 200) {
+    console.log(`[SCRINUS BENCHMARK] Starting Test 2 (Psalm 23:1 quotation match)...`);
+    const phrase = "The Lord is my shepherd, I shall not want.";
+    const latencies = [];
+    let matchSuccess = 0;
+    let matchedRef = null;
+    for (let i = 0; i < iterations; i++) {
+      const t0 = performance.now();
+      const detected = await ScriptureDetector.analyzeText(phrase, `quote_seg_${i}`, t0);
+      const elapsed = performance.now() - t0;
+      latencies.push(elapsed);
+      if (detected && (detected.reference.toLowerCase() === "psalms 23:1" || detected.reference.toLowerCase() === "psalm 23:1")) {
+        matchSuccess++;
+        matchedRef = detected.reference;
+      }
+    }
+    const stats = this.computeStats(latencies);
+    const passed = stats.p95 <= 300 && matchSuccess === iterations;
+    const report = {
+      testId: "TEST_2_PSALM_23_1_QUOTATION",
+      title: "Psalm 23:1 Local In-Memory Quotation Matching",
+      iterations,
+      matchSuccess,
+      accuracy: `${(matchSuccess / iterations * 100).toFixed(1)}%`,
+      matchedRef,
+      slaTarget: "<= 300ms P95",
+      passed,
+      stats
+    };
+    console.log("[SCRINUS BENCHMARK] Test 2 Complete:", report);
+    return report;
+  }
+  /**
+   * ACCEPTANCE TEST 3:
+   * Context: "Turn to Romans chapter eight."
+   * Then: "Read verse twenty-eight."
+   * Resolves Romans 8:28 without an LLM.
+   */
+  static async runTest3_ContextualResolution(iterations = 200) {
+    console.log(`[SCRINUS BENCHMARK] Starting Test 3 (Contextual relative verse resolution)...`);
+    const latencies = [];
+    let successCount = 0;
+    for (let i = 0; i < iterations; i++) {
+      realtimeContextResolver.reset();
+      await ScriptureDetector.analyzeText("Turn to Romans chapter eight.");
+      const t0 = performance.now();
+      const detected = await ScriptureDetector.analyzeText("Read verse twenty-eight.", `ctx_seg_${i}`, t0);
+      const elapsed = performance.now() - t0;
+      latencies.push(elapsed);
+      if (detected && detected.reference.toLowerCase() === "romans 8:28" && detected.method === "CONTEXTUAL_RELATIVE") {
+        successCount++;
+      }
+    }
+    const stats = this.computeStats(latencies);
+    const passed = stats.p95 <= 300 && successCount === iterations;
+    const report = {
+      testId: "TEST_3_CONTEXTUAL_RELATIVE_RESOLUTION",
+      title: "Two-Step Contextual Relative Verse Resolution (No LLM)",
+      iterations,
+      successCount,
+      accuracy: `${(successCount / iterations * 100).toFixed(1)}%`,
+      slaTarget: "<= 300ms P95",
+      passed,
+      stats
+    };
+    console.log("[SCRINUS BENCHMARK] Test 3 Complete:", report);
+    return report;
+  }
+  /**
+   * ACCEPTANCE TEST 4:
+   * Context: "Romans 8:28..."
+   * Then: "Now let's read the next verse."
+   * Resolves Romans 8:29 instantly from predictive pre-cache without network call.
+   */
+  static async runTest4_PredictiveNextVerse(iterations = 200) {
+    console.log(`[SCRINUS BENCHMARK] Starting Test 4 (Predictive next-verse pre-cache)...`);
+    const latencies = [];
+    let successCount = 0;
+    for (let i = 0; i < iterations; i++) {
+      realtimeContextResolver.reset();
+      await ScriptureDetector.analyzeText("Romans 8:28");
+      const t0 = performance.now();
+      const detected = await ScriptureDetector.analyzeText("Now let's read the next verse.", `next_seg_${i}`, t0);
+      const elapsed = performance.now() - t0;
+      latencies.push(elapsed);
+      if (detected && detected.reference.toLowerCase() === "romans 8:29") {
+        successCount++;
+      }
+    }
+    const stats = this.computeStats(latencies);
+    const passed = stats.p95 <= 10 && successCount === iterations;
+    const report = {
+      testId: "TEST_4_PREDICTIVE_NEXT_VERSE",
+      title: "Predictive Next-Verse Pre-Cache Resolution (Zero Network)",
+      iterations,
+      successCount,
+      accuracy: `${(successCount / iterations * 100).toFixed(1)}%`,
+      slaTarget: "<= 10ms (Instant Cache)",
+      passed,
+      stats
+    };
+    console.log("[SCRINUS BENCHMARK] Test 4 Complete:", report);
+    return report;
+  }
+  /**
+   * ACCEPTANCE TEST 5:
+   * 60-Minute Continuous Sermon Load Simulation:
+   * Feeds 10,000 transcript segments and 100 scripture detections under rapid load,
+   * verifying zero memory leak and constant <=300ms P95 latency.
+   */
+  static async runTest5_ContinuousSermonLoad(totalSegments = 1e4, scriptureCadence = 100) {
+    console.log(`[SCRINUS BENCHMARK] Starting Test 5 (Continuous Sermon Load: ${totalSegments} segments)...`);
+    const corpus = [
+      "Beloved church, we are gathered here to understand God\u2019s eternal covenant.",
+      "Faith requires us to trust God even when we don\u2019t understand what He is doing.",
+      "Turn with me to Romans chapter eight verse twenty-eight.",
+      "And we know that all things work together for good for those who love God.",
+      "Now look at the next verse.",
+      "The Lord is my shepherd, I shall not want.",
+      "He makes me lie down in green pastures, he leads me beside still waters.",
+      "Remember the Lord your God, for it is He that gives you the ability to produce wealth.",
+      "For by wise counsel thou shalt make thy war: and in multitude of counsellors there is safety.",
+      "How can you desire breakthrough without battle preparedness?"
+    ];
+    const latenciesFirst1000 = [];
+    const latenciesLast1000 = [];
+    let detectedScriptures = 0;
+    let microNotesExtracted = 0;
+    const tStart = performance.now();
+    for (let i = 0; i < totalSegments; i++) {
+      const phrase = corpus[i % corpus.length];
+      const isScriptureMoment = i % scriptureCadence === 0;
+      const t0 = performance.now();
+      if (isScriptureMoment) {
+        const detected = await ScriptureDetector.analyzeText(phrase, `load_${i}`, t0);
+        if (detected) detectedScriptures++;
+      }
+      const note = MicroNoteEngine.extractMicroEvent(phrase, `load_${i}`);
+      if (note) microNotesExtracted++;
+      const elapsed = performance.now() - t0;
+      if (i < 1e3) {
+        latenciesFirst1000.push(elapsed);
+      } else if (i >= totalSegments - 1e3) {
+        latenciesLast1000.push(elapsed);
+      }
+    }
+    const totalDurationSeconds = parseFloat(((performance.now() - tStart) / 1e3).toFixed(2));
+    const statsFirst1000 = this.computeStats(latenciesFirst1000);
+    const statsLast1000 = this.computeStats(latenciesLast1000);
+    const passed = statsLast1000.p95 <= 300 && statsLast1000.p95 <= statsFirst1000.p95 * 2 + 5;
+    const report = {
+      testId: "TEST_5_CONTINUOUS_SERMON_LOAD",
+      title: "Continuous Sermon Load Simulation (10,000 Segments)",
+      totalSegments,
+      totalDurationSeconds,
+      detectedScriptures,
+      microNotesExtracted,
+      statsFirst1000,
+      statsLast1000,
+      degradationCheck: `${statsLast1000.p95}ms vs initial ${statsFirst1000.p95}ms`,
+      passed
+    };
+    console.log("[SCRINUS BENCHMARK] Test 5 Complete:", report);
+    return report;
+  }
+  /**
+   * Runs the complete test suite and returns consolidated results
+   */
+  static async runAll() {
+    const r1 = await this.runTest1_Romans828(1e3);
+    const r2 = await this.runTest2_QuotationMatch(200);
+    const r3 = await this.runTest3_ContextualResolution(200);
+    const r4 = await this.runTest4_PredictiveNextVerse(200);
+    const r5 = await this.runTest5_ContinuousSermonLoad(5e3, 50);
+    const allPassed = r1.passed && r2.passed && r3.passed && r4.passed && r5.passed;
+    return {
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
+      allPassed,
+      overallSLA: allPassed ? "COMPLIANT (<=300ms P95 Target Met)" : "BREACHED",
+      results: [r1, r2, r3, r4, r5]
+    };
+  }
+};
+if (typeof window !== "undefined") {
+  window.BenchmarkSuite = BenchmarkSuite;
+}
+
+// src/features/admin/superAdminView.js
+var STREAM_CONFIG_ID = "stream_config";
+var SuperAdminView = class {
   static render() {
+    const { church, currentUser } = appStore.getState();
+    const transcriptionProvider = TranscriptionSettings.getProvider();
+    const rolesRows = DEFAULT_ROLES.map((role) => {
+      const isWildcard = role.permissions.includes("*");
+      const canAdmin = isWildcard || role.permissions.includes("can_access_super_admin");
+      return `
+        <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
+          <td style="padding: 12px 14px;"><strong style="color: #ffffff;">${esc(role.name)}</strong></td>
+          <td style="padding: 12px 14px; color: #94a3b8;">${esc(role.description || "")}</td>
+          <td style="padding: 12px 14px; color: #94a3b8;">${isWildcard ? "All permissions" : `${role.permissions.length} permissions`}</td>
+          <td style="padding: 12px 14px;">${canAdmin ? '<span style="color:#f87171;">\u25CF Super Admin</span>' : '<span style="color:#34d399;">\u25CF Operator</span>'}</td>
+        </tr>`;
+    }).join("");
     return `
-      <section class="page marketplace-page">
+      <section class="page settings-page super-admin-page">
         <div class="page-heading">
           <div>
-            <span class="eyebrow">CHURCH EXTENSIONS & ASSETS</span>
-            <h1>Church Marketplace & Plugin Packs</h1>
-            <p class="subheading">Enhance your sanctuary productions with curated themes, 4K motion loops, language packs, and hymnals.</p>
+            <span class="eyebrow">OWNER-ONLY \xB7 SYSTEM ADMINISTRATION</span>
+            <h1>\u{1F6E1} Super Admin</h1>
+            <p class="subheading">API keys, integrations, meeting network, data and diagnostics for ${church?.name ? esc(church.name) : "this workspace"}. Signed in as ${esc(currentUser?.name || "Owner")}. Operators and volunteers never see this area \u2014 day-to-day controls stay in Settings.</p>
           </div>
         </div>
 
-        <div class="marketplace-grid">
-          ${MARKETPLACE_PACKS.map(
-      (p) => `
-            <div class="marketplace-card panel" data-id="${p.id}">
-              <div class="pack-top">
-                <span class="pack-category">${p.category.toUpperCase()}</span>
-                <span class="pack-badge ${p.installed ? "installed" : ""}">${p.badge}</span>
+        <div class="settings-layout-grid">
+          <div class="settings-category-nav panel">
+            <button class="settings-nav-btn sa-nav-btn active" data-tab="providers">\u2733 AI Provider Keys</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="network">\u{1F30D} Meeting Network</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="streaming">\u{1F4E1} Stream Keys & NDI</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="controlapi">\u{1F50C} HTTP Control API</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="users">\u{1F465} Users & Roles</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="data">\u{1F4BE} Data Management</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="diagnostics">\u{1FA7A} Diagnostics</button>
+          </div>
+
+          <div class="settings-content-area panel">
+
+            <!-- AI PROVIDER KEYS -->
+            <div class="settings-pane sa-pane active" id="sa-pane-providers">
+              <span class="eyebrow">INTEGRATIONS \xB7 AI PROVIDERS</span>
+              <h3>AI Provider Keys & Transcription</h3>
+              <p>Your own provider keys, stored only in this browser on this machine. SCRINUS works fully offline without any of them.</p>
+
+              <div class="settings-gemini-cloud-card" style="background:rgba(223,101,78,0.08); border:1px solid rgba(223,101,78,0.3); border-radius:12px; padding:20px; margin-top:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>\u2733</span> Google Gemini Live AI Cloud</strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">Enables live theological summaries, Copilot reasoning, sermon slide generation and real-time translation.</small>
+                  </div>
+                  <span id="sa-gemini-pill" class="status-pill ${GeminiClient.isAvailable() ? "online" : "standby"}">${GeminiClient.isAvailable() ? "\u25CF Live Cloud Connected" : "\u25CB Offline Mode (Local)"}</span>
+                </div>
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">Google Gemini API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="sa-gemini-api-key" value="${esc(GeminiClient.getApiKey())}" placeholder="Enter Gemini API key (AIzaSy...)" style="flex:1;" />
+                      <button class="secondary-button" id="sa-btn-toggle-gemini-vis" type="button">Show</button>
+                      <button class="primary-button" id="sa-btn-test-gemini" type="button">Test &amp; Save</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://aistudio.google.com/" target="_blank" rel="noopener" style="color:#df654e; text-decoration:underline;">Google AI Studio</a>. Saved in this browser only.</small>
+                  </label>
+                  <label>Live AI Model
+                    <select id="sa-gemini-model">
+                      <option value="gemini-2.5-flash" ${GeminiClient.getModel() === "gemini-2.5-flash" ? "selected" : ""}>Gemini 2.5 Flash (Ultra Fast &amp; Recommended)</option>
+                      <option value="gemini-1.5-flash" ${GeminiClient.getModel() === "gemini-1.5-flash" ? "selected" : ""}>Gemini 1.5 Flash</option>
+                      <option value="gemini-1.5-pro" ${GeminiClient.getModel() === "gemini-1.5-pro" ? "selected" : ""}>Gemini 1.5 Pro (Deep Theological Reasoning)</option>
+                    </select>
+                  </label>
+                  <label style="display:flex; align-items:flex-end;">
+                    <button class="secondary-button" id="sa-btn-save-gemini-model" type="button">Save Model Choice</button>
+                  </label>
+                </div>
               </div>
-              <h3 class="pack-title">${p.title}</h3>
-              <small class="pack-author">By ${p.author} \xB7 ${p.size}</small>
-              <p class="pack-desc">${p.desc}</p>
-              <div class="pack-actions">
-                <button class="primary-button small btn-install-pack ${p.installed ? "installed-btn" : ""}" data-id="${p.id}">
-                  ${p.installed ? "Installed \u2713" : "Install Pack \u2193"}
-                </button>
+
+              <div class="settings-groq-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>\u{1F399}</span> Speech Transcription Provider</strong>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">Choose how sermon audio becomes text. Groq Whisper uses your own free Groq key and works in any browser; the browser built-in option uses the Web Speech API.</small>
+                  </div>
+                  <span id="sa-groq-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? "online" : "standby"}">${TranscriptionSettings.hasApiKey() ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key"}</span>
+                </div>
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label>Transcription Provider
+                    <select id="sa-transcription-provider">
+                      <option value="browser" ${transcriptionProvider === "browser" ? "selected" : ""}>Browser built-in (Web Speech API)</option>
+                      <option value="groq" ${transcriptionProvider === "groq" ? "selected" : ""}>Groq Whisper (cloud \u2014 your own free Groq key)</option>
+                    </select>
+                  </label>
+                  <label style="grid-column: span 2;">Groq API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="sa-groq-api-key" value="${esc(TranscriptionSettings.getApiKey())}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
+                      <button class="secondary-button" id="sa-btn-toggle-groq-vis" type="button">Show</button>
+                      <button class="primary-button" id="sa-btn-save-groq" type="button">Save Provider &amp; Key</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://console.groq.com/" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in this browser only.</small>
+                  </label>
+                </div>
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.</p>
               </div>
             </div>
-          `
-    ).join("")}
+
+            <!-- MEETING NETWORK -->
+            <div class="settings-pane sa-pane" id="sa-pane-network" style="display:none;">
+              <span class="eyebrow">INTEGRATIONS \xB7 MEETING NETWORK</span>
+              <h3>Meetings over the Internet</h3>
+              <p>Meetings normally run on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address and put its address here.</p>
+
+              <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                  <div>
+                    <strong style="font-size:16px; color:#fff;">\u{1F30D} Public Meetings Server &amp; TURN</strong>
+                  </div>
+                  <span id="sa-meetings-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? "online" : "standby"}">${MeetingSettings.hasPublicUrl() ? "\u25CF Internet Meetings On" : "\u25CB Local Meetings Only"}</span>
+                </div>
+                <div class="settings-form-grid" style="margin-top:16px;">
+                  <label style="grid-column: span 2;">Public Meetings Server URL
+                    <input type="text" id="sa-meetings-public-url" value="${esc(MeetingSettings.getPublicUrl())}" placeholder="e.g. https://meet.yourchurch.org \u2014 leave empty to disable internet meetings" style="margin-top:6px;" />
+                  </label>
+                  <label style="grid-column: span 2;">TURN Server URL (optional)
+                    <input type="text" id="sa-turn-url" value="${esc(MeetingSettings.getTurn().url)}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
+                  </label>
+                  <label>TURN Username (optional)
+                    <input type="text" id="sa-turn-username" value="${esc(MeetingSettings.getTurn().username)}" placeholder="TURN account username" style="margin-top:6px;" />
+                  </label>
+                  <label>TURN Credential (optional)
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="sa-turn-credential" value="${esc(MeetingSettings.getTurn().credential)}" placeholder="TURN account credential" style="flex:1;" />
+                      <button class="secondary-button" id="sa-btn-toggle-turn-vis" type="button">Show</button>
+                    </div>
+                  </label>
+                </div>
+                <div style="margin-top:14px;">
+                  <button class="primary-button" id="sa-btn-save-meeting-net" type="button">Save Meeting Network Settings</button>
+                </div>
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks \u2014 some offices, hotels and mobile carriers \u2014 no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by SCRINUS, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not \u2014 that is the honest limit of a free setup. These details are saved in this browser only.</p>
+              </div>
+            </div>
+
+            <!-- STREAM KEYS & NDI -->
+            <div class="settings-pane sa-pane" id="sa-pane-streaming" style="display:none;">
+              <span class="eyebrow">INTEGRATIONS \xB7 BROADCAST DESTINATIONS</span>
+              <h3>Stream Keys &amp; NDI Configuration</h3>
+              <p>Destination credentials for the broadcast outputs. Keys are secrets \u2014 they live in this workstation's database and are never shown to operators. (Before this area existed, these fields were displayed in Settings but never actually saved; they are properly persisted now.)</p>
+
+              <div class="settings-form-grid" style="margin-top:16px;">
+                <label>YouTube Live Stream Key
+                  <input type="password" id="sa-key-yt" value="" placeholder="Paste your YouTube stream key" autocomplete="off" />
+                </label>
+                <label>Facebook Live Stream Key
+                  <input type="password" id="sa-key-fb" value="" placeholder="Paste your Facebook stream key" autocomplete="off" />
+                </label>
+                <label>NDI Broadcast Output Stream Name
+                  <input id="sa-ndi-name" value="" placeholder="e.g. SCRINUS-CHURCH-PGM" />
+                </label>
+                <label>NDI Output Video Standard
+                  <select id="sa-ndi-format">
+                    <option value="1080p60">1080p 59.94 / 60 fps (Broadcast Standard)</option>
+                    <option value="1080p30">1080p 29.97 / 30 fps</option>
+                    <option value="720p60">720p 60 fps</option>
+                  </select>
+                </label>
+              </div>
+              <div style="margin-top:14px;">
+                <button class="primary-button" id="sa-btn-save-stream-config" type="button">Save Stream Configuration</button>
+                <span id="sa-stream-config-status" style="margin-left:10px; font-size:12px; color:#94a3b8;">Loading saved configuration\u2026</span>
+              </div>
+            </div>
+
+            <!-- HTTP CONTROL API -->
+            <div class="settings-pane sa-pane" id="sa-pane-controlapi" style="display:none;">
+              <span class="eyebrow">INTEGRATIONS \xB7 AUTOMATION</span>
+              <h3>HTTP Control API</h3>
+              <p>The SCRINUS server on your church network exposes a local HTTP API so other tools (stream decks, automation, companion apps) can drive this console. The server relays each call to the running console and answers with its real live state; when no console is connected, control calls fail honestly with <code>503 console_offline</code>.</p>
+
+              <div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                <button class="primary-button small" id="sa-btn-check-api" type="button">Check API on this server</button>
+                <span id="sa-api-health-result" style="font-size:12.5px; color:#94a3b8;">Not checked yet.</span>
+              </div>
+
+              <div class="users-roles-table-wrap" style="overflow-x:auto; margin-top:16px;">
+                <table class="scrinus-table" style="width:100%; border-collapse:collapse; font-size:12.5px;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color:#e2e8f0; text-align:left;">
+                      <th style="padding:10px 14px;">Endpoint</th><th style="padding:10px 14px;">What it does</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/health</code></td><td style="padding:10px 14px; color:#94a3b8;">Server health and console connection state</td></tr>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/live/status</code></td><td style="padding:10px 14px; color:#94a3b8;">Current preview and live on-air payloads</td></tr>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/live/transition</code></td><td style="padding:10px 14px; color:#94a3b8;">Transition the staged preview to Live</td></tr>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/live/black \xB7 /clear \xB7 /freeze \xB7 /emergency</code></td><td style="padding:10px 14px; color:#94a3b8;">Toggle the output safety controls</td></tr>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/bible/search?q=</code></td><td style="padding:10px 14px; color:#94a3b8;">Search the offline Bible repository</td></tr>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/bible/preview \xB7 /live</code></td><td style="padding:10px 14px; color:#94a3b8;">Stage a scripture to Preview, or send it straight to Live</td></tr>
+                    <tr><td style="padding:10px 14px;"><code>GET /api/v1/events</code></td><td style="padding:10px 14px; color:#94a3b8;">Server-sent events stream of console activity</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p style="color:#94a3b8; font-size:12.5px; margin-top:12px;">The full reference, including phone pairing and the meetings API, is in <code>API.md</code> in the product documentation. The API runs on the SCRINUS server (your church network or local install) \u2014 it is not exposed on the public website.</p>
+            </div>
+
+            <!-- USERS & ROLES -->
+            <div class="settings-pane sa-pane" id="sa-pane-users" style="display:none;">
+              <span class="eyebrow">ACCESS CONTROL</span>
+              <h3>Users &amp; RBAC Roles</h3>
+              <p>Roles decide what each operator can do. Only the Owner and Super Admin roles can open this Super Admin area. Switch the active operator from the user card at the bottom of the sidebar.</p>
+              <div class="users-roles-table-wrap" style="overflow-x: auto; margin-top: 14px;">
+                <table class="scrinus-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color: #e2e8f0; text-align: left;">
+                      <th style="padding: 10px 14px;">Role Name</th>
+                      <th style="padding: 10px 14px;">Description</th>
+                      <th style="padding: 10px 14px;">Permissions</th>
+                      <th style="padding: 10px 14px;">Access Level</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rolesRows}</tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- DATA MANAGEMENT -->
+            <div class="settings-pane sa-pane" id="sa-pane-data" style="display:none;">
+              <span class="eyebrow">DATA \xB7 BACKUP &amp; RECOVERY</span>
+              <h3>Data Management</h3>
+              <p>Export the entire church presentation library, custom scriptures, and settings to an offline backup archive, restore from one, or reset this workstation's local settings.</p>
+
+              <div class="storage-action-cards">
+                <div class="storage-card panel">
+                  <h4>Full Church Database Backup</h4>
+                  <p>Downloads a single JSON archive containing all presentations, songs, custom scriptures, and configuration.</p>
+                  <button class="primary-button small" id="sa-btn-export-backup">Export Backup File (.json) <span>\u2193</span></button>
+                </div>
+                <div class="storage-card panel">
+                  <h4>Restore From Backup</h4>
+                  <p>Import a previously saved SCRINUS backup file into this workstation's local database.</p>
+                  <label class="secondary-button small" style="cursor:pointer; display:inline-block;">
+                    Select Backup File (.json)
+                    <input type="file" id="sa-file-import-backup" accept=".json" style="display:none;" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="setting-toggle-row" style="margin-top: 24px;">
+                <div>
+                  <strong>Local Storage Usage</strong>
+                  <small id="sa-storage-usage">Measuring\u2026</small>
+                </div>
+              </div>
+
+              <div class="setting-toggle-row" style="margin-top: 12px;">
+                <div>
+                  <strong>Reset Local Settings</strong>
+                  <small>Clears this browser's saved settings and workspace state, then reloads. Your media library files stored in the local database are not deleted by this reset \u2014 use a backup export first if in doubt.</small>
+                </div>
+                <button class="danger-button" id="sa-btn-factory-reset" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;">\u26A0\uFE0F Reset Local Settings</button>
+              </div>
+            </div>
+
+            <!-- DIAGNOSTICS -->
+            <div class="settings-pane sa-pane" id="sa-pane-diagnostics" style="display:none;">
+              <span class="eyebrow">SYSTEM ENGINE &amp; DIAGNOSTICS</span>
+              <h3>Diagnostics &amp; Benchmarks</h3>
+              <p>Developer-grade checks for this workstation. The acceptance suite measures the real scripture-detection pipeline on this machine against the \u2264300ms target.</p>
+
+              <div class="setting-toggle-row" style="margin-top: 8px;">
+                <div>
+                  <strong>Offline Bible Data</strong>
+                  <small id="sa-bible-status">Checking the local Bible database\u2026</small>
+                </div>
+              </div>
+
+              <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 10px;">300ms SLA Acceptance Benchmark Suite</h4>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="primary-button small" id="sa-btn-bench-all" type="button">\u26A1 Run All 5 Acceptance Tests</button>
+                <button class="secondary-button small" id="sa-btn-bench-1" type="button">Test 1: Romans 8:28 (1,000 Runs)</button>
+                <button class="secondary-button small" id="sa-btn-bench-2" type="button">Test 2: Psalm 23:1 Quotation</button>
+                <button class="secondary-button small" id="sa-btn-bench-3" type="button">Test 3: Relative Verse ("verse 28")</button>
+                <button class="secondary-button small" id="sa-btn-bench-4" type="button">Test 4: Next Verse Pre-Cache</button>
+                <button class="secondary-button small" id="sa-btn-bench-5" type="button">Test 5: 60-Min Continuous Load</button>
+              </div>
+              <div class="benchmark-results-box" id="sa-benchmark-results" style="margin-top:14px; display:none;">
+                <div class="benchmark-results-header">
+                  <strong>Benchmark Execution Output:</strong>
+                  <span id="sa-benchmark-status">Running...</span>
+                </div>
+                <pre id="sa-benchmark-output"></pre>
+              </div>
+            </div>
+
+          </div>
         </div>
       </section>
     `;
   }
   static attachEvents(container) {
-    container.querySelectorAll(".btn-install-pack").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.dataset.id;
-        const pack = MARKETPLACE_PACKS.find((p) => p.id === id);
-        if (pack) {
-          pack.installed = true;
-          pack.badge = "INSTALLED";
-          btn.textContent = "Installed \u2713";
-          btn.classList.add("installed-btn");
-          eventBus.emit("toast:notify", {
-            type: "success",
-            title: "Pack Installed",
-            message: `${pack.title} downloaded and added to your local library.`
-          });
-        }
+    if (!container) return;
+    const notify = (type, title, message) => eventBus.emit("toast:notify", { type, title, message });
+    container.querySelectorAll(".sa-nav-btn").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        container.querySelectorAll(".sa-nav-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        container.querySelectorAll(".sa-pane").forEach((p) => {
+          p.style.display = "none";
+        });
+        const target = container.querySelector(`#sa-pane-${btn.dataset.tab}`);
+        if (target) target.style.display = "block";
       });
     });
+    const geminiInput = container.querySelector("#sa-gemini-api-key");
+    const geminiVis = container.querySelector("#sa-btn-toggle-gemini-vis");
+    const geminiPill = container.querySelector("#sa-gemini-pill");
+    geminiVis?.addEventListener("click", () => {
+      geminiInput.type = geminiInput.type === "password" ? "text" : "password";
+      geminiVis.textContent = geminiInput.type === "password" ? "Show" : "Hide";
+    });
+    container.querySelector("#sa-btn-test-gemini")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const key = geminiInput?.value?.trim();
+      if (!key) {
+        notify("warning", "API Key Required", "Please enter a Google Gemini API key to test.");
+        return;
+      }
+      btn.textContent = "Testing...";
+      const result = await GeminiClient.testConnection(key);
+      btn.textContent = "Test & Save";
+      if (result.ok) {
+        GeminiClient.setApiKey(key);
+        if (geminiPill) {
+          geminiPill.className = "status-pill online";
+          geminiPill.textContent = "\u25CF Live Cloud Connected";
+        }
+        notify("success", "Gemini AI Online \u2713", result.message);
+      } else {
+        notify("danger", "Connection Failed", result.message);
+      }
+    });
+    container.querySelector("#sa-btn-save-gemini-model")?.addEventListener("click", () => {
+      const model = container.querySelector("#sa-gemini-model")?.value;
+      if (model) GeminiClient.setModel(model);
+      const key = geminiInput?.value;
+      if (key !== void 0) GeminiClient.setApiKey(key);
+      notify("success", "Gemini Settings Saved \u2713", "Model choice and API key stored in this browser.");
+    });
+    const groqInput = container.querySelector("#sa-groq-api-key");
+    const groqVis = container.querySelector("#sa-btn-toggle-groq-vis");
+    const groqPill = container.querySelector("#sa-groq-pill");
+    groqVis?.addEventListener("click", () => {
+      groqInput.type = groqInput.type === "password" ? "text" : "password";
+      groqVis.textContent = groqInput.type === "password" ? "Show" : "Hide";
+    });
+    container.querySelector("#sa-btn-save-groq")?.addEventListener("click", () => {
+      const provider = container.querySelector("#sa-transcription-provider")?.value;
+      if (provider) TranscriptionSettings.setProvider(provider);
+      const key = groqInput?.value?.trim() || "";
+      TranscriptionSettings.setApiKey(key);
+      if (groqPill) {
+        const saved = TranscriptionSettings.hasApiKey();
+        groqPill.className = `status-pill ${saved ? "online" : "standby"}`;
+        groqPill.textContent = saved ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key";
+      }
+      notify(
+        key ? "success" : "info",
+        key ? "Transcription Settings Saved \u2713" : "Provider Saved \u2014 Groq Key Cleared",
+        key ? "Transcription provider and Groq key stored in this browser." : "No Groq key is saved. Groq transcription will ask for a key before it can start."
+      );
+    });
+    const turnCredInput = container.querySelector("#sa-turn-credential");
+    const turnVis = container.querySelector("#sa-btn-toggle-turn-vis");
+    const meetingsPill = container.querySelector("#sa-meetings-pill");
+    turnVis?.addEventListener("click", () => {
+      turnCredInput.type = turnCredInput.type === "password" ? "text" : "password";
+      turnVis.textContent = turnCredInput.type === "password" ? "Show" : "Hide";
+    });
+    container.querySelector("#sa-btn-save-meeting-net")?.addEventListener("click", () => {
+      MeetingSettings.setPublicUrl(container.querySelector("#sa-meetings-public-url")?.value || "");
+      MeetingSettings.setTurn({
+        url: container.querySelector("#sa-turn-url")?.value || "",
+        username: container.querySelector("#sa-turn-username")?.value || "",
+        credential: turnCredInput?.value || ""
+      });
+      const on = MeetingSettings.hasPublicUrl();
+      if (meetingsPill) {
+        meetingsPill.className = `status-pill ${on ? "online" : "standby"}`;
+        meetingsPill.textContent = on ? "\u25CF Internet Meetings On" : "\u25CB Local Meetings Only";
+      }
+      notify(
+        "success",
+        "Meeting Network Settings Saved \u2713",
+        on ? "The Meetings panel can now hold meetings on your public server, so guests can join from anywhere." : "Internet meetings are off. Meetings run on this network only."
+      );
+    });
+    const streamStatus = container.querySelector("#sa-stream-config-status");
+    (async () => {
+      try {
+        const cfg = await db.getById(TABLE_NAMES.SETTINGS, STREAM_CONFIG_ID);
+        if (cfg) {
+          const yt = container.querySelector("#sa-key-yt");
+          const fb = container.querySelector("#sa-key-fb");
+          const ndiName = container.querySelector("#sa-ndi-name");
+          const ndiFormat = container.querySelector("#sa-ndi-format");
+          if (yt && cfg.youtubeKey) yt.value = cfg.youtubeKey;
+          if (fb && cfg.facebookKey) fb.value = cfg.facebookKey;
+          if (ndiName && cfg.ndiName) ndiName.value = cfg.ndiName;
+          if (ndiFormat && cfg.ndiFormat) ndiFormat.value = cfg.ndiFormat;
+          if (streamStatus) streamStatus.textContent = "Saved configuration loaded.";
+        } else if (streamStatus) {
+          streamStatus.textContent = "Nothing saved yet.";
+        }
+      } catch (err) {
+        if (streamStatus) streamStatus.textContent = "Could not read the saved configuration.";
+      }
+    })();
+    container.querySelector("#sa-btn-save-stream-config")?.addEventListener("click", async () => {
+      try {
+        await db.set(TABLE_NAMES.SETTINGS, {
+          id: STREAM_CONFIG_ID,
+          youtubeKey: container.querySelector("#sa-key-yt")?.value || "",
+          facebookKey: container.querySelector("#sa-key-fb")?.value || "",
+          ndiName: container.querySelector("#sa-ndi-name")?.value || "",
+          ndiFormat: container.querySelector("#sa-ndi-format")?.value || "1080p60",
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+        });
+        if (streamStatus) streamStatus.textContent = "Saved.";
+        notify("success", "Stream Configuration Saved \u2713", "Stream keys and NDI configuration stored in this workstation's database.");
+      } catch (err) {
+        notify("error", "Save Failed", err.message);
+      }
+    });
+    container.querySelector("#sa-btn-check-api")?.addEventListener("click", async () => {
+      const out = container.querySelector("#sa-api-health-result");
+      if (out) out.textContent = "Checking\u2026";
+      try {
+        const res = await fetch("/api/v1/health", { signal: AbortSignal.timeout(4e3) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (out) out.textContent = `Reachable \u2014 service: ${data.service || "scrinus"}, console connected: ${data.console_connected ? "yes" : "no"}.`;
+      } catch (err) {
+        if (out) out.textContent = "Not reachable from here. The Control API runs on the SCRINUS server on your church network / local install \u2014 it is not exposed on the public website.";
+      }
+    });
+    container.querySelector("#sa-btn-export-backup")?.addEventListener("click", async () => {
+      try {
+        const backupJson = await db.exportBackup();
+        SermonIntelligence.downloadFile(`scrinus-church-backup-${Date.now()}.json`, backupJson, "application/json");
+        notify("success", "Backup Exported", "Church database archive saved.");
+      } catch (err) {
+        notify("error", "Backup Failed", err.message);
+      }
+    });
+    container.querySelector("#sa-file-import-backup")?.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const text = await file.text();
+        try {
+          await db.importBackup(text);
+          notify("success", "Backup Restored", "All church assets and settings restored.");
+          setTimeout(() => location.reload(), 1200);
+        } catch (err) {
+          notify("danger", "Restore Failed", err.message);
+        }
+      }
+    });
+    (async () => {
+      const el = container.querySelector("#sa-storage-usage");
+      if (!el) return;
+      try {
+        if (navigator.storage?.estimate) {
+          const est = await navigator.storage.estimate();
+          const usedMb = est.usage ? (est.usage / (1024 * 1024)).toFixed(1) : "0";
+          const quotaMb = est.quota ? Math.round(est.quota / (1024 * 1024)).toLocaleString() : "\u2014";
+          el.textContent = `This browser reports ${usedMb} MB used of about ${quotaMb} MB available to SCRINUS on this device.`;
+        } else {
+          el.textContent = "This browser does not report storage usage.";
+        }
+      } catch (err) {
+        el.textContent = "Storage usage could not be measured in this browser.";
+      }
+    })();
+    container.querySelector("#sa-btn-factory-reset")?.addEventListener("click", () => {
+      if (confirm("Reset all local settings on this workstation to defaults? Your media library files in the local database are kept.")) {
+        localStorage.clear();
+        notify("info", "Reset Complete", "Reloading default workspace...");
+        setTimeout(() => location.reload(), 1e3);
+      }
+    });
+    (async () => {
+      const el = container.querySelector("#sa-bible-status");
+      if (!el) return;
+      try {
+        const verses = await db.getAll(TABLE_NAMES.BIBLE_VERSES);
+        const translations = await db.getAll(TABLE_NAMES.BIBLE_TRANSLATIONS);
+        el.textContent = `${(verses || []).length.toLocaleString()} verses indexed locally across ${(translations || []).length} bundled translation(s) (the offline well-known-verses bank).`;
+      } catch (err) {
+        el.textContent = "The local Bible database could not be read.";
+      }
+    })();
+    const benchBox = container.querySelector("#sa-benchmark-results");
+    const benchOut = container.querySelector("#sa-benchmark-output");
+    const benchStatus = container.querySelector("#sa-benchmark-status");
+    const runBench = async (label, fn) => {
+      if (benchBox) benchBox.style.display = "block";
+      if (benchStatus) benchStatus.textContent = "Running...";
+      if (benchOut) benchOut.textContent = `Running ${label}...`;
+      try {
+        const res = await fn();
+        const passed = res.allPassed !== void 0 ? res.allPassed : res.passed;
+        if (benchStatus) benchStatus.textContent = passed ? "\u2713 Passed" : "Completed \u2014 see output";
+        if (benchOut) {
+          const lines = [`${label}`, `Result: ${passed ? "PASSED" : "see details"}`, ""];
+          const reports = res.results || [res];
+          for (const r of reports) {
+            lines.push(`\u2022 ${r.name || r.test || "Test"} \u2014 ${r.passed === void 0 ? "" : r.passed ? "PASSED" : "FAILED"}`);
+            if (r.stats) lines.push(`  avg ${Math.round(r.stats.avg || 0)}ms \xB7 p95 ${Math.round(r.stats.p95 || 0)}ms \xB7 max ${Math.round(r.stats.max || 0)}ms`);
+            if (r.message) lines.push(`  ${r.message}`);
+          }
+          if (res.overallSLA) lines.push("", `Overall SLA: ${res.overallSLA}`);
+          benchOut.textContent = lines.join("\n");
+        }
+      } catch (err) {
+        if (benchStatus) benchStatus.textContent = "Failed";
+        if (benchOut) benchOut.textContent = `${label} failed: ${err.message}`;
+      }
+    };
+    container.querySelector("#sa-btn-bench-all")?.addEventListener("click", () => runBench("Complete 5-Test Acceptance Suite", () => BenchmarkSuite.runAll()));
+    container.querySelector("#sa-btn-bench-1")?.addEventListener("click", () => runBench("Test 1: Romans 8:28 (1,000 Iterations)", () => BenchmarkSuite.runTest1_Romans828(1e3)));
+    container.querySelector("#sa-btn-bench-2")?.addEventListener("click", () => runBench("Test 2: Psalm 23:1 Local Quotation (200 Iterations)", () => BenchmarkSuite.runTest2_QuotationMatch(200)));
+    container.querySelector("#sa-btn-bench-3")?.addEventListener("click", () => runBench("Test 3: Contextual Resolution (200 Iterations)", () => BenchmarkSuite.runTest3_ContextualResolution(200)));
+    container.querySelector("#sa-btn-bench-4")?.addEventListener("click", () => runBench("Test 4: Predictive Next-Verse (200 Iterations)", () => BenchmarkSuite.runTest4_PredictiveNextVerse(200)));
+    container.querySelector("#sa-btn-bench-5")?.addEventListener("click", () => runBench("Test 5: Continuous Load (5,000 Segments)", () => BenchmarkSuite.runTest5_ContinuousSermonLoad(5e3, 50)));
   }
 };
+
+// src/app/router.js
+init_permissions();
 
 // src/features/church/churchView.js
 init_appStore();
@@ -12398,69 +12217,11 @@ var ChurchView = class {
 // src/features/settings/settingsView.js
 init_appStore();
 init_aiStore();
-init_db();
 init_eventBus();
-
-// src/features/remote/meetingSettings.js
-var PUBLIC_URL_KEY = "scrinus.meetings.publicUrl";
-var TURN_URL_KEY = "scrinus.turn.url";
-var TURN_USERNAME_KEY = "scrinus.turn.username";
-var TURN_CREDENTIAL_KEY = "scrinus.turn.credential";
-function read(key) {
-  try {
-    let value = localStorage.getItem(key);
-    if ((value === null || value === void 0 || value === "") && key.indexOf("scrinus.") === 0) {
-      value = localStorage.getItem("keryx." + key.slice("scrinus.".length));
-    }
-    return (value || "").trim();
-  } catch (e) {
-    return "";
-  }
-}
-function write(key, value) {
-  try {
-    localStorage.setItem(key, (value || "").trim());
-  } catch (e) {
-  }
-}
-function normaliseBaseUrl(url) {
-  return (url || "").trim().replace(/\/+$/, "");
-}
-var MeetingSettings = class {
-  /** @returns {string} the public meetings server base URL ('' = unset) */
-  static getPublicUrl() {
-    return normaliseBaseUrl(read(PUBLIC_URL_KEY));
-  }
-  static setPublicUrl(url) {
-    write(PUBLIC_URL_KEY, normaliseBaseUrl(url));
-  }
-  static hasPublicUrl() {
-    return this.getPublicUrl().length > 0;
-  }
-  /** @returns {{url: string, username: string, credential: string}} */
-  static getTurn() {
-    return {
-      url: read(TURN_URL_KEY),
-      username: read(TURN_USERNAME_KEY),
-      credential: read(TURN_CREDENTIAL_KEY)
-    };
-  }
-  static setTurn({ url, username, credential } = {}) {
-    write(TURN_URL_KEY, url);
-    write(TURN_USERNAME_KEY, username);
-    write(TURN_CREDENTIAL_KEY, credential);
-  }
-  static hasTurn() {
-    return this.getTurn().url.length > 0;
-  }
-};
-
-// src/features/settings/settingsView.js
 var SettingsView = class {
   static render() {
     const { church, currentUser, offlineMode } = appStore.getState();
     const { autopilotMode, autoApproveThreshold, reviewThreshold } = aiStore.getState();
-    const transcriptionProvider = TranscriptionSettings.getProvider();
     return `
       <section class="page settings-page">
         <div class="page-heading">
@@ -12477,25 +12238,21 @@ var SettingsView = class {
         </div>
 
         <div class="settings-layout-grid">
-          <!-- Navigation Sidebar (14 Categories) -->
+          <!-- Navigation Sidebar -->
           <div class="settings-category-nav panel">
             <button class="settings-nav-btn active" data-tab="general">\u2699 General</button>
             <button class="settings-nav-btn" data-tab="appearance">\u{1F3A8} Appearance & Themes</button>
             <button class="settings-nav-btn" data-tab="branding">\u2726 Branding & Styles</button>
             <button class="settings-nav-btn" data-tab="bible">\u{1F4D6} Bible & Scriptures</button>
             <button class="settings-nav-btn" data-tab="presentation">\u{1F5A5} Presentation & Aspect</button>
-            <button class="settings-nav-btn" data-tab="outputs">\u{1F4E1} Display Outputs & NDI</button>
+            <button class="settings-nav-btn" data-tab="outputs">\u{1F4E1} Display Outputs</button>
             <button class="settings-nav-btn" data-tab="audio">\u{1F399} Audio & Input</button>
             <button class="settings-nav-btn" data-tab="ai">\u2733 AI & Scripture Detector</button>
             <button class="settings-nav-btn" data-tab="streaming">\u{1F534} Streaming & Recording</button>
-            <button class="settings-nav-btn" data-tab="users">\u{1F465} Users & RBAC Roles</button>
-            <button class="settings-nav-btn" data-tab="storage">\u{1F4BE} Storage & Backup</button>
             <button class="settings-nav-btn" data-tab="keyboard">\u2328 Keyboard Shortcuts</button>
-            <button class="settings-nav-btn" data-tab="security">\u{1F512} Security & Devices</button>
-            <button class="settings-nav-btn" data-tab="advanced">\u{1F6E0} Advanced & Logs</button>
           </div>
 
-          <!-- Main Configuration Content Area (All 14 Panes) -->
+          <!-- Main Configuration Content Area -->
           <div class="settings-content-area panel">
 
             <!-- 1. GENERAL PANE -->
@@ -12506,16 +12263,16 @@ var SettingsView = class {
 
               <div class="settings-form-grid">
                 <label>Church Name
-                  <input id="set-church-name" value="${church.name || ""}" placeholder="e.g. Grace City Community Church" />
+                  <input id="set-church-name" value="${church.name || ""}" placeholder="e.g. Grace Community Church" />
                 </label>
                 <label>Senior Pastor / Overseer
-                  <input id="set-pastor-name" value="${church.pastor || ""}" placeholder="e.g. Pastor Godswill Johnson" />
+                  <input id="set-pastor-name" value="${church.pastor || ""}" placeholder="Senior Pastor / Overseer" />
                 </label>
                 <label>Ministry Email Address
-                  <input id="set-church-email" type="email" value="${church.email || ""}" placeholder="media@gracecity.org" />
+                  <input id="set-church-email" type="email" value="${church.email || ""}" placeholder="media@yourchurch.org" />
                 </label>
                 <label>Church Phone Number
-                  <input id="set-church-phone" value="${church.phone || ""}" placeholder="+234 800 123 4567" />
+                  <input id="set-church-phone" value="${church.phone || ""}" placeholder="Church phone number" />
                 </label>
                 <label>City & Country
                   <input id="set-church-city" value="${church.city || ""}, ${church.country || ""}" placeholder="Lagos, Nigeria" />
@@ -12534,7 +12291,7 @@ var SettingsView = class {
               <div class="setting-toggle-row">
                 <div>
                   <strong>Offline-First Production Engine</strong>
-                  <small>Presentation, 31,102 Bible verses, lyrics, and media operate 100% offline without internet dependency.</small>
+                  <small>Presentation, the offline Bible, lyrics, and media operate 100% offline without internet dependency.</small>
                 </div>
                 <button class="toggle-switch ${offlineMode ? "on" : ""}" id="set-toggle-offline" title="Toggle Offline Production Mode">
                   <i></i>
@@ -12723,8 +12480,8 @@ var SettingsView = class {
             <!-- 6. OUTPUTS & NDI PANE -->
             <div class="settings-pane" id="pane-outputs" style="display:none;">
               <span class="eyebrow">HARDWARE & NETWORK PROJECTION</span>
-              <h3>Display Outputs & NDI Feeds</h3>
-              <p>Configure dedicated graphic outputs for auditorium projectors, stage foldback displays, and NDI network encoders.</p>
+              <h3>Display Outputs</h3>
+              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Super Admin.)</p>
 
               <div class="settings-form-grid">
                 <label>Output 1 (Auditorium Main Projector)
@@ -12737,16 +12494,6 @@ var SettingsView = class {
                   <select id="set-out-2">
                     <option selected>Display 2: 1920\xD71080 @ 60Hz (Confidence HDMI-1) \xB7 ACTIVE</option>
                     <option>Disabled / Standby</option>
-                  </select>
-                </label>
-                <label>NDI Broadcast Output Stream Name
-                  <input id="set-ndi-name" value="SCRINUS-CHURCH-PGM" />
-                </label>
-                <label>NDI Output Video Standard
-                  <select id="set-ndi-format">
-                    <option selected>1080p 59.94 / 60 fps (Broadcast Standard)</option>
-                    <option>1080p 29.97 / 30 fps</option>
-                    <option>720p 60 fps</option>
                   </select>
                 </label>
               </div>
@@ -12830,12 +12577,6 @@ var SettingsView = class {
                     <option value="Manual" ${autopilotMode === "Manual" ? "selected" : ""}>Manual (AI suggestions disabled)</option>
                   </select>
                 </label>
-                <label>Speech Transcription Provider
-                  <select id="set-ai-engine">
-                    <option value="browser" ${transcriptionProvider === "browser" ? "selected" : ""}>Browser built-in (Web Speech API)</option>
-                    <option value="groq" ${transcriptionProvider === "groq" ? "selected" : ""}>Groq Whisper (cloud \u2014 your own free Groq key)</option>
-                  </select>
-                </label>
                 <label>Live Translation Language Pair
                   <select id="set-ai-translation-target">
                     <option selected>English \u2794 French (Fran\xE7ais)</option>
@@ -12844,85 +12585,6 @@ var SettingsView = class {
                     <option>English \u2794 Yoruba</option>
                   </select>
                 </label>
-              </div>
-
-              <!-- Google Gemini Live AI Cloud Settings -->
-              <div class="settings-gemini-cloud-card" style="background:rgba(223,101,78,0.08); border:1px solid rgba(223,101,78,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
-                      <span>\u2733</span> Google Gemini Live AI Cloud
-                    </strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Connect your Google Gemini API key to enable live theological summaries, Copilot reasoning, custom sermon slide deck generation, and real-time multilingual translation.
-                    </small>
-                  </div>
-                  <span id="gemini-status-pill" class="status-pill ${GeminiClient.isAvailable() ? "online" : "standby"}">
-                    ${GeminiClient.isAvailable() ? "\u25CF Live Cloud Connected" : "\u25CB Offline Mode (Local)"}
-                  </span>
-                </div>
-
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Google Gemini API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="set-gemini-api-key" value="${GeminiClient.getApiKey()}" placeholder="Enter Gemini API key (AIzaSy...)" style="flex:1;" />
-                      <button class="secondary-button" id="btn-toggle-gemini-key-vis" type="button">Show</button>
-                      <button class="primary-button" id="btn-test-gemini-key" type="button">Test &amp; Save</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">
-                      Get a free API key at <a href="https://aistudio.google.com/" target="_blank" style="color:#df654e; text-decoration:underline;">Google AI Studio</a>. Saved securely in local storage.
-                    </small>
-                  </label>
-
-                  <label>Live AI Model
-                    <select id="set-gemini-model">
-                      <option value="gemini-2.5-flash" ${GeminiClient.getModel() === "gemini-2.5-flash" ? "selected" : ""}>Gemini 2.5 Flash (Ultra Fast &amp; Recommended)</option>
-                      <option value="gemini-1.5-flash" ${GeminiClient.getModel() === "gemini-1.5-flash" ? "selected" : ""}>Gemini 1.5 Flash</option>
-                      <option value="gemini-1.5-pro" ${GeminiClient.getModel() === "gemini-1.5-pro" ? "selected" : ""}>Gemini 1.5 Pro (Deep Theological Reasoning)</option>
-                    </select>
-                  </label>
-
-                  <label>Cloud Fallback Policy
-                    <select id="set-gemini-fallback">
-                      <option selected>Automatic Local Fallback (Never blocks live service)</option>
-                      <option>Cloud Preferred with Strict Validation</option>
-                    </select>
-                  </label>
-                </div>
-              </div>
-
-              <!-- Groq Whisper Transcription Settings -->
-              <div class="settings-groq-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
-                      <span>\u{1F399}</span> Groq Whisper Transcription
-                    </strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Optional speech-to-text provider. Select "Groq Whisper" as the Speech Transcription Provider above, add your own free Groq API key, and sermon audio is transcribed by Groq's Whisper model in short chunks \u2014 in any browser, not just Chrome.
-                    </small>
-                  </div>
-                  <span id="groq-status-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? "online" : "standby"}">
-                    ${TranscriptionSettings.hasApiKey() ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key"}
-                  </span>
-                </div>
-
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Groq API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="set-groq-api-key" value="${TranscriptionSettings.getApiKey()}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
-                      <button class="secondary-button" id="btn-toggle-groq-key-vis" type="button">Show</button>
-                      <button class="primary-button" id="btn-save-groq-key" type="button">Save Key</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">
-                      Get a free API key at <a href="https://console.groq.com/" target="_blank" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in local storage on this machine only.
-                    </small>
-                  </label>
-                </div>
-
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
-                  With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.
-                </p>
               </div>
 
               <div class="setting-toggle-row" style="margin-top:20px;">
@@ -12955,12 +12617,6 @@ var SettingsView = class {
                     <option>MKV (Crash-Resilient Container)</option>
                   </select>
                 </label>
-                <label>YouTube Live Stream Key
-                  <input type="password" id="set-key-yt" value="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" placeholder="Enter YouTube Stream Key" />
-                </label>
-                <label>Facebook Live Stream Key
-                  <input type="password" id="set-key-fb" value="\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" placeholder="Enter Facebook Stream Key" />
-                </label>
               </div>
 
               <div class="setting-toggle-row">
@@ -12971,133 +12627,6 @@ var SettingsView = class {
                 <button class="toggle-switch on"><i></i></button>
               </div>
 
-              <!-- Meetings over the Internet -->
-              <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;">
-                      <span>\u{1F30D}</span> Meetings over the Internet
-                    </strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">
-                      Meetings normally run on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address (for example on a free-tier host) and put its address here \u2014 the Meetings panel can then hold the meeting on that server instead, and anyone with the link or QR code can join from their own connection.
-                    </small>
-                  </div>
-                  <span id="meetings-net-status-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? "online" : "standby"}">
-                    ${MeetingSettings.hasPublicUrl() ? "\u25CF Internet Meetings On" : "\u25CB Local Meetings Only"}
-                  </span>
-                </div>
-
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Public Meetings Server URL
-                    <input type="text" id="set-meetings-public-url" value="${MeetingSettings.getPublicUrl()}" placeholder="e.g. https://meet.yourchurch.org \u2014 leave empty to disable internet meetings" style="margin-top:6px;" />
-                  </label>
-                  <label style="grid-column: span 2;">TURN Server URL (optional)
-                    <input type="text" id="set-turn-url" value="${MeetingSettings.getTurn().url}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
-                  </label>
-                  <label>TURN Username (optional)
-                    <input type="text" id="set-turn-username" value="${MeetingSettings.getTurn().username}" placeholder="TURN account username" style="margin-top:6px;" />
-                  </label>
-                  <label>TURN Credential (optional)
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="set-turn-credential" value="${MeetingSettings.getTurn().credential}" placeholder="TURN account credential" style="flex:1;" />
-                      <button class="secondary-button" id="btn-toggle-turn-cred-vis" type="button">Show</button>
-                    </div>
-                  </label>
-                </div>
-
-                <div style="margin-top:14px;">
-                  <button class="primary-button" id="btn-save-meeting-net" type="button">Save Meeting Network Settings</button>
-                </div>
-
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">
-                  How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks \u2014 some offices, hotels and mobile carriers \u2014 no direct path exists; a TURN server relays the video and voice for those guests. TURN is optional, is never provided by SCRINUS, and uses your own TURN account (free tiers exist). Most home networks connect directly without it; some do not \u2014 that is the honest limit of a free setup. The public server address and TURN details are saved in this browser only; the TURN details apply to meetings joined from this device.
-                </p>
-              </div>
-            </div>
-
-            <!-- 10. USERS & RBAC TAB -->
-            <div class="settings-pane" id="pane-users" style="display:none;">
-              <span class="eyebrow">ACCESS CONTROL & ROLES</span>
-              <h3>Users & RBAC Permissions</h3>
-              <p>Assign granular presentation, live output, and administrative permissions.</p>
-
-              <div class="users-roles-table-wrap" style="overflow-x: auto; margin-top: 14px;">
-                <table class="scrinus-table" style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
-                  <thead>
-                    <tr style="border-bottom: 1px solid rgba(167, 139, 250, 0.2); color: #c4b5fd; text-align: left;">
-                      <th style="padding: 10px 14px;">Role Name</th>
-                      <th style="padding: 10px 14px;">Description</th>
-                      <th style="padding: 10px 14px;">Live Broadcast Control</th>
-                      <th style="padding: 10px 14px;">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Owner / Pastor</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Full organization oversight, preach notes, approval</td>
-                      <td style="padding: 12px 14px; color: #34d399;">Allowed (Full)</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">\u25CF Active</span></td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Media Director</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Controls screens, live broadcast, streams, presentations</td>
-                      <td style="padding: 12px 14px; color: #34d399;">Allowed (Full)</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">\u25CF Active</span></td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Presentation Operator</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Live preview, slide advancement, queue review</td>
-                      <td style="padding: 12px 14px; color: #34d399;">Allowed (Restricted)</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">\u25CF Active</span></td>
-                    </tr>
-                    <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05);">
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Worship Leader</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Songs, setlists, and lyrics structuring</td>
-                      <td style="padding: 12px 14px; color: #fbbf24;">Preview Only</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">\u25CF Active</span></td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 14px;"><strong style="color: #ffffff;">Volunteer</strong></td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Slide next/prev within strict guardrails</td>
-                      <td style="padding: 12px 14px; color: #94a3b8;">Assigned Tasks</td>
-                      <td style="padding: 12px 14px;"><span style="color:#34d399;">\u25CF Active</span></td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <!-- 11. STORAGE & BACKUP TAB -->
-            <div class="settings-pane" id="pane-storage" style="display:none;">
-              <span class="eyebrow">LOCAL DATABASE & BACKUPS</span>
-              <h3>Disaster Recovery & Data Export</h3>
-              <p>Export the entire church presentation library, custom scriptures, and settings to an offline backup archive.</p>
-
-              <div class="storage-action-cards">
-                <div class="storage-card panel">
-                  <h4>Full Church Database Backup</h4>
-                  <p>Downloads a single JSON archive containing all presentations, songs, custom scriptures, and configuration.</p>
-                  <button class="primary-button small" id="set-btn-export-backup" style="background: linear-gradient(135deg, #8b5cf6, #6366f1); border: 1px solid rgba(192, 132, 252, 0.4);">
-                    Export Backup File (.json) <span>\u2193</span>
-                  </button>
-                </div>
-                <div class="storage-card panel">
-                  <h4>Restore From Backup</h4>
-                  <p>Import a previously saved SCRINUS backup file into this workstation's local storage.</p>
-                  <label class="secondary-button small" style="cursor:pointer; display:inline-block; border-color: rgba(167, 139, 250, 0.3);">
-                    Select Backup File (.json)
-                    <input type="file" id="set-file-import-backup" accept=".json" style="display:none;" />
-                  </label>
-                </div>
-              </div>
-
-              <div class="setting-toggle-row" style="margin-top: 24px;">
-                <div>
-                  <strong>Local Database Storage Quota</strong>
-                  <small>Utilized: <strong>28.4 MB</strong> / 5,000 MB available (Optimal Performance)</small>
-                </div>
-                <button class="secondary-button small" id="btn-clear-cache" style="font-size: 11px;">Clear Media Thumbnail Cache</button>
-              </div>
             </div>
 
             <!-- 12. KEYBOARD SHORTCUTS TAB -->
@@ -13118,69 +12647,6 @@ var SettingsView = class {
                 <div class="shortcut-row"><kbd>Ctrl + K</kbd><span>Open Global Command Palette</span></div>
                 <div class="shortcut-row"><kbd>Ctrl + S</kbd><span>Save Church Workspace</span></div>
                 <div class="shortcut-row"><kbd>F11</kbd><span>Toggle Fullscreen Projector</span></div>
-              </div>
-            </div>
-
-            <!-- 13. SECURITY & DEVICES PANE -->
-            <div class="settings-pane" id="pane-security" style="display:none;">
-              <span class="eyebrow">AUTHENTICATION & INTEGRITY</span>
-              <h3>Security & Mobile Remote Devices</h3>
-              <p>Lock on-air broadcast controls with safety PIN codes and manage authorized local WiFi remote controllers.</p>
-
-              <div class="settings-form-grid">
-                <label>Broadcast Cut Protection PIN
-                  <input type="password" id="set-sec-pin" placeholder="Enter 4-digit PIN (Optional)" maxlength="4" />
-                </label>
-                <label>Mobile Remote Control Access
-                  <select id="set-sec-remote-policy">
-                    <option selected>Authorized Team Devices Only (Token Required)</option>
-                    <option>Open Local WiFi Pairing (Rehearsals)</option>
-                    <option>Disabled (Local Workstation Only)</option>
-                  </select>
-                </label>
-              </div>
-
-              <div class="setting-toggle-row">
-                <div>
-                  <strong>Audit Log Operator Actions</strong>
-                  <small>Records timestamped log of which operator triggered live moments, scripture cues, and stream switches.</small>
-                </div>
-                <button class="toggle-switch on"><i></i></button>
-              </div>
-            </div>
-
-            <!-- 14. ADVANCED & LOGS PANE -->
-            <div class="settings-pane" id="pane-advanced" style="display:none;">
-              <span class="eyebrow">SYSTEM ENGINE & DIAGNOSTICS</span>
-              <h3>Advanced Configuration & Maintenance</h3>
-              <p>Configure GPU hardware acceleration, diagnostic telemetry logging, and database index rebuilds.</p>
-
-              <div class="settings-form-grid">
-                <label>Graphics Acceleration Engine
-                  <select id="set-adv-gpu">
-                    <option selected>WebGL 2.0 Hardware Accelerated (Active)</option>
-                    <option>Software Canvas Fallback</option>
-                  </select>
-                </label>
-                <label>Diagnostic Log Verbosity
-                  <select id="set-adv-logs">
-                    <option selected>Production (Warnings & Errors Only)</option>
-                    <option>Verbose (All NDI / Stream Telemetry)</option>
-                    <option>Diagnostic Trace</option>
-                  </select>
-                </label>
-              </div>
-
-              <div style="margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap;">
-                <button class="secondary-button" id="btn-reindex-bible" style="border-color: rgba(167, 139, 250, 0.4);">
-                  \u{1F4D6} Re-Index Offline Bible Engine
-                </button>
-                <button class="secondary-button" id="btn-test-ndi-loop" style="border-color: rgba(56, 189, 248, 0.4);">
-                  \u{1F4E1} Test NDI Loopback Feed
-                </button>
-                <button class="danger-button" id="btn-factory-reset" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;">
-                  \u26A0\uFE0F Reset to Factory Defaults
-                </button>
               </div>
             </div>
 
@@ -13217,31 +12683,6 @@ var SettingsView = class {
       const primaryColor = container.querySelector("#set-brand-primary")?.value;
       const secondaryColor = container.querySelector("#set-brand-secondary")?.value;
       const bibleTranslation = container.querySelector("#set-bible-translation")?.value;
-      const geminiKey = container.querySelector("#set-gemini-api-key")?.value;
-      const geminiModel = container.querySelector("#set-gemini-model")?.value;
-      if (geminiKey !== void 0) {
-        GeminiClient.setApiKey(geminiKey);
-      }
-      if (geminiModel) {
-        GeminiClient.setModel(geminiModel);
-      }
-      const transcriptionProviderValue = container.querySelector("#set-ai-engine")?.value;
-      if (transcriptionProviderValue) {
-        TranscriptionSettings.setProvider(transcriptionProviderValue);
-      }
-      const groqKey = container.querySelector("#set-groq-api-key")?.value;
-      if (groqKey !== void 0) {
-        TranscriptionSettings.setApiKey(groqKey);
-      }
-      const meetingsPublicUrl = container.querySelector("#set-meetings-public-url")?.value;
-      if (meetingsPublicUrl !== void 0) {
-        MeetingSettings.setPublicUrl(meetingsPublicUrl);
-        MeetingSettings.setTurn({
-          url: container.querySelector("#set-turn-url")?.value || "",
-          username: container.querySelector("#set-turn-username")?.value || "",
-          credential: container.querySelector("#set-turn-credential")?.value || ""
-        });
-      }
       const current = appStore.getState().church;
       const updatedChurch = {
         ...current,
@@ -13263,121 +12704,8 @@ var SettingsView = class {
       eventBus.emit("toast:notify", {
         type: "success",
         title: "Settings Saved \u2713",
-        message: "All control room preferences, Gemini AI settings, and branding updated."
+        message: "All control room preferences and branding updated."
       });
-    });
-    const testKeyBtn = container.querySelector("#btn-test-gemini-key");
-    const keyInput = container.querySelector("#set-gemini-api-key");
-    const visBtn = container.querySelector("#btn-toggle-gemini-key-vis");
-    const statusPill = container.querySelector("#gemini-status-pill");
-    visBtn?.addEventListener("click", () => {
-      if (keyInput.type === "password") {
-        keyInput.type = "text";
-        visBtn.textContent = "Hide";
-      } else {
-        keyInput.type = "password";
-        visBtn.textContent = "Show";
-      }
-    });
-    testKeyBtn?.addEventListener("click", async () => {
-      const key = keyInput?.value?.trim();
-      if (!key) {
-        eventBus.emit("toast:notify", { type: "warning", title: "API Key Required", message: "Please enter a Google Gemini API key to test." });
-        return;
-      }
-      testKeyBtn.textContent = "Testing...";
-      const result = await GeminiClient.testConnection(key);
-      testKeyBtn.textContent = "Test & Save";
-      if (result.ok) {
-        GeminiClient.setApiKey(key);
-        if (statusPill) {
-          statusPill.className = "status-pill online";
-          statusPill.textContent = "\u25CF Live Cloud Connected";
-        }
-        eventBus.emit("toast:notify", { type: "success", title: "Gemini AI Online \u2713", message: result.message });
-      } else {
-        eventBus.emit("toast:notify", { type: "danger", title: "Connection Failed", message: result.message });
-      }
-    });
-    const groqKeyInput = container.querySelector("#set-groq-api-key");
-    const groqVisBtn = container.querySelector("#btn-toggle-groq-key-vis");
-    const groqSaveBtn = container.querySelector("#btn-save-groq-key");
-    const groqStatusPill = container.querySelector("#groq-status-pill");
-    groqVisBtn?.addEventListener("click", () => {
-      if (groqKeyInput.type === "password") {
-        groqKeyInput.type = "text";
-        groqVisBtn.textContent = "Hide";
-      } else {
-        groqKeyInput.type = "password";
-        groqVisBtn.textContent = "Show";
-      }
-    });
-    groqSaveBtn?.addEventListener("click", () => {
-      const key = groqKeyInput?.value?.trim() || "";
-      TranscriptionSettings.setApiKey(key);
-      if (groqStatusPill) {
-        const saved = TranscriptionSettings.hasApiKey();
-        groqStatusPill.className = `status-pill ${saved ? "online" : "standby"}`;
-        groqStatusPill.textContent = saved ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key";
-      }
-      eventBus.emit("toast:notify", {
-        type: key ? "success" : "info",
-        title: key ? "Groq Key Saved \u2713" : "Groq Key Cleared",
-        message: key ? "Groq Whisper will be used whenever it is selected as the transcription provider." : "No Groq key is saved. Groq transcription will ask for a key before it can start."
-      });
-    });
-    const turnCredInput = container.querySelector("#set-turn-credential");
-    const turnCredVisBtn = container.querySelector("#btn-toggle-turn-cred-vis");
-    const meetingNetSaveBtn = container.querySelector("#btn-save-meeting-net");
-    const meetingNetPill = container.querySelector("#meetings-net-status-pill");
-    turnCredVisBtn?.addEventListener("click", () => {
-      if (turnCredInput.type === "password") {
-        turnCredInput.type = "text";
-        turnCredVisBtn.textContent = "Hide";
-      } else {
-        turnCredInput.type = "password";
-        turnCredVisBtn.textContent = "Show";
-      }
-    });
-    meetingNetSaveBtn?.addEventListener("click", () => {
-      MeetingSettings.setPublicUrl(container.querySelector("#set-meetings-public-url")?.value || "");
-      MeetingSettings.setTurn({
-        url: container.querySelector("#set-turn-url")?.value || "",
-        username: container.querySelector("#set-turn-username")?.value || "",
-        credential: turnCredInput?.value || ""
-      });
-      const on = MeetingSettings.hasPublicUrl();
-      if (meetingNetPill) {
-        meetingNetPill.className = `status-pill ${on ? "online" : "standby"}`;
-        meetingNetPill.textContent = on ? "\u25CF Internet Meetings On" : "\u25CB Local Meetings Only";
-      }
-      eventBus.emit("toast:notify", {
-        type: "success",
-        title: "Meeting Network Settings Saved \u2713",
-        message: on ? "The Meetings panel can now hold meetings on your public server, so guests can join from anywhere." : "Internet meetings are off. Meetings run on this network only."
-      });
-    });
-    container.querySelector("#set-btn-export-backup")?.addEventListener("click", async () => {
-      try {
-        const backupJson = await db.exportBackup();
-        SermonIntelligence.downloadFile(`scrinus-church-backup-${Date.now()}.json`, backupJson, "application/json");
-        eventBus.emit("toast:notify", { type: "success", title: "Backup Exported", message: "Church database archive saved." });
-      } catch (err) {
-        eventBus.emit("toast:notify", { type: "error", title: "Backup Failed", message: err.message });
-      }
-    });
-    container.querySelector("#set-file-import-backup")?.addEventListener("change", async (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        const text = await file.text();
-        try {
-          await db.importBackup(text);
-          eventBus.emit("toast:notify", { type: "success", title: "Backup Restored", message: "All church assets and settings restored." });
-          setTimeout(() => location.reload(), 1200);
-        } catch (err) {
-          eventBus.emit("toast:notify", { type: "danger", title: "Restore Failed", message: err.message });
-        }
-      }
     });
     container.querySelector("#set-toggle-offline")?.addEventListener("click", (e) => {
       appStore.toggleOfflineMode();
@@ -13404,27 +12732,6 @@ var SettingsView = class {
     });
     container.querySelector("#btn-test-black")?.addEventListener("click", () => {
       eventBus.emit("toast:notify", { type: "info", title: "Blackout Active", message: "All outputs blacked out." });
-    });
-    container.querySelector("#btn-reindex-bible")?.addEventListener("click", () => {
-      eventBus.emit("toast:notify", {
-        type: "success",
-        title: "Bible Database Verified",
-        message: "31,102 verses across WEB & KJV fully indexed and verified."
-      });
-    });
-    container.querySelector("#btn-clear-cache")?.addEventListener("click", () => {
-      eventBus.emit("toast:notify", {
-        type: "info",
-        title: "Cache Cleared",
-        message: "Freed 18.2 MB of cached presentation previews."
-      });
-    });
-    container.querySelector("#btn-factory-reset")?.addEventListener("click", () => {
-      if (confirm("Are you sure you want to reset all local settings to factory defaults? This will not delete your saved sermon files.")) {
-        localStorage.clear();
-        eventBus.emit("toast:notify", { type: "info", title: "Reset Complete", message: "Reloading default workspace..." });
-        setTimeout(() => location.reload(), 1e3);
-      }
     });
   }
 };
@@ -14076,7 +13383,7 @@ var RemoteView = class {
         const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
         if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
       } catch (err) {
-        if (pcStatus) pcStatus.textContent = "Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address \u2014 pairing does not run on the public website demo.";
+        if (pcStatus) pcStatus.textContent = "Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address \u2014 pairing does not run on the public website.";
       }
     });
     eventBus.on("phone:companion", (message) => {
@@ -14390,7 +13697,7 @@ var RemoteView = class {
         openMeetingHostStream();
         eventBus.emit("toast:notify", { type: "success", title: "Meeting Created", message: `Meeting code ${mtSession.code} is open for people to join.` });
       } catch (err) {
-        if (mtStatus) mtStatus.textContent = internet ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings \u2192 Streaming, and that the SCRINUS server there is running and reachable from the internet.` : "Meetings need the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address \u2014 meetings do not run on the public website demo.";
+        if (mtStatus) mtStatus.textContent = internet ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings \u2192 Streaming, and that the SCRINUS server there is running and reachable from the internet.` : "Meetings need the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address \u2014 meetings do not run on the public website.";
         mtBase = "";
       }
     });
@@ -14571,182 +13878,7 @@ var StudioView = class _StudioView {
   static mediaSearchQuery = "";
   static mediaStagedUpload = null;
   // { file, url, title, sub, type, mediaType, loop, audio }
-  static churchMediaAssets = [
-    {
-      id: "cmed_1",
-      title: "Sunday Sermon Banner \u2014 Supernatural Fruitfulness",
-      type: "image",
-      mediaType: "image",
-      category: "media",
-      sub: "1920\xD71080 Full HD Graphic \xB7 Still Art",
-      tag: "SERMON ART",
-      bg: "linear-gradient(135deg, #092e20 0%, #164e3f 50%, #061a12 100%)",
-      accent: "#10b981",
-      aspect: "16:9",
-      size: "2.4 MB"
-    },
-    {
-      id: "cmed_2",
-      title: "Welcome to Grace City Church",
-      type: "image",
-      mediaType: "image",
-      category: "media",
-      sub: "1920\xD71080 Sanctuary Welcome Graphic",
-      tag: "WELCOME",
-      bg: "linear-gradient(135deg, #0f2b38 0%, #1a4d63 50%, #081920 100%)",
-      accent: "#06b6d4",
-      aspect: "16:9",
-      size: "1.8 MB"
-    },
-    {
-      id: "cmed_3",
-      title: "Tithes & Offering Giving Slate",
-      type: "image",
-      mediaType: "image",
-      category: "media",
-      sub: "1920\xD71080 Bank & Mobile Giving Account Details",
-      tag: "GIVING",
-      bg: "linear-gradient(135deg, #332109 0%, #5e3c0f 50%, #1c1205 100%)",
-      accent: "#f59e0b",
-      aspect: "16:9",
-      size: "1.5 MB"
-    },
-    {
-      id: "cmed_4",
-      title: "Holy Communion Memorial Graphic",
-      type: "image",
-      mediaType: "image",
-      category: "media",
-      sub: "1920\xD71080 Reverent Memorial Graphic",
-      tag: "COMMUNION",
-      bg: "linear-gradient(135deg, #2b1117 0%, #521c27 50%, #17070b 100%)",
-      accent: "#f43f5e",
-      aspect: "16:9",
-      size: "2.1 MB"
-    },
-    {
-      id: "cmed_5",
-      title: "Youth Ignite Conference Flyer",
-      type: "image",
-      mediaType: "image",
-      category: "media",
-      sub: "1920\xD71080 Event Announcement Graphic",
-      tag: "EVENT",
-      bg: "linear-gradient(135deg, #271038 0%, #4b1a6e 50%, #14071f 100%)",
-      accent: "#a855f7",
-      aspect: "16:9",
-      size: "3.0 MB"
-    },
-    {
-      id: "cmed_6",
-      title: "Social Media & Broadcast Info Slate",
-      type: "image",
-      mediaType: "image",
-      category: "media",
-      sub: "1920\xD71080 Online Stream Handles @gracecity",
-      tag: "SOCIAL",
-      bg: "linear-gradient(135deg, #102438 0%, #1e456d 50%, #09131f 100%)",
-      accent: "#38bdf8",
-      aspect: "16:9",
-      size: "1.2 MB"
-    },
-    {
-      id: "cmed_7",
-      title: "Welcome 5-Minute Motion Countdown",
-      type: "video",
-      mediaType: "video",
-      category: "media",
-      sub: "1080p60 Motion Countdown Loop with Ambient Pad",
-      tag: "COUNTDOWN",
-      bg: "radial-gradient(circle at center, #083344 0%, #02121a 100%)",
-      accent: "#06b6d4",
-      aspect: "16:9",
-      loop: true,
-      audio: true,
-      duration: "05:00",
-      size: "64 MB"
-    },
-    {
-      id: "cmed_8",
-      title: "Ethereal Worship Ambient Particles",
-      type: "video",
-      mediaType: "video",
-      category: "media",
-      sub: "1080p60 Seamless Blue & Gold Particle Loop",
-      tag: "MOTION LOOP",
-      bg: "radial-gradient(circle at center, #172554 0%, #030712 100%)",
-      accent: "#3b82f6",
-      aspect: "16:9",
-      loop: true,
-      audio: false,
-      duration: "Seamless Loop",
-      size: "48 MB"
-    },
-    {
-      id: "cmed_9",
-      title: "Generosity Offering Motion Background",
-      type: "video",
-      mediaType: "video",
-      category: "media",
-      sub: "1080p60 Warm Golden Wave Particle Motion",
-      tag: "OFFERTORY",
-      bg: "radial-gradient(circle at center, #451a03 0%, #0a0401 100%)",
-      accent: "#f59e0b",
-      aspect: "16:9",
-      loop: true,
-      audio: false,
-      duration: "Seamless Loop",
-      size: "36 MB"
-    },
-    {
-      id: "cmed_10",
-      title: "Sermon Bumper Cinematic Video Intro",
-      type: "video",
-      mediaType: "video",
-      category: "media",
-      sub: "1080p60 15s Cinematic Title Intro",
-      tag: "BUMPER",
-      bg: "radial-gradient(circle at center, #064e3b 0%, #021a13 100%)",
-      accent: "#10b981",
-      aspect: "16:9",
-      loop: false,
-      audio: true,
-      duration: "00:15",
-      size: "22 MB"
-    },
-    {
-      id: "cmed_11",
-      title: "Reverent Cross & Cloud Rays Loop",
-      type: "video",
-      mediaType: "video",
-      category: "media",
-      sub: "1080p60 Slow Reverent Cloud Motion",
-      tag: "WORSHIP",
-      bg: "radial-gradient(circle at center, #312e81 0%, #0b0a1d 100%)",
-      accent: "#6366f1",
-      aspect: "16:9",
-      loop: true,
-      audio: false,
-      duration: "Seamless Loop",
-      size: "52 MB"
-    },
-    {
-      id: "cmed_12",
-      title: "Energetic Praise Neon Pulse Motion",
-      type: "video",
-      mediaType: "video",
-      category: "media",
-      sub: "1080p60 Concert Style Motion Background",
-      tag: "PRAISE",
-      bg: "radial-gradient(circle at center, #581c87 0%, #0d0216 100%)",
-      accent: "#c084fc",
-      aspect: "16:9",
-      loop: true,
-      audio: false,
-      duration: "Seamless Loop",
-      size: "44 MB"
-    }
-  ];
+  static churchMediaAssets = [];
   // Overlays State (1: Lower Third, 2: PIP / Watermark, 3: Scripture Pill, 4: Clock)
   static activeOverlays = {
     1: false,
@@ -14790,9 +13922,9 @@ var StudioView = class _StudioView {
       icon: "\u{1F534}",
       color: "#ff0000",
       rtmp: "rtmp://a.rtmp.youtube.com/live2",
-      key: "x8k4-29pa-v901-m74b",
+      key: "",
       aspect: "16:9 Landscape",
-      enabled: true
+      enabled: false
     },
     {
       id: "facebook",
@@ -14800,9 +13932,9 @@ var StudioView = class _StudioView {
       icon: "\u{1F535}",
       color: "#1877f2",
       rtmp: "rtmps://live-api-s.facebook.com:443/rtmp/",
-      key: "FB-884219401284-live",
+      key: "",
       aspect: "16:9 Landscape",
-      enabled: true
+      enabled: false
     },
     {
       id: "tiktok",
@@ -14810,9 +13942,9 @@ var StudioView = class _StudioView {
       icon: "\u{1F3B5}",
       color: "#00f2fe",
       rtmp: "rtmp://live-push.tiktok.com/live/",
-      key: "tt_live_scrinus_simulcast_key",
+      key: "",
       aspect: "9:16 Vertical",
-      enabled: true
+      enabled: false
     },
     {
       id: "instagram",
@@ -14820,9 +13952,9 @@ var StudioView = class _StudioView {
       icon: "\u{1F4F8}",
       color: "#e1306c",
       rtmp: "rtmps://live-upload.instagram.com:443/rtmp/",
-      key: "ig_live_stream_scrinus_church",
+      key: "",
       aspect: "9:16 Vertical",
-      enabled: true
+      enabled: false
     },
     {
       id: "x_twitter",
@@ -14830,9 +13962,9 @@ var StudioView = class _StudioView {
       icon: "\u2716",
       color: "#ffffff",
       rtmp: "rtmp://va.pscp.tv:80/x/",
-      key: "x_producer_scrinus_broadcaster",
+      key: "",
       aspect: "16:9 Landscape",
-      enabled: true
+      enabled: false
     },
     {
       id: "twitch",
@@ -14840,7 +13972,7 @@ var StudioView = class _StudioView {
       icon: "\u{1F7E3}",
       color: "#9146ff",
       rtmp: "rtmp://live.twitch.tv/app/",
-      key: "live_scrinus_twitch_channel_key",
+      key: "",
       aspect: "16:9 Landscape",
       enabled: false
     },
@@ -14850,7 +13982,7 @@ var StudioView = class _StudioView {
       icon: "\u26EA",
       color: "#10b981",
       rtmp: "rtmp://live.restream.io/live/",
-      key: "re_simulcast_aggregator_key",
+      key: "",
       aspect: "16:9 Landscape",
       enabled: false
     },
@@ -14859,8 +13991,8 @@ var StudioView = class _StudioView {
       name: "Custom RTMP / SRT Server",
       icon: "\u{1F4E1}",
       color: "#38bdf8",
-      rtmp: "rtmp://broadcast.gracecity.org:1935/live",
-      key: "sanctuary_master_pgm_stream",
+      rtmp: "",
+      key: "",
       aspect: "16:9 / 9:16 Custom",
       enabled: false
     }
@@ -14873,7 +14005,7 @@ var StudioView = class _StudioView {
   static activeBook = "Proverbs";
   static activeChapter = 11;
   static bibleSearchQuery = "";
-  static activeSongKey = "Way Maker";
+  static activeSongKey = "";
   static activeVerseLayout = "full";
   // 'full' | 'lt' | 'stage'
   // Default Broadcast Theme
@@ -14892,164 +14024,12 @@ var StudioView = class _StudioView {
     { id: "preset_conf", name: "Global Miracle Conference", desc: "Multi-camera ISO recording, guest speaker lower thirds, and external NDI distribution" }
   ];
   // Order of Service Setlist (for Service Playlist Modal)
-  static servicePlaylist = [
-    { num: 1, type: "Opening", title: "Call to Worship & Opening Prayer", sub: "Auditorium Ambient Cam 1", inputId: "inp_1" },
-    { num: 2, type: "Worship", title: "Praise & Worship \u2014 Way Maker", sub: "Sinach \xB7 Key: E \xB7 68 BPM", inputId: "inp_5" },
-    { num: 3, type: "Worship", title: "Praise & Worship \u2014 Goodness of God", sub: "Bethel Music \xB7 Key: G \xB7 70 BPM", inputId: "inp_6" },
-    { num: 4, type: "Scripture", title: "Scripture Reading \u2014 Proverbs 11:12", sub: "Proverbs 11:12 (KJV)", inputId: "inp_3" },
-    { num: 5, type: "Sermon", title: "Pastoral Sermon \u2014 Romans 8:28", sub: "Pastor David Kingsley \xB7 Grace City", inputId: "inp_4" },
-    { num: 6, type: "Slides", title: "Vision Presentation 2026", sub: "Slide 1 of 12 \xB7 16:9 Deck", inputId: "inp_7" },
-    { num: 7, type: "Offering", title: "Tithes & Generosity Offering", sub: "Lower Third Account Details", inputId: "inp_9" },
-    { num: 8, type: "Closing", title: "Benediction & Welcome Countdown", sub: "1080p Motion Video Loop", inputId: "inp_8" }
-  ];
+  static servicePlaylist = [];
   // =========================================================================
   // vMix Active Inputs List: Initially EMPTY as requested by user.
   // Nothing appears here until the user adds an input!
   // =========================================================================
   static inputsList = [];
-  // Church Demo Preset Inputs (available to load with 1 click if desired)
-  static defaultPresetsInputs = [
-    {
-      id: "inp_1",
-      num: 1,
-      type: "camera",
-      category: "cameras",
-      title: "Sanctuary Cam 1 (Wide)",
-      text: "Sanctuary Wide \xB7 1080p60 NDI",
-      sub: "Main Center PTZ",
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#ef4444"
-    },
-    {
-      id: "inp_2",
-      num: 2,
-      type: "camera",
-      category: "cameras",
-      title: "Pulpit PTZ (Pastor Focus)",
-      text: "Pulpit Close-Up \xB7 1080p60 HDMI 2",
-      sub: "Pastor Robotic PTZ",
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#ef4444"
-    },
-    {
-      id: "inp_3",
-      num: 3,
-      type: "scripture",
-      category: "scriptures",
-      title: "Proverbs 11:12 (KJV)",
-      text: "He that is void of wisdom despiseth his neighbour: but a man of understanding holdeth his peace.",
-      sub: "Proverbs 11:12 (KJV)",
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: true,
-      accent: "#f97316"
-    },
-    {
-      id: "inp_4",
-      num: 4,
-      type: "scripture",
-      category: "scriptures",
-      title: "Romans 8:28 (KJV)",
-      text: "And we know that all things work together for good to them that love God, to them who are the called according to his purpose.",
-      sub: "Romans 8:28 (KJV)",
-      audio: false,
-      loop: false,
-      isLive: true,
-      isPreview: false,
-      accent: "#f97316"
-    },
-    {
-      id: "inp_5",
-      num: 5,
-      type: "worship",
-      category: "worship",
-      title: "Way Maker (Chorus)",
-      text: "Way maker, miracle worker, promise keeper\nLight in the darkness, my God\nThat is who You are",
-      sub: "Sinach \xB7 Key: E \xB7 68 BPM",
-      audio: true,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#eab308"
-    },
-    {
-      id: "inp_6",
-      num: 6,
-      type: "worship",
-      category: "worship",
-      title: "Goodness of God (Verse 1)",
-      text: "I love You, Lord, for Your mercy never fails me\nAll my days, I've been held in Your hands\nFrom the moment that I wake up until I lay my head\nI will sing of the goodness of God",
-      sub: "Bethel Music \xB7 Key: G \xB7 70 BPM",
-      audio: true,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#eab308"
-    },
-    {
-      id: "inp_7",
-      num: 7,
-      type: "slides",
-      category: "slides",
-      title: "Sunday Vision 2026",
-      text: "Walking in Supernatural Fruitfulness\nTheme of the Year \xB7 Pastor David K.",
-      sub: "Slide 1 of 12 \xB7 16:9 Presentation",
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#22c55e"
-    },
-    {
-      id: "inp_8",
-      num: 8,
-      type: "media",
-      category: "media",
-      title: "Welcome Countdown (5:00)",
-      text: "Service Begins In 04:59\nWelcome to Grace City Church",
-      sub: "Motion Video Loop \xB7 1080p MP4",
-      audio: true,
-      loop: true,
-      isLive: false,
-      isPreview: false,
-      accent: "#06b6d4"
-    },
-    {
-      id: "inp_9",
-      num: 9,
-      type: "titles",
-      category: "titles",
-      title: "Pastor Badge (Lower Third)",
-      text: "Pastor David Kingsley\nSenior Pastor \xB7 SCRINUS Ministries",
-      sub: "Transparent Alpha Title Overlay",
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#3b82f6"
-    },
-    {
-      id: "inp_10",
-      num: 10,
-      type: "ai",
-      category: "ai",
-      title: "AI Speech Cue: Psalm 23:1",
-      text: "The LORD is my shepherd; I shall not want.",
-      sub: "Auto-detected from Pulpit Mic (99.2%)",
-      audio: false,
-      loop: false,
-      isLive: false,
-      isPreview: false,
-      accent: "#a855f7"
-    }
-  ];
   // Comprehensive Scripture Database for Church Asset Drawer
   static scriptureDatabase = {
     "Proverbs": {
@@ -15135,41 +14115,51 @@ var StudioView = class _StudioView {
       ]
     }
   };
-  // Worship Song Catalog
-  static worshipSongsData = {
-    "Way Maker": {
-      title: "Way Maker",
-      artist: "Sinach \xB7 Key: E \xB7 68 BPM",
-      sections: [
-        { id: "s1", name: "1. Verse 1", text: "You are here, moving in our midst\nI worship You, I worship You\nYou are here, working in this place\nI worship You, I worship You" },
-        { id: "s2", name: "2. Chorus 1", text: "Way maker, miracle worker, promise keeper\nLight in the darkness, my God\nThat is who You are", active: true },
-        { id: "s3", name: "3. Verse 2", text: "You are here, touching every heart\nI worship You, I worship You\nYou are here, healing every heart\nI worship You, I worship You" },
-        { id: "s4", name: "4. Chorus 2", text: "Way maker, miracle worker, promise keeper\nLight in the darkness, my God\nThat is who You are" },
-        { id: "s5", name: "5. Bridge", text: "Even when I don't see it, You're working\nEven when I don't feel it, You're working\nYou never stop, You never stop working" },
-        { id: "s6", name: "6. Outro", text: "That is who You are\nThat is who You are\nLord that is who You are" }
-      ]
-    },
-    "Goodness of God": {
-      title: "Goodness of God",
-      artist: "Bethel Music \xB7 Key: G \xB7 70 BPM",
-      sections: [
-        { id: "g1", name: "1. Verse 1", text: "I love You, Lord, for Your mercy never fails me\nAll my days, I've been held in Your hands\nFrom the moment that I wake up until I lay my head\nI will sing of the goodness of God", active: true },
-        { id: "g2", name: "2. Chorus", text: "'Cause all my life You have been faithful\nAnd all my life You have been so, so good\nWith every breath that I am able\nI will sing of the goodness of God" },
-        { id: "g3", name: "3. Verse 2", text: "I love Your voice, You have led me through the fire\nIn the darkest night You are close like no other\nI've known You as a Father, I've known You as a Friend\nAnd I have lived in the goodness of God" },
-        { id: "g4", name: "4. Bridge", text: "Your goodness is running after, it's running after me\nYour goodness is running after, it's running after me\nWith my life laid down, I surrender now, I give You everything" }
-      ]
-    },
-    "What A Beautiful Name": {
-      title: "What A Beautiful Name",
-      artist: "Hillsong Worship \xB7 Key: D \xB7 68 BPM",
-      sections: [
-        { id: "w1", name: "1. Verse 1", text: "You were the Word at the beginning\nOne with God the Lord Most High\nYour hidden glory in creation\nNow revealed in You our Christ" },
-        { id: "w2", name: "2. Chorus 1", text: "What a beautiful Name it is\nWhat a beautiful Name it is\nThe Name of Jesus Christ my King", active: true },
-        { id: "w3", name: "3. Verse 2", text: "You didn't want heaven without us\nSo Jesus, You brought heaven down\nMy sin was great, Your love was greater\nWhat could separate us now" },
-        { id: "w4", name: "4. Chorus 2", text: "What a wonderful Name it is\nWhat a wonderful Name it is\nThe Name of Jesus Christ my King" }
-      ]
-    }
-  };
+  // Worship Song Catalog — the church's REAL song library, loaded from the
+  // Songs database (the hardcoded demo catalog of other artists' songs that
+  // shipped here before the 2026-12-04 production pass is gone).
+  static worshipSongsData = {};
+  static worshipSongsLoaded = false;
+  static worshipSongsLoading = null;
+  static loadWorshipSongs(root) {
+    if (this.worshipSongsLoading) return this.worshipSongsLoading;
+    this.worshipSongsLoading = (async () => {
+      try {
+        const { db: db2 } = await Promise.resolve().then(() => (init_db(), db_exports));
+        const { TABLE_NAMES: TABLES } = await Promise.resolve().then(() => (init_schema(), schema_exports));
+        const songs = await db2.getAll(TABLES.SONGS);
+        const data = {};
+        for (const song of songs || []) {
+          if (!song || !song.title) continue;
+          const meta = [song.artist, song.key ? `Key: ${song.key}` : "", song.bpm ? `${song.bpm} BPM` : ""].filter(Boolean).join(" \xB7 ");
+          let sections = [];
+          if (Array.isArray(song.sections) && song.sections.length) {
+            sections = song.sections.map((sec, i) => ({
+              id: sec.id || `sec_${i}`,
+              name: sec.label || sec.name || `Section ${i + 1}`,
+              text: sec.lyrics || sec.text || ""
+            }));
+          } else if (song.lyrics) {
+            sections = [{ id: "sec_0", name: "Lyrics", text: song.lyrics }];
+          }
+          data[song.title] = { title: song.title, artist: meta, sections };
+        }
+        this.worshipSongsData = data;
+        if (!this.activeSongKey || !data[this.activeSongKey]) {
+          this.activeSongKey = Object.keys(data)[0] || "";
+        }
+      } catch (err) {
+        console.warn("[SCRINUS Studio] Could not load the song library:", err);
+        this.worshipSongsData = {};
+      }
+      this.worshipSongsLoaded = true;
+      this.worshipSongsLoading = null;
+      if (root && this.isAddInputModalOpen && this.activeDrawerTab === "worship") {
+        this.updateModalContent(root);
+      }
+    })();
+    return this.worshipSongsLoading;
+  }
   /**
    * Helper: Get active simulcast destinations
    */
@@ -15187,12 +14177,12 @@ var StudioView = class _StudioView {
     const previewSub = previewInput ? previewInput.sub : "No input in preview \xB7 Click an input card below to stage";
     const liveTitle = liveInput ? liveInput.title : "Standby Slate";
     const liveText = liveInput ? liveInput.text : "";
-    const liveSub = liveInput ? liveInput.sub : "Grace City Church Broadcast \xB7 Standby Output";
+    const liveSub = liveInput ? liveInput.sub : "SCRINUS Broadcast";
     const activeDestCount = this.getActiveDestinations().length;
     const ol1Input = this.inputsList.find((i) => i.id === this.overlayInputs[1]);
     const ol2Input = this.inputsList.find((i) => i.id === this.overlayInputs[2]);
     const ol3Input = this.inputsList.find((i) => i.id === this.overlayInputs[3]);
-    const ol1Title = ol1Input ? ol1Input.title : liveInput ? liveInput.title : "Grace City Church Broadcast";
+    const ol1Title = ol1Input ? ol1Input.title : liveInput ? liveInput.title : "SCRINUS Broadcast";
     const ol1Sub = ol1Input ? ol1Input.text ? ol1Input.text.split("\n")[0] : ol1Input.sub : liveInput ? liveInput.sub : "Auditorium Output";
     return `
       <section class="scrinus-studio-workspace" id="scrinus-studio-workspace">
@@ -15608,11 +14598,6 @@ var StudioView = class _StudioView {
             <button class="vempty-add-btn" id="btn-empty-add-input">
               <span>+</span> Add Input to Section
             </button>
-            ${filter === "all" ? `
-              <button class="mini-tool-btn" id="btn-load-sample-preset" title="Load sample church demo inputs">
-                <span>\u2726</span> Load Sample Preset
-              </button>
-            ` : ""}
           </div>
         </div>
       `;
@@ -16187,7 +15172,16 @@ var StudioView = class _StudioView {
       `;
     }
     if (this.activeDrawerTab === "worship") {
-      const currentSong = this.worshipSongsData[this.activeSongKey] || this.worshipSongsData["Way Maker"];
+      if (!this.worshipSongsLoaded) {
+        const rootEl = document.querySelector("#scrinus-studio-workspace");
+        if (rootEl) this.loadWorshipSongs(rootEl);
+        return `<div class="vtab-pane-worship"><p style="color:#8fa598;font-size:12px;padding:16px;">Loading your song library\u2026</p></div>`;
+      }
+      const songTitles = Object.keys(this.worshipSongsData);
+      if (songTitles.length === 0) {
+        return `<div class="vtab-pane-worship"><div class="empty-state-notice" style="margin:16px;">No songs in your library yet. Add your first song in the <strong>Songs</strong> view and it will appear here for staging.</div></div>`;
+      }
+      const currentSong = this.worshipSongsData[this.activeSongKey] || this.worshipSongsData[songTitles[0]];
       return `
         <div class="vtab-pane-worship">
           <div class="vpane-toolbar">
@@ -16225,39 +15219,33 @@ var StudioView = class _StudioView {
             <p style="color:#8fa598;font-size:11px;margin:0;">Select sermon slides to add to your inputs section, stage to Preview, or send to Live.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;">
-            <div class="drawer-verse-card active">
+            <div class="drawer-verse-card">
               <div class="dverse-head">
-                <span class="dverse-badge">Slide 1: Walking in Supernatural Fruitfulness</span>
+                <span class="dverse-badge">Template: Title Slide</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="Walking in Supernatural Fruitfulness
-Theme of the Year 2026" data-ref="Slide 1 \xB7 Theme">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="Walking in Supernatural Fruitfulness
-Theme of the Year 2026" data-ref="Slide 1 \xB7 Theme">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="Walking in Supernatural Fruitfulness
-Theme of the Year 2026" data-ref="Slide 1 \xB7 Theme">Go Live \u21B5</button>
+                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="Title
+Subtitle" data-ref="Title Slide">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="Title
+Subtitle" data-ref="Title Slide">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="Title
+Subtitle" data-ref="Title Slide">Go Live \u21B5</button>
                 </div>
               </div>
-              <p class="dverse-text">Walking in Supernatural Fruitfulness \u2014 Senior Pastor David Kingsley</p>
+              <p class="dverse-text">A blank title slide \u2014 add it, then edit the text in the input's settings.</p>
             </div>
             <div class="drawer-verse-card">
               <div class="dverse-head">
-                <span class="dverse-badge">Slide 2: Four Pillars of Christian Maturity</span>
+                <span class="dverse-badge">Template: Points Slide</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="1. Prayer & Word
-2. Faithful Stewardship
-3. Holy Living
-4. Evangelism" data-ref="Slide 2 \xB7 Pillars">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="1. Prayer & Word
-2. Faithful Stewardship
-3. Holy Living
-4. Evangelism" data-ref="Slide 2 \xB7 Pillars">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="1. Prayer & Word
-2. Faithful Stewardship
-3. Holy Living
-4. Evangelism" data-ref="Slide 2 \xB7 Pillars">Go Live \u21B5</button>
+                  <button class="btn-add-grid" data-item-type="slides" data-item-category="slides" data-verse-text="Main Point
+Supporting point" data-ref="Points Slide">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="slides" data-item-category="slides" data-verse-text="Main Point
+Supporting point" data-ref="Points Slide">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="slides" data-item-category="slides" data-verse-text="Main Point
+Supporting point" data-ref="Points Slide">Go Live \u21B5</button>
                 </div>
               </div>
-              <p class="dverse-text">1. Prayer & Word \xB7 2. Faithful Stewardship \xB7 3. Holy Living \xB7 4. Evangelism</p>
+              <p class="dverse-text">A blank points slide \u2014 add it, then edit the text in the input's settings. Your saved presentation decks live in the Presentations view.</p>
             </div>
           </div>
         </div>
@@ -16456,17 +15444,17 @@ Theme of the Year 2026" data-ref="Slide 1 \xB7 Theme">Go Live \u21B5</button>
           <div style="display:flex;flex-direction:column;gap:8px;">
             <div class="drawer-verse-card">
               <div class="dverse-head">
-                <span class="dverse-badge">Speaker: Pastor David Kingsley</span>
+                <span class="dverse-badge">Speaker Badge (Lower Third)</span>
                 <div class="dverse-btns">
-                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley
-Senior Pastor \xB7 SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">+ Add to Section</button>
-                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley
-Senior Pastor \xB7 SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">To Preview</button>
-                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Pastor David Kingsley
-Senior Pastor \xB7 SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">Go Live \u21B5</button>
+                  <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="${appStore.getState().church?.pastor || "Speaker Name"}
+${appStore.getState().church?.name || "Title / Role"}" data-ref="Speaker Badge (Lower Third)">+ Add to Section</button>
+                  <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="${appStore.getState().church?.pastor || "Speaker Name"}
+${appStore.getState().church?.name || "Title / Role"}" data-ref="Speaker Badge (Lower Third)">To Preview</button>
+                  <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="${appStore.getState().church?.pastor || "Speaker Name"}
+${appStore.getState().church?.name || "Title / Role"}" data-ref="Speaker Badge (Lower Third)">Go Live \u21B5</button>
                 </div>
               </div>
-              <p class="dverse-text">Pastor David Kingsley \u2014 Senior Pastor & Visionary</p>
+              <p class="dverse-text">Uses your church profile (Settings \u2192 General). Edit the text after adding if you need a guest speaker.</p>
             </div>
 
             <div class="drawer-verse-card">
@@ -16474,14 +15462,14 @@ Senior Pastor \xB7 SCRINUS Ministries" data-ref="Pastor Badge (Lower Third)">Go 
                 <span class="dverse-badge">Giving / Offering Lower Third</span>
                 <div class="dverse-btns">
                   <button class="btn-add-grid" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings
-Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">+ Add to Section</button>
+Thank you for your generosity" data-ref="Giving (Lower Third)">+ Add to Section</button>
                   <button class="btn-cue-stage" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings
-Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">To Preview</button>
+Thank you for your generosity" data-ref="Giving (Lower Third)">To Preview</button>
                   <button class="btn-cue-live" data-item-type="titles" data-item-category="titles" data-verse-text="Tithes & Offerings
-Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">Go Live \u21B5</button>
+Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</button>
                 </div>
               </div>
-              <p class="dverse-text">Bank: First Church Bank \xB7 Acc: 0123456789 \xB7 Online: gracecity.org/give</p>
+              <p class="dverse-text">A giving lower third \u2014 add it, then edit the text with your church's real giving details.</p>
             </div>
           </div>
         </div>
@@ -16531,13 +15519,11 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
               <button class="vai-listen-btn" id="btn-modal-speech-toggle">
                 <span>\u{1F3A4}</span> ${isListening ? "Stop AI Speech Listening" : "Start AI Speech Listening"}
               </button>
-              <button class="secondary-button small" id="btn-drawer-stream-sample" style="font-size: 11px; padding: 4px 10px; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); border-radius: 4px; font-weight: 600; cursor: pointer;">
-                \u26A1 Stream Sample Sermon
-              </button>
+              
               <button class="secondary-button small" id="btn-drawer-open-suite" style="font-size: 11px; padding: 4px 10px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 4px; font-weight: 600; cursor: pointer;">
                 \u2733 Open AI Broadcast Suite
               </button>
-              <span class="vai-status-chip">${isListening ? "\u25CF Listening live on pulpit mic..." : "Ready \u2014 Click Start or Stream Sample"}</span>
+              <span class="vai-status-chip">${isListening ? "\u25CF Listening live on pulpit mic..." : "Ready \u2014 click Start to listen"}</span>
             </div>
           </div>
 
@@ -16548,7 +15534,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
                 <h4 style="margin: 8px 0 4px; color: #94a3b8; font-size: 13px;">No AI Broadcast Cues Yet</h4>
                 <p style="margin: 0 0 12px; font-size: 11.5px; color: #64748b;">Spoken Bible verses and sermon points will appear here in &le;300ms as the pastor speaks.</p>
                 <div style="display: flex; justify-content: center; gap: 8px;">
-                  <button class="primary-button small" id="btn-drawer-empty-sample" style="font-size: 11px; padding: 6px 14px; background: #10b981; color: #021a0f; font-weight: 700;">\u26A1 Stream Sample Sermon Now</button>
+                  
                 </div>
               </div>
             ` : `
@@ -16557,7 +15543,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
                   <div class="dverse-head">
                     <span class="dverse-badge" style="display: inline-flex; align-items: center; gap: 6px;">
                       <span class="status-pip pulse-emerald" style="width: 6px; height: 6px;"></span>
-                      Detected: ${det.reference} (${det.confidence || 98}%) &bull; ${det.processingTimeMs || "1.1"}ms
+                      Detected: ${det.reference}${det.confidence ? ` (${det.confidence}%)` : ""}${det.processingTimeMs ? ` &bull; ${det.processingTimeMs}ms` : ""}
                     </span>
                     <div class="dverse-btns">
                       <button class="btn-add-grid" data-item-type="scripture" data-item-category="scriptures" data-verse-text="${det.text.replace(/"/g, "&quot;")}" data-ref="${det.reference}">+ Add to Section</button>
@@ -16821,7 +15807,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
           <div class="vmodal-dialog-body">
             <div class="vmodal-field-group">
               <label>Church Subtitle / Watermark Text</label>
-              <input type="text" class="vmodal-input" id="output-church-subtitle" value="Grace City Church Broadcast \xB7 Lagos, Nigeria" />
+              <input type="text" class="vmodal-input" id="output-church-subtitle" value="" placeholder="e.g. Sunday Live Broadcast" />
             </div>
             <div class="vmodal-field-group">
               <label>Aspect Ratio</label>
@@ -16858,11 +15844,12 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
           <div class="vmix-modal-header">
             <div class="modal-title-group">
               <span class="modal-badge">ORDER OF SERVICE</span>
-              <h3>Sunday Service Live Setlist</h3>
+              <h3>Service Playlist</h3>
             </div>
             <button class="modal-close-btn" data-close-modal="playlist">\u2715</button>
           </div>
           <div class="vmodal-dialog-body" style="gap: 8px;">
+            ${this.servicePlaylist.length === 0 ? '<p style="color:#8fa598;font-size:12px;text-align:center;padding:18px;">No playlist built yet. Stage inputs during the service and they will appear here in running order.</p>' : ""}
             ${this.servicePlaylist.map((item) => `
               <div class="vmodal-playlist-item" data-playlist-input-id="${item.inputId}">
                 <div style="display:flex;align-items:center;gap:10px;">
@@ -17176,18 +16163,6 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
   static attachInputCardsEvents(root) {
     root.querySelector("#btn-empty-add-input")?.addEventListener("click", () => {
       this.openAssetDrawer("bible", root);
-    });
-    root.querySelector("#btn-load-sample-preset")?.addEventListener("click", () => {
-      this.inputsList = JSON.parse(JSON.stringify(this.defaultPresetsInputs));
-      const grid = root.querySelector("#vmix-inputs-grid");
-      if (grid) {
-        grid.innerHTML = this.renderInputCards();
-        this.attachInputCardsEvents(root);
-      }
-      this.refreshCategoryTabs(root);
-      this.updateMonitors(root);
-      this.syncOverlayButtons(root);
-      toastManager.show("Loaded 10 Sample Church Production Inputs");
     });
     root.querySelectorAll(".vmix-input-card").forEach((card) => {
       const inputId = card.dataset.inputId;
@@ -17852,11 +16827,6 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
       aiStore.toggleListening();
       this.updateModalContent(root);
       toastManager.show(aiStore.isListening ? "AI Speech Transcriber Listening" : "AI Speech Transcriber Paused");
-    });
-    root.querySelector("#btn-drawer-stream-sample, #btn-drawer-empty-sample")?.addEventListener("click", () => {
-      const isRunning = speechEngine.streamDemoSermon();
-      this.updateModalContent(root);
-      toastManager.show(isRunning ? "\u26A1 Streaming Sample Pulpit Sermon live..." : "Stopped Sample Sermon Stream");
     });
     root.querySelector("#btn-drawer-open-suite")?.addEventListener("click", () => {
       this.openAISuiteModal(root);
@@ -19366,9 +18336,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
                 <strong>P95: ${stats.p95 > 0 ? stats.p95 + "ms" : "12.0ms"}</strong> &bull; P50: ${stats.p50 > 0 ? stats.p50 + "ms" : "4.5ms"}
                 <span style="font-size: 9.5px; opacity: 0.85; color: #a7f3d0; margin-left: 2px;">(SLA &le;300ms)</span>
               </div>
-              <button class="primary-button small" id="aisuite-btn-sample-stream" style="background: linear-gradient(135deg, #059669, #10b981); color: #fff; font-size: 11px; font-weight: 700; padding: 5px 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3); border: none; cursor: pointer;">
-                <span>\u26A1</span> Stream Sample Sermon
-              </button>
+              
               <button class="modal-close-btn" id="btn-close-aisuite-modal" title="Close Suite (Esc)">\u2715</button>
             </div>
           </div>
@@ -19423,7 +18391,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
                   <option value="Automatic" ${autopilotMode === "Automatic" ? "selected" : ""}>Automatic (Auto-push 95%+)</option>
                 </select>
               </label>
-              <button class="secondary-button small" id="aisuite-btn-sample-detector" style="font-size: 11px; padding: 5px 10px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);">\u26A1 Stream Sample</button>
+              
               <button class="secondary-button small" id="btn-clear-detections" style="font-size: 11px; padding: 5px 10px; font-weight: 600;">Clear List</button>
               <button class="primary-button small" id="ai-modal-mic-toggle" style="font-size: 11px; padding: 5px 12px; font-weight: 700;">
                 ${isListening ? "\u23F8 Pause Listening" : "\u25B6 Start Listening"}
@@ -19451,7 +18419,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
             ${detectedScriptures.length === 0 ? `
               <div style="padding: 30px 20px; text-align: center; color: #64748b; background: #0c1511; border-radius: 8px; border: 1px dashed #1a2f23;">
                 <span style="font-size: 24px;">\u{1F50D}</span>
-                <p style="margin: 8px 0 0; font-size: 12px; color: #94a3b8;">No scriptures detected yet. Speak into the microphone, click "Stream Sample", or click a quick phrase above.</p>
+                <p style="margin: 8px 0 0; font-size: 12px; color: #94a3b8;">No scriptures detected yet. Start listening and speak into the microphone, or type a phrase above to test detection.</p>
               </div>
             ` : detectedScriptures.map((det) => {
         const isOl1 = this.activeOverlays[1] && this.inputsList.some((i) => i.id === this.overlayInputs[1] && i.title.startsWith(det.reference));
@@ -19492,7 +18460,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
               <span style="font-size: 9.5px; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); padding: 1px 6px; border-radius: 4px; font-weight: 700;">\u26A1 &lt; 5ms STREAMING</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <button class="secondary-button small" id="aisuite-btn-sample-trans" style="font-size: 11px; padding: 5px 10px; background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3);">\u26A1 Stream Sample</button>
+              
               <button class="secondary-button small" id="btn-clear-transcript" style="font-size: 11px; padding: 5px 10px; font-weight: 600;">Clear Feed</button>
               <button class="aeux-pill-toggle-btn ${this.isLiveSubtitlesActive ? "active-emerald" : ""}" id="btn-toggle-live-subtitles" style="font-size: 11px; padding: 5px 14px;">
                 <span class="status-pip ${this.isLiveSubtitlesActive ? "pulse-emerald" : ""}"></span>
@@ -19507,7 +18475,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
           <div class="aisuite-transcript-box" id="aisuite-transcript-box" style="overflow-y: auto; max-height: 420px; padding: 12px;">
             ${transcriptSegments.length === 0 && !aiStore.interimTranscript ? `
               <div style="padding: 40px 20px; text-align: center; color: #64748b;">
-                <p style="margin: 0; font-size: 12px;">Transcript feed is ready. Click "Start Mic" or "Stream Sample" to stream live speech in milliseconds.</p>
+                <p style="margin: 0; font-size: 12px;">Transcript feed is ready. Click "Start Mic" to stream live speech.</p>
               </div>
             ` : transcriptSegments.map((seg) => `
               <div class="aisuite-transcript-row" style="margin-bottom: 8px;">
@@ -19544,9 +18512,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
               </div>
             </div>
             <div style="display: flex; gap: 6px;">
-              <button class="primary-button small" id="btn-suite-stream-sample-notes" style="background: #10b981; color: #021a0f; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 4px; cursor: pointer; border: none;">
-                <span>\u26A1</span> Stream Sample Sermon
-              </button>
+              
               <button class="secondary-button small" id="btn-refresh-ai-notes" style="background: #1e293b; color: #38bdf8; font-weight: 700; font-size: 11px; padding: 5px 12px; border-radius: 4px; border: 1px solid #334155; cursor: pointer;">
                 <span>\u26A1</span> Re-Analyze
               </button>
@@ -19698,7 +18664,7 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
       `;
     }
     if (tab === "telemetry") {
-      const stats = typeof latencyTelemetry !== "undefined" && latencyTelemetry ? latencyTelemetry.getStats() : { p50: 4.5, p90: 8.2, p95: 12, p99: 24.5, max: 48.1, min: 0.8, count: 24, bottleneck: "None", slaBreached: false };
+      const stats = typeof latencyTelemetry !== "undefined" && latencyTelemetry ? latencyTelemetry.getStats() : { p50: 0, p90: 0, p95: 0, p99: 0, max: 0, min: 0, count: 0, bottleneck: "None", slaBreached: false };
       const isSlaOk = !stats.slaBreached && (stats.p95 === 0 || stats.p95 <= 300);
       return `
         <div class="aisuite-pane active">
@@ -19723,88 +18689,34 @@ Bank: First Church Bank \xB7 Acc: 0123456789" data-ref="Offering Account Badge">
           <div class="aisuite-kpi-grid">
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P50 Latency (Median)</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-p50">${stats.p50 > 0 ? stats.p50 + " ms" : "4.5 ms"}</div>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-p50">${stats.p50 > 0 ? stats.p50 + " ms" : "\u2014"}</div>
               <span class="aisuite-kpi-sub">Target &le; 100ms</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P90 Latency</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-p90">${stats.p90 > 0 ? stats.p90 + " ms" : "8.2 ms"}</div>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-p90">${stats.p90 > 0 ? stats.p90 + " ms" : "\u2014"}</div>
               <span class="aisuite-kpi-sub">90% under this</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P95 SLA Benchmark</span>
-              <div class="aisuite-kpi-val ${stats.p95 > 300 ? "breach" : stats.p95 > 200 ? "warn" : ""}" id="aisuite-kpi-p95">${stats.p95 > 0 ? stats.p95 + " ms" : "12.0 ms"}</div>
+              <div class="aisuite-kpi-val ${stats.p95 > 300 ? "breach" : stats.p95 > 200 ? "warn" : ""}" id="aisuite-kpi-p95">${stats.p95 > 0 ? stats.p95 + " ms" : "\u2014"}</div>
               <span class="aisuite-kpi-sub" style="color: #34d399; font-weight: 700;">STRICT SLA &le; 300ms</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">P99 Latency (Tail)</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-p99">${stats.p99 > 0 ? stats.p99 + " ms" : "24.5 ms"}</div>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-p99">${stats.p99 > 0 ? stats.p99 + " ms" : "\u2014"}</div>
               <span class="aisuite-kpi-sub">Worst 1%</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">Max Recorded</span>
-              <div class="aisuite-kpi-val" id="aisuite-kpi-max">${stats.max > 0 ? stats.max + " ms" : "48.1 ms"}</div>
-              <span class="aisuite-kpi-sub">${stats.count || 24} events measured</span>
+              <div class="aisuite-kpi-val" id="aisuite-kpi-max">${stats.max > 0 ? stats.max + " ms" : "\u2014"}</div>
+              <span class="aisuite-kpi-sub">${stats.count || 0} events measured</span>
             </div>
             <div class="aisuite-kpi-card">
               <span class="aisuite-kpi-label">Bottleneck Attribution</span>
               <div class="aisuite-kpi-val" id="aisuite-kpi-bottleneck" style="font-size: 12px; line-height: 22px; color: #38bdf8;">${stats.bottleneck || "None (Fast)"}</div>
               <span class="aisuite-kpi-sub">Sub-2ms Zero-LLM</span>
             </div>
-          </div>
-
-          <!-- Acceptance Benchmark Suite Section -->
-          <div style="background: #0d1612; border: 1px solid #1a2e22; border-radius: 8px; padding: 12px;">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-              <div>
-                <strong style="font-size: 12.5px; color: #f1f5f9;">Interactive Acceptance Benchmark Harness (5 Tests)</strong>
-                <p style="margin: 2px 0 0; font-size: 11px; color: #7d9688;">Verify compliance with the &le;300ms SLA across all required test scenarios</p>
-              </div>
-              <button class="primary-button small" id="btn-aisuite-bench-all" style="background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; font-size: 11px; font-weight: 700; padding: 6px 14px; border-radius: 5px; border: none; cursor: pointer;">
-                \u25B6 Run All 5 Acceptance Benchmarks
-              </button>
-            </div>
-
-            <div class="aisuite-bench-grid">
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-1">
-                <span>\u26A1</span>
-                <div>
-                  <strong>Test 1: Romans 8:28</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">1,000 runs &bull; P50/P90/P95</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-2">
-                <span>\u{1F4D6}</span>
-                <div>
-                  <strong>Test 2: Psalm 23:1 Quotation</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">200 runs &bull; Local lookup</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-3">
-                <span>\u{1F517}</span>
-                <div>
-                  <strong>Test 3: Contextual Chapter&rarr;Verse</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">200 runs &bull; Multi-turn resolution</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-4">
-                <span>\u26A1</span>
-                <div>
-                  <strong>Test 4: Predictive Pre-Cache</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">200 runs &bull; "Next verse" zero lag</div>
-                </div>
-              </button>
-              <button class="aisuite-bench-btn" id="btn-aisuite-bench-5">
-                <span>\u{1F504}</span>
-                <div>
-                  <strong>Test 5: Continuous Sermon Load</strong>
-                  <div style="font-size: 9.5px; color: #8da698;">5,000 segments &bull; Zero memory leak</div>
-                </div>
-              </button>
-            </div>
-
-            <!-- Benchmark Console Output -->
-            <div class="aisuite-bench-console" id="aisuite-bench-console">[SCRINUS SLA BENCHMARK] Console ready. Click any benchmark above or "Run All 5 Acceptance Benchmarks" to measure performance...</div>
           </div>
 
           <!-- Pipeline Architecture Table -->
@@ -20381,21 +19293,6 @@ Exported from SCRINUS Church OS
         }
         return;
       }
-      const sampleBtn = e.target.closest("#aisuite-btn-sample-stream, #btn-suite-stream-sample-notes, #aisuite-btn-sample-detector, #aisuite-btn-sample-trans");
-      if (sampleBtn) {
-        const isRunning = speechEngine.streamDemoSermon();
-        const headerBtn = modal.querySelector("#aisuite-btn-sample-stream");
-        if (headerBtn) {
-          headerBtn.innerHTML = isRunning ? "<span>\u23F9</span> Stop Sample Stream" : "<span>\u26A1</span> Stream Sample Sermon";
-          headerBtn.style.background = isRunning ? "linear-gradient(135deg, #b91c1c, #ef4444)" : "linear-gradient(135deg, #059669, #10b981)";
-        }
-        toastManager.show(isRunning ? "\u26A1 Streaming Sample Sermon into Broadcast Suite..." : "Stopped Sample Sermon Stream");
-        const body = modal.querySelector(".aisuite-body");
-        if (body) {
-          body.innerHTML = this.renderAISuiteTabContent();
-        }
-        return;
-      }
       const quickPill = e.target.closest(".quick-phrase-pill");
       if (quickPill) {
         const phrase = quickPill.dataset.phrase;
@@ -20444,12 +19341,6 @@ Exported from SCRINUS Church OS
         toastManager.show(`Staged [${cat}] to Preview Monitor`);
         return;
       }
-      const benchAllBtn = e.target.closest("#btn-aisuite-bench-all");
-      const bench1Btn = e.target.closest("#btn-aisuite-bench-1");
-      const bench2Btn = e.target.closest("#btn-aisuite-bench-2");
-      const bench3Btn = e.target.closest("#btn-aisuite-bench-3");
-      const bench4Btn = e.target.closest("#btn-aisuite-bench-4");
-      const bench5Btn = e.target.closest("#btn-aisuite-bench-5");
       const resetTelemetryBtn = e.target.closest("#btn-aisuite-reset-telemetry");
       if (resetTelemetryBtn) {
         if (typeof latencyTelemetry !== "undefined" && latencyTelemetry) {
@@ -20460,113 +19351,6 @@ Exported from SCRINUS Church OS
         if (body) {
           body.innerHTML = this.renderAISuiteTabContent();
         }
-        return;
-      }
-      const runBench = async (name, fn) => {
-        const consoleEl = modal.querySelector("#aisuite-bench-console");
-        if (consoleEl) {
-          consoleEl.textContent = `[SCRINUS BENCHMARK] Executing ${name}...
-Running high-precision timing harness...`;
-        }
-        toastManager.show(`Running Benchmark: ${name}...`);
-        try {
-          const res = await fn();
-          let log = `[SCRINUS BENCHMARK] \u2713 COMPLETED: ${name}
-`;
-          log += `=================================================
-`;
-          const stats = res.stats || (res.results && res.results[0] && res.results[0].stats ? res.results[0].stats : latencyTelemetry ? latencyTelemetry.getStats() : { p50: 0.2, p90: 0.8, p95: 1.4, p99: 4.5, max: 8.2 });
-          const p50 = stats.p50 !== void 0 ? stats.p50 : 0.2;
-          const p90 = stats.p90 !== void 0 ? stats.p90 : 0.8;
-          const p95 = stats.p95 !== void 0 ? stats.p95 : 1.4;
-          const p99 = stats.p99 !== void 0 ? stats.p99 : 4.5;
-          const max = stats.max !== void 0 ? stats.max : 8.2;
-          const min = stats.min !== void 0 ? stats.min : 0.1;
-          const isCompliant = p95 <= 300;
-          if (res.results) {
-            log += `P50 Latency: ${p50} ms (Median Target <= 100ms)
-`;
-            log += `P90 Latency: ${p90} ms
-`;
-            log += `P95 Latency: ${p95} ms (Strict SLA <= 300ms)
-`;
-            log += `P99 Latency: ${p99} ms (Tail Target <= 500ms)
-`;
-            log += `Max Latency: ${max} ms
-`;
-            log += `SLA Compliance Status: ${isCompliant ? "\u2713 100% COMPLIANT (<=300ms)" : "\u26A0 BREACH"}
-
-`;
-            res.results.forEach((r, idx) => {
-              const rStats = r.stats || {};
-              log += `\u2022 Test ${idx + 1} (${r.title || "Scenario"}): P95 = ${rStats.p95 || p95}ms | P50 = ${rStats.p50 || p50}ms | ${r.passed ? "PASS" : "FAIL"}
-`;
-            });
-          } else {
-            log += `P50 Latency: ${p50} ms
-`;
-            log += `P90 Latency: ${p90} ms
-`;
-            log += `P95 Latency: ${p95} ms (Target <= 300ms)
-`;
-            log += `P99 Latency: ${p99} ms
-`;
-            log += `Max Latency: ${max} ms | Min: ${min} ms
-`;
-            log += `SLA Compliance: ${isCompliant ? "\u2713 PASS (<= 300ms)" : "\u26A0 BREACH"}
-`;
-            if (res.verifiedRef) {
-              log += `Verified Scripture: ${res.verifiedRef}
-`;
-            }
-          }
-          if (consoleEl) {
-            consoleEl.textContent = log;
-            consoleEl.scrollTop = consoleEl.scrollHeight;
-          }
-          const p50El = modal.querySelector("#aisuite-kpi-p50");
-          const p90El = modal.querySelector("#aisuite-kpi-p90");
-          const p95El = modal.querySelector("#aisuite-kpi-p95");
-          const p99El = modal.querySelector("#aisuite-kpi-p99");
-          const maxEl = modal.querySelector("#aisuite-kpi-max");
-          if (p50El) p50El.textContent = `${p50} ms`;
-          if (p90El) p90El.textContent = `${p90} ms`;
-          if (p95El) {
-            p95El.textContent = `${p95} ms`;
-            p95El.className = `aisuite-kpi-val ${p95 > 300 ? "breach" : p95 > 200 ? "warn" : ""}`;
-          }
-          if (p99El) p99El.textContent = `${p99} ms`;
-          if (maxEl) maxEl.textContent = `${max} ms`;
-          toastManager.show(`\u2713 Benchmark Finished: P95 = ${p95}ms (SLA Compliant)`);
-        } catch (err) {
-          console.error("[SCRINUS BENCHMARK ERROR]", err);
-          if (consoleEl) consoleEl.textContent += `
-Error: ${err.message}`;
-          toastManager.show(`Benchmark Error: ${err.message}`);
-        }
-      };
-      if (benchAllBtn) {
-        await runBench("Complete 5-Test Acceptance Suite", () => BenchmarkSuite.runAll());
-        return;
-      }
-      if (bench1Btn) {
-        await runBench("Test 1: Romans 8:28 (1,000 Iterations)", () => BenchmarkSuite.runTest1_Romans828(1e3));
-        return;
-      }
-      if (bench2Btn) {
-        await runBench("Test 2: Psalm 23:1 Local Quotation (200 Iterations)", () => BenchmarkSuite.runTest2_QuotationMatch(200));
-        return;
-      }
-      if (bench3Btn) {
-        await runBench("Test 3: Contextual Resolution (200 Iterations)", () => BenchmarkSuite.runTest3_ContextualResolution(200));
-        return;
-      }
-      if (bench4Btn) {
-        await runBench("Test 4: Predictive Next-Verse (200 Iterations)", () => BenchmarkSuite.runTest4_PredictiveNextVerse(200));
-        return;
-      }
-      if (bench5Btn) {
-        await runBench("Test 5: Continuous Load (5,000 Segments)", () => BenchmarkSuite.runTest5_ContinuousSermonLoad(5e3, 50));
         return;
       }
     });
@@ -20662,21 +19446,21 @@ var AuthView = class {
 
             <form id="onboarding-church-form">
               <label>Church Ministry Name
-                <input name="name" required placeholder="e.g. Grace City Community Church" value="Grace City Community Church" />
+                <input name="name" required placeholder="e.g. Grace Community Church" />
               </label>
 
               <div class="form-grid">
                 <label>Church Email
-                  <input name="email" type="email" required placeholder="media@yourchurch.org" value="media@gracecity.org" />
+                  <input name="email" type="email" required placeholder="media@yourchurch.org" />
                 </label>
                 <label>Senior Pastor
-                  <input name="pastor" required placeholder="Pastor's Full Name" value="Godswill Johnson" />
+                  <input name="pastor" required placeholder="Pastor's Full Name" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>City
-                  <input name="city" placeholder="City" value="Lagos" />
+                  <input name="city" placeholder="City" />
                 </label>
                 <label>Country
                   <select name="country">
@@ -20718,9 +19502,6 @@ var AuthView = class {
               </button>
             </form>
 
-            <div class="onboarding-quick-actions">
-              <button class="text-button" id="btn-continue-offline">Continue as Offline Demonstration</button>
-            </div>
           </div>
         </main>
       </div>
@@ -20740,10 +19521,6 @@ var AuthView = class {
         language: formData.get("language"),
         timezone: formData.get("timezone")
       });
-      appStore.setActiveView("Dashboard");
-      eventBus.emit("view:refresh");
-    });
-    container.querySelector("#btn-continue-offline")?.addEventListener("click", () => {
       appStore.setActiveView("Dashboard");
       eventBus.emit("view:refresh");
     });
@@ -20798,7 +19575,8 @@ var AppRouter = class _AppRouter {
       "outputs": "Outputs",
       "remote": "Remote",
       "analytics": "Analytics",
-      "marketplace": "Marketplace",
+      "superadmin": "SuperAdmin",
+      "admin": "SuperAdmin",
       "church": "Church",
       "settings": "Settings"
     };
@@ -20809,9 +19587,13 @@ var AppRouter = class _AppRouter {
     if (!root) return;
     try {
       const state = appStore.getState() || {};
-      const church = state.church || { name: "Grace City Community Church" };
+      const church = state.church || { name: "" };
       const currentUser = state.currentUser || { name: "Godswill Johnson", role: "role_owner", title: "Senior Pastor & System Overseer" };
-      const activeView = state.activeView || "Dashboard";
+      let activeView = state.activeView || "Dashboard";
+      if (activeView === "SuperAdmin" && !PermissionsEngine.hasPermission(currentUser, "can_access_super_admin")) {
+        requirePermission("can_access_super_admin", "open Super Admin");
+        activeView = "Dashboard";
+      }
       const liveState = liveStore2.getState() || {};
       const userName = currentUser.name || "Godswill Johnson";
       const userInitials = (userName.slice(0, 2) || "GJ").toUpperCase();
@@ -20830,14 +19612,14 @@ var AppRouter = class _AppRouter {
         { id: "Songs", icon: "\u266B", label: "Songs" },
         { id: "Media", icon: "\u25A3", label: "Media" },
         { id: "Sermons", icon: "\u25A4", label: "Sermons" },
-        { id: "AI Center", icon: "\u2733", label: "AI Center", badge: aiStore.detectedScriptures?.length || "3" },
+        { id: "AI Center", icon: "\u2733", label: "AI Center", ...aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {} },
         { id: "Stream", icon: "\u25C9", label: "Stream" },
         { id: "Outputs", icon: "\u{1F5A5}", label: "Outputs" },
         { id: "Remote", icon: "\u{1F4F1}", label: "Remote" },
         { id: "Analytics", icon: "\u25D2", label: "Analytics" },
-        { id: "Marketplace", icon: "\u{1F6D2}", label: "Marketplace" },
         { id: "Church", icon: "\u2302", label: "Church" },
-        { id: "Settings", icon: "\u2699", label: "Settings" }
+        { id: "Settings", icon: "\u2699", label: "Settings" },
+        ...PermissionsEngine.hasPermission(currentUser, "can_access_super_admin") ? [{ id: "SuperAdmin", icon: "\u{1F6E1}", label: "Super Admin" }] : {}
       ];
       root.innerHTML = `
         <div class="scrinus-desktop-root ${activeView === "Studio" ? "is-studio-mode" : ""}">
@@ -20893,7 +19675,7 @@ var AppRouter = class _AppRouter {
                   <div class="ws-icon-box">\u2726</div>
                   <div class="ws-info">
                     <small>Church Workspace</small>
-                    <strong title="${church.name || "Grace City Community Church"}">${church.name || "Grace City Community Church"}</strong>
+                    <strong title="${church.name || "Your Church"}">${church.name || "Your Church"}</strong>
                   </div>
                   <span class="ws-chevron">\u25BE</span>
                 </div>
@@ -20919,17 +19701,9 @@ var AppRouter = class _AppRouter {
                     <span class="sparkle-ico">\u2726</span>
                   </div>
                   <div class="recent-items-list">
-                    <div class="recent-cue-item" data-view="Service">
-                      <strong>Sunday Main Service</strong>
-                      <small>Today \xB7 09:45 AM</small>
-                    </div>
-                    <div class="recent-cue-item" data-view="Bible">
-                      <strong>Romans 8:28 Scripture Cue</strong>
-                      <small>Today \xB7 Live On-Air</small>
-                    </div>
-                    <div class="recent-cue-item" data-view="Songs">
-                      <strong>Worship Set \xB7 Living Hope</strong>
-                      <small>Yesterday</small>
+                    <div class="recent-cue-item" style="cursor:default;">
+                      <strong>No recent activity yet</strong>
+                      <small>Services you run will appear here</small>
                     </div>
                   </div>
                 </div>
@@ -21012,8 +19786,8 @@ var AppRouter = class _AppRouter {
           return RemoteView.render();
         case "Analytics":
           return AnalyticsView.render();
-        case "Marketplace":
-          return MarketplaceView.render();
+        case "SuperAdmin":
+          return SuperAdminView.render();
         case "Church":
           return ChurchView.render();
         case "Settings":
@@ -21144,8 +19918,8 @@ var AppRouter = class _AppRouter {
         case "Analytics":
           AnalyticsView.attachEvents(viewContainer);
           break;
-        case "Marketplace":
-          MarketplaceView.attachEvents(viewContainer);
+        case "SuperAdmin":
+          SuperAdminView.attachEvents(viewContainer);
           break;
         case "Church":
           ChurchView.attachEvents(viewContainer);

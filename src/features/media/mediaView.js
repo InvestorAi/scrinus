@@ -9,15 +9,6 @@ import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 
-const SEED_MEDIA = [
-  { id: 'med_1', name: 'Deep Nebula Motion Background', type: 'video', category: 'Backgrounds', resolution: '3840x2160 (4K)', size: '42 MB', url: '', color: '#16222f' },
-  { id: 'med_2', name: 'Golden Warm Particles Loop', type: 'video', category: 'Motion Graphics', resolution: '1920x1080 (HD)', size: '18 MB', url: '', color: '#2b2118' },
-  { id: 'med_3', name: 'Grace City Official Logo High-Res', type: 'image', category: 'Logos', resolution: '2048x2048', size: '1.2 MB', url: '', color: '#11181c' },
-  { id: 'med_4', name: 'Communion Bread & Cup Still', type: 'image', category: 'Backgrounds', resolution: '1920x1080', size: '3.4 MB', url: '', color: '#241a1c' },
-  { id: 'med_5', name: 'Pre-Service Ambient Pad Instrumental', type: 'audio', category: 'Audio', duration: '12:45', size: '28 MB', url: '', color: '#142022' },
-  { id: 'med_6', name: 'Weekly Church News Reel September', type: 'video', category: 'Videos', resolution: '1920x1080', size: '120 MB', url: '', color: '#19262b' }
-];
-
 export class MediaView {
   static render() {
     return `
@@ -64,13 +55,9 @@ export class MediaView {
     const searchInput = container.querySelector('#media-search-input');
     const fileInput = container.querySelector('#media-file-input');
 
+    // The library holds only media the church imported itself — a fresh
+    // install is empty and the grid below says so honestly.
     let allMedia = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
-    if (allMedia.length === 0) {
-      for (const m of SEED_MEDIA) {
-        await db.set(TABLE_NAMES.MEDIA_ASSETS, m);
-      }
-      allMedia = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
-    }
 
     let activeCategory = 'all';
 
@@ -83,7 +70,9 @@ export class MediaView {
       });
 
       if (filtered.length === 0) {
-        grid.innerHTML = '<div class="empty-state-notice">No media assets found in this category.</div>';
+        grid.innerHTML = allMedia.length === 0
+          ? '<div class="empty-state-notice"><strong>No media yet.</strong><br/>Your library is empty — use <strong>Import Media File</strong> above to add your first background, video or audio file.</div>'
+          : '<div class="empty-state-notice">No media assets found in this category.</div>';
         return;
       }
 

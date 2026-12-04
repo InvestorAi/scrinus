@@ -1,28 +1,42 @@
 /**
  * SCRINUS Ministry Analytics View
- * Service duration tracking, sermon metrics, top referenced scriptures, and AI detection accuracy.
+ * Honest, locally-measured analytics: everything on this page is computed
+ * from THIS workstation's real activity (the current AI session and the
+ * detector's own latency telemetry).
+ *
+ * Production rule (2026-12-04): this page previously displayed invented
+ * ministry statistics (service counts, citation rankings, a 97.2%
+ * "accuracy" figure) as if they were measured. That demo data is gone.
+ * When nothing has happened yet, the page says so.
  */
 
 import { appStore } from '../../stores/appStore.js';
+import { aiStore } from '../../stores/aiStore.js';
+import { latencyTelemetry } from '../ai/latencyTelemetry.js';
+import { esc } from '../../core/html.js';
 
 export class AnalyticsView {
   static render() {
     const { church } = appStore.getState();
+    const ai = aiStore.getState();
+    const telemetry = latencyTelemetry.getStats();
 
-    const topScriptures = [
-      { ref: 'Romans 8:28', count: 24, percent: 92 },
-      { ref: 'Psalm 23:1', count: 19, percent: 75 },
-      { ref: 'John 3:16', count: 16, percent: 64 },
-      { ref: 'Hebrews 11:1', count: 14, percent: 55 },
-      { ref: 'Philippians 4:13', count: 11, percent: 42 }
-    ];
+    const detections = ai.detectedScriptures || [];
+    const segments = ai.transcriptSegments || [];
+    const hasActivity = detections.length > 0 || segments.length > 0 || telemetry.count > 0;
 
-    const topSongs = [
-      { title: 'Way Maker', artist: 'Sinach', plays: 18, percent: 88 },
-      { title: 'Goodness of God', artist: 'Bethel Music', plays: 15, percent: 72 },
-      { title: 'Great Are You Lord', artist: 'All Sons & Daughters', plays: 12, percent: 58 },
-      { title: 'Amazing Grace', artist: 'Chris Tomlin', plays: 9, percent: 45 }
-    ];
+    // Real ranking: how often each reference was actually detected.
+    const refCounts = new Map();
+    for (const d of detections) {
+      if (d.reference) refCounts.set(d.reference, (refCounts.get(d.reference) || 0) + 1);
+    }
+    const topScriptures = [...refCounts.entries()]
+      .map(([ref, count]) => ({ ref, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+    const maxCount = topScriptures.length ? topScriptures[0].count : 0;
+
+    const fmtMs = (v) => (v ? `${Math.round(v)} ms` : '—');
 
     return `
       <section class="page analytics-page">
@@ -30,131 +44,83 @@ export class AnalyticsView {
           <div>
             <span class="eyebrow">MINISTRY INSIGHTS & TELEMETRY</span>
             <h1>Service & Preaching Analytics</h1>
-            <p class="subheading">Track service durations, biblical scripture citations, worship rotation, and AI detection accuracy over time.</p>
+            <p class="subheading">Measured on this workstation from real use — the current AI session and the scripture detector's own latency telemetry${church?.name ? ` for ${esc(church.name)}` : ''}.</p>
           </div>
         </div>
 
+        ${!hasActivity ? `
+        <div class="panel" style="padding: 28px;">
+          <div class="empty-state-notice">
+            <strong>No activity measured yet.</strong><br/>
+            Analytics appear here as your team works: run the AI listener during a service and this page will show the scriptures detected, the transcript captured, and the detector's real measured latency. Nothing here is estimated or pre-filled.
+          </div>
+        </div>` : `
         <!-- KPI Metric Cards Grid -->
         <div class="analytics-kpi-grid">
           <div class="kpi-card panel">
-            <span class="eyebrow">SERVICES LOGGED</span>
-            <strong>48</strong>
-            <small class="kpi-delta positive">↑ 100% On-Schedule</small>
+            <span class="eyebrow">SCRIPTURES DETECTED (SESSION)</span>
+            <strong>${detections.length}</strong>
+            <small class="kpi-delta">Detected by the AI listener in the current session</small>
           </div>
           <div class="kpi-card panel">
-            <span class="eyebrow">AVG SERMON TIME</span>
-            <strong>42m 15s</strong>
-            <small class="kpi-delta">Target: 45m</small>
+            <span class="eyebrow">TRANSCRIPT SEGMENTS</span>
+            <strong>${segments.length}</strong>
+            <small class="kpi-delta">Captured in the current session</small>
           </div>
           <div class="kpi-card panel">
-            <span class="eyebrow">SCRIPTURES CITED</span>
-            <strong>142</strong>
-            <small class="kpi-delta positive">Across 22 Books</small>
+            <span class="eyebrow">DETECTIONS MEASURED</span>
+            <strong>${telemetry.count}</strong>
+            <small class="kpi-delta">Latency samples recorded by the detector</small>
           </div>
           <div class="kpi-card panel">
-            <span class="eyebrow">AI DETECTION ACCURACY</span>
-            <strong>97.2%</strong>
-            <small class="kpi-delta positive">Avg Latency: 1.3s</small>
+            <span class="eyebrow">AVG DETECTION LATENCY</span>
+            <strong>${fmtMs(telemetry.avg)}</strong>
+            <small class="kpi-delta">P95: ${fmtMs(telemetry.p95)} · Max: ${fmtMs(telemetry.max)}</small>
           </div>
         </div>
 
-        <!-- 2-Column Analytics Charts -->
         <div class="analytics-charts-grid">
-          <!-- Top Referenced Scriptures Chart -->
           <div class="chart-panel panel">
             <div class="panel-header">
               <div>
                 <span class="eyebrow">PULPIT ANCHORS</span>
-                <h3>Most Referenced Scriptures</h3>
+                <h3>Most Detected Scriptures (Session)</h3>
               </div>
-              <span class="offline-label"><i></i> Historical Data</span>
+              <span class="offline-label"><i></i> Measured Data</span>
             </div>
-
             <div class="bar-chart-list">
-              ${topScriptures
-                .map(
-                  (s) => `
+              ${topScriptures.length === 0 ? '<div class="empty-state-notice">No scriptures detected yet in this session.</div>' : topScriptures.map((s) => `
                 <div class="bar-chart-row">
                   <div class="bar-label-wrap">
-                    <strong>${s.ref}</strong>
-                    <span>${s.count} times</span>
+                    <strong>${esc(s.ref)}</strong>
+                    <span>${s.count} time${s.count > 1 ? 's' : ''}</span>
                   </div>
                   <div class="bar-track">
-                    <div class="bar-fill coral-bar" style="width: ${s.percent}%;"></div>
+                    <div class="bar-fill coral-bar" style="width: ${maxCount ? Math.round((s.count / maxCount) * 100) : 0}%;"></div>
                   </div>
-                </div>
-              `
-                )
-                .join('')}
+                </div>`).join('')}
             </div>
           </div>
 
-          <!-- Top Worship Songs Chart -->
-          <div class="chart-panel panel">
-            <div class="panel-header">
-              <div>
-                <span class="eyebrow">WORSHIP ROTATION</span>
-                <h3>Most Sung Songs</h3>
-              </div>
-              <span class="offline-label"><i></i> CCLI Compliant</span>
-            </div>
-
-            <div class="bar-chart-list">
-              ${topSongs
-                .map(
-                  (song) => `
-                <div class="bar-chart-row">
-                  <div class="bar-label-wrap">
-                    <strong>${song.title}</strong>
-                    <span>${song.artist} (${song.plays}x)</span>
-                  </div>
-                  <div class="bar-track">
-                    <div class="bar-fill green-bar" style="width: ${song.percent}%;"></div>
-                  </div>
-                </div>
-              `
-                )
-                .join('')}
-            </div>
-          </div>
-        </div>
-
-        <!-- AI Accuracy & Topic Breakdown -->
-        <div class="analytics-lower-grid">
           <div class="panel ai-telemetry-detail">
             <div class="panel-header">
-              <span class="eyebrow">AI TELEMETRY AUDIT</span>
-              <h3>Sub-2-Second Pipeline Performance</h3>
+              <span class="eyebrow">AI TELEMETRY</span>
+              <h3>Detector Pipeline (Measured)</h3>
             </div>
             <div class="telemetry-stats-rows">
-              <div class="stat-row"><span>Audio Capture to Transcript:</span><strong>340 ms</strong></div>
-              <div class="stat-row"><span>Transcript to Scripture Match:</span><strong>420 ms</strong></div>
-              <div class="stat-row"><span>Operator Verification to Live Display:</span><strong>620 ms</strong></div>
-              <div class="stat-row"><span>Total Pipeline Latency:</span><strong style="color:var(--green);">1.38 seconds (Exceeds &lt;2s goal)</strong></div>
-              <div class="stat-row"><span>Operator Acceptance Rate:</span><strong>94.6% of suggestions approved</strong></div>
+              <div class="stat-row"><span>Average total processing:</span><strong>${fmtMs(telemetry.avg)}</strong></div>
+              <div class="stat-row"><span>Median (P50):</span><strong>${fmtMs(telemetry.p50)}</strong></div>
+              <div class="stat-row"><span>P95:</span><strong>${fmtMs(telemetry.p95)}</strong></div>
+              <div class="stat-row"><span>Slowest detection:</span><strong>${fmtMs(telemetry.max)}</strong></div>
+              <div class="stat-row"><span>Samples:</span><strong>${telemetry.count}</strong></div>
             </div>
           </div>
-
-          <div class="panel sermon-topics-breakdown">
-            <div class="panel-header">
-              <span class="eyebrow">DOCTRINAL DISTRIBUTION</span>
-              <h3>Sermon Themes</h3>
-            </div>
-            <div class="topics-tags-cloud">
-              <div class="topic-chip large"><span>Faith & Victory</span><b>35%</b></div>
-              <div class="topic-chip med"><span>Prayer & Intercession</span><b>25%</b></div>
-              <div class="topic-chip med"><span>Grace & Salvation</span><b>20%</b></div>
-              <div class="topic-chip small"><span>Spiritual Maturity</span><b>12%</b></div>
-              <div class="topic-chip small"><span>Family & Stewardship</span><b>8%</b></div>
-            </div>
-          </div>
-        </div>
+        </div>`}
       </section>
     `;
   }
 
   static attachEvents(container) {
-    // Read-only operational analytics dashboard
+    // Read-only analytics — figures refresh each time the view is opened.
   }
 }
-

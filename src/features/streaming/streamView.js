@@ -146,10 +146,10 @@ export class StreamView {
               <div class="lt-card panel">
                 <div class="lt-card-top">
                   <span class="lt-badge">GIVING & FELLOWSHIP</span>
-                  <button class="primary-button small btn-cue-lt" data-title="Tithes & Ministry Giving" data-sub="Give securely via church app or online at ${church.website || 'gracecity.org'}">Project <span>→</span></button>
+                  <button class="primary-button small btn-cue-lt" data-title="Tithes & Ministry Giving" data-sub="Give securely via church app or online at ${church.website || 'your church app'}">Project <span>→</span></button>
                 </div>
                 <strong>Tithes & Ministry Giving</strong>
-                <small>Give securely via mobile app or ${church.website || 'gracecity.org'}</small>
+                <small>Give securely via mobile app or ${church.website || 'your church app'}</small>
               </div>
 
               <!-- Social Lower Third Card -->

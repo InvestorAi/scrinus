@@ -47,21 +47,21 @@ export class AuthView {
 
             <form id="onboarding-church-form">
               <label>Church Ministry Name
-                <input name="name" required placeholder="e.g. Grace City Community Church" value="Grace City Community Church" />
+                <input name="name" required placeholder="e.g. Grace Community Church" />
               </label>
 
               <div class="form-grid">
                 <label>Church Email
-                  <input name="email" type="email" required placeholder="media@yourchurch.org" value="media@gracecity.org" />
+                  <input name="email" type="email" required placeholder="media@yourchurch.org" />
                 </label>
                 <label>Senior Pastor
-                  <input name="pastor" required placeholder="Pastor's Full Name" value="Godswill Johnson" />
+                  <input name="pastor" required placeholder="Pastor's Full Name" />
                 </label>
               </div>
 
               <div class="form-grid">
                 <label>City
-                  <input name="city" placeholder="City" value="Lagos" />
+                  <input name="city" placeholder="City" />
                 </label>
                 <label>Country
                   <select name="country">
@@ -103,9 +103,6 @@ export class AuthView {
               </button>
             </form>
 
-            <div class="onboarding-quick-actions">
-              <button class="text-button" id="btn-continue-offline">Continue as Offline Demonstration</button>
-            </div>
           </div>
         </main>
       </div>
@@ -130,10 +127,6 @@ export class AuthView {
       eventBus.emit('view:refresh');
     });
 
-    container.querySelector('#btn-continue-offline')?.addEventListener('click', () => {
-      appStore.setActiveView('Dashboard');
-      eventBus.emit('view:refresh');
-    });
   }
 }
 

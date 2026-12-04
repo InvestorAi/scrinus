@@ -3,13 +3,39 @@
  * Presentation decks, slide canvas models, aspect ratio settings, and slide element layers.
  */
 
-import { SEED_PRESENTATION } from '../database/seedData.js';
 import { liveStore } from './liveStore.js';
 import { eventBus } from '../core/eventBus.js';
 
+// A fresh install opens the editor on a blank, unsaved deck — one empty
+// slide the operator can start typing on. No sample sermon deck is shipped
+// or persisted. (Production pass, 2026-12-04.)
+function blankPresentation() {
+  return {
+    id: 'pres_untitled',
+    title: 'Untitled Presentation',
+    speaker: '',
+    aspectRatio: '16:9',
+    theme: 'dark-broadcast',
+    slides: [
+      {
+        id: 'slide_1',
+        title: 'Title Slide',
+        type: 'title',
+        bgType: 'color',
+        bgColor: '#0a1f3d',
+        elements: [
+          { type: 'heading', text: '' },
+          { type: 'subheading', text: '' }
+        ],
+        notes: ''
+      }
+    ]
+  };
+}
+
 class PresentationStore {
   constructor() {
-    this.currentPresentation = SEED_PRESENTATION;
+    this.currentPresentation = blankPresentation();
     this.activeSlideIndex = 0;
     this.aspectRatio = '16:9';
     this.theme = 'dark-broadcast';

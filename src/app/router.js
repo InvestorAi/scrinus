@@ -1,7 +1,7 @@
 /**
  * SCRINUS Application Router & Shell Coordinator
  * Orchestrates mega menu, sidebar navigation, view rendering, and broadcast controller bar.
- * Expanded with V2 features: Stream Studio, Analytics, Marketplace, and AI Copilot.
+ * Expanded with V2 features: Stream Studio, Analytics, Super Admin, and AI Copilot.
  */
 
 import { appStore } from '../stores/appStore.js';
@@ -32,7 +32,8 @@ import { AICenterView } from '../features/ai/aiCenterView.js';
 import { OutputsView } from '../features/outputs/outputsView.js';
 import { StreamView } from '../features/streaming/streamView.js';
 import { AnalyticsView } from '../features/analytics/analyticsView.js';
-import { MarketplaceView } from '../features/marketplace/marketplaceView.js';
+import { SuperAdminView } from '../features/admin/superAdminView.js';
+import { PermissionsEngine, requirePermission } from '../core/permissions.js';
 import { ChurchView } from '../features/church/churchView.js';
 import { SettingsView } from '../features/settings/settingsView.js';
 import { RemoteView } from '../features/remote/remoteView.js';
@@ -94,7 +95,8 @@ export class AppRouter {
       'outputs': 'Outputs',
       'remote': 'Remote',
       'analytics': 'Analytics',
-      'marketplace': 'Marketplace',
+      'superadmin': 'SuperAdmin',
+      'admin': 'SuperAdmin',
       'church': 'Church',
       'settings': 'Settings'
     };
@@ -107,9 +109,18 @@ export class AppRouter {
 
     try {
       const state = appStore.getState() || {};
-      const church = state.church || { name: 'Grace City Community Church' };
+      const church = state.church || { name: '' };
       const currentUser = state.currentUser || { name: 'Godswill Johnson', role: 'role_owner', title: 'Senior Pastor & System Overseer' };
-      const activeView = state.activeView || 'Dashboard';
+      let activeView = state.activeView || 'Dashboard';
+      // SUPER ADMIN ROUTE GUARD: the Super Admin area is owner-only. A
+      // non-owner who navigates here directly (hash, palette, stale state)
+      // is refused by the RBAC engine — denied toast + audit log entry —
+      // and lands on the Dashboard instead. The nav item is also hidden
+      // for non-owners below; this guard is the enforcement, not the hiding.
+      if (activeView === 'SuperAdmin' && !PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin')) {
+        requirePermission('can_access_super_admin', 'open Super Admin');
+        activeView = 'Dashboard';
+      }
       const liveState = liveStore.getState() || {};
 
       const userName = currentUser.name || 'Godswill Johnson';
@@ -132,14 +143,16 @@ export class AppRouter {
         { id: 'Songs', icon: '♫', label: 'Songs' },
         { id: 'Media', icon: '▣', label: 'Media' },
         { id: 'Sermons', icon: '▤', label: 'Sermons' },
-        { id: 'AI Center', icon: '✳', label: 'AI Center', badge: aiStore.detectedScriptures?.length || '3' },
+        { id: 'AI Center', icon: '✳', label: 'AI Center', ...(aiStore.detectedScriptures?.length ? { badge: aiStore.detectedScriptures.length } : {}) },
         { id: 'Stream', icon: '◉', label: 'Stream' },
         { id: 'Outputs', icon: '🖥', label: 'Outputs' },
         { id: 'Remote', icon: '📱', label: 'Remote' },
         { id: 'Analytics', icon: '◒', label: 'Analytics' },
-        { id: 'Marketplace', icon: '🛒', label: 'Marketplace' },
         { id: 'Church', icon: '⌂', label: 'Church' },
-        { id: 'Settings', icon: '⚙', label: 'Settings' }
+        { id: 'Settings', icon: '⚙', label: 'Settings' },
+        ...(PermissionsEngine.hasPermission(currentUser, 'can_access_super_admin')
+          ? [{ id: 'SuperAdmin', icon: '🛡', label: 'Super Admin' }]
+          : {})
       ];
 
       root.innerHTML = `
@@ -200,7 +213,7 @@ export class AppRouter {
                   <div class="ws-icon-box">✦</div>
                   <div class="ws-info">
                     <small>Church Workspace</small>
-                    <strong title="${church.name || 'Grace City Community Church'}">${church.name || 'Grace City Community Church'}</strong>
+                    <strong title="${church.name || 'Your Church'}">${church.name || 'Your Church'}</strong>
                   </div>
                   <span class="ws-chevron">▾</span>
                 </div>
@@ -228,17 +241,9 @@ export class AppRouter {
                     <span class="sparkle-ico">✦</span>
                   </div>
                   <div class="recent-items-list">
-                    <div class="recent-cue-item" data-view="Service">
-                      <strong>Sunday Main Service</strong>
-                      <small>Today · 09:45 AM</small>
-                    </div>
-                    <div class="recent-cue-item" data-view="Bible">
-                      <strong>Romans 8:28 Scripture Cue</strong>
-                      <small>Today · Live On-Air</small>
-                    </div>
-                    <div class="recent-cue-item" data-view="Songs">
-                      <strong>Worship Set · Living Hope</strong>
-                      <small>Yesterday</small>
+                    <div class="recent-cue-item" style="cursor:default;">
+                      <strong>No recent activity yet</strong>
+                      <small>Services you run will appear here</small>
                     </div>
                   </div>
                 </div>
@@ -327,8 +332,8 @@ export class AppRouter {
           return RemoteView.render();
         case 'Analytics':
           return AnalyticsView.render();
-        case 'Marketplace':
-          return MarketplaceView.render();
+        case 'SuperAdmin':
+          return SuperAdminView.render();
         case 'Church':
           return ChurchView.render();
         case 'Settings':
@@ -476,8 +481,8 @@ export class AppRouter {
         case 'Analytics':
           AnalyticsView.attachEvents(viewContainer);
           break;
-        case 'Marketplace':
-          MarketplaceView.attachEvents(viewContainer);
+        case 'SuperAdmin':
+          SuperAdminView.attachEvents(viewContainer);
           break;
         case 'Church':
           ChurchView.attachEvents(viewContainer);

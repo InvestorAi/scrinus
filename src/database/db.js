@@ -4,15 +4,7 @@
  */
 
 import { TABLE_NAMES, SCHEMA_VERSION, DEFAULT_ROLES } from './schema.js';
-import {
-  SEED_BIBLES,
-  SEED_VERSES,
-  SEED_SONGS,
-  SEED_CUSTOM_SCRIPTURES,
-  SEED_SERVICE_ITEMS,
-  SEED_OUTPUT_SCREENS,
-  SEED_PRESENTATION
-} from './seedData.js';
+import { SEED_BIBLES, SEED_VERSES } from './seedData.js';
 
 // DB_NAME intentionally keeps its original value: it names the on-device
 // IndexedDB database that holds the church's library. Renaming it would
@@ -122,16 +114,15 @@ class DatabaseAdapter {
     try {
       const verses = await this.getAll(TABLE_NAMES.BIBLE_VERSES);
       if (verses.length === 0) {
-        console.log('[SCRINUS DB] Seeding initial database assets (Bibles, Songs, Outputs, Services)...');
+        // Reference data only: the bundled public-domain Bibles and the RBAC
+        // role definitions. Library tables (songs, services, presentations,
+        // media, custom scriptures) start EMPTY on a fresh install — the
+        // church adds its own real content. (Production pass, 2026-12-04.)
+        console.log('[SCRINUS DB] Initialising reference data (Bibles, roles). Library starts empty.');
         const tx = this.db.transaction(Object.values(TABLE_NAMES), 'readwrite');
         for (const bible of SEED_BIBLES) tx.objectStore(TABLE_NAMES.BIBLE_TRANSLATIONS).put(bible);
         for (const verse of SEED_VERSES) tx.objectStore(TABLE_NAMES.BIBLE_VERSES).put(verse);
-        for (const song of SEED_SONGS) tx.objectStore(TABLE_NAMES.SONGS).put(song);
-        for (const scrip of SEED_CUSTOM_SCRIPTURES) tx.objectStore(TABLE_NAMES.CUSTOM_SCRIPTURES).put(scrip);
-        for (const item of SEED_SERVICE_ITEMS) tx.objectStore(TABLE_NAMES.SERVICE_ITEMS).put(item);
-        for (const out of SEED_OUTPUT_SCREENS) tx.objectStore(TABLE_NAMES.OUTPUT_SCREENS).put(out);
         for (const role of DEFAULT_ROLES) tx.objectStore(TABLE_NAMES.ROLES).put(role);
-        tx.objectStore(TABLE_NAMES.PRESENTATIONS).put(SEED_PRESENTATION);
 
         await new Promise((resolve) => {
           tx.oncomplete = () => resolve();
@@ -140,23 +131,19 @@ class DatabaseAdapter {
         this._seedLocalStorageIfEmpty();
       }
     } catch (e) {
-      console.warn('[SCRINUS DB] Error during batch seeding:', e);
+      console.warn('[SCRINUS DB] Error during reference-data initialisation:', e);
       this._seedLocalStorageIfEmpty();
     }
   }
 
   _seedLocalStorageIfEmpty() {
-    // readMirror also migrates a pre-rename mirror forward; only seed when
-    // neither the current nor the legacy mirror has data.
-    if (!readMirror(TABLE_NAMES.SONGS)) {
-      // Reference tables (Bibles, verses) are intentionally NOT persisted
-      // here — getAll serves them from the in-memory seeds. (B6)
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SONGS, JSON.stringify(SEED_SONGS));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.CUSTOM_SCRIPTURES, JSON.stringify(SEED_CUSTOM_SCRIPTURES));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.SERVICE_ITEMS, JSON.stringify(SEED_SERVICE_ITEMS));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.OUTPUT_SCREENS, JSON.stringify(SEED_OUTPUT_SCREENS));
+    // Fallback-mode initialisation. Only the RBAC roles mirror is written;
+    // every library table starts empty (getAll returns [] when no mirror
+    // exists). Existing mirrors — including pre-rename legacy ones, which
+    // readMirror migrates forward — are never touched, so a real church's
+    // library is preserved exactly as it was.
+    if (!readMirror(TABLE_NAMES.ROLES)) {
       localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.ROLES, JSON.stringify(DEFAULT_ROLES));
-      localStorage.setItem(FALLBACK_KEY_PREFIX + TABLE_NAMES.PRESENTATIONS, JSON.stringify([SEED_PRESENTATION]));
     }
   }
 

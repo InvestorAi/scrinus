@@ -23,108 +23,15 @@ class AIStore {
     this.maxDetectedScriptures = 50;
     this.maxMicroNotes = 50;
 
-    this.transcriptSegments = [
-      {
-        id: 'seg_1',
-        text: 'Good morning saints. Turn with your Bibles this morning to the book of Romans chapter eight.',
-        timestamp: '10:14:02',
-        speaker: 'Senior Pastor',
-        confidence: 0.98
-      },
-      {
-        id: 'seg_2',
-        text: 'We are reminded in verse twenty eight that all things work together for good to them that love God.',
-        timestamp: '10:14:18',
-        speaker: 'Senior Pastor',
-        confidence: 0.99
-      },
-      {
-        id: 'seg_3',
-        text: 'No matter what difficulty you faced this past week, the Lord is your shepherd; you shall not lack.',
-        timestamp: '10:15:05',
-        speaker: 'Senior Pastor',
-        confidence: 0.96
-      }
-    ];
-
-    this.detectedScriptures = [
-      {
-        id: 'det_1',
-        reference: 'Romans 8:28',
-        book: 'Romans',
-        chapter: 8,
-        verse: 28,
-        translation: 'WEB',
-        text: 'We know that all things work together for good for those who love God, to those who are called according to his purpose.',
-        confidence: 99.8,
-        method: 'EXPLICIT_REFERENCE',
-        type: 'Explicit Reference',
-        status: 'confirmed',
-        timestamp: '10:14:20'
-      },
-      {
-        id: 'det_2',
-        reference: 'Psalms 23:1',
-        book: 'Psalms',
-        chapter: 23,
-        verse: 1,
-        translation: 'WEB',
-        text: 'The Lord is my shepherd; I shall lack nothing.',
-        confidence: 97.4,
-        method: 'QUOTATION_EXACT',
-        type: 'Quoted Scripture',
-        status: 'confirmed',
-        timestamp: '10:15:07'
-      }
-    ];
-
-    // Real-time micro-notes event stream (Sub-300ms Lane A events)
-    this.microNoteEvents = [
-      {
-        id: 'note_evt_1',
-        type: 'KEY_IDEA',
-        category: 'Core Insight',
-        text: 'Crisis reveals what secretly anchors your soul; sovereign purpose outweighs temporary pain.',
-        status: 'CONFIRMED',
-        timestamp: '10:14:25'
-      },
-      {
-        id: 'note_evt_2',
-        type: 'POINT',
-        category: 'Sermon Outline Point',
-        text: 'Faith requires believers to trust God’s sovereign purpose even when circumstances appear contrary.',
-        status: 'CONFIRMED',
-        timestamp: '10:15:10'
-      }
-    ];
-
-    this.notes = [
-      { id: 'note_1', category: 'Key Point', content: 'Faith re-anchors our perspective during crisis; difficulty reveals where our foundation is built.' },
-      { id: 'note_2', category: 'Scripture Anchor', content: 'Romans 8:28 confirms that sovereign purpose outweighs temporary pain.' },
-      { id: 'note_3', category: 'Action Item', content: 'Commit this week to praise before answers appear.' }
-    ];
-
-    this.summary = {
-      title: 'Walking By Faith In Difficult Seasons',
-      oneLiner: 'A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him.',
-      detailed: 'In this powerful service, the church explored the resilience of biblical faith. Addressing seasons of uncertainty and difficulty, the sermon unpacked Romans 8:28, Hebrews 11:1, and Psalm 23:1. Believers were encouraged to look beyond temporary affliction into eternal purpose.',
-      keyPoints: [
-        'Crisis does not negate God\'s sovereign goodness.',
-        'Faith requires active obedience prior to visible resolution.',
-        'The shepherd\'s presence dispels every fear of the valley.'
-      ]
-    };
-
-    this.detectedSongs = [
-      {
-        id: 'det_song_1',
-        title: 'Way Maker',
-        artist: 'Sinach',
-        confidence: 98.4,
-        matchedPhrase: 'Way maker, miracle worker, promise keeper',
-        sectionLabel: 'Chorus'
-      }
-    ];
+    // Production rule (2026-12-04): the AI store starts EMPTY. Transcript
+    // segments, detections, notes and the sermon summary are produced live
+    // by the speech pipeline during a real service — never pre-filled.
+    this.transcriptSegments = [];
+    this.detectedScriptures = [];
+    this.microNoteEvents = [];
+    this.notes = [];
+    this.summary = { title: '', oneLiner: '', detailed: '', keyPoints: [] };
+    this.detectedSongs = [];
 
     this.targetLanguage = 'French';
     this.supportedLanguages = [

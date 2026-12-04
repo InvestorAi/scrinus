@@ -27,7 +27,7 @@ export class DashboardView {
             <!-- 1. Hero Title Lockup -->
             <div class="chatgpt-hero-lockup">
               <h1 class="chatgpt-hero-title">What would you like to present today?</h1>
-              <p class="chatgpt-hero-subtitle">Grace City Community Church · Active Worship & Broadcast Hub</p>
+              <p class="chatgpt-hero-subtitle">${church?.name ? `${church.name} · ` : ''}Worship & Broadcast Workspace</p>
             </div>
 
             <!-- 2. Action Filter Pills Row (Create Image, Summarize Text, etc.) -->
@@ -74,7 +74,7 @@ export class DashboardView {
               <div class="chatgpt-feature-card" data-view="Bible">
                 <div class="feature-card-text">
                   <strong>Scripture Engine</strong>
-                  <small>31,102 verses · KJV & WEB offline</small>
+                  <small>Offline Bible · WEB & KJV translations</small>
                 </div>
                 <div class="feature-card-bottom-icon">📖</div>
               </div>
@@ -83,7 +83,7 @@ export class DashboardView {
               <div class="chatgpt-feature-card" data-view="Songs">
                 <div class="feature-card-text">
                   <strong>Worship Setlists</strong>
-                  <small>420+ CCLI songs, lyrics & chords</small>
+                  <small>Your songs, lyrics & setlists</small>
                 </div>
                 <div class="feature-card-bottom-icon">♫</div>
               </div>
@@ -112,9 +112,9 @@ export class DashboardView {
               <div class="chatgpt-card-header-row">
                 <div class="table-title-group">
                   <h3>Live Production Team & Operators</h3>
-                  <small>Active operator stations and control room assignments</small>
+                  <small>Who is operating this console right now</small>
                 </div>
-                <span class="chatgpt-badge-pill">4 Stations Active</span>
+                <span class="chatgpt-badge-pill">This Console</span>
               </div>
 
               <div class="chatgpt-table-responsive">
@@ -124,8 +124,7 @@ export class DashboardView {
                       <th>Operator</th>
                       <th>Station</th>
                       <th>Status</th>
-                      <th>Stream Protocol</th>
-                      <th>Latency</th>
+                      <th>Connection</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -135,63 +134,18 @@ export class DashboardView {
                           <span class="user-avatar-circle">👨‍💻</span>
                           <div>
                             <strong>${currentUser.name}</strong>
-                            <small>Senior Director</small>
+                            <small>${currentUser.role || 'Operator'}</small>
                           </div>
                         </div>
                       </td>
-                      <td>Church Studio Console</td>
+                      <td>This console</td>
                       <td><span class="glass-status-pill green"><span class="pulse-dot"></span> Active</span></td>
-                      <td>NDI Core / Master</td>
-                      <td>0.8 ms</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <div class="chatgpt-table-user">
-                          <span class="user-avatar-circle">🎹</span>
-                          <div>
-                            <strong>Worship Team Lead</strong>
-                            <small>Music Ministry</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>Stage Confidence Monitor</td>
-                      <td><span class="glass-status-pill green"><span class="pulse-dot"></span> Active</span></td>
-                      <td>HDMI Out 1</td>
-                      <td>1.1 ms</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <div class="chatgpt-table-user">
-                          <span class="user-avatar-circle">🎙</span>
-                          <div>
-                            <strong>Sound Engineer</strong>
-                            <small>Audio Mixer Station</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>Pulpit & Band Channels</td>
-                      <td><span class="glass-status-pill green"><span class="pulse-dot"></span> Optimal</span></td>
-                      <td>USB Core Audio</td>
-                      <td>2.4 ms</td>
-                    </tr>
-                    <tr>
-                      <td>
-                        <div class="chatgpt-table-user">
-                          <span class="user-avatar-circle">📱</span>
-                          <div>
-                            <strong>Mobile Operator</strong>
-                            <small>Sanctuary Floor</small>
-                          </div>
-                        </div>
-                      </td>
-                      <td>Wireless Remote Control</td>
-                      <td><span class="glass-status-pill amber"><span class="pulse-dot"></span> Standby</span></td>
-                      <td>WebSocket Local</td>
-                      <td>4.2 ms</td>
+                      <td>Local session</td>
                     </tr>
                   </tbody>
                 </table>
               </div>
+              <p style="margin: 10px 2px 0; font-size: 11.5px; color: var(--muted, #8a93a6);">Only this signed-in console is shown. Team members appear here when they join from their own devices.</p>
             </div>
           </div>
 
@@ -204,7 +158,7 @@ export class DashboardView {
                   <strong class="side-card-title">SERVICE READY</strong>
                   <span class="purple-sparkle">✦</span>
                 </div>
-                <p class="side-card-desc">60 fps NDI Core · 0 dropped frames</p>
+                <p class="side-card-desc">Presentation console</p>
               </div>
 
               <div class="crystal-3d-graphic">
@@ -213,12 +167,12 @@ export class DashboardView {
                 <div class="crystal-orb"></div>
               </div>
 
-              <div class="readiness-status-tag">100% Broadcast Ready</div>
+              <div class="readiness-status-tag">Console Ready</div>
             </div>
 
             <!-- Side Card 2: Output Capabilities (Capabilities Checklist) -->
             <div class="chatgpt-side-card capabilities-card" data-view="Outputs">
-              <h4 class="side-card-subheading">Active Display Outputs</h4>
+              <h4 class="side-card-subheading">Output Capabilities</h4>
               <ul class="capabilities-checklist">
                 <li>
                   <span class="cap-name"><span class="cap-ico">🖥</span> Auditorium Center Projector 16:9</span>
@@ -243,16 +197,16 @@ export class DashboardView {
             <div class="chatgpt-side-card activity-card">
               <h4 class="side-card-subheading">Your Ministry Telemetry</h4>
               <div class="activity-metric-row">
-                <span class="metric-label">Verses Loaded</span>
-                <strong class="metric-val">31,522</strong>
+                <span class="metric-label">Offline Bible</span>
+                <strong class="metric-val">WEB · KJV</strong>
               </div>
               <div class="activity-metric-row">
                 <span class="metric-label">Worship Songs</span>
-                <strong class="metric-val">42</strong>
+                <strong class="metric-val">Your library</strong>
               </div>
               <div class="activity-metric-row">
                 <span class="metric-label">Engine Latency</span>
-                <strong class="metric-val">0.8 ms</strong>
+                <strong class="metric-val">Measured live</strong>
               </div>
 
               <!-- Neon Glowing Purple/Cyan Sparkline Wave -->
@@ -275,7 +229,7 @@ export class DashboardView {
               <div class="plus-star-icon">★</div>
               <div class="plus-text-group">
                 <strong>SCRINUS Pro Ministry Suite</strong>
-                <small>100% CCLI Licensed & Offline Core</small>
+                <small>Offline core · your content stays on this device</small>
               </div>
               <span class="plus-arrow">→</span>
             </div>

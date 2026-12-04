@@ -10,7 +10,6 @@ import { SermonIntelligence } from './sermonIntelligence.js';
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
-import { BenchmarkSuite } from './benchmarkSuite.js';
 import { requirePermission } from '../../core/permissions.js';
 
 export class AICenterView {
@@ -55,10 +54,6 @@ export class AICenterView {
               <span>${isListening ? '⏸' : '▶'}</span> ${isListening ? 'Pause AI Listening' : 'Start AI Listening'}
             </button>
 
-            <!-- Continuous Demo Stream Button -->
-            <button class="secondary-button" id="ai-btn-stream-sample-sermon" title="Stream continuous demo sermon speech to watch AI Note Taker write live">
-              <span>⚡</span> Stream Sample Sermon
-            </button>
           </div>
         </div>
 
@@ -318,27 +313,6 @@ export class AICenterView {
                   </table>
                 </div>
 
-                <div class="panel telemetry-subpanel">
-                  <h4>300ms SLA Acceptance Benchmark Suite</h4>
-                  <p class="benchmark-desc">Execute automated test scenarios to verify compliance against the aggressive realtime latency contract.</p>
-
-                  <div class="benchmark-btn-grid">
-                    <button class="primary-button small" id="btn-run-all-benchmarks">⚡ Run All 5 Acceptance Tests</button>
-                    <button class="secondary-button small" id="btn-run-bench-1">Test 1: Romans 8:28 (1,000 Runs)</button>
-                    <button class="secondary-button small" id="btn-run-bench-2">Test 2: Psalm 23:1 Quotation</button>
-                    <button class="secondary-button small" id="btn-run-bench-3">Test 3: Relative Verse ("verse 28")</button>
-                    <button class="secondary-button small" id="btn-run-bench-4">Test 4: Next Verse Pre-Cache</button>
-                    <button class="secondary-button small" id="btn-run-bench-5">Test 5: 60-Min Continuous Load</button>
-                  </div>
-
-                  <div class="benchmark-results-box" id="benchmark-results-box" style="margin-top:14px; display:none;">
-                    <div class="benchmark-results-header">
-                      <strong>Benchmark Execution Output:</strong>
-                      <span id="benchmark-status-badge">Running...</span>
-                    </div>
-                    <pre id="benchmark-output-log"></pre>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -372,12 +346,13 @@ export class AICenterView {
           <!-- Tab 4: Summary (Lane B) -->
           <div class="intel-tab-content" id="tab-content-summary" style="display:none;">
             <div class="summary-box">
+              ${summary.title ? `
               <h3>${summary.title}</h3>
               <p class="summary-oneliner"><strong>One-Liner:</strong> ${summary.oneLiner}</p>
               <div class="summary-detailed">
                 <strong>Detailed Pastoral Synopsis:</strong>
                 <p>${summary.detailed}</p>
-              </div>
+              </div>` : '<div class="empty-state-notice">No sermon captured yet in this session. Start AI Listening during the message and the summary will be written here from the live transcript.</div>'}
             </div>
           </div>
 
@@ -671,27 +646,6 @@ export class AICenterView {
       if (e.key === 'Enter') runTestSpeech();
     });
 
-    // Stream Sample Sermon Button
-    const demoStreamBtn = container.querySelector('#ai-btn-stream-sample-sermon');
-    if (demoStreamBtn) {
-      demoStreamBtn.addEventListener('click', () => {
-        const started = speechEngine.streamDemoSermon((phrase, idx, total) => {
-          eventBus.emit('toast:notify', {
-            type: 'info',
-            title: `Sermon Stream (${idx}/${total})`,
-            message: phrase.slice(0, 50) + '...'
-          });
-        });
-        if (started) {
-          demoStreamBtn.innerHTML = '<span>⏹</span> Stop Sample Sermon';
-          demoStreamBtn.classList.add('listening-active-btn');
-        } else {
-          demoStreamBtn.innerHTML = '<span>⚡</span> Stream Sample Sermon';
-          demoStreamBtn.classList.remove('listening-active-btn');
-        }
-      });
-    }
-
     // Detection queue buttons
     container.querySelectorAll('.det-btn-preview').forEach((btn) => {
       btn.addEventListener('click', () => aiStore.previewScripture(btn.dataset.id));
@@ -760,59 +714,5 @@ export class AICenterView {
       });
     });
 
-    // Benchmark Suite Handlers
-    const resultsBox = container.querySelector('#benchmark-results-box');
-    const statusBadge = container.querySelector('#benchmark-status-badge');
-    const outputLog = container.querySelector('#benchmark-output-log');
-
-    const runBenchmark = async (fn, name) => {
-      if (!resultsBox || !outputLog) return;
-      resultsBox.style.display = 'block';
-      if (statusBadge) {
-        statusBadge.textContent = `Running ${name}...`;
-        statusBadge.className = 'bench-running';
-      }
-      outputLog.textContent = `[BENCHMARK] Executing ${name}...\nPlease wait...`;
-
-      try {
-        const res = await fn();
-        if (statusBadge) {
-          const pass = res.allPassed !== undefined ? res.allPassed : res.passed;
-          statusBadge.textContent = pass ? '✓ PASS' : '⚠️ BREACHED';
-          statusBadge.className = pass ? 'bench-pass' : 'bench-fail';
-        }
-        outputLog.textContent = JSON.stringify(res, null, 2);
-      } catch (err) {
-        if (statusBadge) {
-          statusBadge.textContent = 'ERROR';
-          statusBadge.className = 'bench-fail';
-        }
-        outputLog.textContent = `Error executing benchmark:\n${err.stack || err.message}`;
-      }
-    };
-
-    container.querySelector('#btn-run-all-benchmarks')?.addEventListener('click', () => {
-      runBenchmark(() => BenchmarkSuite.runAll(), 'Full Acceptance Benchmark Suite');
-    });
-
-    container.querySelector('#btn-run-bench-1')?.addEventListener('click', () => {
-      runBenchmark(() => BenchmarkSuite.runTest1_Romans828(1000), 'Test 1 (Romans 8:28 - 1,000 Runs)');
-    });
-
-    container.querySelector('#btn-run-bench-2')?.addEventListener('click', () => {
-      runBenchmark(() => BenchmarkSuite.runTest2_QuotationMatch(200), 'Test 2 (Psalm 23:1 Quotation)');
-    });
-
-    container.querySelector('#btn-run-bench-3')?.addEventListener('click', () => {
-      runBenchmark(() => BenchmarkSuite.runTest3_ContextualResolution(200), 'Test 3 (Contextual Resolution)');
-    });
-
-    container.querySelector('#btn-run-bench-4')?.addEventListener('click', () => {
-      runBenchmark(() => BenchmarkSuite.runTest4_PredictiveNextVerse(200), 'Test 4 (Predictive Pre-Cache)');
-    });
-
-    container.querySelector('#btn-run-bench-5')?.addEventListener('click', () => {
-      runBenchmark(() => BenchmarkSuite.runTest5_ContinuousSermonLoad(5000, 50), 'Test 5 (Continuous Load)');
-    });
   }
 }

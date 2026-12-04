@@ -138,6 +138,7 @@ export const ALL_PERMISSIONS = [
   { id: 'can_manage_sermons', label: 'Manage Sermon Archive & Transcripts' },
   { id: 'can_export_sermons', label: 'Export Sermon Notes & Summaries' },
   { id: 'can_view_analytics', label: 'View Ministry & Service Analytics' },
-  { id: 'can_manage_settings', label: 'Manage System & Control Room Settings' }
+  { id: 'can_manage_settings', label: 'Manage System & Control Room Settings' },
+  { id: 'can_access_super_admin', label: 'Access Super Admin (API keys, integrations & data)' }
 ];
 

@@ -10,21 +10,23 @@ import { requirePermission } from '../core/permissions.js';
 
 class LiveStore {
   constructor() {
+    // Fresh start (2026-12-04 production pass): nothing is staged or live
+    // until the operator puts it there. A saved mid-service session still
+    // restores over these neutral defaults via _restoreSession() below.
     this.currentPreview = {
-      type: 'scripture',
-      title: 'Romans 8:28 (WEB)',
-      reference: 'Romans 8:28',
-      text: 'We know that all things work together for good for those who love God, to those who are called according to his purpose.',
-      speakerNotes: 'Anchor verse for congregation in testing times.',
-      subtitle: 'World English Bible'
+      type: 'standby',
+      title: 'Nothing staged yet',
+      text: '',
+      speakerNotes: '',
+      subtitle: 'Preview is empty — stage a scripture, song or slide'
     };
 
     this.currentLive = {
-      type: 'title',
-      title: 'Walking By Faith In Difficult Seasons',
-      subtitle: 'Pastor Godswill Johnson · Sunday Main Service',
-      text: 'Walking By Faith In Difficult Seasons',
-      speakerNotes: 'Welcome the church and online congregation.',
+      type: 'standby',
+      title: 'SCRINUS',
+      subtitle: 'Live output is idle',
+      text: '',
+      speakerNotes: '',
       theme: 'dark-broadcast'
     };
 

@@ -7,7 +7,7 @@
 import { appStore } from '../../stores/appStore.js';
 import { aiStore } from '../../stores/aiStore.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
-import { ChurchBrain, HISTORICAL_SERMONS } from './churchBrain.js';
+import { ChurchBrain } from './churchBrain.js';
 import { esc } from '../../core/html.js';
 import { requirePermission } from '../../core/permissions.js';
 
@@ -17,8 +17,8 @@ export class SermonsView {
 
   static render() {
     const { church } = appStore.getState();
-    const sermons = this.currentSearchResult ? this.currentSearchResult.matchingSermons : HISTORICAL_SERMONS;
-    const selectedSermon = sermons[this.selectedSermonIndex] || sermons[0] || HISTORICAL_SERMONS[0];
+    const sermons = this.currentSearchResult ? this.currentSearchResult.matchingSermons : ChurchBrain.getArchive();
+    const selectedSermon = sermons[this.selectedSermonIndex] || sermons[0] || null;
 
     return `
       <section class="page sermons-page">
@@ -94,6 +94,7 @@ export class SermonsView {
             </div>
 
             <div class="sermons-catalog-list">
+              ${sermons.length === 0 ? '<div class="empty-state-notice"><strong>No sermons archived yet.</strong><br/>This archive holds your own church\'s sermons. When a sermon is saved to the archive, it appears here and becomes searchable above.</div>' : ''}
               ${sermons
                 .map(
                   (s, idx) => `
@@ -102,10 +103,10 @@ export class SermonsView {
                     <strong>${esc(s.title)}</strong>
                     <span class="sermon-status-tag ${s.series ? 'series' : ''}">${esc(s.series || 'Single')}</span>
                   </div>
-                  <small class="sermon-entry-sub">Pastor ${esc(s.pastor)} · ${esc(s.date)}</small>
+                  <small class="sermon-entry-sub">${s.pastor ? `Pastor ${esc(s.pastor)} · ` : ''}${esc(s.date || '')}</small>
                   <p class="sermon-entry-oneliner">${esc(s.oneLiner)}</p>
                   <div class="sermon-refs-pills">
-                    ${s.scriptures.map((ref) => `<span class="ref-pill">✦ ${esc(ref)}</span>`).join('')}
+                    ${(s.scriptures || []).map((ref) => `<span class="ref-pill">✦ ${esc(ref)}</span>`).join('')}
                   </div>
                 </div>
               `
@@ -116,11 +117,12 @@ export class SermonsView {
 
           <!-- Right Content: Active Selected Sermon Detail -->
           <div class="sermon-detail-panel panel">
+            ${!selectedSermon ? '<div class="empty-state-notice">Select a sermon from the archive to see its summary, key points, scriptures and transcript excerpt.</div>' : `
             <div class="panel-header">
               <div>
                 <span class="eyebrow">SERMON DETAILS & MEMORY</span>
                 <h2>${esc(selectedSermon.title)}</h2>
-                <small>Preached by Pastor ${esc(selectedSermon.pastor)} · ${esc(selectedSermon.date)} · Series: ${esc(selectedSermon.series || 'Independent')}</small>
+                <small>${selectedSermon.pastor ? `Preached by Pastor ${esc(selectedSermon.pastor)} · ` : ''}${esc(selectedSermon.date || '')} · Series: ${esc(selectedSermon.series || 'Independent')}</small>
               </div>
             </div>
 
@@ -133,7 +135,7 @@ export class SermonsView {
               <div class="detail-section">
                 <span class="eyebrow">KEY HOMILETIC POINTS & DOCTRINE</span>
                 <div class="detail-notes-grid">
-                  ${selectedSermon.notes
+                  ${(selectedSermon.notes || [])
                     .map(
                       (n) => `
                     <div class="detail-note-card">
@@ -149,7 +151,7 @@ export class SermonsView {
               <div class="detail-section">
                 <span class="eyebrow">SCRIPTURE FOUNDATIONS</span>
                 <div class="detail-scriptures-list">
-                  ${selectedSermon.scriptures
+                  ${(selectedSermon.scriptures || [])
                     .map(
                       (ref) => `
                     <div class="detail-scrip-row">
@@ -169,6 +171,7 @@ export class SermonsView {
                 </blockquote>
               </div>
             </div>
+            `}
           </div>
         </div>
       </section>
@@ -176,6 +179,15 @@ export class SermonsView {
   }
 
   static attachEvents(container) {
+    if (!ChurchBrain.loaded) {
+      ChurchBrain.loadArchive().then(() => {
+        const root = document.querySelector('#main-content') || container;
+        if (root && document.body.contains(container)) {
+          root.innerHTML = this.render();
+          this.attachEvents(root);
+        }
+      });
+    }
     const searchBox = container.querySelector('#sermon-search-box');
     const searchBtn = container.querySelector('#btn-brain-search');
     const clearBtn = container.querySelector('#btn-brain-clear');

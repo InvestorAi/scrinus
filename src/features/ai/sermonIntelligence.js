@@ -48,7 +48,7 @@ export class SermonIntelligence {
 
     // Find questions asked by preacher
     const spokenQuestion = texts.find((t) => t.includes('?') || /\b(how can|why do|who is|where are|what is|how do)\b/i.test(t));
-    const leadQuote = texts[texts.length - 1] || 'Walking in divine purpose';
+    const leadQuote = texts[texts.length - 1] || '' ;
 
     // Dynamic Core Thesis from actual speech
     let coreThesis = `Preached message: "${leadQuote}" — Aligning heart and mind with God's Word brings steadfast faith and supernatural breakthrough.`;
@@ -59,7 +59,7 @@ export class SermonIntelligence {
     // Anchor Scriptures list
     const anchorScriptures = detectedScriptures.length > 0
       ? detectedScriptures.join('; ')
-      : (aiStore.detectedScriptures?.[0]?.reference || 'Romans 8:28, Psalm 23:1');
+      : (aiStore.detectedScriptures?.[0]?.reference || 'None detected in this session');
 
     // 3. Dynamic Practical Application based on sermon content
     let practicalApp = 'Actively apply the preached word this week: meditate on the referenced scriptures, align daily choices with biblical truth, and pray for wisdom to walk in victory.';
@@ -221,29 +221,40 @@ Return ONLY valid JSON.`;
     return this.generateSummary(transcriptSegments);
   }
 
+  /**
+   * Build shareable content from the sermon that was ACTUALLY captured in
+   * this session (aiStore summary, key points and detected scriptures).
+   * Before the 2026-12-04 production pass this returned a fixed, fabricated
+   * recap of a sermon that was never preached, no matter what was captured —
+   * that demo content is gone; with nothing captured yet, honest empty
+   * copy is returned instead.
+   */
   static generateRepurposedContent(sermonTitle, pastorName) {
+    const { summary, detectedScriptures } = aiStore.getState();
+    const title = sermonTitle || summary.title || '';
+    const points = Array.isArray(summary.keyPoints) ? summary.keyPoints.filter(Boolean) : [];
+    const leadRef = detectedScriptures && detectedScriptures[0];
+    const preacher = pastorName || 'the preacher';
+
+    if (!title && points.length === 0 && !leadRef) {
+      const empty = 'Nothing to repurpose yet — capture a sermon with the AI Note Taker first, and this will be drafted from what was actually preached.';
+      return { facebook: empty, instagram: empty, carousel: [], shortsScript: empty, whatsapp: empty, prayerPoints: [] };
+    }
+
+    const pointLines = points.slice(0, 3).map((pt, i) => `${i + 1}. ${pt}`).join('\n');
+    const leadQuote = leadRef ? `\u{1F4D6} "${leadRef.text}" (${leadRef.reference})` : '';
+    const carousel = [{ slide: 1, text: (title || 'FROM THIS WEEK\u2019S MESSAGE').toUpperCase() }];
+    points.slice(0, 3).forEach((pt, i) => carousel.push({ slide: i + 2, text: `Point ${i + 1}: ${pt}` }));
+    if (leadRef) carousel.push({ slide: carousel.length + 1, text: `Scripture: ${leadRef.reference}` });
+    carousel.push({ slide: carousel.length + 1, text: 'Save & share this reminder with someone who needs it today.' });
+
     return {
-      facebook: `📖 "We know that all things work together for good for those who love God." (Romans 8:28)\n\nIn this Sunday's message, ${pastorName} reminded us that God never wastes a season of hardship. Whatever bridge you are walking across, take comfort knowing your steps are established in His love.\n\nCatch the full teaching at church this week or on the SCRINUS broadcast replay! #WalkingByFaith #SundaySermon #GraceCityChurch`,
-
-      instagram: `When the circumstance shakes, the Cornerstone remains fixed. ⚓️\n\n3 Truths from Sunday’s Word:\n1️⃣ Crisis does not negate God’s goodness.\n2️⃣ Faith is assurance, not wishful thinking.\n3️⃣ The Shepherd leads you through, not around, the valley.\n\nDrop a "AMEN" if you are choosing faith over fear today! ✨\n\n#FaithOverFear #ChurchOnline #Romans828 #DailyGrace`,
-
-      carousel: [
-        { slide: 1, text: 'WHAT TO REMEMBER WHEN SEASONS GET TOUGH' },
-        { slide: 2, text: 'Point 1: God is working behind the scenes even when you cannot see it.' },
-        { slide: 3, text: 'Point 2: Assurance is anchored in His promise, not your feelings.' },
-        { slide: 4, text: 'Scripture: Romans 8:28 & Psalm 23:1' },
-        { slide: 5, text: 'Save & share this reminder with someone who needs strength today.' }
-      ],
-
-      shortsScript: `[Hook: 0-3s] Did you know that difficulty in your life isn't proof that God left you?\n\n[Body: 3-30s] Pastor ${pastorName} taught this Sunday that Romans 8:28 doesn't say all things ARE good. It says God WORKS all things together FOR good. That means the painful chapters are still being woven into His master plan.\n\n[Call to Action: 30-45s] Hold on to your faith today. Like and subscribe for more daily encouragement!`,
-
-      whatsapp: `🌿 *Weekly Pastoral Devotional — Walking By Faith*\n\nBeloved church family,\n\nAs we begin this week, remember Hebrews 11:1: "Now faith is the assurance of things hoped for, proof of things not seen."\n\n*Prayer Focus for Today:*\nLord, strengthen my heart. When things feel uncertain, teach me to walk by faith and not by sight. I declare Your goodness in my home, my work, and my family.\n\nHave a blessed week in His peace! 🙏`,
-
-      prayerPoints: [
-        'Pray for families undergoing medical or financial strain to experience supernatural peace.',
-        'Pray for the Holy Spirit to illuminate Romans 8:28 in the hearts of young believers.',
-        'Pray for our city and community to encounter the reality of Christ\'s love.'
-      ]
+      facebook: `${leadQuote ? leadQuote + '\n\n' : ''}In this message${title ? `, "${title},"` : ''} ${preacher} shared from the Word.${points.length ? '\n\nKey points:\n' + pointLines : ''}\n\nCatch the full teaching at church this week. #SundaySermon`,
+      instagram: `${title ? `"${title}"\n\n` : ''}${points.length ? 'Truths from the Word:\n' + pointLines + '\n\n' : ''}Drop an "AMEN" if this speaks to you today! #ChurchOnline #SundaySermon`,
+      carousel,
+      shortsScript: `[Hook: 0-3s] ${points[0] || title || 'A word from this week\u2019s message.'}\n\n[Body: 3-30s] ${summary.detailed || summary.oneLiner || ''}\n\n[Call to Action: 30-45s] Share this with someone who needs it today.`,
+      whatsapp: `*Weekly Devotional${title ? ` \u2014 ${title}` : ''}*\n\nBeloved church family,\n\n${summary.oneLiner || summary.detailed || ''}${leadRef ? `\n\n${leadRef.reference}: "${leadRef.text}"` : ''}\n\nHave a blessed week in His peace!`,
+      prayerPoints: points.slice(0, 3).map((pt) => `Pray into this: ${pt}`)
     };
   }
 
@@ -252,10 +263,10 @@ Return ONLY valid JSON.`;
     const { summary, notes, transcriptSegments, detectedScriptures } = aiStore.getState();
 
     let md = `# SERMON INTELLIGENCE REPORT\n\n`;
-    md += `**Church:** ${church?.name || 'Grace City Community Church'}\n`;
-    md += `**Preacher:** Pastor ${church?.pastor || 'Godswill Johnson'}\n`;
+    md += `**Church:** ${church?.name || 'Your Church'}\n`;
+    md += `**Preacher:** ${church?.pastor ? 'Pastor ' + church.pastor : '—'}\n`;
     md += `**Date:** ${new Date().toLocaleDateString()}\n`;
-    md += `**Sermon Title:** ${summary.title || 'Walking By Faith In Difficult Seasons'}\n\n`;
+    md += `**Sermon Title:** ${summary.title || 'Untitled Sermon'}\n\n`;
     md += `---\n\n`;
 
     md += `## 1. Executive Summary\n\n${summary.detailed || ''}\n\n`;

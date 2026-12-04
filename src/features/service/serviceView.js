@@ -40,7 +40,7 @@ export class ServiceView {
           </div>
           <div class="service-meta-item">
             <span class="meta-label">SERVICE MOMENTS</span>
-            <strong id="svc-item-count">8 Items</strong>
+            <strong id="svc-item-count">0 Items</strong>
           </div>
           <div class="service-meta-item">
             <span class="meta-label">LEAD PREACHER</span>
@@ -48,7 +48,7 @@ export class ServiceView {
           </div>
           <div class="service-meta-item">
             <span class="meta-label">WORSHIP LEADER</span>
-            <strong>Grace City Worship Team</strong>
+            <strong>Worship Team</strong>
           </div>
           <div class="service-meta-item" style="margin-left:auto;">
             <span class="offline-label"><i></i> Saved in Local DB</span>

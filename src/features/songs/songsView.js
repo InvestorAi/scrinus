@@ -55,8 +55,8 @@ export class SongsView {
             <div class="panel-header" id="active-song-header">
               <div>
                 <span class="eyebrow">ACTIVE WORSHIP SELECTION</span>
-                <h2 id="active-song-title">Way Maker</h2>
-                <small id="active-song-artist">Sinach · Key: E · 68 BPM</small>
+                <h2 id="active-song-title">No song selected</h2>
+                <small id="active-song-artist">Pick a song from your library</small>
               </div>
               <div class="heading-actions">
                 <button class="secondary-button small" id="btn-active-song-preview">Preview First Verse</button>
@@ -161,7 +161,7 @@ export class SongsView {
       );
 
       if (filtered.length === 0) {
-        catalogList.innerHTML = '<div class="empty-state-notice">No songs matching query.</div>';
+        catalogList.innerHTML = '<div class="empty-state-notice">No songs yet — add your first song.</div>';
         return;
       }
 

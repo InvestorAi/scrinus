@@ -29,14 +29,11 @@ class SpeechEngine {
     this.audioContext = null;
     this.analyser = null;
     this.vuLevel = 0;
-    this.simulatedTimer = null;
     this.deepLaneDebounceTimer = null;
     this.groq = null; // GroqTranscriber session while the Groq provider is live
     this.micStream = null; // shared microphone stream (VU analyser + Groq capture)
     this.usingGroq = false;
     this.lastInterimProcessed = '';
-    this.isDemoStreaming = false;
-    this.demoStreamInterval = null;
     this.initSpeechRecognition();
   }
 
@@ -399,15 +396,10 @@ class SpeechEngine {
       } catch (e) {}
       this.micStream = null;
     }
-    if (this.simulatedTimer) {
-      clearInterval(this.simulatedTimer);
-      this.simulatedTimer = null;
-    }
     if (this.deepLaneDebounceTimer) {
       clearTimeout(this.deepLaneDebounceTimer);
       this.deepLaneDebounceTimer = null;
     }
-    this.stopDemoSermon();
     this.vuLevel = 0;
     eventBus.emit('audio:vu', 0);
   }
@@ -426,84 +418,6 @@ class SpeechEngine {
       requestAnimationFrame(update);
     };
     update();
-  }
-
-  startSimulatedVU() {
-    const interval = setInterval(() => {
-      if (!aiStore.isListening) {
-        clearInterval(interval);
-        return;
-      }
-      this.vuLevel = Math.round(35 + Math.random() * 45);
-      eventBus.emit('audio:vu', this.vuLevel);
-    }, 150);
-  }
-
-  startSimulatedSpeechStream() {
-    const demoPhrases = [
-      'Turn with me to Romans chapter eight verse twenty-eight.',
-      'Now look at the next verse.',
-      'The Lord is my shepherd, I shall not want.',
-      'For by wise counsel thou shalt make thy war: and in multitude of counsellors there is safety.',
-      'Remember the Lord your God, for it is He that gives you the ability to produce wealth.'
-    ];
-
-    let idx = 0;
-    this.simulatedTimer = setInterval(async () => {
-      if (!aiStore.isListening) return;
-
-      const phrase = demoPhrases[idx % demoPhrases.length];
-      idx++;
-      await this.handleFinalTranscript(phrase, 0.98, performance.now());
-    }, 8000);
-  }
-
-  /**
-   * Continuous Demo Sermon Stream
-   * Emits a sequence of realistic pulpit sermon sentences every 2.5s
-   * allowing users, operators, and benchmarks to test the live Note Taker in action.
-   */
-  streamDemoSermon(onStep = null) {
-    if (this.isDemoStreaming) {
-      this.stopDemoSermon();
-      return false;
-    }
-
-    const demoSermonPhrases = [
-      'Good morning saints. Turn with your Bibles to the book of Romans chapter eight verse twenty-eight.',
-      'How can you want to be rich and you do not know battle strategies? God leaves the battles of Canaan to train subsequent generations.',
-      'Point one: Faith is not the absence of crisis, but the unwavering assurance of God’s sovereign purpose.',
-      'Proverbs twenty-four verse six says by wise counsel thou shalt make thy war.',
-      'Write this down: Kingdom wealth demands divine wisdom and spiritual discipline before territory can be sustained.',
-      'The Lord is my shepherd; I shall not lack.',
-      'I declare over your family that no weapon formed against you this season shall prosper.',
-      'Point two: Spiritual maturity is unlocked through battle preparedness and covenant faithfulness.',
-      'Father we pray for every home represented here today to experience supernatural breakthrough.'
-    ];
-
-    this.isDemoStreaming = true;
-    let idx = 0;
-
-    const pushNext = async () => {
-      if (!this.isDemoStreaming) return;
-      if (idx >= demoSermonPhrases.length) idx = 0;
-      const phrase = demoSermonPhrases[idx++];
-      const t0 = performance.now();
-      await this.handleFinalTranscript(phrase, 0.98, t0);
-      if (onStep) onStep(phrase, idx, demoSermonPhrases.length);
-    };
-
-    pushNext();
-    this.demoStreamInterval = setInterval(pushNext, 2500);
-    return true;
-  }
-
-  stopDemoSermon() {
-    this.isDemoStreaming = false;
-    if (this.demoStreamInterval) {
-      clearInterval(this.demoStreamInterval);
-      this.demoStreamInterval = null;
-    }
   }
 }
 
