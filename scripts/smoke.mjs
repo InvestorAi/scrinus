@@ -1685,6 +1685,95 @@ try {
     ScriptureEngine.parseReference('Jude 1:26').valid === false &&
     ScriptureEngine.parseReference('Jude 1:25').valid === true);
 
+  // --- Scripture detection battery (2026-12-05): pulpit spoken forms,
+  // chunk-boundary splits, digit-by-digit verses, false-positive guard.
+  // The live fault: references called the standard pulpit way ("Romans 8
+  // verse 28") matched NO parser pattern, and a split reference silently
+  // confirmed the WRONG verse (chapter defaulted to 1). ---
+  const { ScriptureDetector } = await import(new URL('features/ai/scriptureDetector.js', srcRoot));
+  const { StreamingScriptureParser, streamingScriptureParser } = await import(new URL('features/ai/streamingScriptureParser.js', srcRoot));
+  const { realtimeContextResolver } = await import(new URL('features/ai/realtimeContextResolver.js', srcRoot));
+  const { aiStore } = await import(new URL('stores/aiStore.js', srcRoot));
+  const resetDetection = () => {
+    streamingScriptureParser.resetStreamingState();
+    realtimeContextResolver.reset();
+  };
+  const detectOnce = async (text) => {
+    resetDetection();
+    return ScriptureDetector.analyzeText(text);
+  };
+  const refOf = async (text, expected) => {
+    const d = await detectOnce(text);
+    return !!d && d.reference === expected && d.status === 'confirmed';
+  };
+  // Previously covered forms — must not regress.
+  check('detector battery: "Romans chapter 8 verse 28" still confirms Romans 8:28', await refOf('Romans chapter 8 verse 28', 'Romans 8:28'));
+  check('detector battery: "Romans chapter eight verse twenty-eight" still confirms Romans 8:28', await refOf('Romans chapter eight verse twenty-eight', 'Romans 8:28'));
+  check('detector battery: "Romans 8:28" still confirms Romans 8:28', await refOf('Romans 8:28', 'Romans 8:28'));
+  check('detector battery: "Romans 8 28" still confirms Romans 8:28', await refOf('Romans 8 28', 'Romans 8:28'));
+  check('detector battery: "Second Corinthians chapter five verse seven" still confirms 2 Corinthians 5:7', await refOf('Second Corinthians chapter five verse seven', '2 Corinthians 5:7'));
+  check('detector battery: "1 Corinthians 13:4" still confirms 1 Corinthians 13:4', await refOf('1 Corinthians 13:4', '1 Corinthians 13:4'));
+  check('detector battery: a reference buried mid-sentence still confirms', await refOf('Turn with me please to Isaiah 40 verse 31 as we continue this morning', 'Isaiah 40:31'));
+  check('detector battery: quoted verse text still detects John 3:16', await refOf('For God so loved the world, that he gave his only begotten Son', 'John 3:16'));
+  // Newly covered pulpit forms (no "chapter" keyword).
+  check('detector battery: "Isaiah 40 verse 31" now confirms Isaiah 40:31', await refOf('Isaiah 40 verse 31', 'Isaiah 40:31'));
+  check('detector battery: "Romans 8 verse 28" now confirms Romans 8:28', await refOf('Romans 8 verse 28', 'Romans 8:28'));
+  check('detector battery: "Romans eight verse twenty-eight" now confirms Romans 8:28', await refOf('Romans eight verse twenty-eight', 'Romans 8:28'));
+  check('detector battery: "Romans eight twenty-eight" (keyword-less) now confirms Romans 8:28', await refOf('Romans eight twenty-eight', 'Romans 8:28'));
+  check('detector battery: "Jeremiah twenty-nine eleven" (keyword-less) now confirms Jeremiah 29:11', await refOf('Jeremiah twenty-nine eleven', 'Jeremiah 29:11'));
+  check('detector battery: "Romans eight two eight" (digit-by-digit verse) now confirms Romans 8:28', await refOf('Romans eight two eight', 'Romans 8:28'));
+  check('verse numbers spoken digit-by-digit concatenate, never sum ("two eight"=28, "eight two eight"=828 not 18)',
+    StreamingScriptureParser.parseSpokenVerseNumber('two eight') === 28 &&
+    StreamingScriptureParser.parseSpokenVerseNumber('eight two eight') === 828 &&
+    StreamingScriptureParser.parseSpokenVerseNumber('twenty-eight') === 28);
+  check('detector battery: "Psalm twenty-three" produces NO confirmed verse (chapter number only, never a fabricated verse)',
+    (await detectOnce('Psalm twenty-three')) === null);
+  // False-positive guard: book-like words + numbers in ordinary speech.
+  check('detector battery: "John brought 8 chairs and 28 cups" confirms nothing', (await detectOnce('John brought 8 chairs and 28 cups for the meeting')) === null);
+  check('detector battery: "Mark gave us 12 chairs and 8 tables" confirms nothing', (await detectOnce('Mark gave us 12 chairs and 8 tables')) === null);
+  // Chunk-boundary splits, driven exactly as the engine drives them:
+  // each final segment alone, then joined to the previous segment (the
+  // rolling window), every detection into the real aiStore (which
+  // dedupes by reference string).
+  const runSegments = async (segments) => {
+    resetDetection();
+    aiStore.clearDetections();
+    let prev = '';
+    for (const segText of segments) {
+      const d1 = await ScriptureDetector.analyzeText(segText);
+      if (d1) aiStore.addDetectedScripture(d1);
+      if (prev) {
+        const d2 = await ScriptureDetector.analyzeText(`${prev} ${segText}`);
+        if (d2) aiStore.addDetectedScripture(d2);
+      }
+      prev = segText;
+    }
+    return aiStore.detectedScriptures;
+  };
+  const splitA = await runSegments(['Turn to Romans chapter eight', 'verse twenty-eight']);
+  check('detector battery: split "Turn to Romans chapter eight" | "verse twenty-eight" lands Romans 8:28 confirmed, exactly once, never Romans 1:28',
+    splitA.filter((d) => d.reference === 'Romans 8:28').length === 1 &&
+    splitA.find((d) => d.reference === 'Romans 8:28').status === 'confirmed' &&
+    !splitA.some((d) => d.reference === 'Romans 1:28'));
+  const splitB = await runSegments(['Open your Bible to Romans', 'chapter eight verse twenty-eight']);
+  check('detector battery: split "Open your Bible to Romans" | "chapter eight verse twenty-eight" lands exactly Romans 8:28 — NOT Romans 1:28',
+    splitB.length === 1 && splitB[0].reference === 'Romans 8:28' && splitB[0].status === 'confirmed' &&
+    !splitB.some((d) => d.reference === 'Romans 1:28'));
+  // The verse-only branch in isolation: a book pending with NO known
+  // chapter must stay a miss (this exact sequence used to confirm
+  // Romans 1:28 at 96%).
+  resetDetection();
+  const orphan1 = await ScriptureDetector.analyzeText('Open your Bible to Romans');
+  const orphan2 = await ScriptureDetector.analyzeText('verse twenty-eight');
+  check('detector battery: book pending + "verse twenty-eight" with no known chapter stays a miss (no chapter-1 fabrication)',
+    orphan1 === null && orphan2 === null);
+  aiStore.clearDetections();
+  resetDetection();
+  // The engine carries the rolling window wiring (source-level guard).
+  const speechEngineSrc = readFileSync(path.join(root, 'src/features/ai/speechEngine.js'), 'utf8');
+  check('speech engine feeds detection a two-segment rolling window (previous final + current)',
+    speechEngineSrc.includes('this._prevFinalText') && speechEngineSrc.includes('${this._prevFinalText} ${cleanText}'));
+
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));
   let ocrFetchCalled = false;

@@ -7,7 +7,7 @@ import {
 } from "./chunk-25BUSAKS.js";
 import {
   speechEngine
-} from "./chunk-BXZ5IFE4.js";
+} from "./chunk-W2REBGEB.js";
 import "./chunk-U43A6HKA.js";
 import {
   syncTickerText

@@ -36,6 +36,7 @@ class SpeechEngine {
     this.micStream = null; // shared microphone stream (VU analyser + Groq capture)
     this.usingGroq = false;
     this.lastInterimProcessed = '';
+    this._prevFinalText = ''; // previous final segment, for the rolling detection window
     this.initSpeechRecognition();
   }
 
@@ -211,12 +212,30 @@ class SpeechEngine {
 
     // 2. LANE A Fan-Out (Concurrent Non-blocking Execution)
     const laneAPromises = [
-      // Fanout A: Scripture Detection & Presentation Event
-      ScriptureDetector.analyzeText(cleanText, segment.id, asrEmitTimestamp).then((detected) => {
+      // Fanout A: Scripture Detection & Presentation Event.
+      // Two-segment rolling window (2026-12-05): Groq finals arrive in
+      // ~5s chunks, so a reference called across a chunk boundary
+      // ("Open your Bible to Romans" | "chapter eight verse
+      // twenty-eight") exists in NEITHER chunk alone. Detection reads
+      // this segment, then — when a previous final segment exists —
+      // the two joined together. aiStore dedupes by reference string,
+      // so a reference found by both reads (or re-found when the next
+      // window overlaps it) is merged, never inserted twice.
+      (async () => {
+        const detected = await ScriptureDetector.analyzeText(cleanText, segment.id, asrEmitTimestamp);
         if (detected) {
           aiStore.addDetectedScripture(detected);
         }
-      }).catch((e) => console.warn('[SCRINUS Speech] Scripture detector error:', e)),
+        if (this._prevFinalText) {
+          const windowDetected = await ScriptureDetector.analyzeText(
+            `${this._prevFinalText} ${cleanText}`, segment.id, asrEmitTimestamp
+          );
+          if (windowDetected) {
+            aiStore.addDetectedScripture(windowDetected);
+          }
+        }
+        this._prevFinalText = cleanText;
+      })().catch((e) => console.warn('[SCRINUS Speech] Scripture detector error:', e)),
 
       // Fanout B: Sub-300ms Micro-Note Extraction
       Promise.resolve().then(() => {
@@ -498,6 +517,7 @@ class SpeechEngine {
   }
 
   stop() {
+    this._prevFinalText = ''; // a new session must not window-join the old one
     if (this.groq) {
       try {
         this.groq.stop();

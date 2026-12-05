@@ -6,7 +6,7 @@ import {
   ScriptureDetector,
   localBibleIndex,
   realtimeContextResolver
-} from "./chunk-BXZ5IFE4.js";
+} from "./chunk-W2REBGEB.js";
 import {
   getControlKey,
   setControlKey

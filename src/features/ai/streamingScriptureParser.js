@@ -161,6 +161,54 @@ export class StreamingScriptureParser {
     return hasMatch ? total : null;
   }
 
+  // Single-digit words (units and their ordinals) for digit-sequence parsing
+  static DIGIT_WORDS = {
+    'zero': 0, 'one': 1, 'first': 1,
+    'two': 2, 'second': 2,
+    'three': 3, 'third': 3,
+    'four': 4, 'fourth': 4,
+    'five': 5, 'fifth': 5,
+    'six': 6, 'sixth': 6,
+    'seven': 7, 'seventh': 7,
+    'eight': 8, 'eighth': 8,
+    'nine': 9, 'ninth': 9
+  };
+
+  /**
+   * Parses a number spoken in VERSE position. Pastors often read a verse
+   * number digit by digit ("verse two eight" for 28) — a run of two or
+   * more single-digit words is a digit SEQUENCE and must be concatenated,
+   * never summed (the additive parser turned "eight two eight" into 18).
+   * Anything else (compounds like "twenty eight", plain digits) defers to
+   * parseSpokenNumber unchanged.
+   * @param {string} str
+   * @returns {number|null}
+   */
+  static parseSpokenVerseNumber(str) {
+    if (!str) return null;
+    const clean = str.trim().toLowerCase().replace(/-/g, ' ');
+    if (/^\d+$/.test(clean)) return parseInt(clean, 10);
+
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      let digits = '';
+      let allDigits = true;
+      for (const p of parts) {
+        if (/^\d$/.test(p)) {
+          digits += p;
+        } else if (StreamingScriptureParser.DIGIT_WORDS[p] !== undefined) {
+          digits += String(StreamingScriptureParser.DIGIT_WORDS[p]);
+        } else {
+          allDigits = false;
+          break;
+        }
+      }
+      if (allDigits) return parseInt(digits, 10);
+    }
+
+    return StreamingScriptureParser.parseSpokenNumber(str);
+  }
+
   /**
    * Fast incremental token processor.
    * Parses partial streaming tokens and updates candidates within < 3ms.
@@ -211,8 +259,20 @@ export class StreamingScriptureParser {
       const bookStr = natMatch[1].trim();
       const canonicalBook = BOOK_ALIASES[bookStr] || BOOK_ALIASES[bookStr.replace(/\s+/g, '')];
       if (canonicalBook) {
-        const chVal = StreamingScriptureParser.parseSpokenNumber(natMatch[2]) || 1;
-        const vVal = natMatch[3] ? StreamingScriptureParser.parseSpokenNumber(natMatch[3]) : null;
+        const chVal = StreamingScriptureParser.parseSpokenNumber(natMatch[2]);
+        if (!chVal) {
+          // The word "chapter" was spoken but its number could not be
+          // read. Remember the book and stay a miss — never fabricate
+          // chapter 1 (2026-12-05: an unresolved reference must never
+          // become a wrong confirmation).
+          this.streamingState.bookCandidate = canonicalBook;
+          return {
+            valid: false,
+            bookCandidate: canonicalBook,
+            latencyMs: parseFloat((performance.now() - startTime).toFixed(2))
+          };
+        }
+        const vVal = natMatch[3] ? StreamingScriptureParser.parseSpokenVerseNumber(natMatch[3]) : null;
 
         this.streamingState.bookCandidate = canonicalBook;
         this.streamingState.chapterCandidate = chVal;
@@ -232,14 +292,40 @@ export class StreamingScriptureParser {
       }
     }
 
+    // 3b. Pulpit spoken forms WITHOUT the word "chapter" (2026-12-05):
+    // "Romans 8 verse 28", "Romans eight verse twenty-eight",
+    // "Romans eight twenty-eight", "Jeremiah twenty-nine eleven".
+    // These are how references are actually called from the pulpit; the
+    // natural pattern above hard-requires "chapter" and the explicit
+    // pattern forbids anything between the numbers, so both missed them.
+    const pulpitResult = this.parsePulpitForm(tokens);
+    if (pulpitResult) {
+      pulpitResult.latencyMs = parseFloat((performance.now() - startTime).toFixed(2));
+      return pulpitResult;
+    }
+
     // 4. Standalone "verse twenty-eight" or "verse 28" (Contextual Resolution)
     const verseOnlyRegex = /\b(?:read\s+|look\s+at\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+)?)\b/i;
     const verseOnlyMatch = normalized.match(verseOnlyRegex);
     if (verseOnlyMatch && (activeContext.currentBook || this.streamingState.bookCandidate)) {
-      const vNum = StreamingScriptureParser.parseSpokenNumber(verseOnlyMatch[1]);
+      const vNum = StreamingScriptureParser.parseSpokenVerseNumber(verseOnlyMatch[1]);
       if (vNum) {
         const book = activeContext.currentBook || this.streamingState.bookCandidate;
-        const chapter = activeContext.currentChapter || this.streamingState.chapterCandidate || 1;
+        const chapter = activeContext.currentChapter || this.streamingState.chapterCandidate;
+        if (!chapter) {
+          // A book is pending but NO chapter is known anywhere. The old
+          // code defaulted to chapter 1 and CONFIRMED it (a reference
+          // split across chunks — "Open your Bible to Romans" |
+          // "chapter eight verse twenty-eight" — came out as
+          // Romans 1:28). Keep the verse as a pending candidate and
+          // stay a miss: unresolved must never become wrong.
+          this.streamingState.verseCandidate = vNum;
+          return {
+            valid: false,
+            bookCandidate: book,
+            latencyMs: parseFloat((performance.now() - startTime).toFixed(2))
+          };
+        }
         return {
           valid: true,
           type: 'CONTEXTUAL_RELATIVE',
@@ -296,6 +382,124 @@ export class StreamingScriptureParser {
       bookCandidate: this.streamingState.bookCandidate,
       latencyMs: parseFloat((performance.now() - startTime).toFixed(2))
     };
+  }
+
+  /**
+   * Pulpit spoken forms that carry no "chapter" keyword (2026-12-05):
+   *   A) book + chapter + "verse" + verse — "Isaiah 40 verse 31",
+   *      "Romans eight verse twenty-eight"
+   *   B) book + two numbers, no keywords — "Romans eight twenty-eight",
+   *      "Jeremiah twenty-nine eleven", "Romans eight two eight"
+   * Book names are validated against BOOK_ALIASES exactly as the regex
+   * patterns validate theirs. The false-positive guard is structural:
+   * every token between the book and the end of the reference must be a
+   * number token, so ordinary sentences ("John brought 8 chairs and 28
+   * cups") can never fire — a non-number word breaks the run.
+   * @param {string[]} tokens Normalized tokens
+   * @returns {Object|null} Parse result or null
+   */
+  parsePulpitForm(tokens) {
+    const isNumTok = (t) => {
+      if (!t) return false;
+      if (/^\d+$/.test(t)) return true;
+      if (SPOKEN_NUMBERS[t] !== undefined) return true;
+      if (t.includes('-')) {
+        return t.split('-').every((p) => SPOKEN_NUMBERS[p] !== undefined || /^\d+$/.test(p));
+      }
+      return false;
+    };
+
+    // Group a run of number tokens into whole numbers: a tens word
+    // directly followed by a unit word is ONE number ("twenty" + "nine"
+    // = 29) and never a chapter/verse split point — that is what keeps
+    // "Psalm twenty-three" a single chapter number with no verse.
+    const groupUnits = (run) => {
+      const units = [];
+      for (let i = 0; i < run.length; i++) {
+        const v = SPOKEN_NUMBERS[run[i]];
+        if (v !== undefined && v >= 20 && v <= 90 && i + 1 < run.length) {
+          const nv = SPOKEN_NUMBERS[run[i + 1]];
+          if (nv !== undefined && nv >= 1 && nv <= 9) {
+            units.push([run[i], run[i + 1]]);
+            i++;
+            continue;
+          }
+        }
+        units.push([run[i]]);
+      }
+      return units;
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      // Longest book candidate first (3, 2, then 1 token).
+      let book = null;
+      let bookLen = 0;
+      for (const len of [3, 2, 1]) {
+        if (i + len > tokens.length) continue;
+        const slice = tokens.slice(i, i + len);
+        const cand = slice.join(' ');
+        if (BOOK_ALIASES[cand]) { book = BOOK_ALIASES[cand]; bookLen = len; break; }
+        const squashed = slice.join('');
+        if (BOOK_ALIASES[squashed]) { book = BOOK_ALIASES[squashed]; bookLen = len; break; }
+      }
+      if (!book) continue;
+
+      const j = i + bookLen;
+      const chRun = [];
+      let k = j;
+      while (k < tokens.length && isNumTok(tokens[k])) { chRun.push(tokens[k]); k++; }
+
+      // Form A: chapter run, then the word "verse", then the verse run.
+      if (chRun.length && tokens[k] === 'verse') {
+        const vRun = [];
+        let m = k + 1;
+        while (m < tokens.length && isNumTok(tokens[m])) { vRun.push(tokens[m]); m++; }
+        const chVal = StreamingScriptureParser.parseSpokenNumber(chRun.join(' '));
+        const vVal = vRun.length ? StreamingScriptureParser.parseSpokenVerseNumber(vRun.join(' ')) : null;
+        if (chVal && vVal) {
+          this.streamingState.bookCandidate = book;
+          this.streamingState.chapterCandidate = chVal;
+          this.streamingState.verseCandidate = vVal;
+          return {
+            valid: true,
+            type: 'SPOKEN_VERSE_FORM',
+            book,
+            chapter: chVal,
+            verse: vVal,
+            reference: `${book} ${chVal}:${vVal}`,
+            confidence: 0.99,
+            isCandidate: false
+          };
+        }
+        continue;
+      }
+
+      // Form B: two whole numbers back to back, no keywords at all.
+      if (chRun.length >= 2) {
+        const units = groupUnits(chRun);
+        if (units.length >= 2) {
+          const chVal = StreamingScriptureParser.parseSpokenNumber(units[0].join(' '));
+          const vVal = StreamingScriptureParser.parseSpokenVerseNumber(units.slice(1).flat().join(' '));
+          if (chVal && vVal) {
+            this.streamingState.bookCandidate = book;
+            this.streamingState.chapterCandidate = chVal;
+            this.streamingState.verseCandidate = vVal;
+            return {
+              valid: true,
+              type: 'SPOKEN_COMPACT_FORM',
+              book,
+              chapter: chVal,
+              verse: vVal,
+              reference: `${book} ${chVal}:${vVal}`,
+              confidence: 0.96,
+              isCandidate: false
+            };
+          }
+        }
+      }
+    }
+
+    return null;
   }
 
   /**

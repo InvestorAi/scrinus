@@ -641,6 +641,60 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
     total += current;
     return hasMatch ? total : null;
   }
+  // Single-digit words (units and their ordinals) for digit-sequence parsing
+  static DIGIT_WORDS = {
+    "zero": 0,
+    "one": 1,
+    "first": 1,
+    "two": 2,
+    "second": 2,
+    "three": 3,
+    "third": 3,
+    "four": 4,
+    "fourth": 4,
+    "five": 5,
+    "fifth": 5,
+    "six": 6,
+    "sixth": 6,
+    "seven": 7,
+    "seventh": 7,
+    "eight": 8,
+    "eighth": 8,
+    "nine": 9,
+    "ninth": 9
+  };
+  /**
+   * Parses a number spoken in VERSE position. Pastors often read a verse
+   * number digit by digit ("verse two eight" for 28) — a run of two or
+   * more single-digit words is a digit SEQUENCE and must be concatenated,
+   * never summed (the additive parser turned "eight two eight" into 18).
+   * Anything else (compounds like "twenty eight", plain digits) defers to
+   * parseSpokenNumber unchanged.
+   * @param {string} str
+   * @returns {number|null}
+   */
+  static parseSpokenVerseNumber(str) {
+    if (!str) return null;
+    const clean = str.trim().toLowerCase().replace(/-/g, " ");
+    if (/^\d+$/.test(clean)) return parseInt(clean, 10);
+    const parts = clean.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      let digits = "";
+      let allDigits = true;
+      for (const p of parts) {
+        if (/^\d$/.test(p)) {
+          digits += p;
+        } else if (_StreamingScriptureParser.DIGIT_WORDS[p] !== void 0) {
+          digits += String(_StreamingScriptureParser.DIGIT_WORDS[p]);
+        } else {
+          allDigits = false;
+          break;
+        }
+      }
+      if (allDigits) return parseInt(digits, 10);
+    }
+    return _StreamingScriptureParser.parseSpokenNumber(str);
+  }
   /**
    * Fast incremental token processor.
    * Parses partial streaming tokens and updates candidates within < 3ms.
@@ -684,8 +738,16 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
       const bookStr = natMatch[1].trim();
       const canonicalBook = BOOK_ALIASES[bookStr] || BOOK_ALIASES[bookStr.replace(/\s+/g, "")];
       if (canonicalBook) {
-        const chVal = _StreamingScriptureParser.parseSpokenNumber(natMatch[2]) || 1;
-        const vVal = natMatch[3] ? _StreamingScriptureParser.parseSpokenNumber(natMatch[3]) : null;
+        const chVal = _StreamingScriptureParser.parseSpokenNumber(natMatch[2]);
+        if (!chVal) {
+          this.streamingState.bookCandidate = canonicalBook;
+          return {
+            valid: false,
+            bookCandidate: canonicalBook,
+            latencyMs: parseFloat((performance.now() - startTime).toFixed(2))
+          };
+        }
+        const vVal = natMatch[3] ? _StreamingScriptureParser.parseSpokenVerseNumber(natMatch[3]) : null;
         this.streamingState.bookCandidate = canonicalBook;
         this.streamingState.chapterCandidate = chVal;
         if (vVal) this.streamingState.verseCandidate = vVal;
@@ -703,13 +765,26 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
         };
       }
     }
+    const pulpitResult = this.parsePulpitForm(tokens);
+    if (pulpitResult) {
+      pulpitResult.latencyMs = parseFloat((performance.now() - startTime).toFixed(2));
+      return pulpitResult;
+    }
     const verseOnlyRegex = /\b(?:read\s+|look\s+at\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+)?)\b/i;
     const verseOnlyMatch = normalized.match(verseOnlyRegex);
     if (verseOnlyMatch && (activeContext.currentBook || this.streamingState.bookCandidate)) {
-      const vNum = _StreamingScriptureParser.parseSpokenNumber(verseOnlyMatch[1]);
+      const vNum = _StreamingScriptureParser.parseSpokenVerseNumber(verseOnlyMatch[1]);
       if (vNum) {
         const book = activeContext.currentBook || this.streamingState.bookCandidate;
-        const chapter = activeContext.currentChapter || this.streamingState.chapterCandidate || 1;
+        const chapter = activeContext.currentChapter || this.streamingState.chapterCandidate;
+        if (!chapter) {
+          this.streamingState.verseCandidate = vNum;
+          return {
+            valid: false,
+            bookCandidate: book,
+            latencyMs: parseFloat((performance.now() - startTime).toFixed(2))
+          };
+        }
         return {
           valid: true,
           type: "CONTEXTUAL_RELATIVE",
@@ -760,6 +835,124 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
       bookCandidate: this.streamingState.bookCandidate,
       latencyMs: parseFloat((performance.now() - startTime).toFixed(2))
     };
+  }
+  /**
+   * Pulpit spoken forms that carry no "chapter" keyword (2026-12-05):
+   *   A) book + chapter + "verse" + verse — "Isaiah 40 verse 31",
+   *      "Romans eight verse twenty-eight"
+   *   B) book + two numbers, no keywords — "Romans eight twenty-eight",
+   *      "Jeremiah twenty-nine eleven", "Romans eight two eight"
+   * Book names are validated against BOOK_ALIASES exactly as the regex
+   * patterns validate theirs. The false-positive guard is structural:
+   * every token between the book and the end of the reference must be a
+   * number token, so ordinary sentences ("John brought 8 chairs and 28
+   * cups") can never fire — a non-number word breaks the run.
+   * @param {string[]} tokens Normalized tokens
+   * @returns {Object|null} Parse result or null
+   */
+  parsePulpitForm(tokens) {
+    const isNumTok = (t) => {
+      if (!t) return false;
+      if (/^\d+$/.test(t)) return true;
+      if (SPOKEN_NUMBERS[t] !== void 0) return true;
+      if (t.includes("-")) {
+        return t.split("-").every((p) => SPOKEN_NUMBERS[p] !== void 0 || /^\d+$/.test(p));
+      }
+      return false;
+    };
+    const groupUnits = (run) => {
+      const units = [];
+      for (let i = 0; i < run.length; i++) {
+        const v = SPOKEN_NUMBERS[run[i]];
+        if (v !== void 0 && v >= 20 && v <= 90 && i + 1 < run.length) {
+          const nv = SPOKEN_NUMBERS[run[i + 1]];
+          if (nv !== void 0 && nv >= 1 && nv <= 9) {
+            units.push([run[i], run[i + 1]]);
+            i++;
+            continue;
+          }
+        }
+        units.push([run[i]]);
+      }
+      return units;
+    };
+    for (let i = 0; i < tokens.length; i++) {
+      let book = null;
+      let bookLen = 0;
+      for (const len of [3, 2, 1]) {
+        if (i + len > tokens.length) continue;
+        const slice = tokens.slice(i, i + len);
+        const cand = slice.join(" ");
+        if (BOOK_ALIASES[cand]) {
+          book = BOOK_ALIASES[cand];
+          bookLen = len;
+          break;
+        }
+        const squashed = slice.join("");
+        if (BOOK_ALIASES[squashed]) {
+          book = BOOK_ALIASES[squashed];
+          bookLen = len;
+          break;
+        }
+      }
+      if (!book) continue;
+      const j = i + bookLen;
+      const chRun = [];
+      let k = j;
+      while (k < tokens.length && isNumTok(tokens[k])) {
+        chRun.push(tokens[k]);
+        k++;
+      }
+      if (chRun.length && tokens[k] === "verse") {
+        const vRun = [];
+        let m = k + 1;
+        while (m < tokens.length && isNumTok(tokens[m])) {
+          vRun.push(tokens[m]);
+          m++;
+        }
+        const chVal = _StreamingScriptureParser.parseSpokenNumber(chRun.join(" "));
+        const vVal = vRun.length ? _StreamingScriptureParser.parseSpokenVerseNumber(vRun.join(" ")) : null;
+        if (chVal && vVal) {
+          this.streamingState.bookCandidate = book;
+          this.streamingState.chapterCandidate = chVal;
+          this.streamingState.verseCandidate = vVal;
+          return {
+            valid: true,
+            type: "SPOKEN_VERSE_FORM",
+            book,
+            chapter: chVal,
+            verse: vVal,
+            reference: `${book} ${chVal}:${vVal}`,
+            confidence: 0.99,
+            isCandidate: false
+          };
+        }
+        continue;
+      }
+      if (chRun.length >= 2) {
+        const units = groupUnits(chRun);
+        if (units.length >= 2) {
+          const chVal = _StreamingScriptureParser.parseSpokenNumber(units[0].join(" "));
+          const vVal = _StreamingScriptureParser.parseSpokenVerseNumber(units.slice(1).flat().join(" "));
+          if (chVal && vVal) {
+            this.streamingState.bookCandidate = book;
+            this.streamingState.chapterCandidate = chVal;
+            this.streamingState.verseCandidate = vVal;
+            return {
+              valid: true,
+              type: "SPOKEN_COMPACT_FORM",
+              book,
+              chapter: chVal,
+              verse: vVal,
+              reference: `${book} ${chVal}:${vVal}`,
+              confidence: 0.96,
+              isCandidate: false
+            };
+          }
+        }
+      }
+    }
+    return null;
   }
   /**
    * Fast resolution of relative references like "next verse", "previous verse", "that scripture"
@@ -1392,6 +1585,7 @@ var SpeechEngine = class {
     this.micStream = null;
     this.usingGroq = false;
     this.lastInterimProcessed = "";
+    this._prevFinalText = "";
     this.initSpeechRecognition();
   }
   /**
@@ -1538,12 +1732,32 @@ var SpeechEngine = class {
     };
     aiStore.addTranscriptSegment(segment);
     const laneAPromises = [
-      // Fanout A: Scripture Detection & Presentation Event
-      ScriptureDetector.analyzeText(cleanText, segment.id, asrEmitTimestamp).then((detected) => {
+      // Fanout A: Scripture Detection & Presentation Event.
+      // Two-segment rolling window (2026-12-05): Groq finals arrive in
+      // ~5s chunks, so a reference called across a chunk boundary
+      // ("Open your Bible to Romans" | "chapter eight verse
+      // twenty-eight") exists in NEITHER chunk alone. Detection reads
+      // this segment, then — when a previous final segment exists —
+      // the two joined together. aiStore dedupes by reference string,
+      // so a reference found by both reads (or re-found when the next
+      // window overlaps it) is merged, never inserted twice.
+      (async () => {
+        const detected = await ScriptureDetector.analyzeText(cleanText, segment.id, asrEmitTimestamp);
         if (detected) {
           aiStore.addDetectedScripture(detected);
         }
-      }).catch((e) => console.warn("[SCRINUS Speech] Scripture detector error:", e)),
+        if (this._prevFinalText) {
+          const windowDetected = await ScriptureDetector.analyzeText(
+            `${this._prevFinalText} ${cleanText}`,
+            segment.id,
+            asrEmitTimestamp
+          );
+          if (windowDetected) {
+            aiStore.addDetectedScripture(windowDetected);
+          }
+        }
+        this._prevFinalText = cleanText;
+      })().catch((e) => console.warn("[SCRINUS Speech] Scripture detector error:", e)),
       // Fanout B: Sub-300ms Micro-Note Extraction
       Promise.resolve().then(() => {
         const microEvent = MicroNoteEngine.extractMicroEvent(cleanText, segment.id);
@@ -1783,6 +1997,7 @@ var SpeechEngine = class {
     }
   }
   stop() {
+    this._prevFinalText = "";
     if (this.groq) {
       try {
         this.groq.stop();
