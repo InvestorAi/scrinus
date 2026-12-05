@@ -1,6 +1,38 @@
 /**
  * SCRINUS Mega Menu System
  * 14-category broadcast menu routing to real application actions and views.
+ *
+ * REMOVED FROM THE SHELL (owner directive, 2026-12-05): the bar no longer
+ * renders in Church Studio (it only ever rendered there). Removal audit —
+ * every action it held, and where that action lives now:
+ *  - FILE (New Presentation/Service/Song/Scripture, Save, Backup/Restore):
+ *    sidebar views Present/Service/Songs/Scriptures; Save is the global
+ *    Ctrl+S handler (keyboardShortcuts.js) over an auto-saving workspace;
+ *    Backup/Restore are the Admin view (sidebar, permission-gated).
+ *  - EDIT (Duplicate/Delete Slide, Preferences): the Present view's own
+ *    slide toolbar; Preferences is the Settings view (sidebar).
+ *  - VIEW (all views, Full Screen): the sidebar; Full Screen is the
+ *    Studio's own Fullscreen button (same document-fullscreen toggle).
+ *  - PRESENT (Go Live, Next/Prev, Black/Clear/Logo/Freeze, Emergency):
+ *    global keys + the Present live bar; in Studio: Quick Play/Cut, the
+ *    Program footer buttons (Blackout/Clear/Freeze/Logo) and the bottom
+ *    EMERGENCY button.
+ *  - MEDIA / BIBLE / SONGS / SERVICE / STREAM / WINDOW: pure navigation —
+ *    every target is a sidebar item (Bible also has the Studio's own
+ *    "Scrinus Bible" quick action; the AI Scripture Detector is the AI
+ *    Center, sidebar, and the Studio AI Studio Tools).
+ *  - AI (AI Center, Toggle Speech Recognition, Autopilot modes): sidebar
+ *    AI Center (which holds the full Autopilot selector); speech toggle
+ *    is the Studio's "Speech AI Cues" button (same aiStore.toggleListening).
+ *  - OUTPUT (Outputs view, Stage window, Main window): sidebar Outputs;
+ *    the Studio's Stage Display and Output Window buttons call the same
+ *    OutputsView.openStageWindow()/openMainWindow().
+ *  - TOOLS (Pre-flight, Shortcuts reference): pre-flight is the top-bar
+ *    bell button + command palette; the shortcuts reference lives in the
+ *    Studio Help dialog, which also opens the full cheat sheet.
+ *  - HELP (About SCRINUS): rehomed into the Studio Help dialog.
+ * The module is retained (unrendered) so the config stays the record of
+ * that audit; MegaMenuController.attachEvents is null-safe in the router.
  */
 
 import { appStore } from '../stores/appStore.js';

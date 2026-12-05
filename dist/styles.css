@@ -14132,3 +14132,769 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   color: #8fb3dd;
   gap: 12px;
 }
+
+/* ================================================================
+   BROADCAST RESKIN 2026-12-05 — Church Studio goes true vMix/OBS
+   (owner: "I don't like the design of this studio — redesign it to
+   look like vmix and obs"). Appended last so it wins over every
+   layered legacy + design-pass rule above.
+
+   STUDIO-ONLY reversal: the blue→violet neon glow, glass blur,
+   pill shapes and navy radial scene are removed from the Studio
+   console and replaced with the flat charcoal language of real
+   broadcast switchers — panels #1e1e22 / #252529, 1px #3a3a40
+   borders, 3–6px radii, NO glows, NO backdrop blur. Functional
+   colour only: GREEN tally = Preview, RED tally = Program, meter
+   gradient green→yellow→red. Every other view keeps the neon card
+   system untouched. No markup or behaviour changes in this block.
+   ================================================================ */
+
+/* ---------- Shell strip in Studio mode (menu bar removed) ---------- */
+.scrinus-desktop-root.is-studio-mode,
+.scrinus-desktop-root.is-studio-mode .scrinus-window-frame {
+  background: #17171a;
+}
+.scrinus-top-menu-strip.is-studio-bar {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+  color: #d4d4d8;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .header-center-search-pill {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 5px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .topbar-pill-btn {
+  border-radius: 5px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .topbar-pill-btn:hover {
+  transform: none;
+  box-shadow: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .topbar-pill-btn.studio-flagship-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .topbar-pill-btn.studio-flagship-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-top-menu-strip.is-studio-bar .topbar-icon-pill-btn {
+  border-radius: 5px;
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  box-shadow: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .shell-sidebar-toggle {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 5px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .topbar-avatar-btn,
+.scrinus-top-menu-strip.is-studio-bar .top-timer-chip {
+  box-shadow: none;
+}
+.scrinus-top-menu-strip.is-studio-bar .top-timer-chip { border-radius: 4px; }
+.scrinus-top-menu-strip.is-studio-bar .slim-live-dot { box-shadow: none; }
+
+/* ---------- Workspace scene ---------- */
+.scrinus-studio-workspace {
+  background: #17171a;
+  color: #e4e4e7;
+}
+
+/* ---------- Studio top control bar ---------- */
+.scrinus-studio-workspace .vmix-top-bar {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-preset-pill {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 4px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-preset-pill:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .aeux-pill-btn,
+.scrinus-studio-workspace .aeux-pill-toggle-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 4px;
+  color: #d4d4d8;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .aeux-pill-btn:hover,
+.scrinus-studio-workspace .aeux-pill-toggle-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .aeux-pill-btn-emerald {
+  background: #2456a6;
+  border: 1px solid #2f6db3;
+  border-radius: 4px;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .aeux-pill-btn-emerald:hover {
+  background: #2f6db3;
+  border-color: #3b82c4;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .aeux-pill-toggle-btn.active-emerald {
+  background: #14532d;
+  border-color: #22c55e;
+  color: #bbf7d0;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .aeux-pill-toggle-btn.active-ruby,
+.scrinus-studio-workspace .aeux-pill-btn.active-ruby {
+  background: #5f1d1d !important;
+  border-color: #ef4444 !important;
+  color: #fecaca !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .aeux-pill-btn.active-cyan {
+  background: #274b73 !important;
+  border-color: #3b82f6 !important;
+  color: #dbeafe !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .aeux-pill-btn.active-amber {
+  background: #4a3205 !important;
+  border-color: #d97706 !important;
+  color: #fde68a !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .aeux-pill-btn.active {
+  background: #38383f !important;
+  border-color: #71717a !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .status-pip.pulse-emerald,
+.scrinus-studio-workspace .status-pip.pulse-ruby { box-shadow: none; }
+
+/* ---------- Monitors: flat black screens, solid tallies ---------- */
+.scrinus-studio-workspace .vmix-screen-card {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vmix-screen-card.is-preview {
+  border: 2px solid #22c55e;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-screen-card.is-live {
+  border: 2px solid #ef4444;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-card-header,
+.scrinus-studio-workspace .vmix-card-header.orange-header,
+.scrinus-studio-workspace .vmix-card-header.green-header {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+}
+.scrinus-studio-workspace .vcard-pill-badge {
+  border-radius: 3px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vcard-pill-badge.orange {
+  background: #16a34a;
+  border: 1px solid #16a34a;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vcard-pill-badge.green,
+.scrinus-studio-workspace .vcard-pill-badge.green.pulse {
+  background: #dc2626;
+  border: 1px solid #dc2626;
+  color: #ffffff;
+  box-shadow: none;
+  animation: none;
+}
+.scrinus-studio-workspace .vcard-num-badge {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 3px;
+  color: #e4e4e7;
+}
+.scrinus-studio-workspace .vcard-ratio-tag {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 3px;
+  color: #a1a1aa;
+}
+.scrinus-studio-workspace .vmix-bounding-frame { display: none; }
+.scrinus-studio-workspace .vmix-card-footer {
+  background: #1e1e22;
+  border-top: 1px solid #3a3a40;
+  color: #a1a1aa;
+}
+.scrinus-studio-workspace .vfooter-meta { color: #a1a1aa; }
+.scrinus-studio-workspace .mini-tool-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .mini-tool-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .mini-tool-btn.danger {
+  background: #3a1515;
+  border-color: #7f2d2d;
+  color: #f87171;
+}
+.scrinus-studio-workspace .mini-tool-btn.warning {
+  background: #33270a;
+  border-color: #92600a;
+  color: #fbbf24;
+}
+.scrinus-studio-workspace .mini-tool-btn.active-blackout {
+  background: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .mini-tool-btn.active-clear {
+  background: #d97706 !important;
+  border-color: #d97706 !important;
+  color: #17171a !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .mini-tool-btn.active-freeze,
+.scrinus-studio-workspace .mini-tool-btn.active-logo {
+  background: #38383f !important;
+  border-color: #71717a !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+/* Program overlays are output content; square their chrome to match. */
+.scrinus-studio-workspace .vmix-watermark-overlay,
+.scrinus-studio-workspace .vmix-ref-overlay,
+.scrinus-studio-workspace .vmix-clock-overlay {
+  border-radius: 3px;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ---------- Transition column ---------- */
+.scrinus-studio-workspace .vmix-transition-column {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vtrans-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vtrans-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vtrans-btn.primary-quick {
+  background: #2456a6;
+  border: 1px solid #2f6db3;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vtrans-btn.primary-quick:hover {
+  background: #2f6db3;
+  border-color: #3b82c4;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vtrans-btn.primary-cut {
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid #7f2d2d;
+  color: #fca5a5;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vtrans-btn.primary-cut:hover {
+  background: rgba(239, 68, 68, 0.30);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vtrans-dur-input {
+  background: #101012;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #e4e4e7;
+}
+.scrinus-studio-workspace .vmix-tbar-container {
+  background: #17171a;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-tbar-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  background: #3f3f46;
+  border-radius: 2px;
+  outline: none;
+  accent-color: auto;
+}
+.scrinus-studio-workspace .vmix-tbar-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 24px;
+  background: #d4d4d8;
+  border: 1px solid #17171a;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.scrinus-studio-workspace .vmix-tbar-slider::-moz-range-thumb {
+  width: 16px;
+  height: 24px;
+  background: #d4d4d8;
+  border: 1px solid #17171a;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.scrinus-studio-workspace .vmix-tbar-slider::-moz-range-track {
+  height: 6px;
+  background: #3f3f46;
+  border-radius: 2px;
+}
+.scrinus-studio-workspace .tbar-percent-readout { color: #a1a1aa; }
+.scrinus-studio-workspace .voverlay-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .voverlay-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .voverlay-btn.active {
+  background: #4a3205 !important;
+  border-color: #d97706 !important;
+  color: #fde68a !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .vmix-digital-clock {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 3px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+
+/* ---------- Category strip (inputs dock header) ---------- */
+.scrinus-studio-workspace .vmix-category-strip {
+  background: #1e1e22;
+  border-top: 1px solid #3a3a40;
+  border-bottom: 1px solid #3a3a40;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vcat-tab {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vcat-tab:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vcat-tab.active {
+  background: #3f3f46;
+  border-color: #71717a;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vcat-chip { border-radius: 2px; }
+.scrinus-studio-workspace .vcat-action-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vcat-action-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vcat-action-btn.active-purple {
+  background: #38383f !important;
+  border-color: #71717a !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+/* ---------- Inputs dock ---------- */
+.scrinus-studio-workspace .vmix-inputs-area {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-input-card {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vmix-input-card:hover {
+  transform: none;
+  border-color: #5a5a63;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmix-input-card.is-preview {
+  border: 2px solid #22c55e !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .vmix-input-card.is-live {
+  border: 2px solid #ef4444 !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .vicard-header {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+}
+.scrinus-studio-workspace .vicard-header.preview-head {
+  background: #14532d !important;
+  border-bottom-color: #22c55e !important;
+}
+.scrinus-studio-workspace .vicard-header.live-head {
+  background: #5f1d1d !important;
+  border-bottom-color: #ef4444 !important;
+}
+.scrinus-studio-workspace .vicard-num {
+  background: #101012;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #e4e4e7;
+}
+.scrinus-studio-workspace .vicard-header.preview-head .vicard-num {
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vicard-header.live-head .vicard-num {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vicard-thumbnail {
+  background: #0a0a0b;
+  border-radius: 2px;
+}
+.scrinus-studio-workspace .vmix-inputs-empty-state {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vempty-add-btn {
+  background: #2456a6;
+  border: 1px solid #2f6db3;
+  border-radius: 4px;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* ---------- Audio mixer dock ---------- */
+.scrinus-studio-workspace .vmix-audio-dock {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vaudio-header { border-bottom: 1px solid #3a3a40; }
+.scrinus-studio-workspace .vaudio-tab {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #a1a1aa;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vaudio-tab.active {
+  background: #3f3f46;
+  border-color: #71717a;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vaudio-strip {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vaudio-strip.master-strip {
+  background: #2a2a2f;
+  border-color: #4a4a52;
+}
+.scrinus-studio-workspace .vstrip-label { color: #a1a1aa; }
+.scrinus-studio-workspace .vstrip-meters-box {
+  background: #0a0a0b;
+  border: 1px solid #3a3a40;
+  border-radius: 2px;
+}
+.scrinus-studio-workspace .vled-bar { background: #0a0a0b; }
+.scrinus-studio-workspace .vled-fill {
+  background: linear-gradient(180deg, #ef4444 0%, #f59e0b 22%, #22c55e 55%, #16a34a 100%);
+}
+.scrinus-studio-workspace .vstrip-fader { accent-color: #c9c9cf; }
+/* Beat the neon-forms ID rule (#main-content-viewport input[type=range])
+   so Studio sliders/faders take the flat grey accent, not neon blue. */
+#main-content-viewport .scrinus-studio-workspace input[type='range'] { accent-color: #c9c9cf; }
+.scrinus-studio-workspace .vstrip-db { color: #a1a1aa; }
+.scrinus-studio-workspace .vstrip-mute-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vstrip-mute-btn.active-mute {
+  background: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .vstrip-audio-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #a1a1aa;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vstrip-audio-btn.active {
+  background: #14532d;
+  border-color: #22c55e;
+  color: #bbf7d0;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vstrip-nosignal { color: #71717a; }
+
+/* ---------- Bottom master bar ---------- */
+.scrinus-studio-workspace .vmix-bottom-bar {
+  background: #1e1e22;
+  border-top: 1px solid #3a3a40;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vbig-add-input-btn {
+  background: #2456a6;
+  border: 1px solid #2f6db3;
+  border-radius: 4px;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vbig-add-input-btn:hover {
+  background: #2f6db3;
+  border-color: #3b82c4;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vaction-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 4px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vaction-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vaction-btn.active-rec {
+  background: #5f1d1d;
+  border-color: #ef4444;
+  color: #fecaca;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vaction-btn.active-stream {
+  background: #14532d;
+  border-color: #22c55e;
+  color: #bbf7d0;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vaction-btn.active-cyan {
+  background: #274b73 !important;
+  border-color: #3b82f6 !important;
+  color: #dbeafe !important;
+  box-shadow: none !important;
+}
+.scrinus-studio-workspace .vaction-btn.danger-override {
+  background: #3a1515;
+  border-color: #7f2d2d;
+  color: #f87171;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vbottom-telemetry { color: #a1a1aa; }
+.scrinus-studio-workspace .vdiag-tag {
+  background: #101012;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+}
+
+/* ---------- Studio dialogs (asset drawer, AI suite, settings…) ---------- */
+.scrinus-studio-workspace .vmix-asset-modal-backdrop {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vmix-asset-dialog,
+.scrinus-studio-workspace .vmodal-dialog-sm,
+.scrinus-studio-workspace .vmodal-dialog-md,
+.scrinus-studio-workspace .vmodal-dialog-lg,
+.scrinus-studio-workspace .vmix-modal-dialog,
+.scrinus-studio-workspace .vmix-bibleshow-dialog,
+.scrinus-studio-workspace .vmix-aisuite-dialog {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vmix-modal-header {
+  background: #252529;
+  border-bottom: 1px solid #3a3a40;
+}
+.scrinus-studio-workspace .modal-badge {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .modal-close-btn {
+  border-radius: 4px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .modal-close-btn:hover { background: #38383f; }
+.scrinus-studio-workspace .vmodal-input,
+.scrinus-studio-workspace .vmodal-select {
+  background: #101012;
+  border: 1px solid #4a4a52;
+  border-radius: 4px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmodal-input:focus,
+.scrinus-studio-workspace .vmodal-select:focus {
+  border-color: #71717a;
+  box-shadow: none;
+  outline: none;
+}
+.scrinus-studio-workspace .vmodal-kbd {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .drawer-verse-card {
+  background: #252529;
+  border-color: #3a3a40;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmodal-about-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #3a3a40;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #d4d4d8;
+}
+.scrinus-studio-workspace .vmodal-about-block p { margin: 6px 0; }
+.scrinus-studio-workspace .vmodal-about-meta {
+  font-family: 'DM Mono', monospace;
+  font-size: 10.5px;
+  color: #a1a1aa;
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.scrinus-studio-workspace .vmodal-about-note {
+  font-size: 11px;
+  color: #71717a;
+}
+
+/* Drawer interiors (asset library): sidebar + content + verse cards. */
+.scrinus-studio-workspace .vmodal-sidebar {
+  background: #17171a;
+  border-right: 1px solid #3a3a40;
+}
+.scrinus-studio-workspace .vmod-nav-btn { border-radius: 4px; color: #a1a1aa; }
+.scrinus-studio-workspace .vmod-nav-btn:hover { background: #2c2c31; color: #ffffff; }
+.scrinus-studio-workspace .vmod-nav-btn.active {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  color: #ffffff;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmodal-content-area { background: #1e1e22; }
+.scrinus-studio-workspace .drawer-verse-card {
+  border-radius: 4px;
+}
+.scrinus-studio-workspace .drawer-verse-card:hover {
+  background: #2a2a2f;
+  border-color: #5a5a63;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .drawer-verse-card.active {
+  background: #252529;
+  border-color: #71717a;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .dverse-badge { color: #a1a1aa; }

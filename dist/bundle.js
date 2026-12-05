@@ -1145,7 +1145,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-6NQLYHSN.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-ZWB3HD6Q.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-QCHDJQDQ.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-MU6YQWZ4.js").then((m) => m.ServiceView),
   Present: () => import("./chunks/presentationView-AFP22S4O.js").then((m) => m.PresentationView),
@@ -1340,16 +1340,20 @@ var AppRouter = class _AppRouter {
       root.innerHTML = `
         <div class="scrinus-desktop-root ${activeView === "Studio" ? "is-studio-mode" : ""} ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}">
           <div class="scrinus-window-frame">
-            <!-- Top bar: the full professional menu bar lives ONLY inside
-                 Church Studio (Phase 7). Every other view gets the slim
-                 shell bar: workspace name, live status, current user. -->
+            <!-- Top bar: slim shell bar in EVERY view \u2014 workspace name,
+                 live status, current user. The FILE/EDIT/\u2026 mega menu bar
+                 was removed from Church Studio by owner directive
+                 (2026-12-05): every action it held already lives in the
+                 sidebar, the Studio's own controls, the AI Center, the
+                 Present view, the bell (pre-flight) or the Studio Help
+                 dialog (About + shortcuts) \u2014 see the removal audit in
+                 megaMenu.js. The SCRINUS logo + wordmark stay. -->
             <header class="scrinus-top-menu-strip ${activeView === "Studio" ? "is-studio-bar" : "is-slim-bar"}">
               <div class="brand-badge-mini">
                 <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
               </div>
               <button class="shell-sidebar-toggle" id="sidebar-collapse-toggle" type="button" aria-label="Collapse or expand the navigation bar" title="${sidebarCollapsed ? "Expand the navigation bar" : "Collapse the navigation bar"}">${sidebarCollapsed ? "\xBB" : "\xAB"}</button>
-              ${activeView === "Studio" ? MegaMenuController.renderBar() : `
               <div class="slim-workspace-name" title="Active Church Workspace">
                 <span class="slim-ws-label">Workspace</span>
                 <strong>${esc(church.name || "Your Church")}</strong>
@@ -1357,7 +1361,7 @@ var AppRouter = class _AppRouter {
               <div class="slim-live-status ${liveState.currentLive && liveState.currentLive.type !== "standby" ? "is-onair" : "is-standby"}" title="Output status">
                 <span class="slim-live-dot"></span>
                 ${liveState.currentLive && liveState.currentLive.type !== "standby" ? "ON AIR" : "STANDBY"}
-              </div>`}
+              </div>
 
               <!-- Center Search Pill (Matching Reference) -->
               <div class="header-center-search-pill" id="top-header-search-box" title="Search SCRINUS (Ctrl+K)">

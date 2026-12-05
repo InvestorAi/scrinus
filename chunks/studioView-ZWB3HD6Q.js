@@ -509,15 +509,11 @@ var StudioView = class _StudioView {
         <!-- 1. AeuxGlobal Studio Header Control Strip -->
         <header class="vmix-top-bar">
           <div class="vmix-menu-group">
-            <div class="vmix-brand-lockup">
-              <div class="aeux-logo-bars sm">
-                <span class="bar bar-1"></span>
-                <span class="bar bar-2"></span>
-                <span class="bar bar-3"></span>
-              </div>
-              <strong class="vmix-brand-title">STUDIO</strong>
-              <span class="vmix-version-tag">27 PRO</span>
-            </div>
+            <!-- The decorative heading lockup that sat here (bars icon +
+                 the view's name as a title + a version tag) was removed
+                 by owner directive (2026-12-05): the console goes
+                 straight to the monitors. No control lived in it \u2014 the
+                 preset switcher below stays. -->
             <div class="vmix-preset-pill" id="btn-vmix-preset-trigger" title="Active Broadcast Preset: Click to switch">
               <span id="vmix-preset-label">\u2726 ${this.activePreset}</span>
               <small style="opacity: 0.6;">\u25BE</small>
@@ -2091,7 +2087,17 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
               <span>Close Active Modal</span>
               <span class="vmodal-kbd">Esc</span>
             </div>
+            <!-- Rehomed from the removed top menu bar (owner directive,
+                 2026-12-05): the full shortcuts cheat sheet and About
+                 SCRINUS lived only under TOOLS/HELP there. -->
+            <div class="vmodal-about-block">
+              <strong>About SCRINUS</strong>
+              <p>SCRINUS \u2014 AI Church Presentation &amp; Ministry OS<br/>&ldquo;Run the service. Capture the message. Amplify the ministry.&rdquo;</p>
+              <p class="vmodal-about-meta">Version: 2.0.0 (Production Release)<br/>Engine: Offline-First Relational Core<br/>Presentation Layer: Isolated State Machine<br/>AI Copilot: Provider-Agnostic Speech &amp; Scripture Pipeline</p>
+              <p class="vmodal-about-note">&ldquo;AI assists the church, but the church remains in control.&rdquo;</p>
+            </div>
             <div class="vmodal-actions-row">
+              <button class="aeux-pill-btn" id="btn-help-full-shortcuts">Full Shortcuts Reference</button>
               <button class="aeux-pill-btn-emerald" data-close-modal="help">Got It</button>
             </div>
           </div>
@@ -2417,6 +2423,9 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     });
     root.querySelector("#btn-vmix-help")?.addEventListener("click", () => {
       this.openModal("help", root);
+    });
+    root.querySelector("#btn-help-full-shortcuts")?.addEventListener("click", () => {
+      eventBus.emit("shortcuts:open");
     });
     root.querySelector("#btn-vmix-exit-dash")?.addEventListener("click", (e) => {
       e?.preventDefault();

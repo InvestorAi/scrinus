@@ -375,6 +375,24 @@ try {
     ['pres-btn-live-deck', 'pres-btn-black', 'pres-btn-clear', 'pres-btn-freeze', 'pres-btn-logo', 'pres-btn-emergency'].every((id) => presentSrc.includes(`id="${id}"`)) &&
     presentSrc.includes('liveStore.toggleFreeze()') && presentSrc.includes('liveStore.triggerEmergency()'));
 
+  // ---- Broadcast reskin + top-chrome removal (owner, 2026-12-05): the
+  // FILE/EDIT/… mega menu bar and the in-Studio "STUDIO" heading lockup
+  // are gone; the SCRINUS logo/wordmark stay; the menu's only unique
+  // items (About, full shortcuts reference) live in the Studio Help
+  // dialog; the Studio chrome is flat charcoal with solid tallies. ----
+  check('the shell no longer renders the mega menu bar (slim strip everywhere)',
+    !routerSrc.includes('MegaMenuController.renderBar()') && routerSrc.includes('brand-badge-mini'));
+  check('the Studio heading lockup is GONE (no STUDIO title, no 27 PRO tag)',
+    !studioSrc.includes('vmix-brand-lockup') && !studioSrc.includes('vmix-brand-title') && !studioSrc.includes('27 PRO'));
+  check('Studio Help dialog rehomes About SCRINUS + the full shortcuts reference',
+    studioSrc.includes('vmodal-about-block') && studioSrc.includes('About SCRINUS') &&
+    studioSrc.includes('id="btn-help-full-shortcuts"') && studioSrc.includes("eventBus.emit('shortcuts:open')"));
+  const stylesSrc = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  check('broadcast reskin block present: flat charcoal Studio, solid green/red tallies',
+    stylesSrc.includes('BROADCAST RESKIN 2026-12-05') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-screen-card.is-preview') &&
+    stylesSrc.includes('border: 2px solid #22c55e') && stylesSrc.includes('border: 2px solid #ef4444'));
+
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {
     const r = await get(p);
