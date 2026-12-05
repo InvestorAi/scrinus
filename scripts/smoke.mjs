@@ -396,6 +396,18 @@ try {
     stylesSrc.includes('Studio design tokens — THEME-PROOFING') &&
     stylesSrc.includes('--studio-tally-preview: #22c55e') &&
     stylesSrc.includes('--glass-glow: 0 0 0 rgba(0, 0, 0, 0)'));
+  // ---- Reference layout match (owner, 2026-12-05): the approved
+  // reference shows the Audio Mixer OPEN with full channel strips at
+  // laptop heights. The 54vh monitors tier starved the bottom tier
+  // (~118px vs the ~193px the mixer row needs), clipping faders / dB /
+  // M / Audio out of the dock. The rebalance block guarantees the
+  // bottom tier a definite height at ≤920px viewports, lets strips
+  // shrink below min-content, and compacts the transition column. ----
+  check('reference layout match ships: full mixer strips guaranteed at laptop heights',
+    stylesSrc.includes('REFERENCE LAYOUT MATCH 2026-12-05') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vaudio-strip { min-height: 0; }') &&
+    stylesSrc.includes('@media (max-height: 920px)') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-bottom-tier'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {

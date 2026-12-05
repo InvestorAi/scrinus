@@ -14960,6 +14960,83 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 .scrinus-studio-workspace .dverse-badge { color: #a1a1aa; }
 
+/* ================================================================
+   REFERENCE LAYOUT MATCH 2026-12-05 — the owner approved a
+   reference screenshot of the Studio ("This is how it should be
+   exactly"): Audio Mixer OPEN with full MASTER / PULPIT / WORSHIP /
+   MEDIA channel strips (label, meter, fader, dB, M, Audio all
+   visible) and the inputs empty-state panel fully on screen.
+
+   Measured defect at laptop heights (probe, inner height 625):
+   the monitors tier's fixed 54vh share left the bottom tier only
+   ~118px; the mixer channels row needs ~193px minimum, so the
+   strips overflowed the dock — faders, dB readouts, M and Audio
+   buttons rendered BELOW the dock's bottom edge and were clipped
+   away by the workspace's overflow, leaving a crushed mixer.
+   The inputs empty-state panel (129px) was clipped the same way.
+
+   Fix (layout only, no markup or behaviour changes):
+   - Strips and meter boxes may shrink below min-content, so a
+     strip fits the row it is given instead of forcing the row's
+     scroll height past the dock (the "No live input" boxes were
+     forcing a 64px meter floor on two channels).
+   - At viewports up to 920px tall, the bottom tier takes a
+     definite 236px — enough for the full mixer (meters ≈ 40px)
+     and the whole empty-state panel — the monitors tier flexes
+     into the remaining height, and the transition column runs at
+     compact density with the T-bar track as its one flexible
+     element, so Quick Play / Cut / Fade / Merge / Wipe / Fly,
+     overlays 1–4 and the clock all stay on screen.
+   - Taller viewports keep the design-pass 54vh monitor share,
+     which already matched the reference there (probe at 987px:
+     full strips, meters 84px, monitors 515px).
+   ================================================================ */
+.scrinus-studio-workspace .vaudio-strip { min-height: 0; }
+.scrinus-studio-workspace .vstrip-meters-box { min-height: 0; }
+
+/* Monitor footers: the meta line must ellipsize, never run under
+   the footer controls, when a 16:9 card is narrow (short tiers). */
+.scrinus-studio-workspace .vfooter-meta { min-width: 0; }
+.scrinus-studio-workspace .vfooter-controls { flex-shrink: 0; }
+
+@media (max-height: 920px) {
+  .scrinus-studio-workspace .vmix-monitors-tier {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+  }
+  .scrinus-studio-workspace .vmix-bottom-tier {
+    flex: 0 0 auto;
+    height: 236px;
+  }
+  .scrinus-studio-workspace .vmix-transition-column {
+    gap: 2px;
+    padding: 6px 7px;
+  }
+  .scrinus-studio-workspace .vmix-transition-column .vtrans-btn {
+    min-height: 20px;
+    height: 20px;
+  }
+  .scrinus-studio-workspace .vmix-transition-column > * { flex-shrink: 0; }
+  .scrinus-studio-workspace .vmix-tbar-container {
+    flex: 0 1 auto;
+    min-height: 24px;
+    overflow: hidden;
+  }
+}
+
+@media (max-height: 680px) {
+  .scrinus-studio-workspace .vmix-bottom-tier { height: 226px; }
+  .scrinus-studio-workspace .vmix-transition-column { padding: 4px 7px; }
+  .scrinus-studio-workspace .vmix-transition-column .vtrans-btn {
+    min-height: 18px;
+    height: 18px;
+  }
+  .scrinus-studio-workspace .vmix-tbar-container { min-height: 22px; }
+  .scrinus-studio-workspace .vmix-digital-clock { padding: 2px 4px; }
+}
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen
