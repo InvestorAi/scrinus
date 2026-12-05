@@ -532,8 +532,9 @@ var StudioView = class _StudioView {
               <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
               <strong>SCRINUS</strong>
             </div>
+            <!-- Church name only \u2014 the "WORKSPACE" caption that sat
+                 beside it was removed by owner directive (2026-12-05). -->
             <div class="slim-workspace-name" title="Active Church Workspace">
-              <span class="slim-ws-label">Workspace</span>
               <strong>${esc(shellChurch.name || "Your Church")}</strong>
             </div>
             <div class="slim-live-status ${shellOnAir ? "is-onair" : "is-standby"}" title="Output status">
@@ -547,21 +548,23 @@ var StudioView = class _StudioView {
           </div>
 
           <div class="vmix-top-actions">
-            <button class="aeux-pill-toggle-btn ${this.isStreaming ? "active-emerald" : ""}" id="btn-vmix-stream" title="Simulcast Stream to ${activeDestCount} Platforms">
-              <span class="status-pip ${this.isStreaming ? "pulse-emerald" : ""}"></span>
-              <span id="btn-vmix-stream-text">${this.isStreaming ? "STREAM " + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `STREAM (${activeDestCount})`}</span>
-            </button>
-            <button class="aeux-pill-toggle-btn ${this.isRecording ? "active-ruby" : ""}" id="btn-vmix-rec" title="Toggle Master Recording">
-              <span class="status-pip ${this.isRecording ? "pulse-ruby" : ""}"></span>
-              <span id="btn-vmix-rec-text">${this.isRecording ? "REC " + this.formatDuration(this.recordSeconds) : "REC"}</span>
-            </button>
+            <!-- Stream / REC / Output Window REMOVED from this bar
+                 (owner, 2026-12-05: "Remove all duplicates") \u2014 they
+                 duplicated the bottom master bar's Stream, Record and
+                 Output Window controls, which are now the real controls
+                 (the destination count and the recording/stream timers
+                 moved onto those buttons). Fullscreen and MultiCorder
+                 are NOT duplicates and stay here. -->
             <button class="aeux-pill-btn" id="btn-vmix-fullscreen" title="Toggle Fullscreen Output">Fullscreen</button>
-            <button class="aeux-pill-btn ${this.isExternalActive ? "active-cyan" : ""}" id="btn-vmix-external" title="Open the program output in its own full-screen window">Output Window</button>
             <button class="aeux-pill-btn ${this.isMultiCorderActive ? "active-ruby" : ""}" id="btn-vmix-multicorder" title="Record every live camera separately (ISO)">MultiCorder</button>
           </div>
 
           <div class="vmix-top-right">
-            <button class="aeux-pill-btn ${this.isInputsPaused ? "active-amber" : ""}" id="btn-vmix-pause" title="Pause / Freeze All Live Inputs">Pause</button>
+            <!-- Pause button REMOVED from this bar (owner, 2026-12-05).
+                 It paused/resumed every playing input feed at once
+                 (grid + both monitors); its handler is removed with it.
+                 The Program footer's Freeze is a different function
+                 (freezes the program frame) and stays. -->
             <!-- AI Studio Hub REMOVED (owner, 2026-12-05): it opened the
                  exact same AI Suite modal as the "AI Studio Tools" button
                  by the input dock (both call openAISuiteModal) \u2014 a true
@@ -786,9 +789,10 @@ var StudioView = class _StudioView {
             <button class="vcat-action-btn" id="btn-open-aisuite" title="AI Scripture Detector, Notes, Translator & Transcription">
               <span>\u2733</span> AI Studio Tools
             </button>
-            <button class="vcat-action-btn" id="btn-open-asset-drawer" title="Open Church Scripture & Worship Library">
-              <span>\uFF0B</span> Add Input / Assets
-            </button>
+            <!-- "Add Input / Assets" REMOVED from this strip (owner,
+                 2026-12-05: "Remove all duplicates") \u2014 it was one of
+                 three Add Input buttons; the bottom master bar's
+                 "+ Add Input" is the single surviving control. -->
             <button class="vcat-action-btn" id="btn-ai-speech-toggle" title="Toggle Live Speech Transcription">
               <span>\u{1F3A4}</span> Speech AI Cues
             </button>
@@ -890,21 +894,26 @@ var StudioView = class _StudioView {
           </div>
 
           <div class="vbottom-center-actions">
-            <button class="vaction-btn ${this.isRecording ? "active-rec" : ""}" id="btn-bottom-rec">
-              <span>\u23FA</span> Record
+            <!-- Record / Stream / Output Window are the REAL controls
+                 here (owner, 2026-12-05: "Remove all duplicates") \u2014 the
+                 top-bar copies were removed and their readouts moved
+                 onto these buttons: Record carries the recording timer,
+                 Stream carries the destination count and stream timer. -->
+            <button class="vaction-btn ${this.isRecording ? "active-rec" : ""}" id="btn-bottom-rec" title="Toggle Master Recording">
+              <span>\u23FA</span> <span id="btn-bottom-rec-text">${this.isRecording ? "Record " + this.formatDuration(this.recordSeconds) : "Record"}</span>
             </button>
-            <button class="vaction-btn ${this.isStreaming ? "active-stream" : ""}" id="btn-bottom-stream">
-              <span>\u{1F534}</span> Stream
+            <button class="vaction-btn ${this.isStreaming ? "active-stream" : ""}" id="btn-bottom-stream" title="Simulcast Stream to ${activeDestCount} Platforms">
+              <span>\u{1F534}</span> <span id="btn-bottom-stream-text">${this.isStreaming ? "Stream " + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `Stream (${activeDestCount})`}</span>
             </button>
-            <button class="vaction-btn ${this.isExternalActive ? "active-cyan" : ""}" id="btn-bottom-external">
+            <button class="vaction-btn ${this.isExternalActive ? "active-cyan" : ""}" id="btn-bottom-external" title="Open the program output in its own full-screen window">
               <span>\u{1F5A5}</span> Output Window
             </button>
             <button class="vaction-btn" id="btn-bottom-stage">
               <span>\u{1F5A5}</span> Stage Display
             </button>
-            <button class="vaction-btn" id="btn-bottom-projector">
-              <span>\u{1F4FA}</span> Projector
-            </button>
+            <!-- Projector REMOVED (owner, 2026-12-05: "Remove all
+                 duplicates") \u2014 it opened the same audience window as
+                 Output Window above, which stays. -->
             <button class="vaction-btn" id="btn-bottom-playlist">
               <span>\u{1F4CB}</span> Playlist
             </button>
@@ -961,11 +970,11 @@ var StudioView = class _StudioView {
             <p>${filter === "all" ? "This section is currently empty. Click <strong>+ Add Input</strong> below to add cameras, scripture verses, worship lyrics, presentation slides, or video media to your production." : `No ${filter} inputs have been added yet. Click <strong>+ Add Input</strong> to add one to this section.`}
             </p>
           </div>
-          <div class="vempty-actions">
-            <button class="vempty-add-btn" id="btn-empty-add-input">
-              <span>+</span> Add Input to Section
-            </button>
-          </div>
+          <!-- The empty state's own "+ Add Input to Section" button was
+               REMOVED (owner, 2026-12-05: "Remove all duplicates") \u2014 it
+               was one of three Add Input buttons. The empty state and
+               its guidance text stay; the bottom master bar's
+               "+ Add Input" is the single surviving control. -->
         </div>
       `;
     }
@@ -2308,74 +2317,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     root.querySelector("#btn-vmix-preset-trigger")?.addEventListener("click", () => {
       this.openModal("preset", root);
     });
-    const streamBtn = root.querySelector("#btn-vmix-stream");
-    streamBtn?.addEventListener("click", async () => {
-      const activeCount = this.getActiveDestinations().length;
-      if (!this.isStreaming && activeCount === 0) {
-        toastManager.show("No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Admin) before going live.");
-        return;
-      }
-      this.isStreaming = !this.isStreaming;
-      streamBtn.classList.toggle("active-emerald", this.isStreaming);
-      if (this.isStreaming) {
-        try {
-          if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
-            await ProgramRecorder.start();
-            toastManager.show("Auto-record on: recording the screen you picked. Stop recording from the REC button.");
-          }
-        } catch (err) {
-        }
-        this.streamSeconds = 0;
-        this.streamTimerInterval = setInterval(() => {
-          this.streamSeconds++;
-          const strText = root.querySelector("#btn-vmix-stream-text");
-          if (strText) strText.textContent = `STREAM ${this.formatDuration(this.streamSeconds)} (${activeCount} LIVE)`;
-        }, 1e3);
-        toastManager.show(`\u{1F534} Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser \u2014 your encoder (OBS/vMix) sends the feed using the destination keys.`, "success");
-      } else {
-        clearInterval(this.streamTimerInterval);
-        const strText = root.querySelector("#btn-vmix-stream-text");
-        if (strText) strText.textContent = `STREAM (${activeCount})`;
-        toastManager.show("Simulcast Streaming Stopped");
-      }
-      this.updateMonitors(root);
-    });
-    const recBtn = root.querySelector("#btn-vmix-rec");
-    const setRecUi = (on) => {
-      this.isRecording = on;
-      recBtn?.classList.toggle("active-ruby", on);
-      const recText = root.querySelector("#btn-vmix-rec-text");
-      if (on) {
-        this.recordSeconds = 0;
-        clearInterval(this.recordTimerInterval);
-        this.recordTimerInterval = setInterval(() => {
-          this.recordSeconds++;
-          const t = root.querySelector("#btn-vmix-rec-text");
-          if (t) t.textContent = `REC ${this.formatDuration(this.recordSeconds)}`;
-        }, 1e3);
-      } else {
-        clearInterval(this.recordTimerInterval);
-        if (recText) recText.textContent = "REC";
-      }
-    };
-    if (this._recUnsub) this._recUnsub();
-    this._recUnsub = ProgramRecorder.addStateListener((on) => {
-      if (on !== this.isRecording) setRecUi(on);
-    });
-    recBtn?.addEventListener("click", async () => {
-      if (this.isRecording) {
-        ProgramRecorder.stop();
-        toastManager.show("Recording stopped \u2014 the file is downloading to this device.");
-        return;
-      }
-      try {
-        await ProgramRecorder.start();
-        setRecUi(true);
-        toastManager.show("Recording started \u2014 capturing the screen you picked.");
-      } catch (err) {
-        toastManager.show(`Recording not started: ${err.message || "screen selection cancelled"}`);
-      }
-    });
     root.querySelector("#btn-vmix-fullscreen")?.addEventListener("click", () => {
       if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {
@@ -2385,28 +2326,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         document.exitFullscreen().catch(() => {
         });
         toastManager.show("Exited Fullscreen");
-      }
-    });
-    const extBtn = root.querySelector("#btn-vmix-external");
-    extBtn?.addEventListener("click", () => {
-      const diag = root.querySelector("#vdiag-tag");
-      if (this.outputWindowRef && !this.outputWindowRef.closed) {
-        this.outputWindowRef.focus();
-        this.isExternalActive = true;
-        extBtn.classList.add("active-cyan");
-        toastManager.show({ type: "info", title: "Output Window", message: "The program output window is already open \u2014 brought it to the front." });
-        return;
-      }
-      const win = OutputsView.openMainWindow();
-      this.outputWindowRef = win || null;
-      this.isExternalActive = !!win;
-      extBtn.classList.toggle("active-cyan", this.isExternalActive);
-      root.querySelector("#btn-bottom-external")?.classList.toggle("active-cyan", this.isExternalActive);
-      if (diag) {
-        diag.textContent = this.isExternalActive ? "OUTPUT WINDOW: OPEN" : "OUTPUT WINDOW: CLOSED";
-      }
-      if (win) {
-        toastManager.show({ type: "success", title: "Output Window Open", message: "The live program output is showing in its own window \u2014 put it full-screen on the projector or capture it in your streaming software." });
       }
     });
     const mcBtn = root.querySelector("#btn-vmix-multicorder");
@@ -2435,30 +2354,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.isMultiCorderActive = true;
       mcBtn.classList.add("active-ruby");
       toastManager.show({ type: "success", title: "MultiCorder Recording", message: `Recording ${started} camera${started === 1 ? "" : "s"} separately. Press MultiCorder again to stop and save the files.` });
-    });
-    const pauseBtn = root.querySelector("#btn-vmix-pause");
-    pauseBtn?.addEventListener("click", () => {
-      this.isInputsPaused = !this.isInputsPaused;
-      pauseBtn.classList.toggle("active-amber", this.isInputsPaused);
-      root.querySelector("#vmix-inputs-grid")?.classList.toggle("inputs-paused", this.isInputsPaused);
-      let affected = 0;
-      root.querySelectorAll("#vmix-inputs-grid video, #preview-monitor-content video, #live-monitor-content video").forEach((video) => {
-        if (this.isInputsPaused) {
-          if (!video.paused) {
-            video.pause();
-            affected++;
-          }
-        } else if (video.paused) {
-          video.play().catch(() => {
-          });
-          affected++;
-        }
-      });
-      toastManager.show({
-        type: "info",
-        title: this.isInputsPaused ? "Inputs Paused" : "Inputs Resumed",
-        message: this.isInputsPaused ? `Paused ${affected} playing feed${affected === 1 ? "" : "s"} in the grid and monitors.` : `Resumed ${affected} feed${affected === 1 ? "" : "s"}.`
-      });
     });
     root.querySelector("#btn-vmix-settings")?.addEventListener("click", () => {
       this.openModal("settings", root);
@@ -2623,9 +2518,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     root.querySelector("#btn-open-aisuite")?.addEventListener("click", () => {
       this.openAISuiteModal(root);
     });
-    root.querySelector("#btn-open-asset-drawer")?.addEventListener("click", () => {
-      this.openAssetDrawer("bible", root);
-    });
     const aiSpeechBtn = root.querySelector("#btn-ai-speech-toggle");
     aiSpeechBtn?.addEventListener("click", () => {
       aiStore.toggleListening();
@@ -2637,9 +2529,6 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
    * 5. Input Cards Events: Routing to Preview, Live, Settings, Delete, and 1 2 3 Overlays
    */
   static attachInputCardsEvents(root) {
-    root.querySelector("#btn-empty-add-input")?.addEventListener("click", () => {
-      this.openAssetDrawer("bible", root);
-    });
     root.querySelectorAll(".vmix-input-card").forEach((card) => {
       const inputId = card.dataset.inputId;
       const input = this.inputsList.find((i) => i.id === inputId);
@@ -2745,22 +2634,98 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     root.querySelector("#btn-vmix-add-input")?.addEventListener("click", () => {
       this.openAssetDrawer("bible", root);
     });
-    root.querySelector("#btn-bottom-stream")?.addEventListener("click", () => {
-      root.querySelector("#btn-vmix-stream")?.click();
+    const recBtn = root.querySelector("#btn-bottom-rec");
+    const setRecUi = (on) => {
+      this.isRecording = on;
+      recBtn?.classList.toggle("active-rec", on);
+      const recText = root.querySelector("#btn-bottom-rec-text");
+      if (on) {
+        this.recordSeconds = 0;
+        clearInterval(this.recordTimerInterval);
+        this.recordTimerInterval = setInterval(() => {
+          this.recordSeconds++;
+          const t = root.querySelector("#btn-bottom-rec-text");
+          if (t) t.textContent = `Record ${this.formatDuration(this.recordSeconds)}`;
+        }, 1e3);
+      } else {
+        clearInterval(this.recordTimerInterval);
+        if (recText) recText.textContent = "Record";
+      }
+    };
+    if (this._recUnsub) this._recUnsub();
+    this._recUnsub = ProgramRecorder.addStateListener((on) => {
+      if (on !== this.isRecording) setRecUi(on);
     });
-    root.querySelector("#btn-bottom-rec")?.addEventListener("click", () => {
-      root.querySelector("#btn-vmix-rec")?.click();
+    recBtn?.addEventListener("click", async () => {
+      if (this.isRecording) {
+        ProgramRecorder.stop();
+        toastManager.show("Recording stopped \u2014 the file is downloading to this device.");
+        return;
+      }
+      try {
+        await ProgramRecorder.start();
+        setRecUi(true);
+        toastManager.show("Recording started \u2014 capturing the screen you picked.");
+      } catch (err) {
+        toastManager.show(`Recording not started: ${err.message || "screen selection cancelled"}`);
+      }
     });
-    root.querySelector("#btn-bottom-external")?.addEventListener("click", () => {
-      root.querySelector("#btn-vmix-external")?.click();
+    const streamBtn = root.querySelector("#btn-bottom-stream");
+    streamBtn?.addEventListener("click", async () => {
+      const activeCount = this.getActiveDestinations().length;
+      if (!this.isStreaming && activeCount === 0) {
+        toastManager.show("No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Admin) before going live.");
+        return;
+      }
+      this.isStreaming = !this.isStreaming;
+      streamBtn.classList.toggle("active-stream", this.isStreaming);
+      if (this.isStreaming) {
+        try {
+          if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
+            await ProgramRecorder.start();
+            toastManager.show("Auto-record on: recording the screen you picked. Stop recording from the Record button.");
+          }
+        } catch (err) {
+        }
+        this.streamSeconds = 0;
+        this.streamTimerInterval = setInterval(() => {
+          this.streamSeconds++;
+          const strText = root.querySelector("#btn-bottom-stream-text");
+          if (strText) strText.textContent = `Stream ${this.formatDuration(this.streamSeconds)} (${activeCount} LIVE)`;
+        }, 1e3);
+        toastManager.show(`\u{1F534} Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser \u2014 your encoder (OBS/vMix) sends the feed using the destination keys.`, "success");
+      } else {
+        clearInterval(this.streamTimerInterval);
+        const strText = root.querySelector("#btn-bottom-stream-text");
+        if (strText) strText.textContent = `Stream (${activeCount})`;
+        toastManager.show("Simulcast Streaming Stopped");
+      }
+      this.updateMonitors(root);
+    });
+    const extBtn = root.querySelector("#btn-bottom-external");
+    extBtn?.addEventListener("click", () => {
+      const diag = root.querySelector("#vdiag-tag");
+      if (this.outputWindowRef && !this.outputWindowRef.closed) {
+        this.outputWindowRef.focus();
+        this.isExternalActive = true;
+        extBtn.classList.add("active-cyan");
+        toastManager.show({ type: "info", title: "Output Window", message: "The program output window is already open \u2014 brought it to the front." });
+        return;
+      }
+      const win = OutputsView.openMainWindow();
+      this.outputWindowRef = win || null;
+      this.isExternalActive = !!win;
+      extBtn.classList.toggle("active-cyan", this.isExternalActive);
+      if (diag) {
+        diag.textContent = this.isExternalActive ? "OUTPUT WINDOW: OPEN" : "OUTPUT WINDOW: CLOSED";
+      }
+      if (win) {
+        toastManager.show({ type: "success", title: "Output Window Open", message: "The live program output is showing in its own window \u2014 put it full-screen on the projector or capture it in your streaming software." });
+      }
     });
     root.querySelector("#btn-bottom-stage")?.addEventListener("click", () => {
       OutputsView.openStageWindow();
       toastManager.show("Stage Confidence Display Launched");
-    });
-    root.querySelector("#btn-bottom-projector")?.addEventListener("click", () => {
-      OutputsView.openMainWindow();
-      toastManager.show("Audience Projector Window Launched");
     });
     root.querySelector("#btn-bottom-playlist")?.addEventListener("click", () => {
       this.openModal("playlist", root);
@@ -2815,13 +2780,13 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const activeCount = this.getActiveDestinations().length;
       const countBadge = root.querySelector("#simulcast-count-badge");
       if (countBadge) countBadge.textContent = `${activeCount} of ${this.streamDestinations.length} Active`;
-      const streamBtn = root.querySelector("#btn-vmix-stream");
-      const streamText = root.querySelector("#btn-vmix-stream-text");
+      const streamBtn = root.querySelector("#btn-bottom-stream");
+      const streamText = root.querySelector("#btn-bottom-stream-text");
       if (streamBtn && !this.isStreaming) {
         streamBtn.title = `Simulcast Stream to ${activeCount} Platforms`;
       }
       if (streamText && !this.isStreaming) {
-        streamText.textContent = `STREAM (${activeCount})`;
+        streamText.textContent = `Stream (${activeCount})`;
       }
     };
     root.querySelectorAll("[data-dest-toggle]").forEach((chk) => {

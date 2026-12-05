@@ -1145,7 +1145,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-22F3EDFN.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-FW4XGPMX.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-QCHDJQDQ.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-MU6YQWZ4.js").then((m) => m.ServiceView),
   Present: () => import("./chunks/presentationView-AFP22S4O.js").then((m) => m.PresentationView),

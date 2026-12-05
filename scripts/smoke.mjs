@@ -170,7 +170,7 @@ try {
   const privacyPage = await get('/privacy.html');
   check('privacy page states the accounts facts and the no-sale line', privacyPage.body.includes('Last updated: 4 December 2026') && privacyPage.body.includes('We do not sell personal data.') && privacyPage.body.includes('Continue on this device only') && privacyPage.body.includes('Super Admin') && privacyPage.body.includes('godswilltechnologies49@gmail.com'));
   const termsPage = await get('/terms.html');
-  check('terms page carries the roles, recording-consent and as-is terms', termsPage.body.includes('Last updated: 4 December 2026') && termsPage.body.includes('consent of the people being recorded') && termsPage.body.includes('Admin (Owner)') && termsPage.body.includes('Super Admin') && !termsPage.body.includes('governing law') && !termsPage.body.includes('Governing law'));
+  check('terms page carries the roles, recording-consent and as-is terms + Nigerian governing law (owner decision, 2026-12-05)', termsPage.body.includes('Last updated: 5 December 2026') && termsPage.body.includes('consent of the people being recorded') && termsPage.body.includes('Admin (Owner)') && termsPage.body.includes('Super Admin') && termsPage.body.includes('Governing law') && termsPage.body.includes('laws of the Federal Republic of Nigeria') && termsPage.body.includes('courts of Nigeria'));
   const cookiesPage = await get('/cookies.html');
   check('cookies page states the no-cookies position', cookiesPage.body.includes('Last updated: 4 December 2026') && cookiesPage.body.includes('SCRINUS sets no cookies'));
   const meetPage = await get('/meet.html');
@@ -431,6 +431,49 @@ try {
     studioSrc.includes('slim-live-status') &&
     !studioSrc.includes('id="btn-vmix-aisuite"') &&
     studioSrc.includes('id="btn-open-aisuite"'));
+  // ---- Studio duplicate removal (owner, 2026-12-05: "Remove all
+  // duplicates"): ONE control per function. Stream / Record / Output
+  // Window now live ONLY on the bottom master bar as the real controls
+  // (their handlers moved there — no proxy .click() calls to removed
+  // top-bar buttons) and carry the readouts the top copies showed
+  // (Stream: destination count + stream timer; Record: record timer).
+  // Add Input survives ONLY as the bottom bar's "+ Add Input" (the
+  // category-strip and empty-state copies are gone). Projector is gone
+  // (it opened the same audience window as Output Window). Fullscreen
+  // and MultiCorder were never duplicates and stay on the top bar. ----
+  check('studio duplicates removed: one Stream/Record/Output Window/Add Input, bottom bar holds the real handlers, Projector gone',
+    !studioSrc.includes('id="btn-vmix-stream"') &&
+    !studioSrc.includes('id="btn-vmix-rec"') &&
+    !studioSrc.includes('id="btn-vmix-external"') &&
+    !studioSrc.includes('id="btn-bottom-projector"') &&
+    !studioSrc.includes('id="btn-open-asset-drawer"') &&
+    !studioSrc.includes('id="btn-empty-add-input"') &&
+    studioSrc.includes('id="btn-bottom-stream"') &&
+    studioSrc.includes('id="btn-bottom-rec"') &&
+    studioSrc.includes('id="btn-bottom-external"') &&
+    studioSrc.includes('id="btn-bottom-stream-text"') &&
+    studioSrc.includes('id="btn-bottom-rec-text"') &&
+    studioSrc.includes('id="btn-vmix-add-input"') &&
+    studioSrc.includes('id="btn-vmix-fullscreen"') &&
+    studioSrc.includes('id="btn-vmix-multicorder"') &&
+    !studioSrc.includes("querySelector('#btn-vmix-stream')") &&
+    !studioSrc.includes("querySelector('#btn-vmix-rec')") &&
+    !studioSrc.includes("querySelector('#btn-vmix-external')"));
+  // ---- Studio top-bar refinements (owner, 2026-12-05): the merged
+  // Studio bar arranges ALL its details on ONE horizontal line at
+  // 1366px (nowrap + tightened gaps in the SINGLE BAR block; nothing
+  // dropped to fit). The "WORKSPACE" caption beside the church name
+  // is removed — the bar shows the church name only (the shell strip
+  // in other views is untouched). The Pause button is removed from
+  // the bar with its handler (it paused all input feeds at once;
+  // the Program Freeze is a different function and stays). ----
+  check('studio top bar refinements ship: single row at laptop width, church name without the WORKSPACE caption, Pause removed',
+    stylesSrc.includes('SINGLE ROW 2026-12-05') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-top-bar') &&
+    !studioSrc.includes('slim-ws-label') &&
+    studioSrc.includes('slim-workspace-name') &&
+    !studioSrc.includes('id="btn-vmix-pause"') &&
+    !studioSrc.includes("querySelector('#btn-vmix-pause')"));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {

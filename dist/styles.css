@@ -15012,24 +15012,31 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    bar's Dashboard button is the way out) and the » collapse icon.
    The rules below flatten the shell elements to the broadcast
    palette inside this bar (their base styles are the shell's
-   glass look). The bar may wrap to a second row on narrower
-   windows rather than clip — it is in the workspace's natural
-   flow, so the scroll model absorbs the extra height.
+   glass look).
+   SINGLE ROW 2026-12-05 (owner): every detail of this bar sits on
+   ONE horizontal line at his 1366px laptop width — no wrapping to
+   a second row. The duplicate removals freed the room (top-bar
+   Stream / REC / Output Window and the Pause button are gone, and
+   the WORKSPACE caption beside the church name is removed); the
+   rules below pin nowrap and tighten the group gaps slightly so
+   the single row holds. Nothing was dropped to make it fit.
    ================================================================ */
 .scrinus-studio-workspace .vmix-top-bar {
-  height: auto;
+  height: 36px;
   min-height: 36px;
-  flex-wrap: wrap;
-  row-gap: 4px;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  flex-wrap: nowrap;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 .scrinus-studio-workspace .vmix-menu-group,
 .scrinus-studio-workspace .vmix-top-actions,
 .scrinus-studio-workspace .vmix-top-right {
-  flex-wrap: wrap;
-  row-gap: 4px;
+  flex-wrap: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
 }
+.scrinus-studio-workspace .vmix-menu-group { gap: 8px; }
+.scrinus-studio-workspace .brand-badge-mini { padding-right: 10px; }
 .scrinus-studio-workspace .brand-badge-mini {
   border-right: 1px solid #3a3a40;
   cursor: pointer;
