@@ -1,6 +1,6 @@
 import {
   BibleView
-} from "./chunk-6BYLOJFJ.js";
+} from "./chunk-WACZ6CN7.js";
 import "./chunk-GRSIKANC.js";
 import "./chunk-TLM54NIB.js";
 import "./chunk-7TE34XLK.js";

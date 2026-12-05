@@ -182,7 +182,7 @@ var BibleView = class {
           <!-- 1. Title Bar -->
           <div class="bshow-titlebar">
             <div class="bshow-logo-title">
-              <span class="bshow-sunburst-icon">\u2600\uFE0F</span>
+              <img class="bshow-logo-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
               <span class="bshow-logo-text">Scrinus Bible</span>
             </div>
             <div class="bshow-active-verse-banner" id="bshow-titlebar-banner">
@@ -190,9 +190,7 @@ var BibleView = class {
             </div>
             <div class="bshow-titlebar-tools">
               <button class="bshow-tool-btn" id="bshow-tool-studio" title="Jump to SCRINUS Church Studio">\u{1F3A5} Church Studio</button>
-              <button class="bshow-tool-btn" id="bshow-tool-theme-toggle" title="Light / Dark Theme">\u{1F313}</button>
-              <button class="bshow-tool-btn" id="bshow-tool-settings" title="Options">\u2699\uFE0F</button>
-              <button class="bshow-tool-btn" id="bshow-tool-display" title="Projection Output">\u{1F5A5}\uFE0F</button>
+              <button class="bshow-tool-btn" id="bshow-tool-theme-toggle" title="Next output theme">\u{1F313}</button>
               <button class="bshow-tool-btn" id="bshow-tool-fs" title="Fullscreen">\u26F6</button>
             </div>
           </div>
@@ -209,7 +207,6 @@ var BibleView = class {
             <button class="bshow-ribbon-btn" data-bshow-menu="History">History</button>
             <button class="bshow-ribbon-btn" data-bshow-menu="AutoPlay">AutoPlay</button>
             <button class="bshow-ribbon-btn" data-bshow-menu="Help">Help</button>
-            <button class="bshow-ribbon-btn" id="bshow-btn-exit" style="color: #ef4444; font-weight: bold;">Exit</button>
           </nav>
 
           <!-- 3. Scrinus Bible Instant Manual Scripture Input / Quick Jump Bar -->
@@ -258,7 +255,6 @@ var BibleView = class {
                   </div>
                   <div style="display: flex; gap: 4px; margin-top: 3px;">
                     <button class="bshow-ctrl-btn" id="bshow-btn-ver-info" style="flex: 1; font-size: 9px; padding: 2px;">Information</button>
-                    <button class="bshow-ctrl-btn" id="bshow-btn-ver-dl" style="width: 24px; padding: 2px;" title="Download Bible">\u{1F4E5}</button>
                   </div>
                 </div>
 
@@ -290,17 +286,14 @@ var BibleView = class {
                 <div class="bshow-arrow-keys-box">
                   <button class="bshow-nav-arrow-btn" id="bshow-nav-left" title="Previous Chapter">\u25C0</button>
                   <button class="bshow-nav-arrow-btn" id="bshow-nav-right" title="Next Chapter">\u25B6</button>
-                  <button class="bshow-nav-arrow-btn" id="bshow-nav-up" title="Previous Verse">\u25B2</button>
-                  <button class="bshow-nav-arrow-btn" id="bshow-nav-down" title="Next Verse">\u25BC</button>
                 </div>
 
                 <!-- Active Reference Box -->
-                <div style="border-top: 1px solid #182f23; padding-top: 4px;">
+                <div class="bshow-divider">
                   <label class="bshow-field-label">Reference</label>
                   <div class="bshow-ref-summary-box" id="bshow-ref-summary-box">
                     ${this.activeReference}
                   </div>
-                  <button class="bshow-ctrl-btn" id="bshow-btn-view-ref" style="width: 100%; margin-top: 4px;">View</button>
                 </div>
               </div>
             </div>
@@ -317,12 +310,7 @@ var BibleView = class {
                 </div>
 
                 <!-- Browser Footer Tabs & Font Scaler -->
-                <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0;">
-                  <div style="display: flex; gap: 2px;">
-                    <button class="bshow-ctrl-btn" id="bshow-btn-tab-books" style="padding: 2px 6px; font-size: 9.5px;">Books</button>
-                    <button class="bshow-ctrl-btn" id="bshow-btn-tab-chaps" style="padding: 2px 6px; font-size: 9.5px;">Chapters</button>
-                    <button class="bshow-ctrl-btn" id="bshow-btn-tab-verses" style="padding: 2px 6px; font-size: 9.5px;">Verses</button>
-                  </div>
+                <div style="display: flex; align-items: center; justify-content: flex-end; padding: 2px 0;">
                   <div style="display: flex; align-items: center; gap: 4px;">
                     <span style="font-size: 9px; color: #64748b;">A-</span>
                     <input type="range" id="bshow-font-scale" min="11" max="22" value="${this.verseFontSize}" style="width: 55px;" title="Font Scale" />
@@ -342,7 +330,7 @@ var BibleView = class {
                     <button class="bshow-ctrl-btn" id="bshow-ctrl-next-v">\u25B6 Next Verse</button>
                     <button class="bshow-ctrl-btn" id="bshow-ctrl-hide" style="grid-column: span 2;">Hide Output</button>
                   </div>
-                  <div style="font-size: 10.5px; color: #9cb3a7; margin-top: 2px; font-weight: 600; font-family: 'DM Mono', monospace;" id="bshow-ctrl-status">
+                  <div style="font-size: 10.5px; color: #a1a1aa; margin-top: 2px; font-weight: 600; font-family: 'DM Mono', monospace;" id="bshow-ctrl-status">
                     Show: ${this.activeReference}
                   </div>
                 </div>
@@ -379,13 +367,13 @@ var BibleView = class {
                     </button>
                   </div>
                   <div style="display: flex; align-items: center; gap: 4px;">
-                    <button class="bshow-ctrl-btn" id="bshow-btn-mon-save" style="font-size: 9.5px; padding: 2px 6px;">Save as...</button>
+                    <button class="bshow-ctrl-btn" id="bshow-btn-mon-save" style="font-size: 9.5px; padding: 2px 6px;" title="File the current verse onto the Service plan">File to Service</button>
                     <input type="range" id="bshow-zoom-slider" min="60" max="140" value="100" style="width: 60px;" title="Zoom" />
                   </div>
                 </div>
 
                 <!-- Options / Themes Gallery -->
-                <div class="bshow-themes-container" id="bshow-panel-options" style="flex: 1; display: flex; flex-direction: column; margin-top: 4px; border-top: 1px solid #182f23; padding-top: 4px;">
+                <div class="bshow-themes-container" id="bshow-panel-options" style="flex: 1; display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px;">
                   <div class="bshow-panel-header" style="height: 20px; font-size: 10.5px; margin-bottom: 3px;">
                     <span>Options \u2014 Themes</span>
                     <span style="font-size: 9.5px; color: #8fa598;" id="bshow-current-theme-tag">Current: ${this.activeTheme}</span>
@@ -437,7 +425,7 @@ var BibleView = class {
                 </div>
 
                 <!-- Search Panel -->
-                <div id="bshow-panel-search" style="border-top: 1px solid #182f23; padding-top: 4px; margin-top: 2px;">
+                <div id="bshow-panel-search" class="bshow-divider">
                   <div class="bshow-panel-header" style="height: 18px; font-size: 10px; margin-bottom: 3px;">
                     <span>Search</span>
                   </div>
@@ -454,7 +442,7 @@ var BibleView = class {
                 </div>
 
                 <!-- History Panel -->
-                <div id="bshow-panel-history" style="border-top: 1px solid #182f23; padding-top: 4px; margin-top: 2px; flex: 1;">
+                <div id="bshow-panel-history" class="bshow-divider" style="flex: 1;">
                   <div class="bshow-panel-header" style="height: 18px; font-size: 10px; margin-bottom: 2px;">
                     <span>History</span>
                   </div>
@@ -498,22 +486,20 @@ var BibleView = class {
                   </div>
 
                   <!-- Topical Database -->
-                  <div style="border-top: 1px solid #182f23; padding-top: 3px;">
+                  <div class="bshow-divider">
                     <label style="font-size: 9px; color: #8fa598; display: block;">Database: Topical Bible</label>
                     <label style="font-size: 9px; color: #8fa598; display: block; margin-top: 2px;">Topic: gospel</label>
                   </div>
 
                   <!-- AutoPlay Controls -->
                   <div style="display: flex; gap: 4px; margin-top: 2px;">
-                    <button class="bshow-ctrl-btn" id="bshow-ap-btn-preview" style="flex: 1; font-size: 9.5px; padding: 3px;">Preview</button>
                     <button class="bshow-ctrl-btn ${this.isAutoPlaying ? "preview-active" : ""}" id="bshow-btn-autoplay" style="flex: 1; font-size: 9.5px; padding: 3px;">
                       ${this.isAutoPlaying ? "\u23F9 Stop" : "\u25B6 Play"}
                     </button>
-                    <button class="bshow-ctrl-btn" id="bshow-ap-btn-hide" style="flex: 1; font-size: 9.5px; padding: 3px;">Hide</button>
                   </div>
 
                   <!-- Configure / Timing -->
-                  <div style="border-top: 1px solid #182f23; padding-top: 3px; font-size: 9.5px; color: #8fa598;">
+                  <div class="bshow-divider" style="font-size: 9.5px; color: #a1a1aa;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                       <span id="bshow-ap-timing-label">Timing: ${this.autoPlayDuration}s</span>
                       <input type="range" id="bshow-ap-speed" min="3" max="30" value="${this.autoPlayDuration}" style="width: 55px;" />
@@ -526,11 +512,6 @@ var BibleView = class {
                     </label>
                   </div>
 
-                  <!-- Playlist -->
-                  <div style="display: flex; gap: 3px; margin-top: auto; border-top: 1px solid #182f23; padding-top: 3px;">
-                    <button class="bshow-ctrl-btn" id="bshow-btn-pl-open" style="flex: 1; font-size: 9px; padding: 2px;">Open</button>
-                    <button class="bshow-ctrl-btn" id="bshow-btn-pl-save" style="flex: 1; font-size: 9px; padding: 2px;">Save as...</button>
-                  </div>
                 </div>
               </div>
             </div>
@@ -538,7 +519,7 @@ var BibleView = class {
           </div>
 
           <!-- Bottom Footer Bar of Scrinus Bible -->
-          <footer style="height: 24px; background: #0c1511; border-top: 1px solid #182c21; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: #8fa598; flex-shrink: 0;">
+          <footer class="bshow-footer">
             <span id="bshow-footer-status">Ready \u2014 ${this.activeReference}</span>
             <div style="display: flex; align-items: center; gap: 12px;">
               <span>Offline Bible \u2014 WEB &amp; KJV</span>
@@ -567,26 +548,18 @@ var BibleView = class {
     root.querySelector("#bshow-tool-studio")?.addEventListener("click", () => {
       appStore.setActiveView("Studio");
     });
-    root.querySelector("#bshow-btn-exit")?.addEventListener("click", () => {
-      appStore.setActiveView("Studio");
-    });
     root.querySelector("#bshow-tool-theme-toggle")?.addEventListener("click", () => {
-      toastManager.show("Toggled Scrinus Bible Theme Mode");
-    });
-    root.querySelector("#bshow-tool-settings")?.addEventListener("click", () => {
-      toastManager.show("Scrinus Bible Configuration & Database Settings");
-    });
-    root.querySelector("#bshow-tool-display")?.addEventListener("click", () => {
-      this.isShowingLive = true;
-      liveStore.goLive({
-        type: "scripture",
-        title: this.activeReference,
-        reference: this.activeReference,
-        text: this.activeVerseText,
-        subtitle: `${this.activeVersion} \u2022 Scrinus Bible`,
-        speakerNotes: `Scrinus Bible Active: ${this.activeReference}`
-      }, "Scrinus Bible");
-      toastManager.show(`Scrinus Bible Output Active: ${this.activeReference}`);
+      const idx = this.themes.findIndex((t) => t.id === this.activeTheme);
+      const next = this.themes[(idx + 1) % this.themes.length];
+      if (!next) return;
+      this.activeTheme = next.id;
+      this.persistThemeState();
+      root.querySelectorAll("#bshow-themes-gallery .bshow-theme-card").forEach((c) => c.classList.toggle("active", c.dataset.themeId === next.id));
+      const monitorScreen = root.querySelector("#bshow-monitor-screen");
+      if (monitorScreen) monitorScreen.style.background = next.bg;
+      const tag = root.querySelector("#bshow-current-theme-tag");
+      if (tag) tag.textContent = `Current: ${this.activeTheme}`;
+      toastManager.show(`Scrinus Bible Theme: "${next.name}"`);
     });
     root.querySelector("#bshow-tool-fs")?.addEventListener("click", () => {
       if (!document.fullscreenElement) {
@@ -623,7 +596,7 @@ var BibleView = class {
         } else if (menu === "History") {
           root.querySelector("#bshow-history-list")?.scrollIntoView({ behavior: "smooth", block: "center" });
         } else if (menu === "AutoPlay") {
-          this.toggleAutoPlay(root);
+          root.querySelector("#bshow-panel-autoplay")?.scrollIntoView({ behavior: "smooth", block: "center" });
         } else if (menu === "Help") {
           toastManager.show("Scripture Syntax: 'jn 3 16' (John 3:16), 'mat 5 1', '1co 13 4', 'ps 23 1', 'john 3 vs 16'. Press Enter to Preview.");
         }
@@ -725,9 +698,6 @@ var BibleView = class {
       const parts = BUNDLED_TRANSLATIONS.filter((t) => s[t]).map((t) => `${t}: ${s[t].verses.toLocaleString()} verses`);
       toastManager.show(parts.length ? `Bundled offline Bible \u2014 ${parts.join(" \xB7 ")} \xB7 66 books, 1,189 chapters. Only these two translations are included.` : "The bundled Bible is still loading\u2026");
     });
-    root.querySelector("#bshow-btn-ver-dl")?.addEventListener("click", () => {
-      toastManager.show("The full WEB and KJV Bibles are already bundled with SCRINUS \u2014 nothing to download.");
-    });
     this.attachBookListEvents(root);
     const spinCh = root.querySelector("#bshow-spin-ch");
     const spinVs = root.querySelector("#bshow-spin-vs");
@@ -756,33 +726,7 @@ var BibleView = class {
       if (spinVs) spinVs.value = 1;
       this.updateScriptureDisplay(root);
     });
-    root.querySelector("#bshow-nav-up")?.addEventListener("click", () => {
-      if (this.activeVerse > 1) {
-        this.loadReference(this.activeBook, this.activeChapter, this.activeVerse - 1, this.activeVersion);
-        if (spinVs) spinVs.value = this.activeVerse;
-        this.updateScriptureDisplay(root);
-      }
-    });
-    root.querySelector("#bshow-nav-down")?.addEventListener("click", () => {
-      this.loadReference(this.activeBook, this.activeChapter, this.activeVerse + 1, this.activeVersion);
-      if (spinVs) spinVs.value = this.activeVerse;
-      this.updateScriptureDisplay(root);
-    });
-    root.querySelector("#bshow-btn-view-ref")?.addEventListener("click", () => {
-      triggerPreview();
-    });
     this.attachVerseBrowserEvents(root);
-    root.querySelector("#bshow-btn-tab-books")?.addEventListener("click", () => {
-      root.querySelector("#bshow-books-list")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    });
-    root.querySelector("#bshow-btn-tab-chaps")?.addEventListener("click", () => {
-      spinCh?.focus();
-      spinCh?.select();
-    });
-    root.querySelector("#bshow-btn-tab-verses")?.addEventListener("click", () => {
-      spinVs?.focus();
-      spinVs?.select();
-    });
     root.querySelector("#bshow-font-scale")?.addEventListener("input", (e) => {
       this.verseFontSize = Number(e.target.value);
       root.querySelectorAll("#bshow-verses-browser .bshow-verse-text").forEach((t) => {
@@ -976,8 +920,13 @@ var BibleView = class {
       this.refreshProgramList(root);
       toastManager.show("Created New Program Rundown");
     });
-    root.querySelector("#bshow-btn-prog-load")?.addEventListener("click", () => {
-      toastManager.show("Loaded Sunday Morning Service Rundown");
+    root.querySelector("#bshow-btn-prog-load")?.addEventListener("click", async () => {
+      const presets = await loadPresetRecord("bible_pl_presets");
+      pickPreset(presets, (name, items) => {
+        this.programList = [...items];
+        this.refreshProgramList(root);
+        toastManager.show(`Loaded program rundown "${name}"`);
+      });
     });
     root.querySelector("#bshow-btn-prog-save")?.addEventListener("click", () => {
       if (this.programList.length === 0) {
@@ -1058,9 +1007,6 @@ var BibleView = class {
       this.refreshAutoPlayList(root);
       toastManager.show("Cleared AutoPlay Queue");
     });
-    root.querySelector("#bshow-ap-btn-preview")?.addEventListener("click", () => {
-      triggerPreview();
-    });
     const loadPresetRecord = async (id) => {
       try {
         const rec = await db.getById(TABLE_NAMES.SETTINGS, id);
@@ -1114,29 +1060,6 @@ var BibleView = class {
         this.refreshAutoPlayList(root);
         toastManager.show(`Loaded AutoPlay list "${name}"`);
       });
-    });
-    root.querySelector("#bshow-btn-pl-save")?.addEventListener("click", () => {
-      if (this.programList.length === 0) {
-        toastManager.show("Program rundown is empty \u2014 nothing to save.");
-        return;
-      }
-      namePreset(async (name) => {
-        const presets = await loadPresetRecord("bible_pl_presets");
-        presets[name] = [...this.programList];
-        await savePresetRecord("bible_pl_presets", presets);
-        toastManager.show(`Saved program rundown "${name}" (${this.programList.length} items)`);
-      });
-    });
-    root.querySelector("#bshow-btn-pl-open")?.addEventListener("click", async () => {
-      const presets = await loadPresetRecord("bible_pl_presets");
-      pickPreset(presets, (name, items) => {
-        this.programList = [...items];
-        this.refreshProgramList(root);
-        toastManager.show(`Loaded program rundown "${name}"`);
-      });
-    });
-    root.querySelector("#bshow-ap-btn-hide")?.addEventListener("click", () => {
-      if (this.isAutoPlaying) this.toggleAutoPlay(root);
     });
   }
   /**

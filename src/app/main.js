@@ -15,6 +15,13 @@ import { appStore } from '../stores/appStore.js';
 import { aiStore } from '../stores/aiStore.js';
 import { PermissionsEngine } from '../core/permissions.js';
 import { eventBus } from '../core/eventBus.js';
+import { startBootIntro } from './bootIntro.js';
+
+// Boot intro (owner, 2026-12-05): the animated logo show goes up
+// FIRST, before any boot work, and plays over the app while it
+// loads underneath. It can never block or break the boot
+// (self-contained, skippable, hard-capped — see bootIntro.js).
+startBootIntro();
 
 async function bootstrap() {
   console.log('[SCRINUS] Bootstrapping Church Presentation & Ministry OS...');

@@ -1,6 +1,6 @@
 import {
   SermonIntelligence
-} from "./chunk-PTGQPKAF.js";
+} from "./chunk-3ZKN7I43.js";
 import {
   GroqTranscriber,
   TranscriptionSettings
@@ -8,7 +8,7 @@ import {
 import {
   aiStore,
   latencyTelemetry
-} from "./chunk-OWZ36QKS.js";
+} from "./chunk-2YH6ZETW.js";
 import {
   BOOK_ALIASES,
   BOOK_CHAPTER_COUNTS
@@ -1454,12 +1454,20 @@ var SpeechEngine = class {
           }
           if (!aiStore.isListening) return;
           if (err.error === "not-allowed") {
+            aiStore.setSessionNotice({
+              kind: "error",
+              text: "Microphone permission was denied, so listening stopped. Allow microphone access for this site, then start listening again."
+            });
             aiStore.setListening(false);
             return;
           }
           this._errorStreak = (this._errorStreak || 0) + 1;
           if (this._errorStreak >= 10) {
             this._errorStreak = 0;
+            aiStore.setSessionNotice({
+              kind: "error",
+              text: "The speech service kept failing, so listening was turned off. Check the microphone and connection, then start listening again."
+            });
             aiStore.setListening(false);
             eventBus.emit("toast:notify", {
               type: "warning",
@@ -1726,21 +1734,30 @@ var SpeechEngine = class {
     this.groq = null;
     this.usingGroq = false;
     if (!aiStore.isListening) return;
-    eventBus.emit("toast:notify", {
-      type: "danger",
-      title: "Groq Transcription Stopped",
-      message: `${detail} Switching to the browser speech engine.`
-    });
     if (this.recognition) {
+      aiStore.setSessionNotice({
+        kind: "warning",
+        text: `Groq transcription stopped (${detail}). The browser speech engine is transcribing instead \u2014 check the Groq key in Admin \u2192 AI Provider Keys.`
+      });
+      eventBus.emit("toast:notify", {
+        type: "danger",
+        title: "Groq Transcription Stopped",
+        message: `${detail} Switching to the browser speech engine.`
+      });
       try {
         this.recognition.start();
       } catch (e) {
       }
     } else {
+      aiStore.setSessionNotice({
+        kind: "error",
+        text: `Groq transcription stopped (${detail}) and this browser has no built-in speech engine to fall back to, so listening stopped. Check the Groq key in Admin \u2192 AI Provider Keys.`
+      });
+      aiStore.setListening(false);
       eventBus.emit("toast:notify", {
         type: "warning",
-        title: "Microphone / Web Speech Notice",
-        message: "Web Speech API is supported on Google Chrome, Edge, and Chromium browsers. Ensure microphone permissions are allowed."
+        title: "Transcription Stopped",
+        message: "Groq transcription failed and Web Speech is not available in this browser. Listening was turned off."
       });
     }
   }
@@ -1820,7 +1837,14 @@ var SpeechEngine = class {
 var speechEngine = new SpeechEngine();
 eventBus.on("ai:listening_changed", (on) => {
   if (on) {
-    speechEngine.start().catch((e) => console.warn("[SCRINUS Speech] start failed:", e));
+    speechEngine.start().catch((e) => {
+      console.warn("[SCRINUS Speech] start failed:", e);
+      aiStore.setSessionNotice({
+        kind: "error",
+        text: "Listening could not start. Check the microphone and connection, then try again."
+      });
+      aiStore.setListening(false);
+    });
   } else {
     speechEngine.stop();
   }

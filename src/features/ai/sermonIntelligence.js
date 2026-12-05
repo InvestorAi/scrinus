@@ -14,33 +14,16 @@ export class SermonIntelligence {
       .map((s) => (s.text || '').trim())
       .filter(Boolean);
 
+    // Nothing captured yet → NO notes. Guidance copy belongs to the UI
+    // empty state, never to generated note objects: placeholder cards
+    // dressed as sermon notes read as captured content (owner report,
+    // 2026-12-05 — the same disease as the canned summary fallbacks
+    // purged below).
     if (texts.length === 0) {
-      return [
-        {
-          id: 'note_ai_1',
-          category: 'Core Thesis',
-          content: 'Awaiting sermon speech... Speak into the microphone or type to generate dynamic pulpit notes in real time.'
-        },
-        {
-          id: 'note_ai_2',
-          category: 'Anchor Scriptures',
-          content: 'Scriptures referenced by the preacher will be automatically detected and anchored here.'
-        },
-        {
-          id: 'note_ai_3',
-          category: 'Practical Application',
-          content: 'Actionable steps and ministry applications will populate as the message develops.'
-        },
-        {
-          id: 'note_ai_4',
-          category: 'Reflection Question',
-          content: 'Congregational discussion and personal reflection prompts will generate automatically.'
-        }
-      ];
+      return [];
     }
 
     const raw = texts.join(' ');
-    const lower = raw.toLowerCase();
 
     // Dynamically detect spoken scriptures across the transcript
     const scriptureRegex = /\b(?:Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1\s*Samuel|2\s*Samuel|1\s*Kings|2\s*Kings|1\s*Chronicles|2\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|1\s*Corinthians|2\s*Corinthians|Galatians|Ephesians|Philippians|Colossians|1\s*Thessalonians|2\s*Thessalonians|1\s*Timothy|2\s*Timothy|Titus|Philemon|Hebrews|James|1\s*Peter|2\s*Peter|1\s*John|2\s*John|3\s*John|Jude|Revelation)\s+\d+(?::\d+)?\b/gi;
@@ -50,31 +33,26 @@ export class SermonIntelligence {
     const spokenQuestion = texts.find((t) => t.includes('?') || /\b(how can|why do|who is|where are|what is|how do)\b/i.test(t));
     const leadQuote = texts[texts.length - 1] || '' ;
 
-    // Dynamic Core Thesis from actual speech
-    let coreThesis = `Preached message: "${leadQuote}" — Aligning heart and mind with God's Word brings steadfast faith and supernatural breakthrough.`;
-    if (texts.length > 2) {
-      coreThesis = `Core Thesis: "${texts[0]}" connects with "${leadQuote}". The Word of God equips the believer to stand firm in faith, cultivate spiritual maturity, and fulfill divine calling.`;
-    }
+    // Core Thesis: the preacher's own words ONLY. The previous build
+    // wrapped the quote in invented commentary tails — fabricated
+    // interpretation presented as the sermon's thesis. Purged
+    // 2026-12-05; the canned wordings are deliberately not quoted
+    // here so the smoke guard can assert their total absence.
+    const coreThesis = leadQuote || texts[0];
 
     // Anchor Scriptures list
     const anchorScriptures = detectedScriptures.length > 0
       ? detectedScriptures.join('; ')
       : (aiStore.detectedScriptures?.[0]?.reference || 'None detected in this session');
 
-    // 3. Dynamic Practical Application based on sermon content
-    let practicalApp = 'Actively apply the preached word this week: meditate on the referenced scriptures, align daily choices with biblical truth, and pray for wisdom to walk in victory.';
-    if (lower.includes('pray') || lower.includes('intercession')) {
-      practicalApp = 'Establish an intentional daily rhythm of prayer and communion with the Holy Spirit.';
-    } else if (lower.includes('love') || lower.includes('forgive')) {
-      practicalApp = 'Extend Christlike grace and forgiveness to those in your sphere of influence this week.';
-    } else if (lower.includes('give') || lower.includes('steward')) {
-      practicalApp = 'Practice faithful financial stewardship and covenant giving with a cheerful heart.';
-    }
-
-    // 4. Reflection Question
-    let reflectionQuestion = spokenQuestion
-      ? `Pulpit Question: "${spokenQuestion.trim()}" — How is the Holy Spirit prompting you to respond to this truth?`
-      : 'What specific area of your life is God calling you to surrender to His Word today?';
+    // Practical Application: REMOVED 2026-12-05. It was a canned line
+    // (keyword-switched between four stock sentences) presented as a
+    // note from the sermon — the preacher never said it. Notes are
+    // built from captured speech only.
+    //
+    // Reflection Question: only when the preacher actually asked one,
+    // quoted verbatim — never a stock question, never an invented tail.
+    const reflectionQuestion = spokenQuestion ? spokenQuestion.trim() : '';
 
     const notes = [
       { id: 'note_ai_thesis', category: 'Core Thesis', content: coreThesis },
@@ -119,9 +97,10 @@ export class SermonIntelligence {
     // Add extracted points (up to 4 items)
     extractedPoints.slice(0, 4).forEach((pt) => notes.push(pt));
 
-    // Add Application & Reflection Question
-    notes.push({ id: 'note_ai_app', category: 'Practical Application', content: practicalApp });
-    notes.push({ id: 'note_ai_question', category: 'Reflection Question', content: reflectionQuestion });
+    // Reflection Question — only when the preacher actually asked one.
+    if (reflectionQuestion) {
+      notes.push({ id: 'note_ai_question', category: 'Reflection Question', content: reflectionQuestion });
+    }
 
     return notes;
   }
@@ -131,43 +110,44 @@ export class SermonIntelligence {
       .map((s) => (s.text || '').trim())
       .filter(Boolean);
 
+    // HONESTY RULE (owner report, 2026-12-05): a summary is built ONLY
+    // from captured speech. The previous build returned a canned
+    // "summary" for an empty session (stock title, stock one-liner,
+    // stock key points) and, for real sessions, still padded the
+    // result with invented lines — a stock sermon title, a stock
+    // Romans-8:28 one-liner, a fully canned "detailed" paragraph,
+    // and stock key points when fewer than three segments existed.
+    // All purged (the canned wordings are deliberately not quoted
+    // here so the smoke guard can assert their total absence):
+    // every field below is extracted verbatim from the transcript,
+    // and an empty session yields an EMPTY summary so consumers
+    // render their honest empty states.
     if (texts.length === 0) {
-      return {
-        title: 'Sunday Worship Service',
-        oneLiner: 'Live pulpit audio stream active. Summary will generate dynamically as the preacher ministers.',
-        detailed: 'Awaiting sermon audio. The AI intelligence engine automatically synthesizes themes, scripture references, and key pulpit points in real time.',
-        keyPoints: [
-          'Microphone stream connected to AI intelligence engine.',
-          'Pulpit speech is analyzed continuously in real time.',
-          'Notes, takeaways, and scripture anchors generate dynamically.'
-        ]
-      };
+      return { title: '', oneLiner: '', detailed: '', keyPoints: [] };
     }
 
-    const raw = texts.join(' ');
-    const firstSentence = texts[0] || 'Walking in Divine Purpose';
     const lastQuote = texts[texts.length - 1];
 
-    // Dynamic title from spoken topic
-    let title = 'Walking in Divine Purpose & Covenant Victory';
-    if (texts.length > 0 && texts[0].length < 70) {
-      title = texts[0].replace(/[.!?]+$/, '');
+    // Title from the opening spoken line — verbatim, trimmed to a
+    // title's length; never an invented sermon title.
+    let title = texts[0].replace(/[.!?]+$/, '');
+    if (title.length >= 70) {
+      title = title.split(/\s+/).slice(0, 8).join(' ') + '…';
     }
 
-    // Dynamic one-liner
-    const oneLiner = lastQuote
-      ? `"${lastQuote}" — A timely message anchoring the congregation in biblical truth and active faith.`
-      : 'A transformative message establishing that God works all things together for the eternal purpose of His people.';
+    // One-liner: the preacher's most recent words, quoted as-is.
+    const oneLiner = lastQuote ? `"${lastQuote}"` : '';
 
-    // Detailed synthesis
-    const detailed = `In this message, the preacher ministered from the Word of God, highlighting biblical principles and practical applications for daily Christian living. Drawing upon scripture, the congregation was encouraged to stand firm in faith, trust God's sovereign leading, and walk in covenant obedience.`;
+    // Detailed: an extractive digest of what was actually said — the
+    // opening segments in the preacher's own words, length-capped.
+    let detailed = texts.slice(0, 3).join(' ');
+    if (detailed.length > 360) {
+      detailed = detailed.slice(0, 357).trimEnd() + '…';
+    }
 
-    // Key points extracted from transcript
+    // Key points: extracted segments only — never padded with stock
+    // lines when the sermon was short.
     const keyPoints = texts.slice(0, 4).map((t, i) => `${i + 1}. ${t}`);
-    if (keyPoints.length < 3) {
-      keyPoints.push('Faith requires active trust and obedience to God’s calling.');
-      keyPoints.push('God orchestrates every season of life for His glory and our growth.');
-    }
 
     return {
       title,

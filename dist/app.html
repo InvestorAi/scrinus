@@ -15107,6 +15107,538 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   box-shadow: none;
 }
 
+/* ================================================================
+   LENGTH REDUCTION 2026-12-05 (owner): "Reduce the LENGTH of the
+   screen — do NOT touch or reduce the WIDTH. Only reduce the
+   length to the same length size of vMix."
+   The console's WIDTH, control sizes, fonts and flat design are
+   untouched; only vertical excess comes out so the full console
+   (top bar → monitors → dock/mixer → master bar) fits his
+   1366×657 laptop viewport in ONE view, vMix-style:
+   - Monitors tier: the 517px floor was a tall-viewport measurement
+     (54vh at inner 990). The tier is vh-driven again with a 334px
+     floor, so at 1366 wide the monitor cards (580px) render at
+     324px — their true 16:9 height at that width — instead of the
+     old stretched 503px (a 1.15:1 box wearing a "16:9" tag).
+   - Bottom tier: 285px floor → 192px. The mixer strips keep every
+     element (label, meter, fader, dB, Mute, Audio) — only the two
+     elastic lengths (meter box, fader travel) are bounded, and
+     strip padding/gaps tighten. vMix's own mixer strips are this
+     compact; the owner's reference shows the same proportions.
+   - Category strip and master bar lose a few px of padding each.
+   The 84233f5 SCROLL MODEL stays fully in force (workspace
+   overflow-y: auto above): on screens shorter than this console,
+   it still scrolls to the footer — it simply no longer needs to
+   at his size. On tall screens the tiers grow as before (monitors
+   vh-driven, bottom tier flex:1).
+   ================================================================ */
+.scrinus-studio-workspace .vmix-monitors-tier {
+  min-height: 334px;
+  height: calc(54vh - 21px);
+  padding: 6px 12px 4px;
+}
+.scrinus-studio-workspace .vmix-category-strip {
+  min-height: 30px;
+  padding: 2px 12px;
+}
+.scrinus-studio-workspace .vmix-bottom-tier { min-height: 188px; }
+.scrinus-studio-workspace .vmix-audio-dock {
+  margin: 2px 12px 6px 0;
+  padding: 5px 6px;
+}
+.scrinus-studio-workspace .vmix-inputs-area { margin: 2px 6px 6px 12px; }
+.scrinus-studio-workspace .vaudio-header { margin-bottom: 4px; }
+.scrinus-studio-workspace .vaudio-strip {
+  padding: 3px 3px;
+  gap: 3px;
+}
+.scrinus-studio-workspace .vstrip-fader { height: 34px; }
+.scrinus-studio-workspace .vmix-bottom-bar {
+  min-height: 36px;
+  padding: 2px 12px;
+}
+
+/* ================================================================
+   AI PANEL 2026-12-05 (owner: "build the AI tools into the
+   Studio"): the AI Suite is no longer a modal. It is a docked
+   panel inside the Studio workspace's own flow, below the master
+   bar; the workspace's vertical scroll absorbs it, and the
+   monitors tier / widths are untouched. Flat charcoal, matching
+   the broadcast reskin — the dialog chrome loses its fixed
+   980px × 85vh modal sizing and shadow, and the panel shows only
+   while it carries .show (the AI Studio Tools toggle).
+   ================================================================ */
+.scrinus-studio-workspace .vmix-aisuite-panel {
+  display: none;
+  border-top: 1px solid #3a3a40;
+  background: #17171a;
+  padding: 10px 12px 14px;
+  box-sizing: border-box;
+}
+.scrinus-studio-workspace .vmix-aisuite-panel.show { display: block; }
+.scrinus-studio-workspace .vmix-aisuite-panel .vmix-aisuite-dialog {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .vmix-aisuite-panel .aisuite-header {
+  background: #252529;
+  border-bottom: 1px solid #3a3a40;
+}
+.scrinus-studio-workspace .vmix-aisuite-panel .aisuite-tabs-bar {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+}
+.scrinus-studio-workspace .vmix-aisuite-panel .aisuite-body {
+  max-height: 560px;
+  overflow-y: auto;
+  background: #1e1e22;
+}
+/* The panes' shared header bar flattens to charcoal too (its green
+   slab is inline-styled in the markup, hence the !important). */
+.scrinus-studio-workspace .vmix-aisuite-panel .aisuite-detector-top {
+  background: #252529 !important;
+  border-color: #3a3a40 !important;
+}
+
+/* ================================================================
+   BOOT INTRO 2026-12-05 (owner: animate the boot logo — After
+   Effects / Alight Motion style). A ~3s logo show over the
+   booting app: mark assembles → lockup wipes in → one glitch
+   pass (clip-path slices on layered copies; artwork untouched)
+   → shine streak → tagline fades up → hold → crossfade out.
+   Skip on any click/key; hard-capped by bootIntro.js. The lockup
+   layers are clip-path regions of the SAME artwork file (mark
+   column < 28.9% width, wordmark right of 31.3% above 76%
+   height, tagline right of 31.3% below 76%) — measured from the
+   artwork's own empty bands; no pixel is redrawn or recoloured.
+   ================================================================ */
+.boot-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: #07090d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  visibility: hidden;
+  transition: opacity 0.38s ease;
+}
+.boot-intro.boot-play { visibility: visible; }
+.boot-intro.boot-exit { opacity: 0; pointer-events: none; }
+.boot-intro-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 74vmin;
+  height: 74vmin;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(43, 125, 225, 0.32) 0%, rgba(56, 189, 248, 0.12) 42%, rgba(56, 189, 248, 0) 68%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.boot-intro-stage {
+  position: relative;
+  width: min(600px, 86vw);
+  transition: transform 0.4s ease;
+}
+.boot-intro.boot-exit .boot-intro-stage { transform: scale(1.04); }
+.boot-intro-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 118%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  user-select: none;
+}
+.boot-intro-lockup {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1529 / 448;
+  overflow: hidden;
+}
+.boot-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.boot-layer-mark { clip-path: inset(0 71.1% 0 0); }
+.boot-layer-word { clip-path: inset(0 0 24% 31.3%); }
+.boot-layer-tag { clip-path: inset(76% 0 0 31.3%); }
+.boot-glitch { opacity: 0; }
+.boot-glitch-a { clip-path: inset(10% 0 66% 0); }
+.boot-glitch-b { clip-path: inset(56% 0 20% 0); }
+.boot-shine {
+  position: absolute;
+  top: -12%;
+  bottom: -12%;
+  left: 0;
+  width: 34%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: translateX(-170%) skewX(-14deg);
+  pointer-events: none;
+}
+/* The show itself — animations exist only while .boot-play. */
+.boot-play .boot-intro-glow { animation: boot-glow 1.5s ease-out both; }
+.boot-play .boot-intro-mark {
+  animation: boot-mark-in 0.75s cubic-bezier(0.2, 0.9, 0.25, 1.15) both,
+             boot-mark-out 0.5s ease-in 0.62s both;
+}
+.boot-play .boot-intro-lockup { animation: boot-jitter 0.28s steps(1, end) 1.35s both; }
+.boot-play .boot-layer-mark { animation: boot-fade-in 0.45s ease 0.62s both; }
+.boot-play .boot-layer-word { animation: boot-wipe 0.68s cubic-bezier(0.22, 0.8, 0.24, 1) 0.62s both; }
+.boot-play .boot-layer-tag { animation: boot-tag-in 0.5s ease 1.88s both; }
+.boot-play .boot-glitch-a { animation: boot-glitch-a 0.28s steps(1, end) 1.35s both; }
+.boot-play .boot-glitch-b { animation: boot-glitch-b 0.28s steps(1, end) 1.38s both; }
+.boot-play .boot-shine { animation: boot-shine 0.55s ease-in-out 1.62s both; }
+@keyframes boot-glow {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
+  100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.08); }
+}
+@keyframes boot-mark-in {
+  0% { opacity: 0; transform: translate(-50%, -44%) scale(0.82); }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+@keyframes boot-mark-out {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -53%) scale(0.9); }
+}
+@keyframes boot-fade-in {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes boot-wipe {
+  0% { clip-path: inset(0 100% 24% 31.3%); }
+  100% { clip-path: inset(0 0% 24% 31.3%); }
+}
+@keyframes boot-tag-in {
+  0% { opacity: 0; transform: translateY(10px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes boot-jitter {
+  0% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(1px); }
+  100% { transform: translateX(0); }
+}
+@keyframes boot-glitch-a {
+  0% { opacity: 0; transform: translateX(0); }
+  18% { opacity: 0.9; transform: translateX(-8px); }
+  38% { opacity: 0.9; transform: translateX(5px); }
+  55% { opacity: 0; transform: translateX(-4px); }
+  72% { opacity: 0.85; transform: translateX(7px); }
+  100% { opacity: 0; transform: translateX(0); }
+}
+@keyframes boot-glitch-b {
+  0% { opacity: 0; transform: translateX(0); }
+  18% { opacity: 0.9; transform: translateX(7px); }
+  38% { opacity: 0.85; transform: translateX(-6px); }
+  55% { opacity: 0; transform: translateX(3px); }
+  72% { opacity: 0.9; transform: translateX(-7px); }
+  100% { opacity: 0; transform: translateX(0); }
+}
+@keyframes boot-shine {
+  0% { transform: translateX(-170%) skewX(-14deg); }
+  100% { transform: translateX(430%) skewX(-14deg); }
+}
+/* Reduced motion: no show — the lockup simply appears and fades. */
+.boot-intro.boot-reduced .boot-intro-mark { display: none; }
+.boot-intro.boot-reduced .boot-layer,
+.boot-intro.boot-reduced .boot-intro-lockup,
+.boot-intro.boot-reduced .boot-intro-glow,
+.boot-intro.boot-reduced .boot-shine { animation: none !important; }
+.boot-intro.boot-reduced .boot-shine { display: none; }
+
+/* ================================================================
+   BIBLE FLAT RESKIN + CONSOLIDATION 2026-12-05 (owner: "Rearrange
+   and redesign here exactly as it is in the Studio, and do the
+   same corrections we did, from the colors and all" + "add the
+   scrolling to it and reduce its blocks and bars").
+   - Design system: the Studio's flat charcoal broadcast tokens
+     (#1e1e22/#252529 grounds, 1px #3a3a40 borders, no neon, no
+     glow, no glass) applied to the CONSOLE chrome only. The
+     OUTPUT themes (what the congregation sees — the monitor
+     screen's theme background and text) are NOT touched.
+   - Scroll model: the Studio's — natural size, the view scrolls
+     vertically when the viewport is short; list boxes keep their
+     own capped scrollers. No squeezing.
+   - Arrangement: the old grid declared 4 columns for 5 panels
+     (the fifth wrapped loose). The right rail now stacks Program
+     over AutoPlay in one aligned column.
+   ================================================================ */
+.bible-page { overflow-y: auto; }
+.bible-page .bibleshow-app-root {
+  height: auto;
+  min-height: 0;
+  flex-shrink: 0; /* natural size: the page scrolls, panels never squeeze */
+  background: #17171a;
+  border: 1px solid #3a3a40;
+  border-radius: 8px;
+  box-shadow: none;
+  color: #e4e4e7;
+  overflow: visible;
+}
+.bible-page .bibleshow-app-root ::-webkit-scrollbar-thumb { background: #3a3a40; }
+.bible-page .bibleshow-app-root ::-webkit-scrollbar-thumb:hover { background: #4a4a52; }
+.bible-page .bibleshow-app-root input[type="range"],
+.bible-page .bibleshow-app-root input[type="checkbox"] { accent-color: #2b7de1; }
+/* Title bar */
+.bible-page .bshow-titlebar {
+  height: 40px;
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+  box-shadow: none;
+  padding: 0 10px;
+}
+.bible-page .bshow-logo-mark { width: 22px; height: 22px; display: block; }
+.bible-page .bshow-logo-text { color: #f4f4f5; font-size: 13.5px; }
+.bible-page .bshow-active-verse-banner {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.bible-page .bshow-active-verse-banner::before { background: #2b7de1; box-shadow: none; }
+.bible-page .bshow-tool-btn {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  color: #d4d4d8;
+  box-shadow: none;
+}
+.bible-page .bshow-tool-btn:hover { background: #38383f; border-color: #4a4a52; color: #ffffff; }
+/* Ribbon (navigation) bar */
+.bible-page .bshow-ribbon-bar {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+  padding: 3px 8px;
+  gap: 2px;
+}
+.bible-page .bshow-ribbon-btn {
+  color: #a1a1aa;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.bible-page .bshow-ribbon-btn:hover { background: #2c2c31; color: #f4f4f5; }
+.bible-page .bshow-ribbon-btn.active {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+/* Quick Jump bar */
+.bible-page .bshow-quickjump-bar {
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+  box-shadow: none;
+  padding: 5px 10px;
+}
+.bible-page .bshow-qj-label { color: #a1a1aa; }
+.bible-page .bshow-qj-input {
+  background: #101012;
+  border: 1px solid #4a4a52;
+  border-radius: 4px;
+  color: #f4f4f5;
+  box-shadow: none;
+}
+.bible-page .bshow-qj-input:focus {
+  border-color: #2b7de1;
+  background: #101012;
+  box-shadow: none;
+  outline: none;
+}
+.bible-page .bshow-qj-input::placeholder { color: #63636b; }
+.bible-page .bshow-qj-feedback {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  color: #a1a1aa;
+  box-shadow: none;
+}
+.bible-page .bshow-qj-feedback.matched {
+  background: rgba(43, 125, 225, 0.16);
+  border-color: #2b7de1;
+  color: #bfdbfe;
+  box-shadow: none;
+}
+.bible-page .bshow-qj-feedback.error {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: #dc2626;
+  color: #fca5a5;
+  box-shadow: none;
+}
+.bible-page .bshow-qj-btn { border-radius: 4px; box-shadow: none; }
+.bible-page .bshow-qj-btn.qj-preview { background: #15803d; color: #ffffff; box-shadow: none; }
+.bible-page .bshow-qj-btn.qj-live { background: #dc2626; color: #ffffff; box-shadow: none; }
+/* Workspace grid: 4 aligned columns, right rail stacks Program/AutoPlay */
+.bible-page .bshow-workspace-grid {
+  background: transparent;
+  grid-template-columns: 230px minmax(300px, 1fr) minmax(360px, 1.25fr) 260px;
+  grid-template-rows: auto auto;
+  align-items: stretch;
+  overflow: visible;
+}
+.bible-page #bshow-panel-reference { grid-column: 1; grid-row: 1 / span 2; }
+.bible-page #bshow-panel-browser { grid-column: 2; grid-row: 1 / span 2; }
+.bible-page #bshow-panel-monitor { grid-column: 3; grid-row: 1 / span 2; }
+.bible-page #bshow-panel-program { grid-column: 4; grid-row: 1; }
+.bible-page #bshow-panel-autoplay { grid-column: 4; grid-row: 2; }
+@media (max-width: 1440px) {
+  .bible-page .bshow-workspace-grid {
+    grid-template-columns: 215px minmax(270px, 1fr) minmax(330px, 1.25fr) 245px;
+  }
+}
+/* Panels */
+.bible-page .bshow-panel {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.bible-page .bshow-panel-header {
+  height: 28px;
+  background: #252529;
+  border-bottom: 1px solid #3a3a40;
+  color: #e4e4e7;
+}
+.bible-page .bshow-panel-body { background: #1e1e22; }
+.bible-page .bshow-field-label { color: #a1a1aa; }
+.bible-page .bshow-divider { border-top: 1px solid #3a3a40; padding-top: 6px; margin-top: 2px; }
+.bible-page .bshow-footer {
+  height: 26px;
+  background: #1e1e22;
+  border-top: 1px solid #3a3a40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  font-size: 11px;
+  color: #a1a1aa;
+  flex-shrink: 0;
+}
+/* Boxes, inputs, buttons */
+.bible-page .bshow-versions-box,
+.bible-page .bshow-books-box,
+.bible-page .bshow-browser-box,
+.bible-page .bshow-themes-gallery-box,
+.bible-page .bshow-rundown-box,
+.bible-page .bshow-history-box,
+.bible-page .bshow-ref-summary-box {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+}
+.bible-page .bshow-browser-box { max-height: 430px; }
+.bible-page .bshow-version-item { color: #d4d4d8; }
+.bible-page .bshow-book-row { color: #d4d4d8; }
+.bible-page .bshow-book-row:hover { background: #2c2c31; }
+.bible-page .bshow-book-row.active { background: #2b7de1; color: #ffffff; }
+.bible-page .bshow-spinner-input,
+.bible-page .bshow-search-input {
+  background: #101012;
+  border: 1px solid #4a4a52;
+  border-radius: 4px;
+  color: #f4f4f5;
+  box-shadow: none;
+}
+.bible-page .bshow-nav-arrow-btn {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.bible-page .bshow-nav-arrow-btn:hover { background: #38383f; }
+.bible-page .bshow-ctrl-btn {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.bible-page .bshow-ctrl-btn:hover { background: #38383f; border-color: #4a4a52; }
+.bible-page .bshow-ctrl-btn.preview-active {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+.bible-page .bshow-control-subpanel {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  box-shadow: none;
+}
+/* Verse stream rows */
+.bible-page .bshow-verse-row {
+  background: #202024;
+  border: 1px solid #2e2e34;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.bible-page .bshow-verse-row:hover { background: #26262b; }
+.bible-page .bshow-verse-row.active {
+  background: rgba(43, 125, 225, 0.14);
+  border-color: #2b7de1;
+}
+.bible-page .bshow-vnum-badge {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  color: #e4e4e7;
+  box-shadow: none;
+}
+.bible-page .bshow-vact-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  color: #e4e4e7;
+  border-radius: 3px;
+  box-shadow: none;
+}
+.bible-page .bshow-vact-btn:hover { background: #38383f; }
+/* Monitor chrome (the screen itself keeps the OUTPUT theme) */
+.bible-page .bshow-monitor-wrapper {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  box-shadow: none;
+}
+.bible-page .bshow-show-tally-btn {
+  background: #dc2626;
+  border: 1px solid #991b1b;
+  color: #ffffff;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.bible-page .bshow-themes-container { border-top: 1px solid #3a3a40; }
+.bible-page .bshow-theme-card {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.bible-page .bshow-theme-card.active { border-color: #2b7de1; box-shadow: 0 0 0 1px #2b7de1; }
+.bible-page .bshow-theme-name { color: #d4d4d8; }
+/* Program / history rows */
+.bible-page .bshow-rundown-item { color: #d4d4d8; }
+.bible-page .bshow-rundown-item:hover { background: #2c2c31; }
+.bible-page .bshow-rundown-item.active { background: rgba(43, 125, 225, 0.14); color: #ffffff; }
+.bible-page .bshow-history-item { color: #a1a1aa; }
+.bible-page .bshow-history-item:hover { background: #2c2c31; color: #ffffff; }
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen

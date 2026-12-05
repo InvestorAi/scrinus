@@ -10,10 +10,10 @@ import {
   ScriptureDetector,
   localBibleIndex,
   realtimeContextResolver
-} from "./chunk-3UJVIMWE.js";
+} from "./chunk-GG7EZM2H.js";
 import {
   SermonIntelligence
-} from "./chunk-PTGQPKAF.js";
+} from "./chunk-3ZKN7I43.js";
 import {
   AccountSync,
   AccountsClient,
@@ -27,7 +27,7 @@ import {
 } from "./chunk-FFHHHJ7U.js";
 import {
   latencyTelemetry
-} from "./chunk-OWZ36QKS.js";
+} from "./chunk-2YH6ZETW.js";
 import {
   GeminiClient
 } from "./chunk-A4U7B2Q7.js";

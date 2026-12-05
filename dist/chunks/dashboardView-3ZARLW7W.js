@@ -1,9 +1,9 @@
 import {
   CommandPalette
-} from "./chunk-BS4FH5EW.js";
+} from "./chunk-2FQKFAY2.js";
 import {
   aiStore
-} from "./chunk-OWZ36QKS.js";
+} from "./chunk-2YH6ZETW.js";
 import {
   AICopilot
 } from "./chunk-WM5QSKYF.js";

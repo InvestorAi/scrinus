@@ -363,6 +363,9 @@ try {
   // (Go Live + the override cluster); Prev/Next via global shortcuts. ----
   check('the shell layout no longer renders the broadcast bar (live refresh wiring kept)', !routerSrc.includes('scrinus-integrated-dock-container') && routerSrc.includes('updateBroadcastBar'));
   const studioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  const sermonSrc = readFileSync(new URL('../src/features/ai/sermonIntelligence.js', import.meta.url), 'utf8');
+  const aiStoreSrc = readFileSync(new URL('../src/stores/aiStore.js', import.meta.url), 'utf8');
+  const speechSrc = readFileSync(new URL('../src/features/ai/speechEngine.js', import.meta.url), 'utf8');
   const presentSrc = readFileSync(new URL('../src/features/presentation/presentationView.js', import.meta.url), 'utf8');
   check('the relocated broadcast bar is GONE from Church Studio and Present',
     !studioSrc.includes('scrinus-bottom-broadcast-strip') && !presentSrc.includes('scrinus-bottom-broadcast-strip') &&
@@ -399,20 +402,34 @@ try {
   // ---- Studio scroll model (owner direction change, 2026-12-05):
   // the console is NOT squeezed to fit short screens (the ≤920px /
   // ≤680px compaction of be002f9 made everything small on his
-  // laptop and is REMOVED). The Studio keeps its natural reference
-  // size — tiers floored at their tall-viewport heights (monitors
-  // 517px, bottom tier 285px, measured at inner 1366×990) — and the
-  // workspace scrolls vertically so the bottom master bar (the
-  // footer) is reached by scrolling. The reference layout match
-  // (mixer OPEN with full channel strips) still ships. ----
+  // laptop and is REMOVED). The workspace scrolls vertically so the
+  // bottom master bar (the footer) is reached by scrolling on short
+  // screens. The reference layout match (mixer OPEN with full
+  // channel strips) still ships. ----
   check('studio scroll model ships: natural size, workspace scrolls to the footer, no short-viewport compaction',
     stylesSrc.includes('REFERENCE LAYOUT MATCH 2026-12-05') &&
     stylesSrc.includes('SCROLL MODEL 2026-12-05') &&
     stylesSrc.includes('.scrinus-studio-workspace .vaudio-strip { min-height: 0; }') &&
-    stylesSrc.includes('.scrinus-studio-workspace .vmix-monitors-tier { min-height: 517px; }') &&
-    stylesSrc.includes('.scrinus-studio-workspace .vmix-bottom-tier { min-height: 285px; }') &&
+    stylesSrc.includes('overflow-y: auto') &&
     !stylesSrc.includes('@media (max-height: 920px)') &&
     !stylesSrc.includes('@media (max-height: 680px)'));
+  // ---- Studio length reduction (owner, 2026-12-05): "Reduce the
+  // LENGTH … only reduce the length to the same length size of
+  // vMix." Widths untouched; only vertical excess came out — the
+  // monitors tier floor drops 517→334px so the 580px-wide cards
+  // render at their true 16:9 height (324px) instead of the
+  // stretched 503px, and the bottom tier floor drops 285→188px
+  // with the mixer strips complete (only the elastic meter/fader
+  // lengths bounded). The full console now fits his 1366×657
+  // viewport in one view; the scroll model above remains the
+  // fallback for shorter screens. ----
+  check('studio length reduction ships: monitors at true 16:9 height, bottom tier compact, console fits 1366x657',
+    stylesSrc.includes('LENGTH REDUCTION 2026-12-05') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-monitors-tier {\n  min-height: 334px;') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-bottom-tier { min-height: 188px; }') &&
+    // the LENGTH block must come AFTER the scroll-model block in the
+    // cascade so its floors override the tall-viewport floors
+    stylesSrc.indexOf('LENGTH REDUCTION 2026-12-05') > stylesSrc.indexOf('SCROLL MODEL 2026-12-05'));
   // ---- Single-bar Studio + AI Hub dedup (owner, 2026-12-05): the
   // Studio had TWO nav bars stacked (shell strip over the Studio top
   // bar). In Studio mode the router no longer renders the shell
@@ -474,6 +491,140 @@ try {
     studioSrc.includes('slim-workspace-name') &&
     !studioSrc.includes('id="btn-vmix-pause"') &&
     !studioSrc.includes("querySelector('#btn-vmix-pause')"));
+  // ---- AI demo-content purge (owner, 2026-12-05): the Note Taker's
+  // summary path invented sermon content — a canned empty-session
+  // "summary", a stock Romans-8:28 one-liner, a fully canned
+  // "detailed" paragraph, stock key-point padding, stock titles,
+  // and render-level || fallbacks in the summary box (including a
+  // synthesis naming Romans 8:28 / Psalm 23:1). All purged: the
+  // generator builds ONLY from captured speech, an empty session
+  // yields an empty summary/notes, and the tab renders honest empty
+  // states. The canned strings must not exist anywhere in src. ----
+  const srcAll = [studioSrc, sermonSrc, aiStoreSrc].join('\n');
+  check('ai demo purge: no canned sermon content anywhere in the summary/notes path, empty session renders honest empty states',
+    !srcAll.includes('A transformative message establishing that God works all') &&
+    !srcAll.includes('In this powerful service, the church explored biblical faith') &&
+    !srcAll.includes('Walking in Divine Purpose') &&
+    !srcAll.includes('Sunday Worship Service') &&
+    !srcAll.includes('Crisis does not negate God') &&
+    !srcAll.includes('shepherd’s presence dispels') &&
+    !srcAll.includes('Faith requires active trust and obedience') &&
+    !srcAll.includes('God orchestrates every season of life') &&
+    !srcAll.includes('supernatural breakthrough') &&
+    sermonSrc.includes("return { title: '', oneLiner: '', detailed: '', keyPoints: [] };") &&
+    studioSrc.includes('No sermon captured yet.') &&
+    studioSrc.includes('Awaiting sermon speech — speak into the microphone'));
+  // ---- Listening-session ownership (owner, 2026-12-05): the AI
+  // Suite modal double-drove the speech engine (direct start/stop
+  // AND the aiStore flag), so the session's life appeared tied to
+  // the modal and died/reset around it. Now aiStore owns the
+  // session: every view flips the flag only, the engine follows the
+  // flag via the bus (its single driver), closing/collapsing the
+  // suite never touches it, engine error paths record a session
+  // notice BEFORE stopping so the state explains itself, and the
+  // Studio's Speech AI Cues button renders + live-syncs the same
+  // session state. ----
+  check('listening session is store-owned: views flip the flag only, engine follows the flag, errors surface as session notices, Cues reflects the session',
+    !studioSrc.includes('speechEngine.stop()') &&
+    !studioSrc.includes('speechEngine.start()') &&
+    !aiCenterSrc.includes('speechEngine.stop()') &&
+    !aiCenterSrc.includes('speechEngine.start()') &&
+    aiStoreSrc.includes('sessionNotice') &&
+    aiStoreSrc.includes('setSessionNotice') &&
+    aiStoreSrc.includes('sessionStartedAt') &&
+    speechSrc.includes('setSessionNotice') &&
+    speechSrc.includes("eventBus.on('ai:listening_changed'") &&
+    studioSrc.includes("getState().isListening ? 'active-purple' : ''") &&
+    studioSrc.includes('_cuesSyncBound'));
+  // ---- AI panel built into the Studio (owner, 2026-12-05): the AI
+  // Suite modal is RETIRED; the suite renders as a docked panel in
+  // the Studio workspace flow (below the master bar), toggled by
+  // the AI Studio Tools button, its open state kept in a StudioView
+  // static so it survives view switches. No second modal copy may
+  // remain: no aisuite backdrop/modal ids anywhere in studioView. ----
+  check('ai suite is a built-in Studio panel, not a modal: panel markup + toggle + persisted open state, modal retired',
+    studioSrc.includes('id="vmix-aisuite-panel"') &&
+    studioSrc.includes('renderAISuitePanel()') &&
+    studioSrc.includes('toggleAISuitePanel') &&
+    studioSrc.includes('static isAISuitePanelOpen') &&
+    !studioSrc.includes('vmix-aisuite-backdrop') &&
+    !studioSrc.includes('vmix-aisuite-modal') &&
+    !studioSrc.includes('isAISuiteModalOpen') &&
+    stylesSrc.includes('AI PANEL 2026-12-05') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-aisuite-panel'));
+
+  // ---- Boot intro (owner, 2026-12-05): the animated logo show —
+  // mark assembles, lockup wipes in, one glitch pass, shine streak,
+  // tagline fades up, crossfade into the app. Plays once per app
+  // load from the boot path only (main.js), skippable, hard-capped,
+  // artwork used as-is via clip-path layers of the existing files;
+  // asset failure removes the overlay (previous static behaviour).
+  // ----
+  const bootIntroSrc = readFileSync(new URL('../src/app/bootIntro.js', import.meta.url), 'utf8');
+  const mainSrcBoot = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+  check('boot intro ships: animated logo show in the boot path, skippable and hard-capped, existing artwork as-is',
+    mainSrcBoot.includes('startBootIntro()') &&
+    bootIntroSrc.includes('scrinus-mark-transparent.png') &&
+    bootIntroSrc.includes('scrinus-lockup-transparent.png') &&
+    bootIntroSrc.includes('HARD_CAP_MS = 4000') &&
+    bootIntroSrc.includes("addEventListener('pointerdown', skip, true)") &&
+    bootIntroSrc.includes("addEventListener('keydown', skip, true)") &&
+    bootIntroSrc.includes('prefers-reduced-motion') &&
+    stylesSrc.includes('BOOT INTRO 2026-12-05') &&
+    stylesSrc.includes('@keyframes boot-glitch-a') &&
+    stylesSrc.includes('@keyframes boot-shine') &&
+    stylesSrc.includes('@keyframes boot-wipe') &&
+    stylesSrc.includes('.boot-layer-tag { clip-path: inset(76% 0 0 31.3%); }'));
+
+  // ---- Scrinus Bible redesign (owner, 2026-12-05): the Bible view
+  // gets the Studio treatment — flat charcoal tokens on the console
+  // chrome (output themes untouched), the Studio scroll model, and
+  // the Studio dedup discipline applied by handler evidence:
+  // placebos removed (gear settings, version download), the moon
+  // theme button WIRED to the real gallery (cycle + apply), true
+  // duplicates removed (verse arrows vs Control Prev/Next, View vs
+  // Preview, titlebar Display vs SHOW tally, ribbon Exit vs Church
+  // Studio, browser footer trio vs ribbon, AutoPlay Preview/Hide),
+  // the fake Program Load replaced by the real preset loader and
+  // the mislabelled Playlist row's functions moved into the
+  // Program panel. ----
+  const bibleViewSrc = readFileSync(new URL('../src/features/bible/bibleView.js', import.meta.url), 'utf8');
+  check('bible redesign ships: flat Studio tokens + scroll model, placebos and true duplicates removed, theme button and Program Load made real',
+    stylesSrc.includes('BIBLE FLAT RESKIN + CONSOLIDATION 2026-12-05') &&
+    stylesSrc.includes('.bible-page { overflow-y: auto; }') &&
+    stylesSrc.includes('.bible-page .bshow-panel {') &&
+    stylesSrc.includes('#bshow-panel-autoplay { grid-column: 4; grid-row: 2; }') &&
+    !bibleViewSrc.includes('bshow-tool-settings') &&
+    !bibleViewSrc.includes('bshow-tool-display') &&
+    !bibleViewSrc.includes('bshow-btn-ver-dl') &&
+    !bibleViewSrc.includes('bshow-nav-up') &&
+    !bibleViewSrc.includes('bshow-nav-down') &&
+    !bibleViewSrc.includes('bshow-btn-view-ref') &&
+    !bibleViewSrc.includes('bshow-btn-tab-books') &&
+    !bibleViewSrc.includes('bshow-btn-exit') &&
+    !bibleViewSrc.includes('bshow-btn-pl-open') &&
+    !bibleViewSrc.includes('bshow-btn-pl-save') &&
+    !bibleViewSrc.includes('bshow-ap-btn-preview') &&
+    !bibleViewSrc.includes('bshow-ap-btn-hide') &&
+    !bibleViewSrc.includes('Loaded Sunday Morning Service Rundown') &&
+    !bibleViewSrc.includes('Toggled Scrinus Bible Theme Mode') &&
+    bibleViewSrc.includes('bshow-logo-mark') &&
+    bibleViewSrc.includes('File to Service'));
+
+  // ---- AI Captures tidy (owner, 2026-12-05): the 'ai' input
+  // category is renamed "AI Captures" everywhere it is NAMED (strip
+  // chip, input-settings dropdown, drawer pane, grid empty state) —
+  // the internal key stays 'ai'. The drawer pane's duplicate
+  // Start/Stop listening button is removed: Speech AI Cues is the
+  // one Studio listening switch, the pane keeps its status readout.
+  // ----
+  check('ai captures rename + single listening switch: category relabelled, drawer toggle removed, Cues toggle intact',
+    studioSrc.includes('AI Captures') &&
+    studioSrc.includes('<option value="ai"') &&
+    !studioSrc.includes('btn-modal-speech-toggle') &&
+    !studioSrc.includes('No AI Broadcast Cues Yet') &&
+    studioSrc.includes('id="btn-ai-speech-toggle"') &&
+    studioSrc.includes("filter === 'ai' ? 'AI Captures' : filter"));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {

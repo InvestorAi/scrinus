@@ -5,7 +5,7 @@
  * Features:
  * - Upper Tier: Dual 16:9 widescreen monitors (Preview with Orange header, Program with Green header)
  *   flanking a centered vMix transition column (Quick Play, Cut, Fade, Merge, Wipe, Fly, T-Bar, Green LED Clock).
- * - Category Tab Strip: All, Cameras, Scriptures, Worship, Slides, Media, Titles, AI Cues.
+ * - Category Tab Strip: All, Cameras, Scriptures, Worship, Slides, Media, Titles, AI Captures.
  * - Dynamic Inputs Grid:
  *   - Starts completely empty until the user adds inputs.
  *   - Empty state prompt pointing at the bottom bar's '+ Add Input' (its own button was removed as a duplicate, 2026-12-05).
@@ -103,7 +103,7 @@ export class StudioView {
   static bibleShowIsFullscreen = false;
 
   // AI Studio Intelligence Suite State
-  static isAISuiteModalOpen = false;
+  static isAISuitePanelOpen = false;
   static activeAISuiteTab = 'detector'; // 'detector' | 'transcription' | 'notes' | 'translator'
   static isLiveSubtitlesActive = false;
   static isLiveTranslationActive = false;
@@ -443,8 +443,8 @@ export class StudioView {
                  The Program footer's Freeze is a different function
                  (freezes the program frame) and stays. -->
             <!-- AI Studio Hub REMOVED (owner, 2026-12-05): it opened the
-                 exact same AI Suite modal as the "AI Studio Tools" button
-                 by the input dock (both call openAISuiteModal) — a true
+                 exact same AI Suite as the "AI Studio Tools" button
+                 by the input dock (both call openAISuitePanel) — a true
                  duplicate. AI Studio Tools stays as the single entry. -->
             <button class="aeux-pill-btn" id="btn-vmix-settings" title="vMix Studio Settings & Multi-Platform Simulcasting">Settings</button>
             <button class="aeux-pill-btn" id="btn-vmix-help" title="Documentation & Keyboard Shortcuts">Help</button>
@@ -655,7 +655,7 @@ export class StudioView {
               <span class="vcat-chip blue"></span> Titles
             </button>
             <button class="vcat-tab ${this.activeCategory === 'ai' ? 'active' : ''}" data-cat="ai">
-              <span class="vcat-chip purple"></span> AI Cues
+              <span class="vcat-chip purple"></span> AI Captures
             </button>
           </div>
 
@@ -670,7 +670,7 @@ export class StudioView {
                  2026-12-05: "Remove all duplicates") — it was one of
                  three Add Input buttons; the bottom master bar's
                  "+ Add Input" is the single surviving control. -->
-            <button class="vcat-action-btn" id="btn-ai-speech-toggle" title="Toggle Live Speech Transcription">
+            <button class="vcat-action-btn ${aiStore.getState().isListening ? 'active-purple' : ''}" id="btn-ai-speech-toggle" title="Toggle Live Speech Transcription">
               <span>🎤</span> Speech AI Cues
             </button>
           </div>
@@ -819,9 +819,13 @@ export class StudioView {
         <!-- 6. Church Asset Drawer / Modal -->
         ${this.renderAddInputModal()}
 
-        <!-- 7. Interactive Control Room Modals -->
+        <!-- 7. Built-in AI panel — docked in the Studio flow below
+             the master bar (owner, 2026-12-05: the AI tools are built
+             INTO the Studio; the modal suite is retired). -->
+        ${this.renderAISuitePanel()}
+
+        <!-- 8. Interactive Control Room Modals -->
         ${this.renderBibleShowModal()}
-        ${this.renderAISuiteModal()}
         ${this.renderPresetModal()}
         ${this.renderSettingsModal()}
         ${this.renderHelpModal()}
@@ -850,7 +854,7 @@ export class StudioView {
             <strong>No Inputs in This Section</strong>
             <p>${filter === 'all' 
               ? 'This section is currently empty. Click <strong>+ Add Input</strong> below to add cameras, scripture verses, worship lyrics, presentation slides, or video media to your production.' 
-              : `No ${filter} inputs have been added yet. Click <strong>+ Add Input</strong> to add one to this section.`}
+              : `No ${filter === 'ai' ? 'AI Captures' : filter} inputs have been added yet. Click <strong>+ Add Input</strong> to add one to this section.`}
             </p>
           </div>
           <!-- The empty state's own "+ Add Input to Section" button was
@@ -1447,7 +1451,7 @@ export class StudioView {
                 <span>⚡</span> Quick Custom Input
               </button>
               <button class="vmod-nav-btn ${this.activeDrawerTab === 'ai' ? 'active' : ''}" data-drawer-tab="ai">
-                <span>✳</span> AI Speech Transcriber
+                <span>✳</span> AI Captures
               </button>
             </nav>
 
@@ -1866,7 +1870,7 @@ export class StudioView {
       `;
     }
 
-    // 8. AI Cues
+    // 8. AI Captures
     if (this.activeDrawerTab === 'ai') {
       const { isListening, detectedScriptures = [], microNoteEvents = [] } = aiStore.getState();
 
@@ -1874,14 +1878,10 @@ export class StudioView {
         <div class="vtab-pane-ai">
           <div class="vai-header-bar">
             <div class="vai-mic-status">
-              <button class="vai-listen-btn" id="btn-modal-speech-toggle">
-                <span>🎤</span> ${isListening ? 'Stop AI Speech Listening' : 'Start AI Speech Listening'}
-              </button>
-              
               <button class="secondary-button small" id="btn-drawer-open-suite" style="font-size: 11px; padding: 4px 10px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 4px; font-weight: 600; cursor: pointer;">
                 ✳ Open AI Broadcast Suite
               </button>
-              <span class="vai-status-chip">${isListening ? '● Listening live on pulpit mic...' : 'Ready — click Start to listen'}</span>
+              <span class="vai-status-chip">${isListening ? '● Listening live on pulpit mic...' : 'Ready — not listening'}</span>
             </div>
           </div>
 
@@ -1889,7 +1889,7 @@ export class StudioView {
             ${detectedScriptures.length === 0 && microNoteEvents.length === 0 ? `
               <div style="padding: 30px; text-align: center; color: #64748b; background: #0c1511; border-radius: 8px; border: 1px dashed #1a2f23; width: 100%;">
                 <span style="font-size: 24px;">✳</span>
-                <h4 style="margin: 8px 0 4px; color: #94a3b8; font-size: 13px;">No AI Broadcast Cues Yet</h4>
+                <h4 style="margin: 8px 0 4px; color: #94a3b8; font-size: 13px;">No AI Captures Yet</h4>
                 <p style="margin: 0 0 12px; font-size: 11.5px; color: #64748b;">Spoken Bible verses and sermon points will appear here in &le;300ms as the pastor speaks.</p>
                 <div style="display: flex; justify-content: center; gap: 8px;">
                   
@@ -2270,9 +2270,9 @@ export class StudioView {
     this.startClockTimer(root);
     this.startAudioMeters(root);
 
-    // 0. Scrinus Bible & AI Suite Modals
+    // 0. Scrinus Bible modal & the built-in AI panel
     this.attachBibleShowModalEvents(root);
-    this.attachAISuiteModalEvents(root);
+    this.attachAISuitePanelEvents(root);
 
     // 1. Header Bar Events
     this.attachHeaderEvents(root);
@@ -2379,7 +2379,7 @@ export class StudioView {
 
     // (The AI Suite's top-bar trigger was removed with the AI Studio
     // Hub button — the "AI Studio Tools" trigger below is the single
-    // entry to openAISuiteModal.)
+    // entry to openAISuitePanel.)
 
     // Settings Modal Trigger
     root.querySelector('#btn-vmix-settings')?.addEventListener('click', () => {
@@ -2589,22 +2589,40 @@ export class StudioView {
       }
     });
 
-    // Open AI Studio Tools
+    // AI Studio Tools — toggles the built-in AI panel in place
+    // (owner, 2026-12-05: the suite lives in the Studio now, not in a
+    // modal). Opening scrolls the panel into view.
     root.querySelector('#btn-open-aisuite')?.addEventListener('click', () => {
-      this.openAISuiteModal(root);
+      this.toggleAISuitePanel(root);
     });
 
     // The category strip's "Add Input / Assets" button and its listener
     // were REMOVED (owner, 2026-12-05: "Remove all duplicates") — the
     // bottom master bar's "+ Add Input" is the single Add Input control.
 
-    // AI Speech Cues Toggle
+    // AI Speech Cues Toggle — controls the SAME app-level session as
+    // the AI Suite (aiStore flag; the engine follows the flag). Its
+    // active state is rendered from the store (see the button markup)
+    // and kept in sync live below, so it always reflects the session
+    // no matter where listening was started (2026-12-05).
     const aiSpeechBtn = root.querySelector('#btn-ai-speech-toggle');
     aiSpeechBtn?.addEventListener('click', () => {
       aiStore.toggleListening();
+      if (!aiStore.isListening) aiStore.setSessionNotice(null); // explicit stop clears any session notice
       aiSpeechBtn.classList.toggle('active-purple', aiStore.isListening);
       toastManager.show(aiStore.isListening ? 'AI Speech Transcriber Listening on Pulpit Mic' : 'AI Speech Transcriber Paused');
     });
+    // Live sync for the Cues button, registered exactly once (NOT via
+    // _trackedOn: the AI Suite attach drains tracked subs, which would
+    // kill this sync the first time the panel attaches). It queries the
+    // live DOM per event, so it survives workspace re-renders.
+    if (!this._cuesSyncBound) {
+      this._cuesSyncBound = true;
+      eventBus.on('ai:listening_changed', (on) => {
+        const btn = document.querySelector('#btn-ai-speech-toggle');
+        if (btn) btn.classList.toggle('active-purple', !!on);
+      });
+    }
   }
 
   /**
@@ -3190,7 +3208,7 @@ export class StudioView {
             <option value="slides" ${inp.category === 'slides' ? 'selected' : ''}>Slides</option>
             <option value="media" ${inp.category === 'media' ? 'selected' : ''}>Media</option>
             <option value="titles" ${inp.category === 'titles' ? 'selected' : ''}>Titles</option>
-            <option value="ai" ${inp.category === 'ai' ? 'selected' : ''}>AI Cues</option>
+            <option value="ai" ${inp.category === 'ai' ? 'selected' : ''}>AI Captures</option>
           </select>
         </div>
         <div class="vmodal-actions-row" style="justify-content: space-between;">
@@ -3569,16 +3587,15 @@ export class StudioView {
       });
     }
 
-    // Modal Speech Toggle
-    root.querySelector('#btn-modal-speech-toggle')?.addEventListener('click', () => {
-      aiStore.toggleListening();
-      this.updateModalContent(root);
-      toastManager.show(aiStore.isListening ? 'AI Speech Transcriber Listening' : 'AI Speech Transcriber Paused');
-    });
+    // The drawer pane's own Start/Stop listening button was REMOVED
+    // (owner, 2026-12-05): Speech AI Cues in the Studio is the one
+    // listening switch (the AI panel's mic toggle is the suite's own
+    // control of the same store-owned session). The pane keeps its
+    // live status readout and the captures list.
 
     // Drawer Open AI Broadcast Suite Modal
     root.querySelector('#btn-drawer-open-suite')?.addEventListener('click', () => {
-      this.openAISuiteModal(root);
+      this.openAISuitePanel(root);
     });
 
     // Drawer Lower-Third button for AI detected scriptures & notes
@@ -4036,8 +4053,8 @@ export class StudioView {
       if (this.isLiveSubtitlesActive || this.isLiveTranslationActive) {
         this.updateMonitors();
       }
-      if (this.isAISuiteModalOpen) {
-        const modal = document.querySelector('#vmix-aisuite-modal');
+      if (this.isAISuitePanelOpen) {
+        const modal = document.querySelector('#vmix-aisuite-panel');
         if (modal) {
           const activeInput = document.activeElement;
           const isTyping = activeInput && (activeInput.id === 'ai-det-sim-input' || activeInput.id === 'ai-trans-sim-input' || activeInput.id === 'ai-translate-custom-input');
@@ -4061,8 +4078,8 @@ export class StudioView {
         }
       }
 
-      // 2. If AI Suite modal is open on transcription tab, update the interim row instantly
-      if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'transcription') {
+      // 2. If the AI panel is open on the transcription tab, update the interim row instantly
+      if (this.isAISuitePanelOpen && this.activeAISuiteTab === 'transcription') {
         const interimRow = document.querySelector('#aisuite-interim-row');
         const interimTextEl = document.querySelector('#aisuite-interim-text');
         if (interimRow && interimTextEl) {
@@ -5309,46 +5326,68 @@ export class StudioView {
 
 
   /**
-   * Open Studio AI Intelligence Suite Modal
+   * Open the built-in AI panel (owner, 2026-12-05: "build the AI tools
+   * INTO the Studio"). The suite used to be a modal floating over the
+   * Studio; it is now a docked panel inside the Studio workspace's own
+   * flow, below the master bar — the workspace's scroll absorbs it.
+   * Opening renders the current tab from live store state and scrolls
+   * the panel into view. The open state is a StudioView static, so it
+   * survives view switches within the page session.
    */
-  static openAISuiteModal(root) {
-    this.isAISuiteModalOpen = true;
+  static openAISuitePanel(root, { scroll = true } = {}) {
+    this.isAISuitePanelOpen = true;
     const targetRoot = root || document;
-    this.attachAISuiteModalEvents(targetRoot);
-    const modal = targetRoot.querySelector('#vmix-aisuite-modal');
-    if (modal) {
-      modal.classList.add('show');
-      const body = modal.querySelector('.aisuite-body');
+    this.attachAISuitePanelEvents(targetRoot);
+    const panel = targetRoot.querySelector('#vmix-aisuite-panel');
+    if (panel) {
+      panel.classList.add('show');
+      const body = panel.querySelector('.aisuite-body');
       if (body) {
         body.innerHTML = this.renderAISuiteTabContent();
       }
-      modal.querySelectorAll('.aisuite-tab-btn').forEach(b => {
+      panel.querySelectorAll('.aisuite-tab-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.aiTab === this.activeAISuiteTab);
       });
+      if (scroll) {
+        try { panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { /* older engines */ }
+      }
     }
   }
 
   /**
-   * Close Studio AI Intelligence Suite Modal
+   * Collapse the built-in AI panel. Collapsing NEVER touches the
+   * listening session (aiStore owns it — see the session-ownership
+   * note in speechEngine.js).
    */
-  static closeAISuiteModal(root) {
-    this.isAISuiteModalOpen = false;
-    const modal = (root || document).querySelector('#vmix-aisuite-modal');
-    if (modal) {
-      modal.classList.remove('show');
+  static closeAISuitePanel(root) {
+    this.isAISuitePanelOpen = false;
+    const panel = (root || document).querySelector('#vmix-aisuite-panel');
+    if (panel) {
+      panel.classList.remove('show');
+    }
+  }
+
+  /** AI Studio Tools button behaviour: toggle the panel in place. */
+  static toggleAISuitePanel(root) {
+    if (this.isAISuitePanelOpen) {
+      this.closeAISuitePanel(root);
+    } else {
+      this.openAISuitePanel(root);
     }
   }
 
   /**
-   * Render Studio AI Intelligence Suite Modal
+   * Render the built-in AI panel (docked in the Studio flow, below
+   * the master bar). Same suite UI as the retired modal — header,
+   * tabs, tab panes — one home only.
    */
-  static renderAISuiteModal() {
-    const isOpen = this.isAISuiteModalOpen;
+  static renderAISuitePanel() {
+    const isOpen = this.isAISuitePanelOpen;
     const activeTab = this.activeAISuiteTab;
-    const stats = (typeof latencyTelemetry !== 'undefined' && latencyTelemetry) ? latencyTelemetry.getStats() : { p50: 4.5, p95: 12.0, slaBreached: false };
+    const stats = (typeof latencyTelemetry !== 'undefined' && latencyTelemetry) ? latencyTelemetry.getStats() : { p50: 0, p95: 0, slaBreached: false };
 
     return `
-      <div class="vmix-aisuite-backdrop ${isOpen ? 'show' : ''}" id="vmix-aisuite-modal">
+      <section class="vmix-aisuite-panel ${isOpen ? 'show' : ''}" id="vmix-aisuite-panel">
         <div class="vmix-aisuite-dialog">
           <div class="aisuite-header">
             <div style="display: flex; align-items: center; gap: 10px;">
@@ -5365,11 +5404,11 @@ export class StudioView {
             <div style="display: flex; align-items: center; gap: 10px;">
               <div id="aisuite-header-sla-pill" style="display: inline-flex; align-items: center; gap: 6px; background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 999px; font-size: 11px; font-family: 'DM Mono', monospace; color: #34d399;">
                 <span class="status-pip pulse-emerald" style="width: 7px; height: 7px;"></span>
-                <strong>P95: ${stats.p95 > 0 ? stats.p95 + 'ms' : '12.0ms'}</strong> &bull; P50: ${stats.p50 > 0 ? stats.p50 + 'ms' : '4.5ms'}
+                <strong>P95: ${stats.p95 > 0 ? stats.p95 + 'ms' : '—'}</strong> &bull; P50: ${stats.p50 > 0 ? stats.p50 + 'ms' : '—'}
                 <span style="font-size: 9.5px; opacity: 0.85; color: #a7f3d0; margin-left: 2px;">(SLA &le;300ms)</span>
               </div>
               
-              <button class="modal-close-btn" id="btn-close-aisuite-modal" title="Close Suite (Esc)">✕</button>
+              <button class="modal-close-btn" id="btn-collapse-aisuite" title="Collapse AI panel">✕</button>
             </div>
           </div>
 
@@ -5397,7 +5436,7 @@ export class StudioView {
             ${this.renderAISuiteTabContent()}
           </div>
         </div>
-      </div>
+      </section>
     `;
   }
 
@@ -5406,16 +5445,30 @@ export class StudioView {
    */
   static renderAISuiteTabContent() {
     const tab = this.activeAISuiteTab;
-    const { isListening, autopilotMode, transcriptSegments = [], detectedScriptures = [], notes = [], summary = {}, microNoteEvents = [] } = aiStore.getState();
+    const { isListening, autopilotMode, transcriptSegments = [], detectedScriptures = [], notes = [], summary = {}, microNoteEvents = [], sessionNotice = null, sessionStartedAt = null } = aiStore.getState();
+    // Session state (2026-12-05): the session is owned by aiStore, so
+    // reopening this suite renders the LIVE session — its running
+    // clock and segment count — and any notice the engine recorded
+    // (provider failure / fallback), never a silent fresh start.
+    const sessionElapsedSec = (isListening && sessionStartedAt) ? Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000)) : null;
+    const sessionElapsedLabel = sessionElapsedSec !== null
+      ? ` · session ${String(Math.floor(sessionElapsedSec / 60)).padStart(2, '0')}:${String(sessionElapsedSec % 60).padStart(2, '0')} · ${transcriptSegments.length} segment${transcriptSegments.length === 1 ? '' : 's'} captured`
+      : '';
+    const sessionNoticeHtml = sessionNotice ? `
+      <div style="display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 6px; font-size: 11.5px; line-height: 1.45; background: ${sessionNotice.kind === 'error' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.12)'}; border: 1px solid ${sessionNotice.kind === 'error' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)'}; color: ${sessionNotice.kind === 'error' ? '#fca5a5' : '#fcd34d'};">
+        <span>${sessionNotice.kind === 'error' ? '⛔' : '⚠'}</span>
+        <span>${sessionNotice.text}</span>
+      </div>` : '';
 
     // 1. Detector Tab
     if (tab === 'detector') {
       return `
         <div class="aisuite-pane active">
+          ${sessionNoticeHtml}
           <div class="aisuite-detector-top">
             <div style="display: flex; align-items: center; gap: 10px;">
               <span class="status-pip ${isListening ? 'pulse-emerald' : ''}"></span>
-              <strong style="font-size: 12px; color: #f1f5f9;">Audio Pipeline: ${isListening ? 'ACTIVE LISTENING' : 'MUTED / STANDBY'}</strong>
+              <strong style="font-size: 12px; color: #f1f5f9;">Audio Pipeline: ${isListening ? 'ACTIVE LISTENING' : 'MUTED / STANDBY'}${sessionElapsedLabel}</strong>
               <span style="font-size: 9.5px; background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); padding: 1px 6px; border-radius: 4px; font-weight: 700;">⚡ &lt; 2ms DETECTOR</span>
             </div>
             <div style="display: flex; align-items: center; gap: 8px;">
@@ -5490,6 +5543,7 @@ export class StudioView {
     if (tab === 'transcription') {
       return `
         <div class="aisuite-pane active">
+          ${sessionNoticeHtml}
           <div class="aisuite-detector-top">
             <div style="display: flex; align-items: center; gap: 10px;">
               <span class="status-pip ${isListening ? 'pulse-emerald' : ''}"></span>
@@ -5601,7 +5655,15 @@ export class StudioView {
             <!-- Center: Structured Key Sermon Notes -->
             <div style="overflow-y: auto; max-height: 480px; padding-right: 4px;">
               <h4 style="margin: 0 0 8px; font-size: 10.5px; color: #8da698; text-transform: uppercase; letter-spacing: 0.05em;">KEY SERMON NOTES & ACTION POINTS</h4>
-              ${liveNotes.map((n, idx) => {
+              ${transcriptSegments.length === 0 ? `
+                <!-- Honest empty state (2026-12-05): guidance copy as a
+                     guidance panel — NOT as generated note cards. -->
+                <div style="padding: 22px 14px; text-align: center; color: #64748b; background: #0c1511; border-radius: 8px; border: 1px dashed #1a2f23; font-size: 11px; line-height: 1.55;">
+                  <span style="font-size: 22px;">📝</span>
+                  <p style="margin: 8px 0 4px; color: #94a3b8;">Awaiting sermon speech — speak into the microphone or add a transcript segment to generate pulpit notes in real time.</p>
+                  <p style="margin: 0;">Scriptures referenced by the preacher will be automatically detected and anchored here. Actionable steps and reflection prompts will be drawn from the message as it develops.</p>
+                </div>
+              ` : liveNotes.map((n, idx) => {
                 const isOnOl1 = this.activeOverlays[1] && this.inputsList.some(i => i.id === this.overlayInputs[1] && i.text === n.content);
                 const isOnOl3 = this.activeOverlays[3] && this.inputsList.some(i => i.id === this.overlayInputs[3] && i.title === n.category);
 
@@ -5629,29 +5691,40 @@ export class StudioView {
               }).join('')}
             </div>
 
-            <!-- Right: Executive Sermon Summary -->
+            <!-- Right: Executive Sermon Summary. HONEST EMPTY STATE
+                 (2026-12-05): with nothing captured, this box previously
+                 rendered CANNED sermon content via || fallbacks — a stock
+                 Romans-8:28 one-liner, a stock "synthesis" naming Romans
+                 8:28 and Psalm 23:1, and stock takeaways — as if a sermon
+                 had been preached. All fallbacks purged; the box now
+                 shows an empty state until a real summary exists. -->
             <div class="aisuite-summary-box" style="overflow-y: auto; max-height: 480px; background: #0d1612; border: 1px solid #1a2e22; border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px;">
               <h4 style="margin: 0; font-size: 10.5px; color: #8da698; text-transform: uppercase; letter-spacing: 0.05em;">EXECUTIVE SERMON SUMMARY</h4>
+              ${!(summary.title || summary.oneLiner || summary.detailed || (summary.keyPoints && summary.keyPoints.length)) ? `
+                <div style="padding: 18px 6px; text-align: center; color: #64748b; font-size: 11px; line-height: 1.5;">
+                  No sermon captured yet.<br/>Start the mic or add a transcript segment, and the summary will be built from what is actually preached.
+                </div>
+              ` : `
               <strong style="font-size: 12.5px; color: #10b981;">${summary.title || 'Untitled Sermon'}</strong>
+              ${summary.oneLiner ? `
               <p style="margin: 0; font-size: 11px; line-height: 1.45; color: #f1f5f9; font-style: italic;">
-                "${summary.oneLiner || 'A transformative message establishing that God works all adversity together for the ultimate purpose of those who love Him.'}"
-              </p>
+                ${summary.oneLiner}
+              </p>` : ''}
+              ${summary.detailed ? `
               <div style="border-top: 1px solid #1a2f23; padding-top: 6px;">
-                <label style="font-size: 9.5px; font-weight: 700; color: #7d9688; text-transform: uppercase; display: block; margin-bottom: 3px;">THEOLOGICAL SYNTHESIS:</label>
+                <label style="font-size: 9.5px; font-weight: 700; color: #7d9688; text-transform: uppercase; display: block; margin-bottom: 3px;">FROM THE MESSAGE:</label>
                 <p style="margin: 0; font-size: 11px; line-height: 1.45; color: #cbd5e1;">
-                  ${summary.detailed || 'In this powerful service, the church explored biblical faith. Addressing seasons of uncertainty, the sermon unpacked Romans 8:28 and Psalm 23:1.'}
+                  ${summary.detailed}
                 </p>
-              </div>
+              </div>` : ''}
+              ${(summary.keyPoints && summary.keyPoints.length) ? `
               <div style="border-top: 1px solid #1a2f23; padding-top: 6px;">
                 <label style="font-size: 9.5px; font-weight: 700; color: #7d9688; text-transform: uppercase; display: block; margin-bottom: 3px;">KEY TAKEAWAYS:</label>
                 <ul style="margin: 0 0 0 14px; padding: 0; font-size: 11px; color: #cbd5e1; line-height: 1.4;">
-                  ${(summary.keyPoints || [
-                    'Crisis does not negate God’s sovereign goodness.',
-                    'Faith requires active obedience prior to visible resolution.',
-                    'The shepherd’s presence dispels every fear of the valley.'
-                  ]).map(kp => `<li style="margin-bottom: 3px;">${kp}</li>`).join('')}
+                  ${summary.keyPoints.map(kp => `<li style="margin-bottom: 3px;">${kp}</li>`).join('')}
                 </ul>
-              </div>
+              </div>` : ''}
+              `}
             </div>
           </div>
         </div>
@@ -5811,26 +5884,26 @@ export class StudioView {
   }
 
   /**
-   * Attach Studio AI Intelligence Suite Modal Events with full event delegation
+   * Attach Studio AI Intelligence Suite Panel Events with full event delegation
    */
-  static attachAISuiteModalEvents(container) {
+  static attachAISuitePanelEvents(container) {
     const root = container || document.querySelector('#scrinus-studio-workspace') || document;
-    const modal = root.querySelector('#vmix-aisuite-modal') || document.querySelector('#vmix-aisuite-modal');
+    const modal = root.querySelector('#vmix-aisuite-panel') || document.querySelector('#vmix-aisuite-panel');
     if (!modal) return;
-    if (modal._aiSuiteEventsAttached) return;
-    modal._aiSuiteEventsAttached = true;
+    if (modal._aiPanelEventsAttached) return;
+    modal._aiPanelEventsAttached = true;
       this._resetBusSubs();
 
-    // Real-time reactive updates while AI Suite modal is open
+    // Real-time reactive updates while the AI panel is open
     this._trackedOn('ai:notes_updated', () => {
-      if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'notes') {
+      if (this.isAISuitePanelOpen && this.activeAISuiteTab === 'notes') {
         const body = modal.querySelector('.aisuite-body');
         if (body) body.innerHTML = this.renderAISuiteTabContent();
       }
     });
 
     this._trackedOn('ai:micro_note', () => {
-      if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'notes') {
+      if (this.isAISuitePanelOpen && this.activeAISuiteTab === 'notes') {
         const body = modal.querySelector('.aisuite-body');
         if (body) body.innerHTML = this.renderAISuiteTabContent();
       }
@@ -5844,11 +5917,11 @@ export class StudioView {
       if (pill && stats) {
         pill.innerHTML = `
           <span class="status-pip ${stats.slaBreached ? 'warn' : 'pulse-emerald'}" style="width: 7px; height: 7px;"></span>
-          <strong>P95: ${stats.p95 > 0 ? stats.p95 + 'ms' : '12.0ms'}</strong> &bull; P50: ${stats.p50 > 0 ? stats.p50 + 'ms' : '4.5ms'}
+          <strong>P95: ${stats.p95 > 0 ? stats.p95 + 'ms' : '—'}</strong> &bull; P50: ${stats.p50 > 0 ? stats.p50 + 'ms' : '—'}
           <span style="font-size: 9.5px; opacity: 0.85; color: #a7f3d0; margin-left: 2px;">(SLA &le;300ms)</span>
         `;
       }
-      if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'telemetry') {
+      if (this.isAISuitePanelOpen && this.activeAISuiteTab === 'telemetry') {
         const p50El = modal.querySelector('#aisuite-kpi-p50');
         const p90El = modal.querySelector('#aisuite-kpi-p90');
         const p95El = modal.querySelector('#aisuite-kpi-p95');
@@ -5868,7 +5941,7 @@ export class StudioView {
     });
 
     this._trackedOn('studio:open_ai_suite', () => {
-      StudioView.openAISuiteModal(document);
+      StudioView.openAISuitePanel(document);
     });
 
     // Consume a pending open request (set by the broadcast bar just before
@@ -5876,11 +5949,11 @@ export class StudioView {
     // existed; see previewLiveBar, audit 2026-12-04).
     if (liveStore.pendingAiSuiteOpen) {
       liveStore.pendingAiSuiteOpen = false;
-      StudioView.openAISuiteModal(document);
+      StudioView.openAISuitePanel(document);
     }
 
     this._trackedOn('ai:transcript_added', (seg) => {
-      if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'transcription') {
+      if (this.isAISuitePanelOpen && this.activeAISuiteTab === 'transcription') {
         const box = modal.querySelector('#aisuite-transcript-box');
         const interimRow = modal.querySelector('#aisuite-interim-row');
         if (box && seg) {
@@ -5903,7 +5976,7 @@ export class StudioView {
     });
 
     this._trackedOn('ai:scripture_detected', () => {
-      if (this.isAISuiteModalOpen && this.activeAISuiteTab === 'detector') {
+      if (this.isAISuitePanelOpen && this.activeAISuiteTab === 'detector') {
         const body = modal.querySelector('.aisuite-body');
         if (body) body.innerHTML = this.renderAISuiteTabContent();
       }
@@ -5929,29 +6002,29 @@ export class StudioView {
         return;
       }
 
-      // B. Close Modal
-      const closeBtn = e.target.closest('#btn-close-aisuite-modal');
-      if (closeBtn || e.target === modal) {
-        this.closeAISuiteModal(root);
+      // B. Collapse Panel (the ✕ in the panel header — the panel has
+      // no backdrop, so there is no click-outside-to-close; collapsing
+      // never touches the listening session)
+      const closeBtn = e.target.closest('#btn-collapse-aisuite');
+      if (closeBtn) {
+        this.closeAISuitePanel(root);
         return;
       }
 
       // C. Mic Toggle (Detector or Transcription tab)
+      // SESSION OWNERSHIP (2026-12-05): this button flips the aiStore
+      // flag ONLY — the app-level speech engine follows the flag via
+      // the event bus. It used to ALSO drive the engine's start/stop
+      // methods directly, double-driving it from inside the modal, so
+      // the session's life appeared tied to the modal. The panel is a
+      // viewer/controller of the store-owned session: collapsing it
+      // (this handler's sibling, case B) never touches the session.
       const micBtn = e.target.closest('#ai-modal-mic-toggle, #ai-trans-mic-toggle');
       if (micBtn) {
-        try {
-          if (aiStore.isListening) {
-            speechEngine.stop();
-            aiStore.setListening(false);
-            toastManager.show('AI Speech Recognition Paused');
-          } else {
-            speechEngine.start();
-            aiStore.setListening(true);
-            toastManager.show('AI Speech Recognition Listening on Pulpit Mic...');
-          }
-        } catch (err) {
-          console.error('[SCRINUS AI] Mic toggle notice:', err);
-        }
+        const turningOn = !aiStore.isListening;
+        aiStore.setListening(turningOn);
+        if (!turningOn) aiStore.setSessionNotice(null); // explicit stop: operator's choice, no notice to keep
+        toastManager.show(turningOn ? 'AI Speech Recognition Listening on Pulpit Mic...' : 'AI Speech Recognition Paused');
         const body = modal.querySelector('.aisuite-body');
         if (body) {
           body.innerHTML = this.renderAISuiteTabContent();

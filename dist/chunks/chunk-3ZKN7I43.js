@@ -1,6 +1,6 @@
 import {
   aiStore
-} from "./chunk-OWZ36QKS.js";
+} from "./chunk-2YH6ZETW.js";
 import {
   GeminiClient
 } from "./chunk-A4U7B2Q7.js";
@@ -14,49 +14,16 @@ var SermonIntelligence = class {
   static generateNotes(transcriptSegments) {
     const texts = (transcriptSegments || []).map((s) => (s.text || "").trim()).filter(Boolean);
     if (texts.length === 0) {
-      return [
-        {
-          id: "note_ai_1",
-          category: "Core Thesis",
-          content: "Awaiting sermon speech... Speak into the microphone or type to generate dynamic pulpit notes in real time."
-        },
-        {
-          id: "note_ai_2",
-          category: "Anchor Scriptures",
-          content: "Scriptures referenced by the preacher will be automatically detected and anchored here."
-        },
-        {
-          id: "note_ai_3",
-          category: "Practical Application",
-          content: "Actionable steps and ministry applications will populate as the message develops."
-        },
-        {
-          id: "note_ai_4",
-          category: "Reflection Question",
-          content: "Congregational discussion and personal reflection prompts will generate automatically."
-        }
-      ];
+      return [];
     }
     const raw = texts.join(" ");
-    const lower = raw.toLowerCase();
     const scriptureRegex = /\b(?:Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1\s*Samuel|2\s*Samuel|1\s*Kings|2\s*Kings|1\s*Chronicles|2\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|1\s*Corinthians|2\s*Corinthians|Galatians|Ephesians|Philippians|Colossians|1\s*Thessalonians|2\s*Thessalonians|1\s*Timothy|2\s*Timothy|Titus|Philemon|Hebrews|James|1\s*Peter|2\s*Peter|1\s*John|2\s*John|3\s*John|Jude|Revelation)\s+\d+(?::\d+)?\b/gi;
     const detectedScriptures = [...new Set(raw.match(scriptureRegex) || [])];
     const spokenQuestion = texts.find((t) => t.includes("?") || /\b(how can|why do|who is|where are|what is|how do)\b/i.test(t));
     const leadQuote = texts[texts.length - 1] || "";
-    let coreThesis = `Preached message: "${leadQuote}" \u2014 Aligning heart and mind with God's Word brings steadfast faith and supernatural breakthrough.`;
-    if (texts.length > 2) {
-      coreThesis = `Core Thesis: "${texts[0]}" connects with "${leadQuote}". The Word of God equips the believer to stand firm in faith, cultivate spiritual maturity, and fulfill divine calling.`;
-    }
+    const coreThesis = leadQuote || texts[0];
     const anchorScriptures = detectedScriptures.length > 0 ? detectedScriptures.join("; ") : aiStore.detectedScriptures?.[0]?.reference || "None detected in this session";
-    let practicalApp = "Actively apply the preached word this week: meditate on the referenced scriptures, align daily choices with biblical truth, and pray for wisdom to walk in victory.";
-    if (lower.includes("pray") || lower.includes("intercession")) {
-      practicalApp = "Establish an intentional daily rhythm of prayer and communion with the Holy Spirit.";
-    } else if (lower.includes("love") || lower.includes("forgive")) {
-      practicalApp = "Extend Christlike grace and forgiveness to those in your sphere of influence this week.";
-    } else if (lower.includes("give") || lower.includes("steward")) {
-      practicalApp = "Practice faithful financial stewardship and covenant giving with a cheerful heart.";
-    }
-    let reflectionQuestion = spokenQuestion ? `Pulpit Question: "${spokenQuestion.trim()}" \u2014 How is the Holy Spirit prompting you to respond to this truth?` : "What specific area of your life is God calling you to surrender to His Word today?";
+    const reflectionQuestion = spokenQuestion ? spokenQuestion.trim() : "";
     const notes = [
       { id: "note_ai_thesis", category: "Core Thesis", content: coreThesis },
       { id: "note_ai_anchors", category: "Anchor Scriptures", content: anchorScriptures }
@@ -90,38 +57,27 @@ var SermonIntelligence = class {
       });
     }
     extractedPoints.slice(0, 4).forEach((pt) => notes.push(pt));
-    notes.push({ id: "note_ai_app", category: "Practical Application", content: practicalApp });
-    notes.push({ id: "note_ai_question", category: "Reflection Question", content: reflectionQuestion });
+    if (reflectionQuestion) {
+      notes.push({ id: "note_ai_question", category: "Reflection Question", content: reflectionQuestion });
+    }
     return notes;
   }
   static generateSummary(transcriptSegments) {
     const texts = (transcriptSegments || []).map((s) => (s.text || "").trim()).filter(Boolean);
     if (texts.length === 0) {
-      return {
-        title: "Sunday Worship Service",
-        oneLiner: "Live pulpit audio stream active. Summary will generate dynamically as the preacher ministers.",
-        detailed: "Awaiting sermon audio. The AI intelligence engine automatically synthesizes themes, scripture references, and key pulpit points in real time.",
-        keyPoints: [
-          "Microphone stream connected to AI intelligence engine.",
-          "Pulpit speech is analyzed continuously in real time.",
-          "Notes, takeaways, and scripture anchors generate dynamically."
-        ]
-      };
+      return { title: "", oneLiner: "", detailed: "", keyPoints: [] };
     }
-    const raw = texts.join(" ");
-    const firstSentence = texts[0] || "Walking in Divine Purpose";
     const lastQuote = texts[texts.length - 1];
-    let title = "Walking in Divine Purpose & Covenant Victory";
-    if (texts.length > 0 && texts[0].length < 70) {
-      title = texts[0].replace(/[.!?]+$/, "");
+    let title = texts[0].replace(/[.!?]+$/, "");
+    if (title.length >= 70) {
+      title = title.split(/\s+/).slice(0, 8).join(" ") + "\u2026";
     }
-    const oneLiner = lastQuote ? `"${lastQuote}" \u2014 A timely message anchoring the congregation in biblical truth and active faith.` : "A transformative message establishing that God works all things together for the eternal purpose of His people.";
-    const detailed = `In this message, the preacher ministered from the Word of God, highlighting biblical principles and practical applications for daily Christian living. Drawing upon scripture, the congregation was encouraged to stand firm in faith, trust God's sovereign leading, and walk in covenant obedience.`;
+    const oneLiner = lastQuote ? `"${lastQuote}"` : "";
+    let detailed = texts.slice(0, 3).join(" ");
+    if (detailed.length > 360) {
+      detailed = detailed.slice(0, 357).trimEnd() + "\u2026";
+    }
     const keyPoints = texts.slice(0, 4).map((t, i) => `${i + 1}. ${t}`);
-    if (keyPoints.length < 3) {
-      keyPoints.push("Faith requires active trust and obedience to God\u2019s calling.");
-      keyPoints.push("God orchestrates every season of life for His glory and our growth.");
-    }
     return {
       title,
       oneLiner,

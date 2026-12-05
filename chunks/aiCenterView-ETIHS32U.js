@@ -1,13 +1,13 @@
 import {
   speechEngine
-} from "./chunk-3UJVIMWE.js";
+} from "./chunk-GG7EZM2H.js";
 import {
   SermonIntelligence
-} from "./chunk-PTGQPKAF.js";
+} from "./chunk-3ZKN7I43.js";
 import "./chunk-FFHHHJ7U.js";
 import {
   aiStore
-} from "./chunk-OWZ36QKS.js";
+} from "./chunk-2YH6ZETW.js";
 import "./chunk-A4U7B2Q7.js";
 import "./chunk-ZPKGT6JV.js";
 import "./chunk-YHO6V4MM.js";
@@ -416,11 +416,7 @@ var AICenterView = class {
     if (transcriptBox) transcriptBox.scrollTop = transcriptBox.scrollHeight;
     listenBtn?.addEventListener("click", () => {
       aiStore.toggleListening();
-      if (aiStore.isListening) {
-        speechEngine.start();
-      } else {
-        speechEngine.stop();
-      }
+      if (!aiStore.isListening) aiStore.setSessionNotice(null);
       eventBus.emit("view:refresh");
     });
     autopilotSelect?.addEventListener("change", (e) => {

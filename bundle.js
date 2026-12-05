@@ -8,13 +8,13 @@ import {
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-BS4FH5EW.js";
+} from "./chunks/chunk-2FQKFAY2.js";
 import {
   TranscriptionSettings
 } from "./chunks/chunk-FFHHHJ7U.js";
 import {
   aiStore
-} from "./chunks/chunk-OWZ36QKS.js";
+} from "./chunks/chunk-2YH6ZETW.js";
 import {
   presentationStore
 } from "./chunks/chunk-BJCCYQZ4.js";
@@ -1145,23 +1145,23 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-FW4XGPMX.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-QCHDJQDQ.js").then((m) => m.DashboardView),
+  Studio: () => import("./chunks/studioView-52YKYDMS.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-3ZARLW7W.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-MU6YQWZ4.js").then((m) => m.ServiceView),
   Present: () => import("./chunks/presentationView-AFP22S4O.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-6M424S3B.js").then((m) => m.BibleView),
+  Bible: () => import("./chunks/bibleView-NDVTS46T.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-SS3IBNSI.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-HYUY6HXQ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-IRKBGAVY.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-GZROOIA3.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-P2XX2X6X.js").then((m) => m.AICenterView),
+  Sermons: () => import("./chunks/sermonsView-WGUHCMTR.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-ETIHS32U.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-EYUXT346.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-IMA3LK4G.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-DOEWEXQK.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-XIO5ZCX6.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-OHNK5M2L.js").then((m) => m.AdminView),
+  Analytics: () => import("./chunks/analyticsView-TCFI5DZI.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-A4FO6LOI.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-REEUOYVQ.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-BRKDBEEH.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-UTEGGVOV.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1703,7 +1703,104 @@ var SafeBoundary = class {
   }
 };
 
+// src/app/bootIntro.js
+var MARK_SRC = "/assets/scrinus-mark-transparent.png";
+var LOCKUP_SRC = "/assets/scrinus-lockup-transparent.png";
+var EXIT_AT_MS = 2900;
+var REMOVE_AFTER_EXIT_MS = 420;
+var HARD_CAP_MS = 4e3;
+var ASSET_WAIT_CAP_MS = 900;
+function startBootIntro() {
+  try {
+    let maybePlayForce = function() {
+      if (!played && !removed) {
+        played = true;
+        overlay.classList.add("boot-play");
+        if (reduced) setTimeout(finish, 450);
+      }
+    };
+    if (window.__scrinusBootIntroPlayed) return;
+    window.__scrinusBootIntroPlayed = true;
+    if (document.getElementById("scrinus-boot-intro")) return;
+    const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const overlay = document.createElement("div");
+    overlay.id = "scrinus-boot-intro";
+    overlay.className = "boot-intro" + (reduced ? " boot-reduced" : "");
+    overlay.setAttribute("aria-hidden", "true");
+    overlay.innerHTML = `
+      <div class="boot-intro-glow"></div>
+      <div class="boot-intro-stage">
+        <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
+        <div class="boot-intro-lockup">
+          <img class="boot-layer boot-layer-mark" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-layer boot-layer-word" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-layer boot-layer-tag" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-layer boot-glitch boot-glitch-a" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-layer boot-glitch boot-glitch-b" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <div class="boot-shine"></div>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    let removed = false;
+    let exitStarted = false;
+    const remove = () => {
+      if (removed) return;
+      removed = true;
+      window.removeEventListener("pointerdown", skip, true);
+      window.removeEventListener("keydown", skip, true);
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    };
+    const finish = () => {
+      if (exitStarted || removed) return;
+      exitStarted = true;
+      overlay.classList.add("boot-exit");
+      setTimeout(remove, REMOVE_AFTER_EXIT_MS);
+    };
+    const skip = () => finish();
+    window.addEventListener("pointerdown", skip, true);
+    window.addEventListener("keydown", skip, true);
+    setTimeout(finish, EXIT_AT_MS);
+    setTimeout(remove, HARD_CAP_MS);
+    let markOk = false;
+    let lockupOk = false;
+    let played = false;
+    const maybePlay = () => {
+      if (played || removed) return;
+      if (markOk && lockupOk) {
+        played = true;
+        overlay.classList.add("boot-play");
+        if (reduced) setTimeout(finish, 450);
+      }
+    };
+    const fail = () => {
+      remove();
+    };
+    const probe = (src, onOk) => {
+      const img = new Image();
+      img.onload = onOk;
+      img.onerror = fail;
+      img.src = src;
+    };
+    probe(MARK_SRC, () => {
+      markOk = true;
+      maybePlay();
+    });
+    probe(LOCKUP_SRC, () => {
+      lockupOk = true;
+      maybePlay();
+    });
+    setTimeout(maybePlayForce, ASSET_WAIT_CAP_MS);
+  } catch (err) {
+    try {
+      const el = document.getElementById("scrinus-boot-intro");
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+    } catch (e) {
+    }
+  }
+}
+
 // src/app/main.js
+startBootIntro();
 async function bootstrap() {
   console.log("[SCRINUS] Bootstrapping Church Presentation & Ministry OS...");
   try {
@@ -1747,7 +1844,7 @@ async function bootstrap() {
     console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-MK7OHOW7.js");
+    const { initControlClient } = await import("./chunks/controlClient-NOMMU3RP.js");
     await initControlClient();
   } catch (err) {
     console.warn("[SCRINUS API] Control API console unavailable:", err);

@@ -108,7 +108,13 @@ class SpeechEngine {
           if (err.error === 'not-allowed') {
             // Permission denied: the recogniser is dead but the listening
             // flag used to stay on, so the UI claimed capture that could
-            // never happen. Turn listening off honestly (audit 2026-12-04).
+            // never happen. Turn listening off honestly (audit 2026-12-04)
+            // and record WHY in the session state, so the operator sees
+            // the reason — not a bare "Start Listening" (2026-12-05).
+            aiStore.setSessionNotice({
+              kind: 'error',
+              text: 'Microphone permission was denied, so listening stopped. Allow microphone access for this site, then start listening again.'
+            });
             aiStore.setListening(false);
             return;
           }
@@ -118,6 +124,15 @@ class SpeechEngine {
           this._errorStreak = (this._errorStreak || 0) + 1;
           if (this._errorStreak >= 10) {
             this._errorStreak = 0;
+            // Record the reason in the session state BEFORE the flag
+            // flips: a toast fades, but the state persists, so when the
+            // operator reopens the AI Suite they see why the session
+            // ended instead of a silent reset to "Start Listening"
+            // (owner report, 2026-12-05).
+            aiStore.setSessionNotice({
+              kind: 'error',
+              text: 'The speech service kept failing, so listening was turned off. Check the microphone and connection, then start listening again.'
+            });
             aiStore.setListening(false);
             eventBus.emit('toast:notify', {
               type: 'warning',
@@ -429,21 +444,36 @@ class SpeechEngine {
 
     if (!aiStore.isListening) return; // operator already stopped; nothing to rescue
 
-    eventBus.emit('toast:notify', {
-      type: 'danger',
-      title: 'Groq Transcription Stopped',
-      message: `${detail} Switching to the browser speech engine.`
-    });
-
     if (this.recognition) {
+      // Fallback engaged: the session SURVIVES on the browser engine,
+      // but the failure stays visible in the session state (a bad key,
+      // e.g. HTTP 401, must never quietly reset the session —
+      // 2026-12-05). The notice names the provider error verbatim.
+      aiStore.setSessionNotice({
+        kind: 'warning',
+        text: `Groq transcription stopped (${detail}). The browser speech engine is transcribing instead — check the Groq key in Admin → AI Provider Keys.`
+      });
+      eventBus.emit('toast:notify', {
+        type: 'danger',
+        title: 'Groq Transcription Stopped',
+        message: `${detail} Switching to the browser speech engine.`
+      });
       try {
         this.recognition.start();
       } catch (e) { /* recognition may already be running */ }
     } else {
+      // No fallback exists: the session is over. Say so in the state
+      // and turn the flag off — previously the flag stayed ON with
+      // nothing capturing, claiming a live session that did not exist.
+      aiStore.setSessionNotice({
+        kind: 'error',
+        text: `Groq transcription stopped (${detail}) and this browser has no built-in speech engine to fall back to, so listening stopped. Check the Groq key in Admin → AI Provider Keys.`
+      });
+      aiStore.setListening(false);
       eventBus.emit('toast:notify', {
         type: 'warning',
-        title: 'Microphone / Web Speech Notice',
-        message: 'Web Speech API is supported on Google Chrome, Edge, and Chromium browsers. Ensure microphone permissions are allowed.'
+        title: 'Transcription Stopped',
+        message: 'Groq transcription failed and Web Speech is not available in this browser. Listening was turned off.'
       });
     }
   }
@@ -531,9 +561,26 @@ export const speechEngine = new SpeechEngine();
 // other toggles showed "listening" while nothing was captured, and turning
 // listening off elsewhere left the microphone running. The engine now
 // follows the flag itself (audit 2026-12-04).
+//
+// SESSION OWNERSHIP (2026-12-05): aiStore owns the session; this listener
+// is the ONLY place the engine is started/stopped. Views never call
+// speechEngine.start()/stop() directly — the AI Suite modal included:
+// it is a viewer/controller of the store's session, so closing it (or
+// any view switch) cannot kill capture. The modal's mic button used to
+// double-drive the engine (direct start/stop AND the flag); that is
+// removed — one flag, one driver.
 eventBus.on('ai:listening_changed', (on) => {
   if (on) {
-    speechEngine.start().catch((e) => console.warn('[SCRINUS Speech] start failed:', e));
+    speechEngine.start().catch((e) => {
+      // A failed start must not leave the flag claiming a live session:
+      // record the failure in the session state and turn listening off.
+      console.warn('[SCRINUS Speech] start failed:', e);
+      aiStore.setSessionNotice({
+        kind: 'error',
+        text: 'Listening could not start. Check the microphone and connection, then try again.'
+      });
+      aiStore.setListening(false);
+    });
   } else {
     speechEngine.stop();
   }

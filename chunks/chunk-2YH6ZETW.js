@@ -265,6 +265,8 @@ var AIStore = class {
     this.notes = [];
     this.summary = { title: "", oneLiner: "", detailed: "", keyPoints: [] };
     this.detectedSongs = [];
+    this.sessionNotice = null;
+    this.sessionStartedAt = null;
     this.targetLanguage = "French";
     this.supportedLanguages = [
       "English",
@@ -331,6 +333,8 @@ var AIStore = class {
       detectedSongs: this.detectedSongs,
       notes: this.notes,
       summary: this.summary,
+      sessionNotice: this.sessionNotice,
+      sessionStartedAt: this.sessionStartedAt,
       targetLanguage: this.targetLanguage,
       supportedLanguages: this.supportedLanguages,
       telemetry: latencyTelemetry.getStats()
@@ -340,7 +344,11 @@ var AIStore = class {
     const newState = !!val;
     if (this.isListening === newState) return;
     this.isListening = newState;
-    if (!this.isListening) {
+    if (this.isListening) {
+      this.sessionStartedAt = Date.now();
+      this.sessionNotice = null;
+    } else {
+      this.sessionStartedAt = null;
       this.interimTranscript = "";
     }
     setTimeout(() => {
@@ -351,6 +359,17 @@ var AIStore = class {
       });
     }, 0);
     eventBus.emit("ai:listening_changed", newState);
+    this.notify();
+  }
+  /**
+   * Record (or clear) the operator-facing session notice: why the
+   * session stopped, or that it is running on a fallback engine.
+   * The speech engine sets this on its error paths BEFORE flipping
+   * the listening flag off, so the state the operator sees always
+   * explains itself (2026-12-05).
+   */
+  setSessionNotice(notice) {
+    this.sessionNotice = notice || null;
     this.notify();
   }
   setInterimTranscript(text) {

@@ -33,6 +33,16 @@ class AIStore {
     this.summary = { title: '', oneLiner: '', detailed: '', keyPoints: [] };
     this.detectedSongs = [];
 
+    // Listening-session lifecycle (2026-12-05): the session is owned
+    // HERE, at app level — never by a view or a modal. Views (the AI
+    // Suite, Speech AI Cues, the AI Center) only flip the flag and
+    // render this state. sessionNotice carries the last session event
+    // the operator must see (provider failure, permission denial,
+    // engine fallback) so a session that died never presents as a
+    // bare "Start Listening" with no explanation.
+    this.sessionNotice = null; // { kind: 'error' | 'warning', text: string } | null
+    this.sessionStartedAt = null; // epoch ms the live session began
+
     this.targetLanguage = 'French';
     this.supportedLanguages = [
       'English', 'French', 'Portuguese', 'Spanish', 'Arabic',
@@ -98,6 +108,8 @@ class AIStore {
       detectedSongs: this.detectedSongs,
       notes: this.notes,
       summary: this.summary,
+      sessionNotice: this.sessionNotice,
+      sessionStartedAt: this.sessionStartedAt,
       targetLanguage: this.targetLanguage,
       supportedLanguages: this.supportedLanguages,
       telemetry: latencyTelemetry.getStats()
@@ -108,8 +120,20 @@ class AIStore {
     const newState = !!val;
     if (this.isListening === newState) return;
     this.isListening = newState;
-    if (!this.isListening) {
+    if (this.isListening) {
+      // A new session starts clean: stamp it and clear any notice a
+      // previous session left behind.
+      this.sessionStartedAt = Date.now();
+      this.sessionNotice = null;
+    } else {
+      this.sessionStartedAt = null;
       this.interimTranscript = '';
+      // sessionNotice is deliberately NOT cleared here: when the
+      // engine itself stops the session (provider error, permission
+      // denied) it records the reason first, and the reason must
+      // survive the stop so the UI can show it. Explicit operator
+      // stops clear it via setSessionNotice(null) in the toggle
+      // handlers.
     }
 
     // Decoupled async audit logging
@@ -124,6 +148,18 @@ class AIStore {
     // every listening toggle in the app flips the flag, so every toggle now
     // genuinely starts/stops capture (audit 2026-12-04).
     eventBus.emit('ai:listening_changed', newState);
+    this.notify();
+  }
+
+  /**
+   * Record (or clear) the operator-facing session notice: why the
+   * session stopped, or that it is running on a fallback engine.
+   * The speech engine sets this on its error paths BEFORE flipping
+   * the listening flag off, so the state the operator sees always
+   * explains itself (2026-12-05).
+   */
+  setSessionNotice(notice) {
+    this.sessionNotice = notice || null;
     this.notify();
   }
 

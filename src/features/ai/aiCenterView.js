@@ -428,12 +428,12 @@ export class AICenterView {
     if (transcriptBox) transcriptBox.scrollTop = transcriptBox.scrollHeight;
 
     listenBtn?.addEventListener('click', () => {
+      // Flag only (2026-12-05): the app-level engine follows the
+      // aiStore flag via the event bus — direct start/stop calls here
+      // double-drove the session, the same defect the AI Suite modal
+      // had. aiStore owns the session; views flip the flag.
       aiStore.toggleListening();
-      if (aiStore.isListening) {
-        speechEngine.start();
-      } else {
-        speechEngine.stop();
-      }
+      if (!aiStore.isListening) aiStore.setSessionNotice(null);
       eventBus.emit('view:refresh');
     });
 
