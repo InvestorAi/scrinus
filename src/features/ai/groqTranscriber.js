@@ -20,6 +20,7 @@
  */
 
 export const GROQ_TRANSCRIPTION_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
+export const GROQ_RELAY_PATH = '/api/v1/ai/transcribe';
 export const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
 export const GROQ_CHUNK_MS = 5000;
 
@@ -92,6 +93,16 @@ export class GroqTranscriber {
     this.onError = options.onError || null;
     this.fetchImpl = options.fetchImpl || null;
     this.chunkMs = options.chunkMs || GROQ_CHUNK_MS;
+    // Relay routing: base URL of the Scrinus server ('' = same origin),
+    // resolved by the caller from the app's existing server-URL
+    // configuration. Once a direct call fails at network level and the
+    // relay carries a chunk, the session stays on the relay
+    // (this.useRelay) and onRelayActive fires exactly once so the UI
+    // can say so calmly.
+    this.relayBaseUrl = (options.relayBaseUrl || '').replace(/\/+$/, '');
+    this.onRelayActive = options.onRelayActive || null;
+    this.useRelay = false;
+    this._relayNoticeFired = false;
     this.active = false;
     this.failed = false;
     this.stopping = false;
@@ -99,6 +110,34 @@ export class GroqTranscriber {
     this.recorder = null;
     this.chunks = [];
     this.chunkTimer = null;
+  }
+
+  /** Absolute URL of the Scrinus transcription relay for this session. */
+  relayUrl() {
+    return `${this.relayBaseUrl}${GROQ_RELAY_PATH}`;
+  }
+
+  /**
+   * Transcribe one chunk with the session's routing state: direct
+   * first, relay on network failure, relay-only once switched.
+   */
+  async transcribeChunk(blob) {
+    const result = await GroqTranscriber.transcribeBlob(blob, this.apiKey, this.fetchImpl || undefined, {
+      relayUrl: this.relayUrl(),
+      forceRelay: this.useRelay
+    });
+    if (result.via === 'relay' && result.code !== 'NETWORK_ERROR') {
+      if (!this.useRelay) {
+        this.useRelay = true;
+        if (!this._relayNoticeFired) {
+          this._relayNoticeFired = true;
+          if (this.onRelayActive) {
+            try { this.onRelayActive(result); } catch (e) { console.warn('[SCRINUS Groq] Relay notice handler error:', e); }
+          }
+        }
+      }
+    }
+    return result;
   }
 
   /** Build the multipart form body for one audio chunk. */
@@ -111,9 +150,9 @@ export class GroqTranscriber {
   }
 
   /** Build the exact fetch arguments for one transcription request. */
-  static buildRequest(blob, apiKey) {
+  static buildRequest(blob, apiKey, urlOverride) {
     return {
-      url: GROQ_TRANSCRIPTION_URL,
+      url: urlOverride || GROQ_TRANSCRIPTION_URL,
       options: {
         method: 'POST',
         headers: { Authorization: `Bearer ${(apiKey || '').trim()}` },
@@ -124,10 +163,22 @@ export class GroqTranscriber {
 
   /**
    * Transcribe one audio chunk.
-   * @returns {Promise<{ok:true, text:string} | {ok:false, code:string, message:string, status?:number}>}
+   *
+   * Routing (2026-12-05): the direct cross-origin POST to Groq dies at
+   * network level in some browsers/networks (diagnosed live: Groq's root
+   * page loads, the transcription POST never lands — a CORS/preflight
+   * class of failure). When the direct fetch REJECTS (network-level —
+   * an HTTP error from Groq is NOT this and surfaces as-is), the chunk
+   * is retried through the Scrinus server relay
+   * (`route.relayUrl`, server-to-server, no CORS). The result's `via`
+   * field says which path produced it so the session can switch to the
+   * relay for the rest of its life.
+   *
+   * @param {object} [route] { relayUrl?: string, forceRelay?: boolean }
+   * @returns {Promise<{ok:true, text:string, via:string} | {ok:false, code:string, message:string, status?:number, via?:string}>}
    * Never throws for expected failures and never fabricates text.
    */
-  static async transcribeBlob(blob, apiKey, fetchImpl) {
+  static async transcribeBlob(blob, apiKey, fetchImpl, route) {
     const key = (apiKey || '').trim();
     if (!key) {
       return {
@@ -145,39 +196,61 @@ export class GroqTranscriber {
       return { ok: false, code: 'NO_FETCH', message: 'No network fetch implementation is available in this browser.' };
     }
 
-    const { url, options } = GroqTranscriber.buildRequest(blob, key);
-    let response;
-    try {
-      response = await doFetch(url, options);
-    } catch (err) {
-      return {
-        ok: false,
-        code: 'NETWORK_ERROR',
-        message: `Could not reach Groq (${(err && err.message) || 'network error'}). Check the internet connection on this machine.`
-      };
-    }
+    const relayUrl = route && route.relayUrl ? route.relayUrl : null;
+    const forceRelay = !!(route && route.forceRelay && relayUrl);
 
-    if (!response.ok) {
-      let detail = `HTTP ${response.status}`;
+    const parseError = async (response, via) => {
+      let errData = null;
+      try { errData = await response.json(); } catch (e) { /* not JSON */ }
+      const groqMessage = errData && errData.error && typeof errData.error === 'object' ? errData.error.message : null;
+      if (groqMessage) {
+        // Groq's own error (e.g. a rejected key) — pass it through
+        // honestly, whichever path carried it.
+        return { ok: false, code: 'API_ERROR', status: response.status, via, message: `Groq transcription failed: ${groqMessage}` };
+      }
+      if (via === 'relay') {
+        const relayMessage = errData && typeof errData.message === 'string' ? errData.message : null;
+        return { ok: false, code: 'RELAY_ERROR', status: response.status, via, message: relayMessage || `The Scrinus relay answered HTTP ${response.status} without a Groq response.` };
+      }
+      return { ok: false, code: 'API_ERROR', status: response.status, via, message: `Groq transcription failed: HTTP ${response.status}` };
+    };
+
+    const attempt = async (url, via) => {
+      const request = GroqTranscriber.buildRequest(blob, key, url);
+      let response;
       try {
-        const errData = await response.json();
-        if (errData && errData.error && errData.error.message) detail = errData.error.message;
-      } catch (e) { /* keep the HTTP status as the detail */ }
-      return {
-        ok: false,
-        code: 'API_ERROR',
-        status: response.status,
-        message: `Groq transcription failed: ${detail}`
-      };
+        response = await doFetch(request.url, request.options);
+      } catch (err) {
+        return { ok: false, code: 'NETWORK_ERROR', via, networkMessage: (err && err.message) || 'network error' };
+      }
+      if (!response.ok) return parseError(response, via);
+      let data = null;
+      try {
+        data = await response.json();
+      } catch (e) {
+        return { ok: false, code: 'BAD_RESPONSE', via, message: 'Groq returned an unreadable response.' };
+      }
+      return { ok: true, text: ((data && data.text) || '').trim(), via };
+    };
+
+    if (forceRelay) {
+      const relayed = await attempt(relayUrl, 'relay');
+      if (relayed.code === 'NETWORK_ERROR') {
+        return { ok: false, code: 'NETWORK_ERROR', via: 'relay', message: `Could not reach the transcription service through the Scrinus relay (${relayed.networkMessage}). Check the internet connection on this machine.` };
+      }
+      return relayed;
     }
 
-    let data = null;
-    try {
-      data = await response.json();
-    } catch (e) {
-      return { ok: false, code: 'BAD_RESPONSE', message: 'Groq returned an unreadable response.' };
+    const direct = await attempt(GROQ_TRANSCRIPTION_URL, 'direct');
+    if (direct.code !== 'NETWORK_ERROR') return direct;
+    if (!relayUrl) {
+      return { ok: false, code: 'NETWORK_ERROR', via: 'direct', message: `Could not reach Groq (${direct.networkMessage}). Check the internet connection on this machine.` };
     }
-    return { ok: true, text: ((data && data.text) || '').trim() };
+    const relayed = await attempt(relayUrl, 'relay');
+    if (relayed.code === 'NETWORK_ERROR') {
+      return { ok: false, code: 'NETWORK_ERROR', via: 'relay', message: `Could not reach Groq directly or through the Scrinus relay (${relayed.networkMessage}). Check the internet connection on this machine.` };
+    }
+    return relayed;
   }
 
   /**
@@ -247,7 +320,7 @@ export class GroqTranscriber {
       const blob = new Blob(parts, { type: recorder.mimeType || mimeType || 'audio/webm' });
       if (blob.size < 1000) return; // header-only / silent sliver: nothing worth sending
 
-      const result = await GroqTranscriber.transcribeBlob(blob, this.apiKey, this.fetchImpl || undefined);
+      const result = await this.transcribeChunk(blob);
       if (result.ok) {
         if (result.text && this.onFinalText) {
           try { this.onFinalText(result.text); } catch (e) { console.warn('[SCRINUS Groq] Transcript handler error:', e); }

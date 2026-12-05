@@ -14,6 +14,8 @@ import { appStore } from '../../stores/appStore.js';
 import { aiStore } from '../../stores/aiStore.js';
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { esc } from '../../core/html.js';
+import { db } from '../../database/db.js';
+import { TABLE_NAMES } from '../../database/schema.js';
 
 export class AnalyticsView {
   static render() {
@@ -116,11 +118,93 @@ export class AnalyticsView {
             </div>
           </div>
         </div>`}
+
+        <!-- Song usage / CCLI report: one row per song actually taken
+             live from the Songs library, logged at the moment it went
+             live. Empty until the first song is used — never pre-filled. -->
+        <div class="panel" style="margin-top:16px;">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow">SONG USAGE · CCLI REPORTING</span>
+              <h3>Songs Taken Live</h3>
+            </div>
+            <button class="secondary-button small" id="btn-song-usage-csv">Export CSV</button>
+          </div>
+          <p style="margin:0 0 12px; color:#94a3b8; font-size:13px; line-height:1.6;">
+            Every time a song from your Songs library is taken live, it is logged here with its CCLI number
+            (set it on the song in Songs → Edit Details) — the record your church needs for its CCLI report.
+          </p>
+          <div id="song-usage-wrap">
+            <div class="loading-state">Loading song usage…</div>
+          </div>
+        </div>
       </section>
     `;
   }
 
-  static attachEvents(container) {
+  static async attachEvents(container) {
     // Read-only analytics — figures refresh each time the view is opened.
+    // The song-usage table loads from the local database (async), then
+    // fills its placeholder below.
+    const wrap = container.querySelector('#song-usage-wrap');
+    if (!wrap) return;
+    let rows = [];
+    try {
+      rows = (await db.getAll(TABLE_NAMES.SONG_USAGE)) || [];
+    } catch (e) {
+      rows = [];
+    }
+    rows.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+
+    if (!rows.length) {
+      wrap.innerHTML = '<div class="empty-state-notice">No song usage logged yet. When a song is taken live from the Songs library, it will appear here with the date, time and its CCLI number.</div>';
+    } else {
+      const shown = rows.slice(0, 200);
+      wrap.innerHTML = `
+        <table class="scrinus-table">
+          <thead>
+            <tr><th>Date &amp; Time</th><th>Song</th><th>CCLI</th><th>Section Taken Live</th><th>Where</th></tr>
+          </thead>
+          <tbody>
+            ${shown.map((r) => `
+              <tr>
+                <td>${esc(r.at ? new Date(r.at).toLocaleString() : '—')}</td>
+                <td><strong>${esc(r.songTitle || '—')}</strong></td>
+                <td>${r.ccli ? esc(r.ccli) : '<span style="color:#94a3b8;">not set</span>'}</td>
+                <td>${esc(r.section || '—')}</td>
+                <td>${esc(r.context || '—')}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>
+        <p style="margin:10px 0 0; color:#94a3b8; font-size:12px;">${rows.length} usage entr${rows.length === 1 ? 'y' : 'ies'} logged${rows.length > shown.length ? ` · showing the latest ${shown.length}` : ''}.</p>
+      `;
+    }
+
+    container.querySelector('#btn-song-usage-csv')?.addEventListener('click', () => {
+      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [
+        ['Date', 'Time', 'Song', 'CCLI', 'Section Taken Live', 'Context'].map(cell).join(','),
+        ...rows.map((r) => {
+          const d = r.at ? new Date(r.at) : null;
+          return [
+            d ? d.toLocaleDateString() : '',
+            d ? d.toLocaleTimeString() : '',
+            r.songTitle || '',
+            r.ccli || '',
+            r.section || '',
+            r.context || ''
+          ].map(cell).join(',');
+        })
+      ];
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'scrinus-song-usage.csv';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    });
   }
 }

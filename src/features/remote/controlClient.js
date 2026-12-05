@@ -13,6 +13,7 @@
 import { controlKeyHeaders, withControlKey } from '../../core/controlKey.js';
 import { eventBus } from '../../core/eventBus.js';
 import { liveStore } from '../../stores/liveStore.js';
+import { presentationStore } from '../../stores/presentationStore.js';
 import { bibleStore } from '../../stores/bibleStore.js';
 import { aiStore } from '../../stores/aiStore.js';
 import { db } from '../../database/db.js';
@@ -78,6 +79,22 @@ async function execute(action, params) {
     case 'live.emergency':
       liveStore.triggerEmergency();
       return liveSummary();
+    // Slide stepping for the phone clicker (2026-12-05): these call the
+    // app's OWN existing stepping functions — the same ones the Space /
+    // Shift+Space keys, the mega menu and the broadcast bar use. At the
+    // first/last slide they are honest no-ops (moved: false).
+    case 'presentation.next': {
+      const before = presentationStore.getState().activeSlideIndex;
+      presentationStore.nextSlide();
+      const after = presentationStore.getState().activeSlideIndex;
+      return { ...liveSummary(), slide: after + 1, slides: presentationStore.getState().currentPresentation.slides.length, moved: after !== before };
+    }
+    case 'presentation.previous': {
+      const before = presentationStore.getState().activeSlideIndex;
+      presentationStore.previousSlide();
+      const after = presentationStore.getState().activeSlideIndex;
+      return { ...liveSummary(), slide: after + 1, slides: presentationStore.getState().currentPresentation.slides.length, moved: after !== before };
+    }
     case 'bible.search': {
       const results = await bibleStore.search(params.query || '');
       return results.slice(0, 25);

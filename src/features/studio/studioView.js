@@ -47,6 +47,9 @@ import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ScriptureDetector } from '../ai/scriptureDetector.js';
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
+import { PhoneCompanion } from '../remote/phoneCompanion.js';
+import { qrSvg } from '../../core/qrcode.js';
+import { syncTickerText } from '../announcements/announcementService.js';
 
 export class StudioView {
 
@@ -554,7 +557,7 @@ export class StudioView {
                   <strong class="vcard-title-text" id="live-station-title">Active: ${liveTitle}</strong>
                 </div>
                 <div class="vcard-header-icons">
-                  <span class="vcard-ratio-tag">${liveInput && liveInput.type === 'camera' ? esc(CameraManager.settingsLabel(liveInput.id) || 'Camera') : 'Program Output'}</span>
+                  <span class="vcard-ratio-tag">${liveInput && liveInput.type === 'camera' ? esc(CameraManager.settingsLabel(liveInput.id) || 'Camera') : liveInput && liveInput.type === 'phone-camera' ? 'Phone Camera' : 'Program Output'}</span>
                   <button class="vcard-icon-btn" id="btn-program-gear" title="Output & Watermark Settings">⚙</button>
                 </div>
               </div>
@@ -615,6 +618,20 @@ export class StudioView {
                   <h2>⚠ EMERGENCY SAFETY OVERRIDE</h2>
                   <p>Please remain calm and follow safety usher instructions immediately.</p>
                 </div>
+
+                <!-- Audience alert mirror (display only — the alert is
+                     controlled in Outputs → Audience Alerts; this shows
+                     the operator exactly what the congregation sees). -->
+                <div class="vmix-program-alert" id="vmix-live-alert" style="display: ${liveStore.getState().activeAlert && !this.isBlackout ? 'flex' : 'none'};">
+                  <span class="alert-badge">PLEASE NOTE</span>
+                  <span id="vmix-live-alert-text">${esc(liveStore.getState().activeAlert?.text || '')}</span>
+                </div>
+
+                <!-- Footer ticker mirror (display only — switched in this
+                     Program footer; text from the Announcements library). -->
+                <div class="vmix-program-ticker" id="vmix-live-ticker" style="display: ${liveStore.getState().activeTicker?.text && !this.isBlackout ? 'block' : 'none'};">
+                  <div class="vmix-ticker-track" id="vmix-live-ticker-track">${this.tickerTrackHTML(liveStore.getState().activeTicker)}</div>
+                </div>
               </div>
 
               <div class="vmix-card-footer">
@@ -624,6 +641,12 @@ export class StudioView {
                   <button class="mini-tool-btn warning ${this.isClear ? 'active-clear' : ''}" id="btn-live-clear" title="Clear Overlays (C)">⎚ Clear</button>
                   <button class="mini-tool-btn ${liveStore.getState().isFrozen ? 'active-freeze' : ''}" id="btn-live-freeze" title="Freeze Output (F)">❄ Freeze</button>
                   <button class="mini-tool-btn ${liveStore.getState().isLogo ? 'active-logo' : ''}" id="btn-live-logo" title="Logo Screen (L)">◆ Logo</button>
+                  <button class="mini-tool-btn ${liveStore.getState().activeTicker ? 'active-ticker' : ''}" id="btn-live-ticker" title="Footer ticker on the congregation output — text comes only from Announcements">≋ Ticker</button>
+                  <select id="ticker-speed-select" class="ticker-speed-select" title="Ticker scroll speed">
+                    <option value="slow" ${liveStore.getState().activeTicker?.speed === 'slow' ? 'selected' : ''}>Slow</option>
+                    <option value="normal" ${!liveStore.getState().activeTicker || liveStore.getState().activeTicker?.speed === 'normal' ? 'selected' : ''}>Normal</option>
+                    <option value="fast" ${liveStore.getState().activeTicker?.speed === 'fast' ? 'selected' : ''}>Fast</option>
+                  </select>
                 </div>
               </div>
             </div>
@@ -914,6 +937,25 @@ export class StudioView {
    * Render miniature thumbnail snippet inside input cards
    */
   static renderThumbnailSnippet(input) {
+    if (input.type === 'phone-camera') {
+      const feed = PhoneCompanion.feedUrl() || input.url || '';
+      const connected = PhoneCompanion.getConnected();
+      if (feed) {
+        return `
+          <div class="thumb-cam-view">
+            <img src="${esc(feed)}" alt="Phone camera feed" class="thumb-cam-video" style="object-fit:cover;" />
+            <span class="cam-badge">${connected ? '● PHONE LIVE' : 'WAITING FOR FEED'}</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="thumb-cam-view">
+          <span class="cam-icon">📱</span>
+          <small>${esc(input.title)}</small>
+          <span class="cam-badge cam-badge-off">NOT PAIRED</span>
+        </div>
+      `;
+    }
     if (input.type === 'camera') {
       if (CameraManager.has(input.id)) {
         return `
@@ -1004,6 +1046,18 @@ export class StudioView {
    */
   static renderPipSnippet(input) {
     if (!input) return '';
+    if (input.type === 'phone-camera') {
+      const feed = PhoneCompanion.feedUrl() || input.url || '';
+      if (feed) {
+        return `<img src="${esc(feed)}" alt="Phone camera feed" style="width:100%;height:100%;object-fit:cover;display:block;" />`;
+      }
+      return `
+        <div style="text-align:center;">
+          <span style="font-size:18px;display:block;">📱</span>
+          <span style="font-size:7.5px;color:#c5d6cc;font-weight:700;">PHONE OFF</span>
+        </div>
+      `;
+    }
     if (input.type === 'camera') {
       if (CameraManager.has(input.id)) {
         return `<video data-camera-input="${input.id}" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;display:block;"></video>`;
@@ -1054,6 +1108,27 @@ export class StudioView {
       // Idle monitor: a clean, empty screen. No standby write-ups are drawn
       // on the monitor surface (owner direction, 2026-12-04 Phase 6).
       return `<div class="vmix-standby-screen-view is-clean"></div>`;
+    }
+
+    if (input.type === 'phone-camera') {
+      const feed = PhoneCompanion.feedUrl() || input.url || '';
+      if (feed) {
+        return `
+          <div class="vmix-cam-screen-view">
+            <img src="${esc(feed)}" alt="Phone camera feed" style="width:100%;height:100%;object-fit:cover;display:block;" />
+            <div class="screen-media-watermark">📱 ${esc(input.title)} · Phone Companion feed — frame-based, about 2–3 frames/sec</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="vmix-cam-screen-view">
+          <div class="cam-center-box">
+            <span class="cam-svg-icon">📱</span>
+            <h3>${esc(input.title)}</h3>
+            <p>Phone not paired — pair it from Add Input → Cameras → Phone Camera.</p>
+          </div>
+        </div>
+      `;
     }
 
     if (input.type === 'camera') {
@@ -1794,6 +1869,7 @@ export class StudioView {
           <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Real cameras connected to this computer. Each enabled camera becomes a live input you can preview, take to program, overlay, and ISO-record with the MultiCorder.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${deviceCards}
+            ${this.renderPhoneCameraCard()}
           </div>
         </div>
       `;
@@ -2312,6 +2388,15 @@ export class StudioView {
 
     // 11. Bind live camera streams to the rendered <video> elements.
     CameraManager.bind(root);
+
+    // 12. Phone pairing changes (started here, in Remote, or a phone
+    // connecting) refresh the Cameras drawer card while it is open, so
+    // the pairing status the operator sees is never stale.
+    this._trackedOn('phone:session-changed', () => {
+      if (this.activeDrawerTab === 'cameras' && document.querySelector('.vmodal-content-area')) {
+        this.updateModalContent(document.querySelector('#scrinus-studio-workspace') || document);
+      }
+    });
   }
 
   /**
@@ -2480,6 +2565,33 @@ export class StudioView {
       liveStore.toggleLogo();
       this.updateMonitors(root);
       toastManager.show(liveStore.getState().isLogo ? '◆ Logo Screen On Air' : 'Logo Screen Released');
+    });
+
+    // Footer ticker (the ONE ticker control home — Program footer). The
+    // text comes only from the Announcements library; with nothing
+    // ticked for the ticker the button refuses honestly instead of
+    // putting an empty crawl on screen.
+    root.querySelector('#btn-live-ticker')?.addEventListener('click', async () => {
+      if (liveStore.getState().activeTicker) {
+        liveStore.setTicker(null);
+        this.updateMonitors(root);
+        toastManager.show('≋ Footer Ticker Off');
+        return;
+      }
+      const text = await syncTickerText();
+      if (!text) {
+        toastManager.show({ type: 'warning', title: 'Ticker Is Empty', message: 'No announcement is ticked for the ticker yet. Add one in Announcements and tick “Include in footer ticker”.' });
+        return;
+      }
+      const speed = root.querySelector('#ticker-speed-select')?.value || 'normal';
+      liveStore.setTicker({ speed, text });
+      this.updateMonitors(root);
+      toastManager.show('≋ Footer Ticker On — scrolling on the congregation output');
+    });
+    root.querySelector('#ticker-speed-select')?.addEventListener('change', (e) => {
+      const current = liveStore.getState().activeTicker;
+      if (current) liveStore.setTicker({ speed: e.target.value, text: current.text });
+      this.updateMonitors(root);
     });
   }
 
@@ -3316,6 +3428,57 @@ export class StudioView {
   }
 
   /**
+   * Ticker track markup: the announcement text twice (the CSS animation
+   * translates the track by -50% for a seamless loop). Duration scales
+   * with text length at the chosen speed (chars/sec: slow 7, normal 12,
+   * fast 20 — the same rates the audience output window uses).
+   */
+  static tickerTrackHTML(ticker) {
+    if (!ticker || !ticker.text) return '';
+    const cps = { slow: 7, normal: 12, fast: 20 }[ticker.speed] || 12;
+    const duration = Math.max(8, Math.round(ticker.text.length / cps));
+    const chunk = `<span class="vmix-ticker-chunk">${esc(ticker.text)}</span>`;
+    return `<div class="vmix-ticker-inner" style="animation-duration:${duration}s">${chunk}${chunk}</div>`;
+  }
+
+  /**
+   * Sync the Program-canvas ticker + alert mirrors and the Program
+   * footer's Ticker button with liveStore (the same state the audience
+   * output window renders from). Display only — controls live in the
+   * Program footer (ticker) and Outputs → Audience Alerts (alerts).
+   */
+  static refreshProgramOverlays(root) {
+    if (!root || !root.querySelector) return;
+    const state = liveStore.getState();
+    const tickerBtn = root.querySelector('#btn-live-ticker');
+    if (tickerBtn) tickerBtn.classList.toggle('active-ticker', !!state.activeTicker);
+    const speedSel = root.querySelector('#ticker-speed-select');
+    if (speedSel && state.activeTicker?.speed) speedSel.value = state.activeTicker.speed;
+
+    const tickerEl = root.querySelector('#vmix-live-ticker');
+    const trackEl = root.querySelector('#vmix-live-ticker-track');
+    const ticker = state.activeTicker;
+    if (tickerEl && trackEl) {
+      const show = !!(ticker && ticker.text) && !this.isBlackout;
+      tickerEl.style.display = show ? 'block' : 'none';
+      if (show) {
+        const sig = `${ticker.speed || 'normal'}|${ticker.text}`;
+        if (trackEl.dataset.sig !== sig) {
+          trackEl.dataset.sig = sig;
+          trackEl.innerHTML = this.tickerTrackHTML(ticker);
+        }
+      }
+    }
+
+    const alertEl = root.querySelector('#vmix-live-alert');
+    const alertText = root.querySelector('#vmix-live-alert-text');
+    const alert = state.activeAlert;
+    const alertValid = !!(alert && alert.text && (!alert.expiresAt || alert.expiresAt > Date.now()));
+    if (alertEl) alertEl.style.display = alertValid && !this.isBlackout ? 'flex' : 'none';
+    if (alertText && alertValid) alertText.textContent = alert.text;
+  }
+
+  /**
    * Update Preview & Program Displays, Overlays, and Card Borders
    */
   static updateMonitors(container) {
@@ -3386,6 +3549,10 @@ export class StudioView {
     if (freezeBtn) freezeBtn.classList.toggle('active-freeze', !!liveStore.getState().isFrozen);
     const logoBtn = root.querySelector('#btn-live-logo');
     if (logoBtn) logoBtn.classList.toggle('active-logo', !!liveStore.getState().isLogo);
+
+    // Ticker + alert mirrors on the Program canvas (same liveStore state
+    // the audience output window renders).
+    this.refreshProgramOverlays(root);
 
     // Overlay 1: Lower Third
     const ol1Input = this.inputsList.find(i => i.id === this.overlayInputs[1]) || liveInput;
@@ -3514,6 +3681,75 @@ export class StudioView {
   }
 
   /**
+   * Phone Camera card for the Cameras drawer tab. Uses the SAME pairing
+   * session as the Remote view's Phone Companion (phoneCompanion.js) —
+   * pair once, in either place. The feed is frame-based (the phone sends
+   * a JPEG frame, max 640px wide, about every 350ms → roughly 2–3 fps);
+   * the card says so plainly instead of dressing it up as smooth video.
+   */
+  static renderPhoneCameraCard() {
+    const session = PhoneCompanion.getSession();
+    const connected = PhoneCompanion.getConnected();
+    if (!session) {
+      return `
+        <div class="drawer-verse-card phone-camera-card">
+          <div class="dverse-head">
+            <span class="dverse-badge">📱 Phone Camera</span>
+            <div class="dverse-btns">
+              <button class="btn-phone-pair-start" id="btn-phone-pair-start">Show Pairing QR</button>
+            </div>
+          </div>
+          <p class="dverse-text">Use a phone on the church Wi-Fi as a wireless camera. Pairing shows a QR code here — the same pairing as Remote → Phone Companion, so a phone paired there works here too. The phone feed is frame-based (about 2–3 frames per second at up to 640px wide): fine for a wide shot or a second angle, not a fast-motion camera.</p>
+        </div>`;
+    }
+    const pairUrl = PhoneCompanion.pairUrl();
+    return `
+      <div class="drawer-verse-card phone-camera-card">
+        <div class="dverse-head">
+          <span class="dverse-badge">📱 Phone Camera</span>
+          <div class="dverse-btns">
+            <button class="btn-add-phone-camera" data-phone-mode="add">Add Phone Camera</button>
+            <button class="btn-add-phone-camera" data-phone-mode="preview">Add &amp; Preview</button>
+            <button class="btn-add-phone-camera" data-phone-mode="live">Add &amp; Go Live ↵</button>
+          </div>
+        </div>
+        <div class="phone-pair-box">
+          <div class="phone-pair-qr">${qrSvg(pairUrl, { moduleSize: 4 })}</div>
+          <div class="phone-pair-meta">
+            <p class="dverse-text" style="margin:0 0 6px;">Pairing code: <strong>${esc(session.code)}</strong><br /><small>${esc(pairUrl)}</small></p>
+            <p class="dverse-text" id="phone-pair-status" style="margin:0;">${connected ? `✓ ${esc(connected.phoneName)} connected — tap “Start Live Camera Feed” on the phone and the picture appears in the input.` : 'Waiting for the phone… scan the QR, enter a name, then tap “Start Live Camera Feed” on the phone.'}</p>
+            <p class="dverse-text" style="margin:6px 0 0;"><small>Feed honesty: the phone sends a photo frame about every 350ms (max 640px wide) — expect roughly 2–3 frames per second, not smooth video.</small></p>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /**
+   * Add (or charge) the Phone Camera input from the shared pairing
+   * session. One input only — re-adding charges the same card.
+   */
+  static addPhoneCameraInput(root, mode = 'add') {
+    const session = PhoneCompanion.getSession();
+    if (!session) {
+      toastManager.show({ type: 'warning', title: 'Pair a Phone First', message: 'Tap “Show Pairing QR” and pair the phone before adding it as an input.' });
+      return;
+    }
+    this.addInput({
+      id: 'phone_camera_input',
+      title: 'Phone Camera',
+      text: 'Phone Camera',
+      sub: 'Phone Companion · frame feed ~2–3 fps',
+      type: 'phone-camera',
+      mediaType: 'camera',
+      category: 'cameras',
+      audio: false,
+      url: PhoneCompanion.feedUrl()
+    }, root, { toPreview: mode === 'preview', toLive: mode === 'live' });
+    this.closeAssetDrawer(root);
+    toastManager.show({ type: 'success', title: 'Phone Camera Added', message: 'The phone feed is a Studio input now — preview it or cut it to Program like any camera.' });
+  }
+
+  /**
    * Enable a REAL device camera as a Studio input. The input is created
    * only after getUserMedia succeeds — a denied permission or a missing
    * camera produces an honest refusal, never a placeholder card.
@@ -3619,6 +3855,23 @@ export class StudioView {
     root.querySelectorAll('.btn-add-camera').forEach(btn => {
       btn.addEventListener('click', () => {
         this.addDeviceCameraInput(root, btn.dataset.deviceId || null, btn.dataset.cameraMode || 'add');
+      });
+    });
+
+    // Phone Camera (Cameras drawer tab): start the shared pairing, or
+    // add the paired phone as an input. Pairing failure (no local
+    // server) is reported plainly, matching the Remote panel's wording.
+    root.querySelector('#btn-phone-pair-start')?.addEventListener('click', async () => {
+      try {
+        await PhoneCompanion.startSession();
+        this.updateModalContent(root);
+      } catch (e) {
+        toastManager.show({ type: 'danger', title: 'Pairing Unavailable', message: 'Phone pairing needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website.' });
+      }
+    });
+    root.querySelectorAll('.btn-add-phone-camera').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.addPhoneCameraInput(root, btn.dataset.phoneMode || 'add');
       });
     });
 
@@ -5455,8 +5708,8 @@ export class StudioView {
       ? ` · session ${String(Math.floor(sessionElapsedSec / 60)).padStart(2, '0')}:${String(sessionElapsedSec % 60).padStart(2, '0')} · ${transcriptSegments.length} segment${transcriptSegments.length === 1 ? '' : 's'} captured`
       : '';
     const sessionNoticeHtml = sessionNotice ? `
-      <div style="display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 6px; font-size: 11.5px; line-height: 1.45; background: ${sessionNotice.kind === 'error' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.12)'}; border: 1px solid ${sessionNotice.kind === 'error' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.45)'}; color: ${sessionNotice.kind === 'error' ? '#fca5a5' : '#fcd34d'};">
-        <span>${sessionNotice.kind === 'error' ? '⛔' : '⚠'}</span>
+      <div style="display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; margin-bottom: 10px; border-radius: 6px; font-size: 11.5px; line-height: 1.45; background: ${sessionNotice.kind === 'error' ? 'rgba(239, 68, 68, 0.12)' : sessionNotice.kind === 'info' ? 'rgba(56, 189, 248, 0.10)' : 'rgba(245, 158, 11, 0.12)'}; border: 1px solid ${sessionNotice.kind === 'error' ? 'rgba(239, 68, 68, 0.45)' : sessionNotice.kind === 'info' ? 'rgba(56, 189, 248, 0.40)' : 'rgba(245, 158, 11, 0.45)'}; color: ${sessionNotice.kind === 'error' ? '#fca5a5' : sessionNotice.kind === 'info' ? '#bae6fd' : '#fcd34d'};">
+        <span>${sessionNotice.kind === 'error' ? '⛔' : sessionNotice.kind === 'info' ? 'ℹ' : '⚠'}</span>
         <span>${sessionNotice.text}</span>
       </div>` : '';
 

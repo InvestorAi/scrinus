@@ -59,6 +59,7 @@ export class SongsView {
                 <small id="active-song-artist">Pick a song from your library</small>
               </div>
               <div class="heading-actions">
+                <button class="secondary-button small" id="btn-active-song-edit">Edit Details</button>
                 <button class="secondary-button small" id="btn-active-song-preview">Preview First Verse</button>
                 <button class="primary-button small" id="btn-active-song-live">Go Live <span>→</span></button>
               </div>
@@ -89,7 +90,7 @@ export class SongsView {
       }
 
       container.querySelector('#active-song-title').textContent = currentSong.title;
-      container.querySelector('#active-song-artist').textContent = `${currentSong.artist || 'Unknown'} · Key: ${currentSong.key || 'C'} · ${currentSong.tempo || '70 BPM'}`;
+      container.querySelector('#active-song-artist').textContent = `${currentSong.artist || 'Unknown'} · Key: ${currentSong.key || 'C'} · ${currentSong.tempo || '70 BPM'}${currentSong.ccli ? ` · CCLI ${currentSong.ccli}` : ''}`;
 
       sectionsContainer.innerHTML = (currentSong.sections || [])
         .map(
@@ -187,13 +188,28 @@ export class SongsView {
     };
 
     const sendSectionToLive = (sec) => {
+      const liveTitle = `${currentSong.title} — ${sec.name}`;
       liveStore.goLive({
         type: 'lyrics',
-        title: `${currentSong.title} — ${sec.name}`,
+        title: liveTitle,
         subtitle: `${currentSong.artist} · Worship`,
         text: sec.lyrics,
         speakerNotes: `Section: ${sec.name} (${currentSong.key})`
       }, 'Song Stager');
+      // CCLI usage log: one entry per song actually taken live from this
+      // library. goLive can be refused (permissions / emergency), so log
+      // only when the live output really carries this section now.
+      if (liveStore.getState().currentLive?.title === liveTitle) {
+        db.set(TABLE_NAMES.SONG_USAGE, {
+          id: 'usage_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+          songId: currentSong.id,
+          songTitle: currentSong.title,
+          ccli: currentSong.ccli || '',
+          section: sec.name,
+          at: new Date().toISOString(),
+          context: 'Songs — Song Stager'
+        }).catch(() => {});
+      }
     };
 
     const renderCatalog = (filter = '') => {
@@ -214,7 +230,7 @@ export class SongsView {
           <div class="song-icon">♫</div>
           <div class="song-item-info">
             <strong>${esc(s.title)}</strong>
-            <small>${esc(s.artist)} · ${s.sections.length} sections</small>
+            <small>${esc(s.artist)} · ${s.sections.length} sections${s.ccli ? ` · CCLI ${esc(s.ccli)}` : ''}</small>
           </div>
           <span class="song-key-badge">${esc(s.key || 'C')}</span>
         </div>
@@ -235,6 +251,67 @@ export class SongsView {
 
     searchInput?.addEventListener('input', (e) => {
       renderCatalog(e.target.value);
+    });
+
+    // Edit Details: title/artist/key/tempo/CCLI for the selected song.
+    // Lyrics sections are deliberately NOT edited here (this form never
+    // rewrites them), so adding a CCLI number to an existing song can
+    // never damage its lyrics.
+    container.querySelector('#btn-active-song-edit')?.addEventListener('click', () => {
+      if (!currentSong) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'No Song Selected', message: 'Pick a song from the library first.' });
+        return;
+      }
+      const song = currentSong;
+      Modal.open({
+        title: 'Edit Song Details',
+        content: `
+          <div class="song-create-form">
+            <div class="form-grid">
+              <label>Song Title
+                <input id="modal-song-title" value="${esc(song.title)}" required />
+              </label>
+              <label>Artist / Collective
+                <input id="modal-song-artist" value="${esc(song.artist || '')}" />
+              </label>
+            </div>
+            <div class="form-grid">
+              <label>Musical Key
+                <input id="modal-song-key" value="${esc(song.key || '')}" />
+              </label>
+              <label>Tempo / BPM
+                <input id="modal-song-bpm" value="${esc(song.tempo || '')}" />
+              </label>
+            </div>
+            <label>CCLI Number <small style="color:#94a3b8;">(optional — recorded in the song usage report each time this song is taken live)</small>
+              <input id="modal-song-ccli" value="${esc(song.ccli || '')}" placeholder="e.g. 7056543" />
+            </label>
+          </div>
+        `,
+        confirmText: 'Save Details',
+        onConfirm: async () => {
+          const title = document.getElementById('modal-song-title')?.value?.trim();
+          if (!title) {
+            eventBus.emit('toast:notify', { type: 'warning', title: 'Title Required', message: 'Please enter a song title.' });
+            return;
+          }
+          const updated = {
+            ...song,
+            title,
+            artist: document.getElementById('modal-song-artist')?.value?.trim() || song.artist,
+            key: document.getElementById('modal-song-key')?.value?.trim() || song.key,
+            tempo: document.getElementById('modal-song-bpm')?.value?.trim() || song.tempo,
+            ccli: document.getElementById('modal-song-ccli')?.value?.trim() || ''
+          };
+          await db.set(TABLE_NAMES.SONGS, updated);
+          const idx = allSongs.findIndex((s) => s.id === updated.id);
+          if (idx >= 0) allSongs[idx] = updated;
+          currentSong = updated;
+          renderCatalog(searchInput ? searchInput.value : '');
+          renderSections();
+          eventBus.emit('toast:notify', { type: 'success', title: 'Song Updated', message: `${title} details saved.` });
+        }
+      });
     });
 
     container.querySelector('#btn-active-song-preview')?.addEventListener('click', () => {
@@ -270,6 +347,9 @@ export class SongsView {
                 <input id="modal-song-bpm" placeholder="e.g. 68 BPM" />
               </label>
             </div>
+            <label>CCLI Number <small style="color:#94a3b8;">(optional — recorded in the song usage report each time this song is taken live)</small>
+              <input id="modal-song-ccli" placeholder="e.g. 7056543" />
+            </label>
             <label>Verse 1 Lyrics
               <textarea id="modal-song-v1" rows="3" placeholder="Type or paste the verse lyrics..." style="width:100%; border:1px solid #d1d9d7; border-radius:4px; padding:10px; font-family:inherit;"></textarea>
             </label>
@@ -284,6 +364,7 @@ export class SongsView {
           const artist = document.getElementById('modal-song-artist')?.value?.trim();
           const key = document.getElementById('modal-song-key')?.value?.trim() || 'C';
           const tempo = document.getElementById('modal-song-bpm')?.value?.trim() || '70 BPM';
+          const ccli = document.getElementById('modal-song-ccli')?.value?.trim() || '';
           const v1 = document.getElementById('modal-song-v1')?.value?.trim();
           const ch = document.getElementById('modal-song-ch')?.value?.trim();
 
@@ -305,6 +386,7 @@ export class SongsView {
             artist: artist || 'Church Worship Team',
             key,
             tempo,
+            ccli,
             tags: ['Worship'],
             sections
           };

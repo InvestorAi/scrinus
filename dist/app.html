@@ -15639,6 +15639,182 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .bible-page .bshow-history-item { color: #a1a1aa; }
 .bible-page .bshow-history-item:hover { background: #2c2c31; color: #ffffff; }
 
+/* ============================================================
+   EasyWorship-parity pass (2026-12-05): footer ticker, audience
+   alerts, announcements library, phone camera input, song usage.
+   Flat charcoal system — no gradients, no neon, no glows.
+   ============================================================ */
+
+/* Studio Program footer: ticker toggle + speed */
+.scrinus-studio-workspace .mini-tool-btn.active-ticker {
+  background: #f5b83d;
+  border-color: #b45309;
+  color: #1c1005;
+}
+.scrinus-studio-workspace .ticker-speed-select {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  color: #d4d4d8;
+  border-radius: 4px;
+  font-size: 11px;
+  padding: 3px 4px;
+  cursor: pointer;
+}
+
+/* Studio Program canvas: ticker + alert mirrors */
+.vmix-program-ticker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  background: #0a0f12;
+  border-top: 2px solid #f5b83d;
+  overflow: hidden;
+  z-index: 12;
+  pointer-events: none;
+}
+.vmix-ticker-track { height: 26px; overflow: hidden; }
+.vmix-ticker-inner {
+  display: inline-flex;
+  white-space: nowrap;
+  height: 26px;
+  align-items: center;
+  animation-name: vmixTickerScroll;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.vmix-ticker-chunk {
+  font-size: 13px;
+  font-weight: 600;
+  color: #f3f4f6;
+  padding-right: 5em;
+}
+@keyframes vmixTickerScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.vmix-program-alert {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  max-width: 84%;
+  background: #991b1b;
+  color: #fff;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  z-index: 13;
+  pointer-events: none;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.55);
+}
+.vmix-program-alert .alert-badge {
+  background: #fff;
+  color: #991b1b;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+.vmix-program-alert #vmix-live-alert-text {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Studio drawer: Phone Camera card */
+.scrinus-studio-workspace .btn-add-phone-camera,
+.scrinus-studio-workspace .btn-phone-pair-start {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 3px;
+  color: #e4e4e7;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.scrinus-studio-workspace .btn-add-phone-camera:hover,
+.scrinus-studio-workspace .btn-phone-pair-start:hover { background: #38383f; }
+.phone-pair-box {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+.phone-pair-qr {
+  background: #fff;
+  border-radius: 8px;
+  padding: 6px;
+  flex: none;
+  line-height: 0;
+}
+.phone-pair-meta { min-width: 0; }
+
+/* Announcements library */
+.announcement-row {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.announcement-row:last-child { border-bottom: 0; }
+.announcement-main { min-width: 0; }
+.announcement-main strong { font-size: 14px; }
+.announcement-main p {
+  margin: 4px 0;
+  color: #cbd5e1;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.announcement-main small { color: #94a3b8; font-size: 11.5px; }
+.announcement-ticker-badge {
+  color: #f5b83d;
+  font-weight: 700;
+}
+.announcement-noticker-badge { color: #94a3b8; }
+.announcement-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.announcement-form label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.announcement-form input[type='text'],
+.announcement-form input:not([type]),
+.announcement-form textarea { width: 100%; margin-top: 5px; }
+
+/* Outputs: audience alerts form */
+.alerts-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.alerts-form label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.alerts-form select,
+.alerts-form input,
+.alerts-form textarea { width: 100%; margin-top: 5px; }
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen

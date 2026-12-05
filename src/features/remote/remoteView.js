@@ -18,6 +18,7 @@ import { MeetingSettings } from './meetingSettings.js';
 import { OcrEngine } from '../ai/ocrEngine.js';
 import { IntakeFiler, suggestIntakeTitle } from './intakeFiler.js';
 import { IntakeStore } from './intakeStore.js';
+import { PhoneCompanion } from './phoneCompanion.js';
 
 export class RemoteView {
 
@@ -309,7 +310,9 @@ export class RemoteView {
     const pcQrBox = container.querySelector('#pc-qr-box');
     const pcMediaList = container.querySelector('#pc-media-list');
     const shownPhoneMedia = new Set();
-    let pcSession = null;
+    // Shared with the Studio's Phone Camera input: a pairing started in
+    // either place is adopted by the other (phoneCompanion.js).
+    let pcSession = PhoneCompanion.getSession();
 
     // --- Intake Inbox (2026-12-04) ---
     // Everything the pairing channel receives — phone photos/videos,
@@ -504,6 +507,7 @@ export class RemoteView {
         const res = await fetch('/api/v1/pairing/start', { method: 'POST', headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() }, body: '{}' });
         if (!res.ok) throw new Error('server_unavailable');
         pcSession = await res.json();
+        PhoneCompanion.setSession(pcSession);
         const pairUrl = `${location.origin}${pcSession.pair_path}`;
         if (pcQrBox) {
           pcQrBox.innerHTML = qrSvg(pairUrl, { moduleSize: 5 });
@@ -530,6 +534,39 @@ export class RemoteView {
     };
 
     container.querySelector('#pc-generate')?.addEventListener('click', () => { startPcSession(); });
+
+    // Adopt a pairing session started elsewhere (e.g. from the Studio's
+    // Phone Camera card): repaint this panel from the shared session so
+    // both places show the same code and the same phone.
+    if (pcSession) {
+      const pairUrl = `${location.origin}${pcSession.pair_path}`;
+      if (pcQrBox) {
+        pcQrBox.innerHTML = qrSvg(pairUrl, { moduleSize: 5 });
+        pcQrBox.style.background = '#fff';
+        pcQrBox.style.borderRadius = '12px';
+        pcQrBox.style.padding = '8px';
+      }
+      const codeEl = container.querySelector('#pc-code');
+      const urlEl = container.querySelector('#pc-pair-url');
+      if (codeEl) codeEl.textContent = pcSession.code;
+      if (urlEl) urlEl.textContent = pairUrl;
+      const line = container.querySelector('#pc-code-line');
+      if (line) line.style.display = 'block';
+      const sharedConnected = PhoneCompanion.getConnected();
+      if (pcStatus) pcStatus.textContent = sharedConnected
+        ? `✓ ${sharedConnected.phoneName} connected. Its photos, videos and live feed will appear here.`
+        : 'Pairing already started (here or in the Studio) — scan the code with the phone. Waiting for the phone…';
+      if (sharedConnected) {
+        const wrap = container.querySelector('#pc-feed-wrap');
+        const feed = container.querySelector('#pc-feed');
+        if (wrap) wrap.style.display = 'block';
+        if (feed) feed.src = `/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`;
+      }
+      fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`)
+        .then((r) => r.json())
+        .then((list) => { if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard); })
+        .catch(() => {});
+    }
 
     // Desktop upload into the same Intake: files chosen on this computer
     // ride the console's own pairing session through the very same

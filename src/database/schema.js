@@ -3,7 +3,7 @@
  * Strongly typed relational entity models for offline-first church operations.
  */
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const TABLE_NAMES = {
   ORGANIZATIONS: 'organizations',
@@ -34,7 +34,15 @@ export const TABLE_NAMES = {
   OUTPUT_SCREENS: 'output_screens',
   TEMPLATES: 'templates',
   SETTINGS: 'settings',
-  AUDIT_LOGS: 'audit_logs'
+  AUDIT_LOGS: 'audit_logs',
+
+  // Church announcements library (title + body + ticker flag). Operator-
+  // entered only — never seeded with sample announcements.
+  ANNOUNCEMENTS: 'announcements',
+
+  // Song usage log for CCLI reporting: one row per song taken live from
+  // the Songs library (title, CCLI if set, timestamp, service context).
+  SONG_USAGE: 'song_usage'
 };
 
 export const DEFAULT_ROLES = [

@@ -111,6 +111,53 @@ export class OutputsView {
           </div>
         </div>
 
+        <!-- Audience Alerts: the ONE control home for on-screen alert
+             messages on the congregation output. Presets are templates
+             with a blank ({name}) the operator fills — never prefilled
+             with invented content. -->
+        <div class="panel audience-alerts-panel">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow">AUDIENCE ALERTS</span>
+              <h3>On-Screen Alert Messages</h3>
+            </div>
+            <span class="offline-label" id="alert-status"><i></i> No alert on screen</span>
+          </div>
+          <p style="margin:0 0 12px; color:#94a3b8; font-size:13px; line-height:1.6;">
+            An alert appears over the congregation output, above the footer ticker, and clears itself when its time runs out.
+            Pick a preset and fill in the blank, or write your own message.
+          </p>
+          <div class="alerts-form">
+            <label>Message preset
+              <select id="alert-preset">
+                <option value="custom">Custom message…</option>
+                <option value="nursery">Nursery call</option>
+                <option value="vehicle">Vehicle announcement</option>
+                <option value="usher">See an usher</option>
+              </select>
+            </label>
+            <label id="alert-name-wrap" style="display:none;"><span id="alert-name-label">Name</span>
+              <input id="alert-name" placeholder="Type it exactly as it should appear" />
+            </label>
+            <label id="alert-custom-wrap">Your message
+              <textarea id="alert-text" rows="2" placeholder="Type the alert exactly as the congregation should read it..."></textarea>
+            </label>
+            <label>Show for
+              <select id="alert-duration">
+                <option value="15">15 seconds</option>
+                <option value="30" selected>30 seconds</option>
+                <option value="60">60 seconds</option>
+                <option value="0">Until I dismiss it</option>
+              </select>
+            </label>
+          </div>
+          <p id="alert-preview" style="margin:10px 0 0; font-size:13px; color:#e2e8f0;"></p>
+          <div style="display:flex; gap:10px; margin-top:12px;">
+            <button class="primary-button" id="btn-alert-show">Show Alert on Screen</button>
+            <button class="secondary-button" id="btn-alert-dismiss">Dismiss Alert</button>
+          </div>
+        </div>
+
         <!-- Live Stage Confidence Monitor Preview Box -->
         <div class="stage-monitor-preview-section">
           <div class="section-header compact">
@@ -151,6 +198,77 @@ export class OutputsView {
   }
 
   static attachEvents(container) {
+    // --- Audience alerts panel -------------------------------------------
+    const ALERT_TEMPLATES = {
+      nursery: { label: "Child's name", text: 'Will the parent or guardian of {name} please come to the nursery.' },
+      vehicle: { label: 'Vehicle plate number', text: 'Will the owner of the vehicle with plate number {name} please see an usher outside.' },
+      usher: { label: "Person's name", text: 'Will {name} please see an usher at the main entrance.' }
+    };
+    const presetSel = container.querySelector('#alert-preset');
+    const nameWrap = container.querySelector('#alert-name-wrap');
+    const nameInput = container.querySelector('#alert-name');
+    const nameLabel = container.querySelector('#alert-name-label');
+    const customWrap = container.querySelector('#alert-custom-wrap');
+    const textInput = container.querySelector('#alert-text');
+    const durationSel = container.querySelector('#alert-duration');
+    const previewEl = container.querySelector('#alert-preview');
+    const statusEl = container.querySelector('#alert-status');
+
+    const composeAlert = () => {
+      const preset = presetSel?.value || 'custom';
+      if (preset === 'custom') return { preset, text: (textInput?.value || '').trim() };
+      const tpl = ALERT_TEMPLATES[preset];
+      const name = (nameInput?.value || '').trim();
+      if (!tpl) return { preset, text: '' };
+      if (!name) return { preset, text: '', missing: tpl.label };
+      return { preset, text: tpl.text.replace('{name}', name) };
+    };
+    const refreshAlertForm = () => {
+      const preset = presetSel?.value || 'custom';
+      const isCustom = preset === 'custom';
+      if (nameWrap) nameWrap.style.display = isCustom ? 'none' : '';
+      if (customWrap) customWrap.style.display = isCustom ? '' : 'none';
+      if (!isCustom && nameLabel && ALERT_TEMPLATES[preset]) nameLabel.textContent = ALERT_TEMPLATES[preset].label;
+      const composed = composeAlert();
+      if (previewEl) {
+        previewEl.textContent = isCustom
+          ? ''
+          : (composed.text ? `Alert will read: “${composed.text}”` : `Fill in the ${ALERT_TEMPLATES[preset]?.label.toLowerCase() || 'blank'} to complete this preset.`);
+      }
+    };
+    const refreshAlertStatus = () => {
+      const active = liveStore.getState().activeAlert;
+      if (statusEl) {
+        statusEl.innerHTML = active
+          ? `<i></i> On screen now: “${esc(active.text)}”${active.expiresAt ? ` · clears ${esc(new Date(active.expiresAt).toLocaleTimeString())}` : ' · until dismissed'}`
+          : '<i></i> No alert on screen';
+      }
+    };
+    presetSel?.addEventListener('change', refreshAlertForm);
+    nameInput?.addEventListener('input', refreshAlertForm);
+    container.querySelector('#btn-alert-show')?.addEventListener('click', () => {
+      const composed = composeAlert();
+      if (composed.missing) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Blank Not Filled', message: `Type the ${composed.missing.toLowerCase()} first — presets are never sent with the blank left in.` });
+        return;
+      }
+      if (!composed.text) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'No Message', message: 'Write the alert message first.' });
+        return;
+      }
+      liveStore.setAlert({ text: composed.text, preset: composed.preset }, parseInt(durationSel?.value || '30', 10));
+      refreshAlertStatus();
+      eventBus.emit('toast:notify', { type: 'success', title: 'Alert On Screen', message: 'The alert is showing on the congregation output.' });
+    });
+    container.querySelector('#btn-alert-dismiss')?.addEventListener('click', () => {
+      liveStore.clearAlert();
+      refreshAlertStatus();
+    });
+    if (OutputsView._alertUnsub) OutputsView._alertUnsub();
+    OutputsView._alertUnsub = liveStore.subscribe(refreshAlertStatus);
+    refreshAlertForm();
+    refreshAlertStatus();
+
     container.querySelector('#out-btn-launch-stage')?.addEventListener('click', () => {
       this.openStageWindow();
     });
@@ -275,19 +393,77 @@ export class OutputsView {
           body.scripture-mode { background: radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%); }
           body.scripture-mode h1 { display:inline-block; font-size:2.2vw; padding: 10px 26px; border-radius: 9999px; background: linear-gradient(90deg, #38bdf8, #2563eb, #7c3aed); color:#fff; letter-spacing: 0.04em; }
           body.scripture-mode p { color:#f7f4ea; font-weight:600; }
+          #screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
+          body.announcement-mode #screen-eyebrow { display:block; }
+          /* Footer ticker: scrolling crawl fed only by church-entered
+             announcements flagged for the ticker (liveStore.activeTicker). */
+          #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
+          #ticker-track { display:inline-flex; white-space:nowrap; height:52px; align-items:center; animation-name:tickerScroll; animation-timing-function:linear; animation-iteration-count:infinite; will-change:transform; }
+          .ticker-chunk { font-size:22px; font-weight:600; color:#f3f4f6; padding-right:5em; }
+          @keyframes tickerScroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+          /* Audience alert: sits ABOVE the ticker (higher z-index, offset
+             bottom) so it takes visual precedence without stopping it. */
+          #alert-overlay { display:none; position:fixed; left:50%; bottom:76px; transform:translateX(-50%); max-width:82%; background:#991b1b; color:#fff; border:2px solid #fca5a5; border-radius:10px; padding:18px 30px; z-index:30; box-shadow:0 12px 40px rgba(0,0,0,0.6); align-items:center; gap:14px; }
+          #alert-overlay .alert-badge { background:#fff; color:#991b1b; font-size:13px; font-weight:900; letter-spacing:0.12em; padding:4px 10px; border-radius:9999px; white-space:nowrap; }
+          #alert-text { font-size:2vw; font-weight:700; line-height:1.3; }
         </style>
       </head>
-      <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''}">
+      <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''} ${state.currentLive.type === 'announcement' ? 'announcement-mode' : ''}">
         <div class="slide-box ${state.isBlackout ? 'blackout' : ''}" id="slide-box">
+          <div id="screen-eyebrow">ANNOUNCEMENT</div>
           <h1 id="screen-title">${state.isBlackout ? '' : esc(state.currentLive.title || '')}</h1>
           <p id="screen-text">${esc(liveText)}</p>
         </div>
+        <div id="alert-overlay"><span class="alert-badge">PLEASE NOTE</span><span id="alert-text"></span></div>
+        <div id="ticker-bar"><div id="ticker-track"></div></div>
         <script>
           // Real-time synchronization bus
+          const TICKER_CPS = { slow: 7, normal: 12, fast: 20 };
+          let lastState = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
+          function renderOverlays(s) {
+            if (!s) return;
+            const tickerBar = document.getElementById('ticker-bar');
+            const track = document.getElementById('ticker-track');
+            const t = s.activeTicker;
+            if (t && t.text && !s.isBlackout) {
+              tickerBar.style.display = 'block';
+              if (track.dataset.text !== t.text || track.dataset.speed !== (t.speed || 'normal')) {
+                track.dataset.text = t.text;
+                track.dataset.speed = t.speed || 'normal';
+                track.innerHTML = '';
+                for (let i = 0; i < 2; i++) {
+                  const sp = document.createElement('span');
+                  sp.className = 'ticker-chunk';
+                  sp.textContent = t.text;
+                  track.appendChild(sp);
+                }
+                const cps = TICKER_CPS[t.speed] || TICKER_CPS.normal;
+                track.style.animationDuration = Math.max(8, Math.round(t.text.length / cps)) + 's';
+                track.style.animationName = 'none';
+                void track.offsetWidth;
+                track.style.animationName = 'tickerScroll';
+              }
+            } else {
+              tickerBar.style.display = 'none';
+            }
+            const alertEl = document.getElementById('alert-overlay');
+            const a = s.activeAlert;
+            if (a && a.text && !s.isBlackout && (!a.expiresAt || a.expiresAt > Date.now())) {
+              alertEl.style.display = 'flex';
+              document.getElementById('alert-text').textContent = a.text;
+            } else {
+              alertEl.style.display = 'none';
+            }
+          }
+          renderOverlays(lastState);
+          // Local expiry sweep: a timed alert disappears on time even if a
+          // state message is missed (the store also clears + broadcasts it).
+          setInterval(() => renderOverlays(lastState), 500);
           const bc = new BroadcastChannel('scrinus_display_bus');
           bc.onmessage = (e) => {
             if (e.data && e.data.type === 'LIVE_STATE') {
               const s = e.data.payload;
+              lastState = s;
               const box = document.getElementById('slide-box');
               const titleEl = document.getElementById('screen-title');
               const textEl = document.getElementById('screen-text');
@@ -296,9 +472,11 @@ export class OutputsView {
               } else {
                 box.classList.remove('blackout');
                 document.body.classList.toggle('scripture-mode', s.currentLive?.type === 'scripture');
+                document.body.classList.toggle('announcement-mode', s.currentLive?.type === 'announcement');
                 if (titleEl) titleEl.textContent = s.currentLive?.title || '';
                 if (textEl) textEl.textContent = s.currentLive?.text || '';
               }
+              renderOverlays(s);
             }
           };
         </script>

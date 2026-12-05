@@ -71,6 +71,26 @@
     <ul class="log" id="fileLog" style="margin-top:10px"></ul>
   </div>
 
+  <div class="card hidden" id="clickerCard">
+    <label>Presentation Clicker</label>
+    <p class="status" id="pairState" style="margin-bottom:10px"></p>
+    <div class="row">
+      <button class="btn-ghost" id="clickPrev" type="button">◀ Previous</button>
+      <button class="btn-primary" id="clickNext" type="button">Next ▶</button>
+    </div>
+    <div style="height:10px"></div>
+    <button class="btn-ghost" id="clickTransition" type="button">Cut — send Preview to the big screen</button>
+    <div style="height:10px"></div>
+    <div class="row">
+      <button class="btn-ghost" id="clickBlack" type="button">■ Black</button>
+      <button class="btn-ghost" id="clickClear" type="button">⎚ Clear</button>
+    </div>
+    <div style="height:10px"></div>
+    <button class="btn-ghost" id="clickFreeze" type="button">❄ Freeze</button>
+    <p class="status" id="clickStatus" style="margin-top:10px">Next / Previous step through the presentation slides on the media computer. Black, Clear and Freeze act on the big screen immediately.</p>
+    <p class="status" id="consoleState"></p>
+  </div>
+
   <div class="card">
     <label>Activity</label>
     <ul class="log" id="log"><li>Waiting to connect…</li></ul>
@@ -110,6 +130,8 @@
       document.getElementById('connectCard').classList.add('hidden');
       document.getElementById('cameraCard').classList.remove('hidden');
       document.getElementById('filesCard').classList.remove('hidden');
+      document.getElementById('clickerCard').classList.remove('hidden');
+      document.getElementById('pairState').innerHTML = '<span class="ok">● Paired</span> with SCRINUS as “' + name.replace(/</g, '') + '” — clicker commands go to the media computer.';
       await startCamera();
     } catch (err) {
       status.innerHTML = `<span class="err">${err.message}</span>`;
@@ -203,6 +225,56 @@
       }
     }
   });
+
+  // --- Presentation clicker (2026-12-05) ---
+  // Commands ride the paired channel to POST /api/v1/phone/control,
+  // which relays them to the console's existing Control API actions.
+  // Every tap reports honestly: sending → sent (with the console's own
+  // result) or failed (with the server's reason — e.g. console_offline
+  // when the SCRINUS app is not open on the computer).
+  const clickStatus = document.getElementById('clickStatus');
+  const consoleState = document.getElementById('consoleState');
+  function describeConsole(result) {
+    if (!result) return '';
+    const bits = [];
+    if (typeof result.slide === 'number') bits.push(`Slide ${result.slide} of ${result.slides}`);
+    if (result.title) bits.push(`On screen: ${result.title}`);
+    if (typeof result.blackout === 'boolean') bits.push(`Blackout ${result.blackout ? 'ON' : 'off'}`);
+    if (typeof result.clear === 'boolean') bits.push(`Clear ${result.clear ? 'ON' : 'off'}`);
+    if (typeof result.frozen === 'boolean') bits.push(`Freeze ${result.frozen ? 'ON' : 'off'}`);
+    return bits.join(' · ');
+  }
+  async function sendClick(action, label) {
+    if (!token) {
+      clickStatus.innerHTML = '<span class="err">Not paired — connect this phone first.</span>';
+      return;
+    }
+    clickStatus.textContent = `Sending ${label}…`;
+    try {
+      const data = await api('/api/v1/phone/control', { method: 'POST', body: JSON.stringify({ action }) });
+      const result = data.result || {};
+      let note = '';
+      if ((action === 'next' || action === 'previous') && result.moved === false) {
+        note = action === 'next' ? ' — already on the last slide, nothing moved.' : ' — already on the first slide, nothing moved.';
+      }
+      clickStatus.innerHTML = `<span class="ok">✓ ${label} sent${note}</span>`;
+      const desc = describeConsole(result);
+      if (desc) consoleState.textContent = desc;
+      log(`Clicker: ${label} ✓`);
+    } catch (err) {
+      const reason = err.message === 'console_offline'
+        ? 'the SCRINUS app is not connected to the server (open SCRINUS on the media computer).'
+        : err.message;
+      clickStatus.innerHTML = `<span class="err">✗ ${label} failed — ${reason}</span>`;
+      log(`Clicker: ${label} failed — ${err.message}`);
+    }
+  }
+  document.getElementById('clickNext').addEventListener('click', () => sendClick('next', 'Next'));
+  document.getElementById('clickPrev').addEventListener('click', () => sendClick('previous', 'Previous'));
+  document.getElementById('clickTransition').addEventListener('click', () => sendClick('transition', 'Cut'));
+  document.getElementById('clickBlack').addEventListener('click', () => sendClick('black', 'Black'));
+  document.getElementById('clickClear').addEventListener('click', () => sendClick('clear', 'Clear'));
+  document.getElementById('clickFreeze').addEventListener('click', () => sendClick('freeze', 'Freeze'));
 
   const liveBtn = document.getElementById('liveBtn');
   liveBtn.addEventListener('click', () => {

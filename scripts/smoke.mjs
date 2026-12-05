@@ -271,6 +271,11 @@ try {
   check('app ships the Groq transcription provider', jsBody.includes('api.groq.com') && jsBody.includes('whisper-large-v3-turbo'));
   check('app ships the transcription provider settings', jsBody.includes('scrinus.groq.apiKey') && jsBody.includes('scrinus.transcription.provider'));
   check('app ships the Intake inbox with photo-to-text + filing destinations', jsBody.includes('Intake Inbox') && jsBody.includes('Extract Text') && jsBody.includes('Add to Announcements') && jsBody.includes('Add to Lyrics') && jsBody.includes('Add to Songs'));
+  check('app ships the announcements library + footer ticker (church-entered text only)', jsBody.includes('Your Announcements') && jsBody.includes('Include in footer ticker') && jsBody.includes('activeTicker') && jsBody.includes('ticker-bar') && jsBody.includes('tickerScroll'));
+  check('app ships audience alerts with blank-fill preset templates', jsBody.includes('On-Screen Alert Messages') && jsBody.includes('Nursery call') && jsBody.includes('parent or guardian of {name}') && jsBody.includes('activeAlert'));
+  check('app ships the Studio Phone Camera input on the shared pairing', jsBody.includes('Add Phone Camera') && jsBody.includes('Show Pairing QR') && jsBody.includes('phone-camera') && jsBody.includes('phoneCompanion'));
+  check('app ships CCLI song fields + the usage report with CSV export', jsBody.includes('CCLI Number') && jsBody.includes('song_usage') && jsBody.includes('Songs Taken Live') && jsBody.includes('scrinus-song-usage.csv'));
+  check('app ships the Groq relay fallback (direct network failure reroutes via the Scrinus server)', jsBody.includes('/api/v1/ai/transcribe') && jsBody.includes('transcribing through the Scrinus relay') && jsBody.includes('resolveAccountsBaseUrl'));
   check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', jsBody.includes('api.ocr.space') && jsBody.includes('llama-4-scout') && jsBody.includes('scrinus.ocrspace.apiKey'));
 
   // ---- Accounts phase (2026-12-04): the gate ships in the app, the
@@ -840,6 +845,75 @@ try {
     keyServer.kill();
   }
 
+  // --- Groq transcription relay (2026-12-05) ---
+  // A stub upstream stands in for api.groq.com (via the server's
+  // SCRINUS_GROQ_UPSTREAM override): the relay must forward the
+  // multipart form + the caller's own key, pass Groq's status through
+  // verbatim (a 401 stays a 401), and never log the key.
+  const RELAY_PORT = 8936;
+  const STUB_PORT = 8937;
+  const stubHits = [];
+  const stubServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      stubHits.push({ auth: req.headers.authorization || '', contentType: req.headers['content-type'] || '', body });
+      if ((req.headers.authorization || '').includes('smoke-bad-key')) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Invalid API Key', type: 'invalid_request_error', code: 'invalid_api_key' } }));
+      } else {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ text: 'stub transcript text' }));
+      }
+    });
+  });
+  await new Promise((r) => stubServer.listen(STUB_PORT, '127.0.0.1', r));
+  let relayLog = '';
+  const relayServer = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(RELAY_PORT), SCRINUS_GROQ_UPSTREAM: `http://127.0.0.1:${STUB_PORT}/transcriptions` },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  relayServer.stdout.on('data', (d) => { relayLog += d; });
+  relayServer.stderr.on('data', (d) => { relayLog += d; });
+  const treq = (pathname, { headers = {}, body } = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: RELAY_PORT, path: pathname, method: 'POST', headers, setHost: true }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    r.on('error', reject);
+    if (body) r.write(body);
+    r.end();
+  });
+  try {
+    let rup = false;
+    for (let i = 0; i < 40 && !rup; i++) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${RELAY_PORT}/api/v1/health`);
+        if (r.status === 200) rup = true;
+      } catch { /* not up yet */ }
+      if (!rup) await new Promise((r) => setTimeout(r, 250));
+    }
+    check('transcribe relay server instance came up', rup);
+    if (rup) {
+      const formBody = '------smoke\r\nContent-Disposition: form-data; name="file"; filename="chunk.webm"\r\nContent-Type: audio/webm\r\n\r\nFAKEAUDIO\r\n------smoke\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n------smoke\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n------smoke--\r\n';
+      const mpHeaders = { 'Content-Type': 'multipart/form-data; boundary=----smoke' };
+      const noKeyRes = await treq('/api/v1/ai/transcribe', { headers: mpHeaders, body: formBody });
+      check('transcribe relay rejects a missing Groq key with a clear 400', noKeyRes.status === 400 && noKeyRes.body.includes('missing_groq_key'), `got ${noKeyRes.status}`);
+      const badKeyRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-bad-key-12345' }, body: formBody });
+      check("transcribe relay passes Groq's 401 through verbatim", badKeyRes.status === 401 && badKeyRes.body.includes('Invalid API Key'), `got ${badKeyRes.status}`);
+      check("transcribe relay forwarded the caller's key + multipart form to the upstream", stubHits.length >= 1 && stubHits[0].auth === 'Bearer smoke-bad-key-12345' && stubHits[0].contentType.includes('multipart/form-data') && stubHits[0].body.includes('whisper-large-v3-turbo') && stubHits[0].body.includes('FAKEAUDIO'), `hits=${stubHits.length}`);
+      const okRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-good-key-67890' }, body: formBody });
+      check("transcribe relay returns Groq's transcript response", okRes.status === 200 && okRes.body.includes('stub transcript text'), `got ${okRes.status}`);
+      check("transcribe relay never logs the caller's key", !relayLog.includes('smoke-bad-key-12345') && !relayLog.includes('smoke-good-key-67890'));
+    }
+  } finally {
+    relayServer.kill();
+    stubServer.close();
+  }
+
   // --- Control API (v1) ---
   const apiHealth = await get('/api/v1/health');
   let healthJson = {};
@@ -878,6 +952,31 @@ try {
 
   const badClaim = await post('/api/v1/pairing/claim', JSON.stringify({ code: 'ZZZZZZ', phone_name: 'Nope' }));
   check('unknown pairing code is a 404', badClaim.status === 404, `got ${badClaim.status}`);
+
+  // --- Phone clicker (2026-12-05): the paired phone relays commands to
+  // the console's existing Control API actions via /api/v1/phone/control.
+  check('pairing page ships the presentation clicker', pairPage.body.includes('Presentation Clicker') && pairPage.body.includes('clickNext') && pairPage.body.includes('/api/v1/phone/control'));
+  const clickNoToken = await post('/api/v1/phone/control', JSON.stringify({ action: 'next' }));
+  check('phone control without a token is a 401', clickNoToken.status === 401, `got ${clickNoToken.status}`);
+  const clickBadAction = await postH('/api/v1/phone/control', JSON.stringify({ action: 'explode' }), { 'x-phone-token': pairJson.token });
+  check('phone control rejects unknown actions', clickBadAction.status === 400, `got ${clickBadAction.status}`);
+  const clickOffline = await postH('/api/v1/phone/control', JSON.stringify({ action: 'black' }), { 'x-phone-token': pairJson.token });
+  check('phone control with no console connected is an honest 503', clickOffline.status === 503, `got ${clickOffline.status}`);
+  const clickConsole = openSse('/api/v1/console/stream');
+  await new Promise((r) => setTimeout(r, 400));
+  const clickPromise = postH('/api/v1/phone/control', JSON.stringify({ action: 'next' }), { 'x-phone-token': pairJson.token });
+  let clickReq = null;
+  for (let i = 0; i < 30 && !clickReq; i++) {
+    clickReq = clickConsole.events.find((e) => e.event === 'request') || null;
+    if (!clickReq) await new Promise((r) => setTimeout(r, 200));
+  }
+  check('clicker Next reaches the console as presentation.next', !!clickReq && clickReq.data.action === 'presentation.next', clickReq ? `action=${clickReq.data.action}` : 'no request received');
+  if (clickReq) {
+    await post('/api/v1/console/respond', JSON.stringify({ id: clickReq.data.id, ok: true, data: { slide: 2, slides: 5, moved: true } }));
+  }
+  const clickRes = await clickPromise;
+  check('clicker caller receives the console result', clickRes.status === 200, `got ${clickRes.status}`);
+  clickConsole.close();
 
   const unauthMedia = await post('/api/v1/phone/media', JSON.stringify({ kind: 'photo', data_url: TINY_JPEG }));
   check('phone media without a token is a 401', unauthMedia.status === 401, `got ${unauthMedia.status}`);
@@ -1361,6 +1460,7 @@ try {
   check('modal surfaces are on the dark system (owner-reported washed-out modal)',
     !/background:\s*#fff/i.test(modalRule) && !/background:\s*#f7faf9/i.test(footerRule) && !/background:\s*#fbfdfc/i.test(preflightRowRule),
     'a light-theme background crept back into a modal surface');
+  check('stylesheet ships the flat ticker + alert overlay system', cssRes.body.includes('.vmix-program-ticker') && cssRes.body.includes('vmixTickerScroll') && cssRes.body.includes('.active-ticker') && cssRes.body.includes('.announcement-row'));
 
   // Control relay: with TWO consoles connected, a request must be
   // delivered to exactly one of them (it used to execute on every

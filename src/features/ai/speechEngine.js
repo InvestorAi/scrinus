@@ -17,6 +17,7 @@
 import { aiStore } from '../../stores/aiStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { GroqTranscriber, TranscriptionSettings } from './groqTranscriber.js';
+import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { ScriptureDetector } from './scriptureDetector.js';
 import { SongDetector } from './songDetector.js';
 import { SermonIntelligence } from './sermonIntelligence.js';
@@ -409,6 +410,24 @@ class SpeechEngine {
 
     this.groq = new GroqTranscriber({
       apiKey,
+      // Relay fallback (2026-12-05): if the direct Groq call dies at
+      // network level in this browser, chunks reroute through the
+      // Scrinus server (same base URL the accounts/meetings use) for
+      // the rest of the session. Reaching Groq via the relay is a
+      // SUCCESS state — the notice says so calmly, it is not a failure.
+      relayBaseUrl: resolveAccountsBaseUrl(),
+      onRelayActive: () => {
+        if (!aiStore.isListening) return;
+        aiStore.setSessionNotice({
+          kind: 'info',
+          text: 'Groq is transcribing through the Scrinus relay: this browser could not reach Groq directly, so audio chunks are being relayed by the Scrinus server instead. Transcription is flowing normally.'
+        });
+        eventBus.emit('toast:notify', {
+          type: 'info',
+          title: 'Transcribing via the Scrinus Relay',
+          message: 'Direct access to Groq is blocked in this browser, so chunks are going through the Scrinus server. Transcription continues normally.'
+        });
+      },
       onFinalText: (text) => {
         // A chunk uploaded before the operator stopped can resolve after
         // stop(); its text must not land in the transcript (or duplicate

@@ -142,6 +142,7 @@ const CONTROL_GATED_PREFIXES = [
   '/api/v1/console/',
   '/api/v1/events',
   '/api/v1/live/',
+  '/api/v1/presentation/',
   '/api/v1/bible/',
   '/api/v1/ai/',
   '/api/v1/pairing/start'
@@ -211,6 +212,45 @@ function apiRelay(action, params) {
     }
   });
 }
+
+// Raw (Buffer) body reader for the Groq transcription relay: the
+// multipart form must pass through byte-for-byte (boundary included),
+// so the JSON readers cannot be used. Same drain-don't-destroy
+// behaviour as apiReadBodyLarge on overflow.
+function apiReadBodyRaw(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+    req.on('data', (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        settled = true;
+        req.removeAllListeners('data');
+        req.resume();
+        reject(new Error('body_too_large'));
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    });
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
+  });
+}
+
+// Groq transcription upstream. Overridable by environment so the relay
+// can be verified against a stub in tests without touching real Groq.
+const GROQ_TRANSCRIPTION_UPSTREAM = process.env.SCRINUS_GROQ_UPSTREAM || 'https://api.groq.com/openai/v1/audio/transcriptions';
+const TRANSCRIBE_MAX_BYTES = 10 * 1024 * 1024;
 
 async function apiRelayRoute(res, action, params) {
   try {
@@ -657,10 +697,16 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // control relay, the public event stream and pairing start all
     // require it. Meetings and phone routes keep their own tokens and
     // are not affected.
-    if (CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p)) && !controlKeyOk(req, parsedUrl)) {
+    // Exemption: POST /api/v1/ai/transcribe (the Groq relay, 2026-12-05)
+    // authenticates with the caller's own Groq key in its Authorization
+    // header — the control key is a different credential and the browser
+    // app does not hold it in this flow. The route enforces its own
+    // requirements (key present, multipart body, size cap, rate limit).
+    const controlGated = pathname !== '/api/v1/ai/transcribe' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
+    if (controlGated && !controlKeyOk(req, parsedUrl)) {
       return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key for console and control routes. Set the same key in the console (Admin → HTTP Control API).' });
     }
-    if (CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p)) && rateLimited(req, 'control-relay', 300)) {
+    if (controlGated && rateLimited(req, 'control-relay', 300)) {
       return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many control requests — wait a moment and try again.' });
     }
 
@@ -684,6 +730,31 @@ async function handleApi(req, res, pathname, parsedUrl) {
       session.claimedAt = Date.now();
       notifyPhoneEvent('phone.connected', { code: session.code, phone_name: session.phoneName });
       return apiJson(res, 200, { ok: true, token: session.token, code: session.code });
+    }
+    // Phone clicker (2026-12-05): the paired phone drives the console
+    // through the SAME relay actions the HTTP Control API already
+    // exposes — no new console behaviour is invented here. Next/Previous
+    // call the console's existing slide-stepping (presentation.next /
+    // presentation.previous → presentationStore, the same entry points
+    // as the Space / Shift+Space keys and the broadcast bar); Black,
+    // Clear, Freeze and Transition are the pre-existing live.* actions.
+    // Auth is the pairing token, like every other phone route.
+    if (req.method === 'POST' && pathname === '/api/v1/phone/control') {
+      if (rateLimited(req, 'phone-control', 120)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many commands — wait a moment and try again.' });
+      const session = pairingByToken(req.headers['x-phone-token']);
+      if (!session) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown phone token. Re-pair from the QR code.' });
+      const body = await apiReadBody(req).catch(() => ({}));
+      const CLICKER_ACTIONS = {
+        next: 'presentation.next',
+        previous: 'presentation.previous',
+        transition: 'live.transition',
+        black: 'live.black',
+        clear: 'live.clear',
+        freeze: 'live.freeze'
+      };
+      const action = CLICKER_ACTIONS[String(body.action || '')];
+      if (!action) return apiJson(res, 400, { error: 'unknown_action', message: 'Expected one of: next, previous, transition, black, clear, freeze.' });
+      return apiRelayRoute(res, action, {});
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/media') {
       if (rateLimited(req, 'phone-media', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many uploads — wait a moment and try again.' });
@@ -1403,7 +1474,11 @@ async function handleApi(req, res, pathname, parsedUrl) {
       '/api/v1/live/black': 'live.black',
       '/api/v1/live/clear': 'live.clear',
       '/api/v1/live/freeze': 'live.freeze',
-      '/api/v1/live/emergency': 'live.emergency'
+      '/api/v1/live/emergency': 'live.emergency',
+      // Slide stepping (phone clicker parity, 2026-12-05): relays to the
+      // console's existing presentationStore stepping.
+      '/api/v1/presentation/next': 'presentation.next',
+      '/api/v1/presentation/previous': 'presentation.previous'
     };
     if (req.method === 'POST' && liveActions[pathname]) {
       return await apiRelayRoute(res, liveActions[pathname], await apiReadBody(req));
@@ -1423,6 +1498,51 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
 
     // --- AI & speech intelligence ---
+    // Groq transcription relay (2026-12-05): the console browser cannot
+    // POST directly to api.groq.com from some networks/browsers (the
+    // cross-origin request dies at network level — diagnosed live: the
+    // Groq root page loads, the transcription POST never lands). The
+    // app therefore falls back to this relay: server-to-server has no
+    // CORS. The caller's Groq key arrives in the Authorization header
+    // and is forwarded untouched — it is NEVER logged or stored, and
+    // neither is the audio. Groq's status passes through verbatim, so a
+    // rejected key reaches the app as Groq's own 401.
+    if (req.method === 'POST' && pathname === '/api/v1/ai/transcribe') {
+      if (rateLimited(req, 'ai-transcribe', 120)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many transcription chunks — wait a moment and try again.' });
+      const auth = String(req.headers.authorization || '').trim();
+      if (!/^Bearer\s+\S+/i.test(auth)) {
+        return apiJson(res, 400, { ok: false, error: 'missing_groq_key', message: 'Missing Groq API key: send it in the Authorization header as "Bearer <your Groq key>". The key is forwarded to Groq and never stored.' });
+      }
+      const contentType = String(req.headers['content-type'] || '');
+      if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
+        return apiJson(res, 400, { ok: false, error: 'expected_multipart', message: 'Expected the multipart audio form (file + model + response_format), exactly as sent to Groq.' });
+      }
+      let rawBody;
+      try {
+        rawBody = await apiReadBodyRaw(req, TRANSCRIBE_MAX_BYTES);
+      } catch (err) {
+        if (err && err.message === 'body_too_large') {
+          return apiJson(res, 413, { ok: false, error: 'chunk_too_large', message: `Audio chunk exceeds the ${Math.round(TRANSCRIBE_MAX_BYTES / 1024 / 1024)} MB relay limit. Transcription chunks are a few seconds long — check the recording.` });
+        }
+        throw err;
+      }
+      if (typeof fetch !== 'function') {
+        return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the transcription relay.' });
+      }
+      let upstream;
+      try {
+        upstream = await fetch(GROQ_TRANSCRIPTION_UPSTREAM, {
+          method: 'POST',
+          headers: { Authorization: auth, 'Content-Type': contentType },
+          body: rawBody
+        });
+      } catch (err) {
+        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach Groq. Try again in a moment.' });
+      }
+      const upstreamBody = await upstream.text().catch(() => '');
+      res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
+      return res.end(upstreamBody);
+    }
     if (req.method === 'POST' && pathname === '/api/v1/ai/listening/toggle') {
       return await apiRelayRoute(res, 'ai.listening.toggle', await apiReadBody(req));
     }

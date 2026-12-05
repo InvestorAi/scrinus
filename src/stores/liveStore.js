@@ -42,6 +42,14 @@ class LiveStore {
     this.activeLowerThird = null; // { type: 'speaker'|'scripture'|'event', title: string, subtitle: string }
     this.activeCountdown = null; // { remainingSeconds: number, label: string, isRunning: boolean }
 
+    // Footer ticker + audience alert overlays (EasyWorship-parity pass,
+    // 2026-12-05). The ticker text is built ONLY from announcements the
+    // church entered in the Announcements library (see
+    // features/announcements/announcementService.js) — never invented.
+    this.activeTicker = null; // { speed: 'slow'|'normal'|'fast', text: string } | null
+    this.activeAlert = null; // { text: string, preset: string, expiresAt: number|null } | null
+    this._alertTimer = null;
+
     this.emergencySlide = {
       type: 'emergency',
       title: 'Service Will Resume Shortly',
@@ -75,7 +83,9 @@ class LiveStore {
       isEmergency: this.isEmergency,
       queuedItems: this.queuedItems,
       activeLowerThird: this.activeLowerThird,
-      activeCountdown: this.activeCountdown
+      activeCountdown: this.activeCountdown,
+      activeTicker: this.activeTicker,
+      activeAlert: this.activeAlert
     };
     try {
       return structuredClone(snap);
@@ -120,6 +130,15 @@ class LiveStore {
       if (Date.now() - saved.savedAt > 12 * 60 * 60 * 1000) return; // stale: a previous day's service
       Object.assign(this, saved.state);
       this.recoveredSessionAt = saved.savedAt;
+      // A restored alert whose time already ran out must not resurrect;
+      // a still-valid timed alert re-arms its dismiss timer.
+      if (this.activeAlert) {
+        if (this.activeAlert.expiresAt && this.activeAlert.expiresAt <= Date.now()) {
+          this.activeAlert = null;
+        } else if (this.activeAlert.expiresAt) {
+          this._armAlertTimer(this.activeAlert.expiresAt - Date.now());
+        }
+      }
     } catch (e) {
       /* storage unavailable (private mode, Node) — recovery is best-effort */
     }
@@ -216,7 +235,9 @@ class LiveStore {
       isLogo: this.isLogo,
       isEmergency: this.isEmergency,
       activeLowerThird: this.activeLowerThird,
-      activeCountdown: this.activeCountdown
+      activeCountdown: this.activeCountdown,
+      activeTicker: this.activeTicker,
+      activeAlert: this.activeAlert
     };
   }
 
@@ -353,6 +374,55 @@ class LiveStore {
 
   clearLowerThird() {
     this.activeLowerThird = null;
+    this.notify();
+  }
+
+  // Footer ticker overlay (audience output). `ticker` is
+  // { speed: 'slow'|'normal'|'fast', text: string } or null to hide it.
+  // Showing text on the congregation screen is gated like goLive; hiding
+  // it never is (a hide control must always work).
+  setTicker(ticker) {
+    if (ticker && !requirePermission('can_control_live', 'show the footer ticker')) return;
+    this._pushHistory();
+    this.activeTicker = ticker;
+    AuditLogger.log({
+      action: ticker ? 'TICKER_ENABLED' : 'TICKER_DISABLED',
+      resource: 'Audience Output'
+    });
+    this.notify();
+  }
+
+  // Audience alert overlay. Timed alerts auto-dismiss; expiresAt null
+  // means the alert stays until the operator dismisses it.
+  _armAlertTimer(ms) {
+    if (this._alertTimer) clearTimeout(this._alertTimer);
+    this._alertTimer = setTimeout(() => {
+      this._alertTimer = null;
+      this.clearAlert();
+    }, Math.max(0, ms));
+  }
+
+  setAlert(alert, durationSeconds = 0) {
+    if (!alert || !String(alert.text || '').trim()) return;
+    if (!requirePermission('can_control_live', 'show an audience alert')) return;
+    this._pushHistory();
+    const expiresAt = durationSeconds > 0 ? Date.now() + durationSeconds * 1000 : null;
+    this.activeAlert = { text: String(alert.text).trim(), preset: alert.preset || 'custom', expiresAt };
+    if (expiresAt) this._armAlertTimer(durationSeconds * 1000);
+    else if (this._alertTimer) { clearTimeout(this._alertTimer); this._alertTimer = null; }
+    AuditLogger.log({
+      action: 'ALERT_SHOWN',
+      resource: 'Audience Output',
+      details: this.activeAlert.text.slice(0, 80)
+    });
+    this.notify();
+  }
+
+  clearAlert() {
+    if (this._alertTimer) { clearTimeout(this._alertTimer); this._alertTimer = null; }
+    if (!this.activeAlert) return;
+    this.activeAlert = null;
+    AuditLogger.log({ action: 'ALERT_DISMISSED', resource: 'Audience Output' });
     this.notify();
   }
 
