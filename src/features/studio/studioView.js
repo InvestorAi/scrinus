@@ -367,6 +367,19 @@ export class StudioView {
 
     const activeDestCount = this.getActiveDestinations().length;
 
+    // SINGLE BAR (owner, 2026-12-05): in Studio mode the shell does
+    // NOT render its top strip — this bar carries the shell details
+    // itself (logo + name, workspace, live status, Copilot, bell,
+    // avatar) with the same element ids, so the shell's own event
+    // wiring (attachShellEvents) binds them exactly as before.
+    const shellChurch = appStore.getState().church || {};
+    const shellLive = liveStore.getState() || {};
+    const shellOnAir = !!(shellLive.currentLive && shellLive.currentLive.type !== 'standby');
+    const shellUser = appStore.getState().currentUser || {};
+    const shellUserName = shellUser.name || 'Workspace Owner';
+    const shellUserInitials = (shellUserName.slice(0, 2) || 'WO').toUpperCase();
+    const shellCountdown = shellLive.activeCountdown;
+
     // Resolve active overlay inputs
     const ol1Input = this.inputsList.find(i => i.id === this.overlayInputs[1]);
     const ol2Input = this.inputsList.find(i => i.id === this.overlayInputs[2]);
@@ -385,6 +398,25 @@ export class StudioView {
                  by owner directive (2026-12-05): the console goes
                  straight to the monitors. No control lived in it — the
                  preset switcher below stays. -->
+            <!-- Shell details merged into this bar (owner, 2026-12-05:
+                 ONE bar in the Studio — the shell strip is not rendered
+                 in Studio mode). Logo + name, workspace, live status.
+                 NOT carried over, per his words: the Exit Studio button
+                 (the Dashboard button in this bar is the way out) and
+                 the » sidebar-collapse icon. The search pill is not
+                 carried either — Ctrl+K still opens the palette. -->
+            <div class="brand-badge-mini" title="Back to Dashboard">
+              <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
+              <strong>SCRINUS</strong>
+            </div>
+            <div class="slim-workspace-name" title="Active Church Workspace">
+              <span class="slim-ws-label">Workspace</span>
+              <strong>${esc(shellChurch.name || 'Your Church')}</strong>
+            </div>
+            <div class="slim-live-status ${shellOnAir ? 'is-onair' : 'is-standby'}" title="Output status">
+              <span class="slim-live-dot"></span>
+              ${shellOnAir ? 'ON AIR' : 'STANDBY'}
+            </div>
             <div class="vmix-preset-pill" id="btn-vmix-preset-trigger" title="Active Broadcast Preset: Click to switch">
               <span id="vmix-preset-label">✦ ${this.activePreset}</span>
               <small style="opacity: 0.6;">▾</small>
@@ -407,10 +439,29 @@ export class StudioView {
 
           <div class="vmix-top-right">
             <button class="aeux-pill-btn ${this.isInputsPaused ? 'active-amber' : ''}" id="btn-vmix-pause" title="Pause / Freeze All Live Inputs">Pause</button>
-            <button class="aeux-pill-btn-emerald" id="btn-vmix-aisuite" title="Studio AI Suite: Detector, Transcriber, Notes & Translator">✳ AI Studio Hub</button>
+            <!-- AI Studio Hub REMOVED (owner, 2026-12-05): it opened the
+                 exact same AI Suite modal as the "AI Studio Tools" button
+                 by the input dock (both call openAISuiteModal) — a true
+                 duplicate. AI Studio Tools stays as the single entry. -->
             <button class="aeux-pill-btn" id="btn-vmix-settings" title="vMix Studio Settings & Multi-Platform Simulcasting">Settings</button>
             <button class="aeux-pill-btn" id="btn-vmix-help" title="Documentation & Keyboard Shortcuts">Help</button>
             <button class="aeux-pill-btn-emerald" id="btn-vmix-exit-dash" data-view="Dashboard" data-nav-target="Dashboard" title="Return to Dashboard">⌂ Dashboard</button>
+            <!-- Shell actions merged into this bar (same ids as the shell
+                 strip, so attachShellEvents wires them identically):
+                 countdown chip (only while a countdown runs), Copilot,
+                 the pre-flight bell, and the account avatar. -->
+            ${shellCountdown ? `<div class="top-timer-chip"><span>⏱</span> ${shellCountdown.formatted || '05:00'}</div>` : ''}
+            <button class="topbar-pill-btn copilot-top-btn" id="top-btn-copilot" title="Ask SCRINUS AI Copilot">
+              <span class="copilot-sparkle">✳</span> Copilot
+            </button>
+            <button class="topbar-icon-pill-btn" id="top-btn-preflight" title="Pre-Flight Diagnostics">
+              <span>🔔</span>
+              <span class="topbar-dot"></span>
+            </button>
+            <div class="topbar-avatar-btn" id="top-btn-user-avatar" title="Switch Operator Role: ${esc(shellUserName)}">
+              <span>${shellUserInitials}</span>
+              <span class="avatar-online-dot"></span>
+            </div>
           </div>
         </header>
 
@@ -2431,10 +2482,9 @@ export class StudioView {
     });
 
 
-    // AI Suite Modal Trigger
-    root.querySelector('#btn-vmix-aisuite')?.addEventListener('click', () => {
-      this.openAISuiteModal(root);
-    });
+    // (The AI Suite's top-bar trigger was removed with the AI Studio
+    // Hub button — the "AI Studio Tools" trigger below is the single
+    // entry to openAISuiteModal.)
 
     // Settings Modal Trigger
     root.querySelector('#btn-vmix-settings')?.addEventListener('click', () => {

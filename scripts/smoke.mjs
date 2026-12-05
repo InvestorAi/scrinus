@@ -396,18 +396,41 @@ try {
     stylesSrc.includes('Studio design tokens — THEME-PROOFING') &&
     stylesSrc.includes('--studio-tally-preview: #22c55e') &&
     stylesSrc.includes('--glass-glow: 0 0 0 rgba(0, 0, 0, 0)'));
-  // ---- Reference layout match (owner, 2026-12-05): the approved
-  // reference shows the Audio Mixer OPEN with full channel strips at
-  // laptop heights. The 54vh monitors tier starved the bottom tier
-  // (~118px vs the ~193px the mixer row needs), clipping faders / dB /
-  // M / Audio out of the dock. The rebalance block guarantees the
-  // bottom tier a definite height at ≤920px viewports, lets strips
-  // shrink below min-content, and compacts the transition column. ----
-  check('reference layout match ships: full mixer strips guaranteed at laptop heights',
+  // ---- Studio scroll model (owner direction change, 2026-12-05):
+  // the console is NOT squeezed to fit short screens (the ≤920px /
+  // ≤680px compaction of be002f9 made everything small on his
+  // laptop and is REMOVED). The Studio keeps its natural reference
+  // size — tiers floored at their tall-viewport heights (monitors
+  // 517px, bottom tier 285px, measured at inner 1366×990) — and the
+  // workspace scrolls vertically so the bottom master bar (the
+  // footer) is reached by scrolling. The reference layout match
+  // (mixer OPEN with full channel strips) still ships. ----
+  check('studio scroll model ships: natural size, workspace scrolls to the footer, no short-viewport compaction',
     stylesSrc.includes('REFERENCE LAYOUT MATCH 2026-12-05') &&
+    stylesSrc.includes('SCROLL MODEL 2026-12-05') &&
     stylesSrc.includes('.scrinus-studio-workspace .vaudio-strip { min-height: 0; }') &&
-    stylesSrc.includes('@media (max-height: 920px)') &&
-    stylesSrc.includes('.scrinus-studio-workspace .vmix-bottom-tier'));
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-monitors-tier { min-height: 517px; }') &&
+    stylesSrc.includes('.scrinus-studio-workspace .vmix-bottom-tier { min-height: 285px; }') &&
+    !stylesSrc.includes('@media (max-height: 920px)') &&
+    !stylesSrc.includes('@media (max-height: 680px)'));
+  // ---- Single-bar Studio + AI Hub dedup (owner, 2026-12-05): the
+  // Studio had TWO nav bars stacked (shell strip over the Studio top
+  // bar). In Studio mode the router no longer renders the shell
+  // strip; the Studio top bar carries the shell details itself
+  // (logo + name, workspace, live status, Copilot, bell, avatar —
+  // same ids, so attachShellEvents wires them identically). Exit
+  // Studio and the » collapse icon are NOT carried over. The AI
+  // Studio Hub button (top bar) duplicated AI Studio Tools (input
+  // dock) — both called openAISuiteModal — so Hub is removed and
+  // Tools is the single AI Suite entry. ----
+  check('single-bar Studio ships: no shell strip in Studio, shell details merged into the Studio top bar, AI Studio Hub duplicate removed',
+    routerSrc.includes("activeView === 'Studio' ? '' :") &&
+    studioSrc.includes('id="top-btn-copilot"') &&
+    studioSrc.includes('id="top-btn-preflight"') &&
+    studioSrc.includes('id="top-btn-user-avatar"') &&
+    studioSrc.includes('slim-live-status') &&
+    !studioSrc.includes('id="btn-vmix-aisuite"') &&
+    studioSrc.includes('id="btn-open-aisuite"'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {

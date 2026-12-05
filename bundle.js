@@ -1145,7 +1145,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-ZWB3HD6Q.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-22F3EDFN.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-QCHDJQDQ.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-MU6YQWZ4.js").then((m) => m.ServiceView),
   Present: () => import("./chunks/presentationView-AFP22S4O.js").then((m) => m.PresentationView),
@@ -1340,15 +1340,28 @@ var AppRouter = class _AppRouter {
       root.innerHTML = `
         <div class="scrinus-desktop-root ${activeView === "Studio" ? "is-studio-mode" : ""} ${sidebarCollapsed ? "sidebar-is-collapsed" : ""}">
           <div class="scrinus-window-frame">
-            <!-- Top bar: slim shell bar in EVERY view \u2014 workspace name,
-                 live status, current user. The FILE/EDIT/\u2026 mega menu bar
-                 was removed from Church Studio by owner directive
-                 (2026-12-05): every action it held already lives in the
-                 sidebar, the Studio's own controls, the AI Center, the
-                 Present view, the bell (pre-flight) or the Studio Help
-                 dialog (About + shortcuts) \u2014 see the removal audit in
-                 megaMenu.js. The SCRINUS logo + wordmark stay. -->
-            <header class="scrinus-top-menu-strip ${activeView === "Studio" ? "is-studio-bar" : "is-slim-bar"}">
+            <!-- Top bar: slim shell bar in every view EXCEPT Church
+                 Studio. The FILE/EDIT/\u2026 mega menu bar was removed from
+                 Church Studio by owner directive (2026-12-05): every
+                 action it held already lives in the sidebar, the
+                 Studio's own controls, the AI Center, the Present view,
+                 the bell (pre-flight) or the Studio Help dialog (About
+                 + shortcuts) \u2014 see the removal audit in megaMenu.js.
+                 SINGLE BAR (owner, 2026-12-05): the Studio had TWO bars
+                 stacked \u2014 this shell strip above the Studio's own top
+                 bar. In Studio mode the strip is not rendered at all;
+                 the Studio's top bar carries the shell details itself
+                 (logo + SCRINUS name, workspace name, ON AIR / STANDBY
+                 status, Copilot, the pre-flight bell, the account
+                 avatar \u2014 same element ids, so attachShellEvents wires
+                 them identically). NOT carried over, per his words:
+                 the Exit Studio button (the Studio bar's Dashboard
+                 button is the way out) and the \xBB collapse icon. The
+                 search pill is not carried either; Ctrl+K still opens
+                 the command palette. Every other view keeps this strip
+                 exactly as it was. -->
+            ${activeView === "Studio" ? "" : `
+            <header class="scrinus-top-menu-strip is-slim-bar">
               <div class="brand-badge-mini">
                 <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
                 <strong>SCRINUS</strong>
@@ -1395,7 +1408,7 @@ var AppRouter = class _AppRouter {
                   <span class="avatar-online-dot"></span>
                 </div>
               </div>
-            </header>
+            </header>`}
 
             <!-- Main Body: Sidebar + Dynamic Workspace View -->
             <div class="scrinus-workspace-body ${activeView === "Studio" ? "studio-active-mode" : ""}">

@@ -14951,73 +14951,136 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    exactly"): Audio Mixer OPEN with full MASTER / PULPIT / WORSHIP /
    MEDIA channel strips (label, meter, fader, dB, M, Audio all
    visible) and the inputs empty-state panel fully on screen.
+   Strips and meter boxes may shrink below min-content, so a strip
+   fits the row it is given instead of forcing the row's scroll
+   height past the dock (the "No live input" boxes were forcing a
+   64px meter floor on two channels).
 
-   Measured defect at laptop heights (probe, inner height 625):
-   the monitors tier's fixed 54vh share left the bottom tier only
-   ~118px; the mixer channels row needs ~193px minimum, so the
-   strips overflowed the dock — faders, dB readouts, M and Audio
-   buttons rendered BELOW the dock's bottom edge and were clipped
-   away by the workspace's overflow, leaving a crushed mixer.
-   The inputs empty-state panel (129px) was clipped the same way.
+   SCROLL MODEL 2026-12-05 (owner direction change, supersedes the
+   short-viewport compaction that briefly shipped in be002f9):
+   "Instead make it so that they can be scrolling to the footer."
+   The console is NOT squeezed to fit short screens — that made
+   everything small on the owner's laptop. The Studio keeps its
+   natural full size and the workspace scrolls vertically instead:
 
-   Fix (layout only, no markup or behaviour changes):
-   - Strips and meter boxes may shrink below min-content, so a
-     strip fits the row it is given instead of forcing the row's
-     scroll height past the dock (the "No live input" boxes were
-     forcing a 64px meter floor on two channels).
-   - At viewports up to 920px tall, the bottom tier takes a
-     definite 236px — enough for the full mixer (meters ≈ 40px)
-     and the whole empty-state panel — the monitors tier flexes
-     into the remaining height, and the transition column runs at
-     compact density with the T-bar track as its one flexible
-     element, so Quick Play / Cut / Fade / Merge / Wipe / Fly,
-     overlays 1–4 and the clock all stay on screen.
-   - Taller viewports keep the design-pass 54vh monitor share,
-     which already matched the reference there (probe at 987px:
-     full strips, meters 84px, monitors 515px).
+   - The workspace itself is the scroller (overflow-y: auto on
+     .scrinus-studio-workspace only — the app shell and every other
+     view keep their existing overflow behaviour).
+   - Each tier floors at its reference size, measured on a tall
+     viewport (probe, inner 1366×990: top bar 36 + monitors 517 +
+     category strip 36 + bottom tier 285 + bottom bar 42 = the
+     workspace's full 916). The monitors tier keeps its 54vh
+     height — the 517px floor (min-height beats the 56vh
+     max-height cap when they conflict) simply stops it shrinking
+     on short screens; the bottom tier keeps flex:1 growth on
+     tall screens with a 285px floor.
+   - The bottom master bar (the "footer": Add Input / Record /
+     Stream / Output Window / Stage Display / Projector / Playlist
+     / EMERGENCY + telemetry) stays in natural flow as the last
+     element — it was never fixed or sticky — so on a short screen
+     it is reached by scrolling the workspace to the bottom, fully
+     visible and usable there.
+   - On tall viewports nothing changes: content height equals the
+     workspace height, no scrollbar appears, and the layout is the
+     approved reference exactly.
    ================================================================ */
 .scrinus-studio-workspace .vaudio-strip { min-height: 0; }
 .scrinus-studio-workspace .vstrip-meters-box { min-height: 0; }
 
 /* Monitor footers: the meta line must ellipsize, never run under
-   the footer controls, when a 16:9 card is narrow (short tiers). */
+   the footer controls, when a 16:9 card is narrow. */
 .scrinus-studio-workspace .vfooter-meta { min-width: 0; }
 .scrinus-studio-workspace .vfooter-controls { flex-shrink: 0; }
 
-@media (max-height: 920px) {
-  .scrinus-studio-workspace .vmix-monitors-tier {
-    flex: 1 1 auto;
-    height: auto;
-    min-height: 0;
-    max-height: none;
-  }
-  .scrinus-studio-workspace .vmix-bottom-tier {
-    flex: 0 0 auto;
-    height: 236px;
-  }
-  .scrinus-studio-workspace .vmix-transition-column {
-    gap: 2px;
-    padding: 6px 7px;
-  }
-  .scrinus-studio-workspace .vmix-transition-column .vtrans-btn {
-    min-height: 20px;
-    height: 20px;
-  }
-  .scrinus-studio-workspace .vmix-transition-column > * { flex-shrink: 0; }
-  .scrinus-studio-workspace .vmix-tbar-container {
-    flex: 0 1 auto;
-    min-height: 24px;
-    overflow: hidden;
-  }
+/* Scroll model: natural size + vertical scroll to the footer. */
+.scrinus-studio-workspace {
+  overflow-y: auto;
+  overflow-x: hidden;
 }
+.scrinus-studio-workspace .vmix-monitors-tier { min-height: 517px; }
+.scrinus-studio-workspace .vmix-bottom-tier { min-height: 285px; }
 
-@media (max-height: 680px) {
-  .scrinus-studio-workspace .vmix-bottom-tier { height: 226px; }
-  .scrinus-studio-workspace .vmix-transition-column { padding: 4px 7px; }
-  .scrinus-studio-workspace .vmix-transition-column .vtrans-btn {
-    min-height: 18px;
-    height: 18px;
-  }
-  .scrinus-studio-workspace .vmix-tbar-container { min-height: 22px; }
-  .scrinus-studio-workspace .vmix-digital-clock { padding: 2px 4px; }
+/* ================================================================
+   SINGLE BAR 2026-12-05 (owner): the Studio had TWO nav bars
+   stacked — the app shell strip above the Studio's own top bar.
+   In Studio mode the shell strip is no longer rendered (router);
+   this bar carries the shell details itself: SCRINUS logo + name,
+   workspace name, ON AIR / STANDBY status, Copilot, the
+   pre-flight bell and the account avatar (same element ids, so
+   the shell's attachShellEvents wiring binds them identically).
+   NOT carried over, per his words: the Exit Studio button (this
+   bar's Dashboard button is the way out) and the » collapse icon.
+   The rules below flatten the shell elements to the broadcast
+   palette inside this bar (their base styles are the shell's
+   glass look). The bar may wrap to a second row on narrower
+   windows rather than clip — it is in the workspace's natural
+   flow, so the scroll model absorbs the extra height.
+   ================================================================ */
+.scrinus-studio-workspace .vmix-top-bar {
+  height: auto;
+  min-height: 36px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.scrinus-studio-workspace .vmix-menu-group,
+.scrinus-studio-workspace .vmix-top-actions,
+.scrinus-studio-workspace .vmix-top-right {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.scrinus-studio-workspace .brand-badge-mini {
+  border-right: 1px solid #3a3a40;
+  cursor: pointer;
+}
+.scrinus-studio-workspace .slim-workspace-name {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 5px;
+}
+.scrinus-studio-workspace .slim-live-status {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 5px;
+}
+.scrinus-studio-workspace .slim-live-status.is-onair {
+  border-color: #ef4444;
+  color: #fecaca;
+}
+.scrinus-studio-workspace .slim-live-dot { box-shadow: none; }
+.scrinus-studio-workspace .top-timer-chip {
+  border-radius: 4px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .topbar-pill-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 5px;
+  color: #d4d4d8;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  transform: none;
+}
+.scrinus-studio-workspace .topbar-pill-btn:hover {
+  background: #38383f;
+  border-color: #5a5a63;
+  color: #ffffff;
+  transform: none;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .topbar-icon-pill-btn {
+  background: #2c2c31;
+  border: 1px solid #4a4a52;
+  border-radius: 5px;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.scrinus-studio-workspace .topbar-avatar-btn {
+  background: #2c2c31;
+  border: 1.5px solid #4a4a52;
+  color: #e4e4e7;
+  box-shadow: none;
 }
