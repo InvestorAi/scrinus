@@ -14164,6 +14164,52 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    system untouched. No markup or behaviour changes in this block.
    ================================================================ */
 
+/* ---------- Studio design tokens — THEME-PROOFING (2026-12-05) ----------
+   The console preference layer (Settings → Appearance, applied by
+   appStore.applyConsoleSettings as data-console-theme / data-glow /
+   data-glass-blur / data-console-density on <html>) redefines the
+   shared surface variables (--panel, --glass-bg, --glass-glow, …)
+   for the whole app. The Studio must look like broadcast hardware
+   no matter what a saved install carries, so inside the Studio
+   subtree those shared variables are PINNED to the fixed broadcast
+   palette: any rule — legacy layer, design-pass layer, or a future
+   one — that paints a Studio surface through the shared variables
+   resolves to flat charcoal here, whatever the operator's saved
+   appearance settings say. Other views are outside these scopes
+   and keep following the preference layer exactly as before. The
+   --studio-* tokens are the canonical palette for new Studio rules. */
+.scrinus-desktop-root.is-studio-mode,
+.scrinus-top-menu-strip.is-studio-bar,
+.scrinus-studio-workspace {
+  --studio-scene: #17171a;
+  --studio-panel: #1e1e22;
+  --studio-panel-2: #252529;
+  --studio-panel-3: #2c2c31;
+  --studio-line: #3a3a40;
+  --studio-line-2: #4a4a52;
+  --studio-ink: #e4e4e7;
+  --studio-muted: #a1a1aa;
+  --studio-tally-preview: #22c55e;
+  --studio-tally-program: #ef4444;
+  /* Pin the shared surface variables to the same fixed palette. */
+  --paper: #17171a;
+  --panel: #1e1e22;
+  --panel-dark: #101012;
+  --nav: #1e1e22;
+  --glass-bg: #1e1e22;
+  --glass-border: #3a3a40;
+  --glass-border-hover: #4a4a52;
+  --glass-glow: 0 0 0 rgba(0, 0, 0, 0);
+  --line: #3a3a40;
+  --line-dark: #3a3a40;
+  --ink: #e4e4e7;
+  --muted: #a1a1aa;
+  --muted-light: #d4d4d8;
+  --nav-muted: #a1a1aa;
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.7);
+}
+
 /* ---------- Shell strip in Studio mode (menu bar removed) ---------- */
 .scrinus-desktop-root.is-studio-mode,
 .scrinus-desktop-root.is-studio-mode .scrinus-window-frame {

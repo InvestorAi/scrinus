@@ -392,6 +392,10 @@ try {
     stylesSrc.includes('BROADCAST RESKIN 2026-12-05') &&
     stylesSrc.includes('.scrinus-studio-workspace .vmix-screen-card.is-preview') &&
     stylesSrc.includes('border: 2px solid #22c55e') && stylesSrc.includes('border: 2px solid #ef4444'));
+  check('Studio palette is theme-proofed: shared surface variables pinned inside the Studio scopes',
+    stylesSrc.includes('Studio design tokens — THEME-PROOFING') &&
+    stylesSrc.includes('--studio-tally-preview: #22c55e') &&
+    stylesSrc.includes('--glass-glow: 0 0 0 rgba(0, 0, 0, 0)'));
 
   // S1 regression probes — every one of these must be refused.
   for (const p of ['/.git/config', '/package.json', '/src/app/main.js', '/server.js', '/server/accounts.js', '/README.md', '/scripts/build_standalone.js']) {
