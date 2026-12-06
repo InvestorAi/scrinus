@@ -35,8 +35,9 @@ import "./chunk-RTKN5HDF.js";
 import "./chunk-2NRMSRJ2.js";
 import "./chunk-NW3YVX5S.js";
 import {
+  BIBLE_LOADING_PLACEHOLDER,
   BibleView
-} from "./chunk-UUKXCUWL.js";
+} from "./chunk-45TIYAID.js";
 import "./chunk-U5SKAHO7.js";
 import {
   toastManager
@@ -1297,6 +1298,21 @@ var StudioView = class _StudioView {
     }
     const formattedText = esc(text || "").replace(/\n/g, "<br/>");
     const isScripture = input.type === "scripture" || input.category === "scriptures";
+    if (isScripture && (text || "") === BIBLE_LOADING_PLACEHOLDER) {
+      BibleData.ensureLoaded();
+      return `
+        <div class="vmix-cam-screen-view">
+          <div class="cam-center-box">
+            <span class="cam-svg-icon">\u{1F4D6}</span>
+            <h3>${esc(input.title || "Scripture")}</h3>
+            <p>Loading the bundled Bible\u2026</p>
+          </div>
+          <div class="screen-reference-tag">
+            ${esc(sub || input.sub || "")}
+          </div>
+        </div>
+      `;
+    }
     const st = appStore.getState().settings || {};
     const layout = isScripture ? st.bibleLayout || "hero" : "hero";
     const refPos = isScripture ? st.bibleRefPos || "top-right" : "top-right";
@@ -1640,7 +1656,7 @@ var StudioView = class _StudioView {
           </div>
 
           <div class="vpane-verses-list">
-            ${verses.length === 0 ? `<p style="color:#8fa598;padding:20px;text-align:center;">${BibleData.isLoaded() ? "No verses found matching query." : "Loading the bundled Bible\u2026"}</p>` : ""}
+            ${verses.length === 0 ? `<p style="color:#8fa598;padding:20px;text-align:center;">${BibleData.isLoaded() ? "No verses found matching query." : BIBLE_LOADING_PLACEHOLDER}</p>` : ""}
             ${verses.map((v) => `
               <div class="drawer-verse-card ${v.active ? "active" : ""}" data-verse-num="${v.num}">
                 <div class="dverse-head">
@@ -3943,6 +3959,11 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     eventBus.on("live:changed", () => {
       this.updateMonitors();
     });
+    BibleData.onReady(() => {
+      const root = document.querySelector("#scrinus-studio-workspace");
+      if (!root) return;
+      this.updateStudioBibleShowUI(root, true, true);
+    });
     eventBus.on("media:stage-to-studio", ({ input, toLive }) => {
       const root = document.querySelector("#scrinus-studio-workspace");
       if (root) {
@@ -4473,6 +4494,33 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     manualInput?.addEventListener("input", () => {
       handleParseAndFeedback();
     });
+    const chargeScriptureCard = (options) => {
+      if (!BibleData.isLoaded()) {
+        BibleData.ensureLoaded().then((ok) => {
+          if (!ok) toastManager.show("Scrinus Bible: the bundled Bible could not be loaded on this device");
+        });
+        BibleData.onReady(() => {
+          const liveRoot = document.querySelector("#scrinus-studio-workspace") || root;
+          const charged = chargeScriptureCardAt(liveRoot, options);
+          if (charged) toastManager.show(`Scrinus Bible: Charged Scripture Input [${charged.card.num}] "${charged.ref}"`);
+        });
+        toastManager.show("Scrinus Bible: still loading the bundled Bible \u2014 the card will fill in when it lands");
+        return null;
+      }
+      return chargeScriptureCardAt(root, options);
+    };
+    const chargeScriptureCardAt = (chargeRoot, options) => {
+      const ref = BibleView.activeReference;
+      const card = this.upsertInputCard({
+        title: ref,
+        sub: `${BibleView.activeVersion} \u2022 Scripture`,
+        type: "scripture",
+        category: "scriptures",
+        audio: false,
+        text: BibleView.activeVerseText
+      }, chargeRoot, options);
+      return { ref, card };
+    };
     const triggerPreview = () => {
       const parsed = handleParseAndFeedback();
       if (parsed) {
@@ -4480,17 +4528,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         BibleView.addToHistory(BibleView.activeReference, BibleView.activeVersion);
         this.updateStudioBibleShowUI(root, true, true);
       }
-      const ref = BibleView.activeReference;
-      const text = BibleView.activeVerseText;
-      this.upsertInputCard({
-        title: ref,
-        sub: `${BibleView.activeVersion} \u2022 Scripture`,
-        type: "scripture",
-        category: "scriptures",
-        audio: false,
-        text
-      }, root, { toPreview: true });
-      toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${ref}`);
+      const charged = chargeScriptureCard({ toPreview: true });
+      if (charged) toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${charged.ref}`);
     };
     const triggerLive = () => {
       const parsed = handleParseAndFeedback();
@@ -4499,19 +4538,10 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         BibleView.addToHistory(BibleView.activeReference, BibleView.activeVersion);
         this.updateStudioBibleShowUI(root, true, true);
       }
-      const ref = BibleView.activeReference;
-      const text = BibleView.activeVerseText;
-      this.upsertInputCard({
-        title: ref,
-        sub: `${BibleView.activeVersion} \u2022 Scripture`,
-        type: "scripture",
-        category: "scriptures",
-        audio: false,
-        text
-      }, root, { toLive: true });
+      const charged = chargeScriptureCard({ toLive: true });
       const headerTag = root.querySelector("#bshow-header-verse-tag");
       if (headerTag) headerTag.textContent = `${BibleView.activeBook} ${BibleView.activeChapter}:${BibleView.activeVerse}`;
-      toastManager.show(`Scrinus Bible [PROGRAM LIVE]: Projected ${ref}`);
+      if (charged) toastManager.show(`Scrinus Bible [PROGRAM LIVE]: Projected ${charged.ref}`);
     };
     const triggerAddInputCard = () => {
       const parsed = handleParseAndFeedback();
@@ -4520,17 +4550,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         BibleView.addToHistory(BibleView.activeReference, BibleView.activeVersion);
         this.updateStudioBibleShowUI(root, true, true);
       }
-      const ref = BibleView.activeReference;
-      const text = BibleView.activeVerseText;
-      const card = this.upsertInputCard({
-        title: ref,
-        sub: `${BibleView.activeVersion} \u2022 Scripture`,
-        type: "scripture",
-        category: "scriptures",
-        audio: false,
-        text
-      }, root);
-      toastManager.show(`Scrinus Bible: Charged Scripture Input [${card.num}] "${ref}"`);
+      const charged = chargeScriptureCard({});
+      if (charged) toastManager.show(`Scrinus Bible: Charged Scripture Input [${charged.card.num}] "${charged.ref}"`);
     };
     manualInput?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
@@ -4621,30 +4642,12 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.updateStudioBibleShowUI(root, false, true);
     });
     root.querySelector("#sb-ctrl-ol1")?.addEventListener("click", () => {
-      const ref = BibleView.activeReference;
-      const text = BibleView.activeVerseText;
-      this.upsertInputCard({
-        title: ref,
-        sub: `${BibleView.activeVersion} \u2022 Scripture`,
-        type: "scripture",
-        category: "scriptures",
-        audio: false,
-        text
-      }, root, { toOl1: true });
-      toastManager.show(`Scrinus Bible [OVERLAY 1]: Superimposed ${ref} Lower Third`);
+      const charged = chargeScriptureCard({ toOl1: true });
+      if (charged) toastManager.show(`Scrinus Bible [OVERLAY 1]: Superimposed ${charged.ref} Lower Third`);
     });
     root.querySelector("#sb-ctrl-ol3")?.addEventListener("click", () => {
-      const ref = BibleView.activeReference;
-      const text = BibleView.activeVerseText;
-      this.upsertInputCard({
-        title: ref,
-        sub: `${BibleView.activeVersion} \u2022 Scripture`,
-        type: "scripture",
-        category: "scriptures",
-        audio: false,
-        text
-      }, root, { toOl3: true });
-      toastManager.show(`Scrinus Bible [OVERLAY 3]: Superimposed ${ref} Reference Pill`);
+      const charged = chargeScriptureCard({ toOl3: true });
+      if (charged) toastManager.show(`Scrinus Bible [OVERLAY 3]: Superimposed ${charged.ref} Reference Pill`);
     });
     root.querySelector("#sb-ctrl-add-inp")?.addEventListener("click", () => triggerAddInputCard());
     root.querySelector("#sb-btn-show-tally")?.addEventListener("click", () => triggerLive());

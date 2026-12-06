@@ -1627,6 +1627,57 @@ try {
   check('fresh install: the offline Bible bundles exactly the two public-domain translations (WEB + KJV)',
     JSON.stringify(BUNDLED_TRANSLATIONS) === '["WEB","KJV"]' && isBundledTranslation('WEB') && isBundledTranslation('KJV') &&
     !isBundledTranslation('NIV') && !isBundledTranslation('ESV'));
+  // --- Bible-card healing (2026-12-06): BibleView's statics start on the
+  // loading placeholder, and a Studio card charged in that window used to
+  // keep the placeholder as its verse text forever. The heal is
+  // registered at module level in bibleView.js — NOT inside any view's
+  // mount — so importing BibleView BEFORE the data loads, then loading,
+  // must leave real verse text in the statics. No Bible view mounts in
+  // this block; that is the point of the proof. ---
+  globalThis.document = {
+    getElementById: () => ({ appendChild() {}, querySelector: () => null }),
+    createElement: () => ({ appendChild() {}, querySelector: () => null, classList: { add() {}, toggle() {} }, style: {} }),
+    body: { appendChild() {} },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {}
+  };
+  const { BibleView: BibleViewHeal, BIBLE_LOADING_PLACEHOLDER } = await import(new URL('features/bible/bibleView.js', srcRoot));
+  check('BibleView statics start on the loading placeholder before the data lands',
+    BibleData.isLoaded() === false && BibleViewHeal.activeVerseText === BIBLE_LOADING_PLACEHOLDER && BibleViewHeal.chapterVerses.length === 0);
+  // Settle any import-time load attempt (no asset stub installed yet, so
+  // it fails honestly), then load the real assets through the same fetch
+  // stub the Bible block further down uses.
+  await BibleData.ensureLoaded();
+  const healRealFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const m = String(url).match(/\/assets\/bible\/(kjv|web)\.json$/);
+    if (m) {
+      const { readFileSync: rfs } = await import('node:fs');
+      const body = rfs(new URL(`../assets/bible/${m[1]}.json`, import.meta.url), 'utf8');
+      return { ok: true, status: 200, json: async () => JSON.parse(body) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  const healLoaded = await BibleData.ensureLoaded();
+  globalThis.fetch = healRealFetch;
+  const { ScriptureEngine: HealSE } = await import(new URL('features/bible/scriptureEngine.js', srcRoot));
+  check('heal at the source: once the data lands, BibleView statics hold the real Mark 16:15 text (no view mounted)',
+    healLoaded === true &&
+    BibleViewHeal.activeVerseText === HealSE.getVerseText('Mark', 16, 15, 'WEB') &&
+    BibleViewHeal.activeVerseText !== BIBLE_LOADING_PLACEHOLDER &&
+    BibleViewHeal.chapterVerses.length > 0);
+  const studioSrcHeal = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  check('Studio charges scripture cards only through the guarded helper (defer-before-load, no placeholder snapshot)',
+    studioSrcHeal.includes('chargeScriptureCard({ toPreview: true })') &&
+    studioSrcHeal.includes('chargeScriptureCard({ toLive: true })') &&
+    studioSrcHeal.includes('chargeScriptureCard({ toOl1: true })') &&
+    studioSrcHeal.includes('chargeScriptureCard({ toOl3: true })') &&
+    studioSrcHeal.includes('chargeScriptureCard({})'));
+  check('Studio renderer guards the placeholder (loading state on air, never quoted verse text) + heals cards on Bible ready',
+    studioSrcHeal.includes("(text || '') === BIBLE_LOADING_PLACEHOLDER") &&
+    studioSrcHeal.includes('BibleData.onReady'));
+  delete globalThis.document;
   const { PermissionsEngine } = await import(new URL('core/permissions.js', srcRoot));
   check('owner + admin can access Admin; pastor/media/volunteer cannot',
     PermissionsEngine.hasPermission({ role: 'role_owner' }, 'can_access_admin') === true &&

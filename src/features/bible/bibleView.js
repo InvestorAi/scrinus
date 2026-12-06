@@ -48,6 +48,11 @@ function loadActiveThemeId() {
   }
 }
 
+// The not-loaded placeholder held by BibleView's statics until the
+// bundled Bible lands. Exported so consumers (the Studio) can recognise
+// it and NEVER snapshot it as if it were verse text (2026-12-06).
+export const BIBLE_LOADING_PLACEHOLDER = 'Loading the bundled Bible…';
+
 export class BibleView {
   // Only translations actually bundled (KJV + WEB, public domain) can
   // ever be active — the picker offers exactly those two.
@@ -56,7 +61,7 @@ export class BibleView {
   static activeChapter = 16;
   static activeVerse = 15;
   static activeReference = 'Mark 16:15 (WEB)';
-  static activeVerseText = 'Loading the bundled Bible…';
+  static activeVerseText = BIBLE_LOADING_PLACEHOLDER;
   static activeTheme = loadActiveThemeId();
   static isShowingLive = true;
   static isAutoPlaying = false;
@@ -1471,3 +1476,21 @@ export class BibleView {
     }
   }
 }
+
+// Heal at the source (2026-12-06): the statics above start life holding
+// the loading placeholder, and consumers snapshot them — the Studio's
+// scripture input card most painfully: charged before the data landed,
+// it stored the literal placeholder as its verse text and nothing ever
+// rewrote it. The Bible VIEW heals itself on mount (attachEvents), but
+// that left every other consumer stale. Registered here, where
+// BibleView/BibleData live — not inside any view's mount — so the
+// moment the bundled Bible is ready, the active reference is reloaded
+// once if the statics still hold placeholder/empty state, and every
+// consumer (Studio cards, the BibleShow monitor, the drawer) reads real
+// verse text from then on. BibleData.onReady fires immediately when the
+// data is already loaded, so this is safe whenever this module loads.
+BibleData.onReady(() => {
+  if (BibleView.activeVerseText === BIBLE_LOADING_PLACEHOLDER || BibleView.chapterVerses.length === 0) {
+    BibleView.loadReference(BibleView.activeBook, BibleView.activeChapter, BibleView.activeVerse, BibleView.activeVersion);
+  }
+});

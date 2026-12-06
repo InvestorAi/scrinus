@@ -51,6 +51,7 @@ function loadActiveThemeId() {
     return "ScrinusNavy01";
   }
 }
+var BIBLE_LOADING_PLACEHOLDER = "Loading the bundled Bible\u2026";
 var BibleView = class {
   // Only translations actually bundled (KJV + WEB, public domain) can
   // ever be active — the picker offers exactly those two.
@@ -59,7 +60,7 @@ var BibleView = class {
   static activeChapter = 16;
   static activeVerse = 15;
   static activeReference = "Mark 16:15 (WEB)";
-  static activeVerseText = "Loading the bundled Bible\u2026";
+  static activeVerseText = BIBLE_LOADING_PLACEHOLDER;
   static activeTheme = loadActiveThemeId();
   static isShowingLive = true;
   static isAutoPlaying = false;
@@ -1306,7 +1307,13 @@ var BibleView = class {
     }
   }
 };
+BibleData.onReady(() => {
+  if (BibleView.activeVerseText === BIBLE_LOADING_PLACEHOLDER || BibleView.chapterVerses.length === 0) {
+    BibleView.loadReference(BibleView.activeBook, BibleView.activeChapter, BibleView.activeVerse, BibleView.activeVersion);
+  }
+});
 
 export {
+  BIBLE_LOADING_PLACEHOLDER,
   BibleView
 };

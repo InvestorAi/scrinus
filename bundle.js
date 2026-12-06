@@ -1146,12 +1146,12 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-SU7OBFSJ.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-6BL2Z45X.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-GU6PPP3J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-64ORRGP5.js").then((m) => m.AnnouncementsView),
   Present: () => import("./chunks/presentationView-ILPKVUXF.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-O6NJZKYE.js").then((m) => m.BibleView),
+  Bible: () => import("./chunks/bibleView-6ISSUBJ7.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-B2N44RUC.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-AOF7LYUZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),

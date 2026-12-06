@@ -1,6 +1,7 @@
 import {
+  BIBLE_LOADING_PLACEHOLDER,
   BibleView
-} from "./chunk-UUKXCUWL.js";
+} from "./chunk-45TIYAID.js";
 import "./chunk-U5SKAHO7.js";
 import "./chunk-AV5Y2B6B.js";
 import "./chunk-UG5MTFUI.js";
@@ -13,5 +14,6 @@ import "./chunk-OQGNCKKR.js";
 import "./chunk-B6N4K7NU.js";
 import "./chunk-KNBZO42H.js";
 export {
+  BIBLE_LOADING_PLACEHOLDER,
   BibleView
 };
