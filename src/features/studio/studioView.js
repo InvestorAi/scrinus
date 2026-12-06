@@ -1456,6 +1456,35 @@ export class StudioView {
   }
 
   /**
+   * Is this blob: object URL still referenced anywhere it could be
+   * loaded from again — an input card, the media library, or the
+   * staged upload? An object URL pins its whole file until revoked,
+   * so cleanup must revoke exactly the URLs nothing references:
+   * revoking a referenced one kills that input's media the next
+   * time its element is rebuilt (the staged URL IS the URL a
+   * charged input plays from — soak-proven, 2026-12-06), and never
+   * revoking leaks the file for the rest of the session.
+   */
+  static _blobUrlInUse(url, ignoreStaged = false) {
+    if (!url || typeof url !== 'string' || !url.startsWith('blob:')) return false;
+    if (!ignoreStaged && this.mediaStagedUpload?.url === url) return true;
+    if ((this.churchMediaAssets || []).some(a => a.url === url || a.imageUrl === url || a.videoUrl === url)) return true;
+    return (this.inputsList || []).some(i => i.url === url || i.imageUrl === url || i.videoUrl === url);
+  }
+
+  static _revokeBlobUrlIfUnused(url, ignoreStaged = false) {
+    if (!url || typeof url !== 'string' || !url.startsWith('blob:')) return;
+    if (this._blobUrlInUse(url, ignoreStaged)) return;
+    // Defer and re-check: content deleted while it is still on air
+    // hands the output to the next input within a frame or two, so
+    // the URL must survive until that handover has landed — only
+    // revoke once it is still unreferenced a few seconds later.
+    setTimeout(() => {
+      if (!this._blobUrlInUse(url, ignoreStaged)) URL.revokeObjectURL(url);
+    }, 5000);
+  }
+
+  /**
    * Delete an input from the inputs list
    */
   static deleteInput(inputId, root) {
@@ -1480,6 +1509,14 @@ export class StudioView {
 
     // Remove from array
     this.inputsList.splice(index, 1);
+
+    // A deleted media input releases its file: revoke its blob URL
+    // once no surviving input, library asset or staged upload still
+    // references it. The library keeps its own claim, so an asset
+    // can still be re-added after its card is deleted.
+    for (const u of [deleted.url, deleted.videoUrl, deleted.imageUrl]) {
+      if (u) this._revokeBlobUrlIfUnused(u);
+    }
 
     // Re-index remaining inputs
     this.inputsList.forEach((inp, idx) => {
@@ -4377,9 +4414,13 @@ export class StudioView {
       const isVideo = file.type.startsWith('video');
       const type = isVideo ? 'video' : 'image';
       this.mediaAddMode = type;
-      // Replacing a staged upload orphans its object URL for the rest of
-      // the session — revoke the previous one (audit 2026-12-04).
-      if (this.mediaStagedUpload?.url) URL.revokeObjectURL(this.mediaStagedUpload.url);
+      // Replacing a staged upload orphans its object URL for the rest
+      // of the session — revoke the previous one (audit 2026-12-04),
+      // UNLESS an input card or the media library still references
+      // it: the staged URL is the very URL a charged input plays
+      // from, and revoking it kills that input when its element is
+      // next rebuilt (soak-proven, 2026-12-06).
+      this._revokeBlobUrlIfUnused(this.mediaStagedUpload?.url, true);
       const fileUrl = URL.createObjectURL(file);
       const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
       const sizeInfo = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
@@ -4460,6 +4501,9 @@ export class StudioView {
               audio: type === 'video'
             };
           } else {
+            // Overwriting a staged blob URL with a web URL orphans
+            // the blob — release it if nothing else references it.
+            this._revokeBlobUrlIfUnused(this.mediaStagedUpload.url, true);
             this.mediaStagedUpload.url = val;
           }
           const pBox = root.querySelector('.vmedia-preview-box');
@@ -4537,7 +4581,9 @@ export class StudioView {
         const text = unescape(btn.dataset.verseText || btn.dataset.stanzaText || '');
         const ref = btn.dataset.ref || btn.dataset.title || 'Church Asset';
         const type = btn.dataset.itemType || 'scripture';
-        // Scripture-law gate (2026-12-06): see btn-add-grid above.
+        // Scripture-law gate (2026-12-06): when this button belongs to
+        // an AI detection, the detection must verify against the
+        // bundled Bible before anything is charged.
         if (type === 'scripture') {
           const aiDet = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
           if (aiDet && !reverifyDetection(aiDet)) {
@@ -4581,9 +4627,7 @@ export class StudioView {
         const text = unescape(btn.dataset.verseText || btn.dataset.stanzaText || '');
         const ref = btn.dataset.ref || btn.dataset.title || 'Church Asset';
         const type = btn.dataset.itemType || 'scripture';
-        // Scripture-law gate (2026-12-06): when this button belongs to
-        // an AI detection, the detection must verify against the
-        // bundled Bible before anything is charged.
+        // Scripture-law gate (2026-12-06): see btn-add-grid above.
         if (type === 'scripture') {
           const aiDet = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
           if (aiDet && !reverifyDetection(aiDet)) {

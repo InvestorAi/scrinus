@@ -103,7 +103,16 @@ export class MediaView {
 
     let activeCategory = 'all';
 
+    // Thumbnail object URLs for the current grid render. Each
+    // render used to mint a fresh URL per stored asset and never
+    // revoke the old ones — every visit to this view pinned another
+    // copy of every file for the rest of the session. A render now
+    // releases the previous batch first (endurance fix, 2026-12-06).
+    let thumbUrls = [];
+
     const renderGrid = () => {
+      for (const u of thumbUrls) URL.revokeObjectURL(u);
+      thumbUrls = [];
       const q = (searchInput ? searchInput.value : '').toLowerCase();
       const filtered = allMedia.filter((m) => {
         const matchesCat = activeCategory === 'all' || m.category === activeCategory;
@@ -151,6 +160,7 @@ export class MediaView {
           const thumb = card.querySelector('.media-thumbnail');
           if (!thumb) return;
           const url = URL.createObjectURL(blob);
+          thumbUrls.push(url);
           thumb.innerHTML = asset.type === 'video'
             ? `<span class="media-type-badge">${esc((asset.type || 'file').toUpperCase())}</span><video src="${url}" muted loop playsinline autoplay class="media-thumb-media"></video>`
             : `<span class="media-type-badge">${esc((asset.type || 'file').toUpperCase())}</span><img src="${url}" alt="${esc(asset.name)}" class="media-thumb-media" />`;
