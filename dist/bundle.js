@@ -1173,7 +1173,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-PPP7PLVO.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-FAYVU3YU.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-ZKVVEJ24.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-RADBL4ZR.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-I2EMOBIM.js").then((m) => m.AnnouncementsView),
@@ -1181,12 +1181,12 @@ var VIEW_LOADERS = {
   Bible: () => import("./chunks/bibleView-I75WRKH5.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-YVLEKC4X.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-L324WX2S.js").then((m) => m.SongsView),
-  Media: () => import("./chunks/mediaView-TZ73NPBH.js").then((m) => m.MediaView),
+  Media: () => import("./chunks/mediaView-I4QTG3FE.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-JSUIF6XJ.js").then((m) => m.SermonsView),
   "AI Center": () => import("./chunks/aiCenterView-YB4JA7O4.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-INB4YV6C.js").then((m) => m.StreamView),
+  Stream: () => import("./chunks/streamView-2PMYL2TF.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-WZNMEMRW.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-63FT2PPI.js").then((m) => m.RemoteView),
+  Remote: () => import("./chunks/remoteView-EMBICDP6.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-BZMDZD57.js").then((m) => m.AnalyticsView),
   Admin: () => import("./chunks/adminView-N4KMUCJT.js").then((m) => m.AdminView),
   Plans: () => import("./chunks/plansView-FRN6BSAY.js").then((m) => m.PlansView),

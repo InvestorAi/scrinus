@@ -146,7 +146,10 @@ var MediaView = class {
     const fileInput = container.querySelector("#media-file-input");
     let allMedia = await db.getAll(TABLE_NAMES.MEDIA_ASSETS);
     let activeCategory = "all";
+    let thumbUrls = [];
     const renderGrid = () => {
+      for (const u of thumbUrls) URL.revokeObjectURL(u);
+      thumbUrls = [];
       const q = (searchInput ? searchInput.value : "").toLowerCase();
       const filtered = allMedia.filter((m) => {
         const matchesCat = activeCategory === "all" || m.category === activeCategory;
@@ -186,6 +189,7 @@ var MediaView = class {
           const thumb = card.querySelector(".media-thumbnail");
           if (!thumb) return;
           const url = URL.createObjectURL(blob);
+          thumbUrls.push(url);
           thumb.innerHTML = asset.type === "video" ? `<span class="media-type-badge">${esc((asset.type || "file").toUpperCase())}</span><video src="${url}" muted loop playsinline autoplay class="media-thumb-media"></video>` : `<span class="media-type-badge">${esc((asset.type || "file").toUpperCase())}</span><img src="${url}" alt="${esc(asset.name)}" class="media-thumb-media" />`;
         } catch (e) {
         }

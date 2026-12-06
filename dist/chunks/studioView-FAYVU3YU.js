@@ -1,6 +1,6 @@
 import {
   ProgramRecorder
-} from "./chunk-ZDWYA37V.js";
+} from "./chunk-QLNK25BC.js";
 import {
   PhoneCompanion,
   qrSvg
@@ -14,7 +14,7 @@ import {
 } from "./chunk-4NW7CLKC.js";
 import {
   probeMediaMetadata
-} from "./chunk-D4FHF2RX.js";
+} from "./chunk-NKNKI7H3.js";
 import {
   announcementSlide,
   loadAnnouncements,
@@ -83,11 +83,13 @@ import "./chunk-W4JU6VT4.js";
 import "./chunk-KNBZO42H.js";
 
 // src/features/studio/cameraManager.js
+var MULTICORDER_SEGMENT_MS = 30 * 60 * 1e3;
+var MULTICORDER_SEGMENT_MAX_BYTES = 512 * 1024 * 1024;
 var CameraManager = class {
   static streams = /* @__PURE__ */ new Map();
   // inputId -> MediaStream
   static recorders = /* @__PURE__ */ new Map();
-  // inputId -> { recorder, chunks, label }
+  // inputId -> { recorder, chunks, label, segmentIndex, bytes, timer, rollingOver, stopRequested, downloadWanted, stamp }
   static available() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   }
@@ -165,26 +167,128 @@ var CameraManager = class {
     } catch (e) {
       return false;
     }
-    const entry = { recorder, chunks: [], label: label || inputId };
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) entry.chunks.push(e.data);
-    };
-    recorder.onstop = () => {
-      const blob = new Blob(entry.chunks, { type: recorder.mimeType || "video/webm" });
-      const ext = (recorder.mimeType || "").includes("mp4") ? "mp4" : "webm";
-      const safeLabel = String(entry.label).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "camera";
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `scrinus-multicorder-${safeLabel}-${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4e3);
+    const entry = {
+      recorder,
+      chunks: [],
+      label: label || inputId,
+      segmentIndex: 0,
+      bytes: 0,
+      timer: null,
+      rollingOver: false,
+      stopRequested: false,
+      downloadWanted: true,
+      stamp: (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")
     };
     this.recorders.set(inputId, entry);
+    this._wireRecorder(inputId, entry);
     recorder.start(1e3);
+    this._armEntryTimer(inputId, entry);
     return true;
+  }
+  /** Chunk + final-stop wiring for one entry's current recorder.
+   *  The final-stop handler delivers the current segment — numbered
+   *  when earlier segments already went out, the original single
+   *  file name otherwise. */
+  static _wireRecorder(inputId, entry) {
+    const rec = entry.recorder;
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        entry.chunks.push(e.data);
+        entry.bytes += e.data.size;
+        if (entry.bytes >= MULTICORDER_SEGMENT_MAX_BYTES) this._rolloverRecording(inputId);
+      }
+    };
+    rec.onstop = () => {
+      if (entry.timer) {
+        clearTimeout(entry.timer);
+        entry.timer = null;
+      }
+      if (entry.stopRequested && !entry.downloadWanted) return;
+      if (!entry.chunks.length) return;
+      const type = rec.mimeType || "video/webm";
+      this._downloadChunks(entry, entry.chunks, type, entry.segmentIndex > 0 ? entry.segmentIndex + 1 : 0);
+      entry.chunks = [];
+    };
+  }
+  static _armEntryTimer(inputId, entry) {
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => this._rolloverRecording(inputId), MULTICORDER_SEGMENT_MS);
+  }
+  /** Deliver chunks as one ISO file — …-partNN for a segment of a
+   *  longer recording (partNumber 0 = the original single-file
+   *  name). */
+  static _downloadChunks(entry, chunks, type, partNumber) {
+    if (!chunks.length) return;
+    const blob = new Blob(chunks, { type });
+    const ext = type.includes("mp4") ? "mp4" : "webm";
+    const safeLabel = String(entry.label).replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "camera";
+    const part = partNumber ? `-part${String(partNumber).padStart(2, "0")}` : "";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `scrinus-multicorder-${safeLabel}-${entry.stamp}${part}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4e3);
+  }
+  /**
+   * Roll one camera's ISO recording into its next segment: the
+   * finished segment downloads and a fresh recorder continues on
+   * the same stream. If the operator's stop (or the input's
+   * deletion) races the rollover, the stop owns the segment — it is
+   * delivered as the final file (or discarded, for a deletion) and
+   * no new recorder is started.
+   */
+  static _rolloverRecording(inputId) {
+    const entry = this.recorders.get(inputId);
+    if (!entry || entry.rollingOver || entry.stopRequested) return;
+    const rec = entry.recorder;
+    if (!rec || rec.state === "inactive") return;
+    entry.rollingOver = true;
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+    rec.onstop = () => {
+      entry.rollingOver = false;
+      const segmentChunks = entry.chunks;
+      const segmentType = rec.mimeType || "video/webm";
+      entry.chunks = [];
+      entry.bytes = 0;
+      if (entry.stopRequested) {
+        if (entry.downloadWanted) {
+          this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex > 0 ? entry.segmentIndex + 1 : 0);
+        }
+        return;
+      }
+      entry.segmentIndex++;
+      const stream = this.streams.get(inputId);
+      if (!stream) {
+        this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex);
+        this.recorders.delete(inputId);
+        return;
+      }
+      let next;
+      try {
+        next = new MediaRecorder(stream);
+      } catch (e) {
+        this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex);
+        this.recorders.delete(inputId);
+        return;
+      }
+      entry.recorder = next;
+      this._wireRecorder(inputId, entry);
+      next.start(1e3);
+      this._armEntryTimer(inputId, entry);
+      this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex);
+    };
+    try {
+      rec.stop();
+    } catch (e) {
+      entry.rollingOver = false;
+      this._armEntryTimer(inputId, entry);
+    }
   }
   /** Returns how many recordings were actually running. */
   static stopAllRecordings() {
@@ -198,9 +302,17 @@ var CameraManager = class {
     const entry = this.recorders.get(inputId);
     if (!entry) return;
     this.recorders.delete(inputId);
+    entry.stopRequested = true;
+    entry.downloadWanted = !!download;
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
     try {
-      if (!download) entry.recorder.onstop = null;
-      if (entry.recorder.state !== "inactive") entry.recorder.stop();
+      if (!entry.rollingOver) {
+        if (!download) entry.recorder.onstop = null;
+        if (entry.recorder.state !== "inactive") entry.recorder.stop();
+      }
     } catch (e) {
     }
   }
@@ -1444,6 +1556,8 @@ var StudioView = class _StudioView {
         this.updateMonitors(root);
         if (toOl1 || toOl3) this.syncOverlayButtons(root);
       }
+      if (existing.isLive) this.syncInputToLiveStore(existing, true);
+      else if (existing.isPreview) this.syncInputToLiveStore(existing, false);
       return existing;
     } else {
       const newNum = this.inputsList.length + 1;
@@ -1500,6 +1614,8 @@ var StudioView = class _StudioView {
         this.updateMonitors(root);
         if (toOl1 || toOl3) this.syncOverlayButtons(root);
       }
+      if (newInput.isLive) this.syncInputToLiveStore(newInput, true);
+      else if (newInput.isPreview) this.syncInputToLiveStore(newInput, false);
       return newInput;
     }
   }
@@ -1514,6 +1630,29 @@ var StudioView = class _StudioView {
     const card = this.upsertInputCard(item, root, options);
     toastManager.show(`Ready: "${card.title}" in Inputs Section [Input ${card.num}]`);
     return card;
+  }
+  /**
+   * Is this blob: object URL still referenced anywhere it could be
+   * loaded from again — an input card, the media library, or the
+   * staged upload? An object URL pins its whole file until revoked,
+   * so cleanup must revoke exactly the URLs nothing references:
+   * revoking a referenced one kills that input's media the next
+   * time its element is rebuilt (the staged URL IS the URL a
+   * charged input plays from — soak-proven, 2026-12-06), and never
+   * revoking leaks the file for the rest of the session.
+   */
+  static _blobUrlInUse(url, ignoreStaged = false) {
+    if (!url || typeof url !== "string" || !url.startsWith("blob:")) return false;
+    if (!ignoreStaged && this.mediaStagedUpload?.url === url) return true;
+    if ((this.churchMediaAssets || []).some((a) => a.url === url || a.imageUrl === url || a.videoUrl === url)) return true;
+    return (this.inputsList || []).some((i) => i.url === url || i.imageUrl === url || i.videoUrl === url);
+  }
+  static _revokeBlobUrlIfUnused(url, ignoreStaged = false) {
+    if (!url || typeof url !== "string" || !url.startsWith("blob:")) return;
+    if (this._blobUrlInUse(url, ignoreStaged)) return;
+    setTimeout(() => {
+      if (!this._blobUrlInUse(url, ignoreStaged)) URL.revokeObjectURL(url);
+    }, 5e3);
   }
   /**
    * Delete an input from the inputs list
@@ -1532,6 +1671,9 @@ var StudioView = class _StudioView {
       }
     }
     this.inputsList.splice(index, 1);
+    for (const u of [deleted.url, deleted.videoUrl, deleted.imageUrl]) {
+      if (u) this._revokeBlobUrlIfUnused(u);
+    }
     this.inputsList.forEach((inp, idx) => {
       inp.num = idx + 1;
     });
@@ -1550,6 +1692,16 @@ var StudioView = class _StudioView {
           i.isLive = i === nextLive;
         });
       }
+    }
+    if (wasLive) {
+      const routedLive = this.inputsList.find((i) => i.isLive);
+      if (routedLive) this.syncInputToLiveStore(routedLive, true);
+      else liveStore.goLive({ type: "standby", title: "", subtitle: "", text: "", speakerNotes: "" }, "Studio");
+    }
+    if (wasPreview) {
+      const routedPreview = this.inputsList.find((i) => i.isPreview);
+      if (routedPreview) this.syncInputToLiveStore(routedPreview, false);
+      else liveStore.setPreview({ type: "standby", title: "Nothing staged yet", text: "", speakerNotes: "", subtitle: "Preview is empty \u2014 stage a scripture, song or slide" }, "Studio");
     }
     const grid = root.querySelector("#vmix-inputs-grid");
     if (grid) {
@@ -2581,6 +2733,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       this.inputsList.forEach((i) => {
         i.isPreview = false;
       });
+      liveStore.setPreview({ type: "standby", title: "Nothing staged yet", text: "", speakerNotes: "", subtitle: "Preview is empty \u2014 stage a scripture, song or slide" }, "Studio");
       this.updateMonitors(root);
       toastManager.show("Preview cleared to Standby");
     });
@@ -2592,12 +2745,18 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         prev.isLive = true;
         live.isPreview = true;
         live.isLive = false;
+        this.syncInputToLiveStore(prev, true);
+        this.syncInputToLiveStore(live, false);
       } else if (prev) {
         prev.isPreview = false;
         prev.isLive = true;
+        this.syncInputToLiveStore(prev, true);
+        liveStore.setPreview({ type: "standby", title: "Nothing staged yet", text: "", speakerNotes: "", subtitle: "Preview is empty \u2014 stage a scripture, song or slide" }, "Studio");
       } else if (live) {
         live.isLive = false;
         live.isPreview = true;
+        this.syncInputToLiveStore(live, false);
+        liveStore.goLive({ type: "standby", title: "", subtitle: "", text: "", speakerNotes: "" }, "Studio");
       }
       this.updateMonitors(root);
       toastManager.show("Swapped Preview and Live");
@@ -3316,23 +3475,85 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     }, root, options);
   }
   /**
-   * Mirror an announcement card into liveStore when it is staged or
-   * cut through the generic card controls, so the congregation
-   * output carries the same announcement slide (type "announcement")
-   * the Announcements view's own buttons send. Other card types keep
-   * their existing behaviour — this syncs announcement cards only.
+   * Build the liveStore slide for a Studio input card, or null when
+   * the input carries no slide (cameras and other capture/media
+   * feeds — the congregation output is a slide screen; compositions
+   * live on the Studio Program monitor and the stream/record path).
+   * Scripture uses the Bible view's exact payload (same fields, same
+   * verse-stage snapshot) so the output renders the identical stage
+   * no matter which surface sent the verse.
    */
+  static slideForInput(input) {
+    if (!input) return null;
+    if (input.type === "announcement") {
+      return announcementSlide({ title: input.title, body: input.text });
+    }
+    if (input.type === "scripture") {
+      return {
+        type: "scripture",
+        title: input.title || "",
+        reference: input.title || "",
+        text: input.text || "",
+        subtitle: input.sub || "",
+        speakerNotes: `Scrinus Bible Active: ${input.title || ""}`,
+        ...BibleView.stagePayloadFields()
+      };
+    }
+    if (input.type === "worship" || input.type === "song" || input.type === "lyrics") {
+      return {
+        type: "lyrics",
+        title: input.title || "",
+        subtitle: input.sub || "",
+        text: input.text || "",
+        speakerNotes: input.title || ""
+      };
+    }
+    if (input.type === "slides" || input.type === "titles" || input.type === "ai" || input.type === "generic" || input.type === "text") {
+      return {
+        type: input.type,
+        title: input.title || "",
+        subtitle: input.sub || "",
+        text: input.text || "",
+        speakerNotes: ""
+      };
+    }
+    return null;
+  }
+  /**
+   * Mirror a Studio input into liveStore when it is staged to
+   * Preview or cut to Program, so the congregation output window and
+   * the stage display — which feed exclusively on liveStore state
+   * broadcast over the display bus — carry the same content the
+   * Studio monitors show. (2026-12-06 fault: this sync existed for
+   * announcement cards only, so scripture/songs/slides charged from
+   * the Studio never reached liveStore at all and the output windows
+   * sat on their standby defaults forever.)
+   *
+   * A capture/media input carries no slide: when one takes Program,
+   * the live slide clears back to standby so the output follows
+   * Program instead of holding a stale verse. Previewing a capture
+   * input leaves the slide queue untouched.
+   */
+  static syncInputToLiveStore(input, toLive) {
+    const slide = this.slideForInput(input);
+    if (slide) {
+      if (toLive) liveStore.goLive(slide, "Studio");
+      else liveStore.setPreview(slide, "Studio");
+      return;
+    }
+    if (toLive && input) {
+      liveStore.goLive({ type: "standby", title: "", subtitle: "", text: "", speakerNotes: "" }, "Studio");
+    }
+  }
+  /** Back-compat alias: announcements sync through the general path. */
   static syncAnnouncementInput(input, toLive) {
-    if (!input || input.type !== "announcement") return;
-    const slide = announcementSlide({ title: input.title, body: input.text });
-    if (toLive) liveStore.goLive(slide, "Studio");
-    else liveStore.setPreview(slide, "Studio");
+    this.syncInputToLiveStore(input, toLive);
   }
   static stageInputToPreview(inputId, root) {
     this.inputsList.forEach((i) => {
       i.isPreview = i.id === inputId;
     });
-    this.syncAnnouncementInput(this.inputsList.find((i) => i.id === inputId), false);
+    this.syncInputToLiveStore(this.inputsList.find((i) => i.id === inputId), false);
     this.updateMonitors(root);
     toastManager.show("Staged to Preview Screen");
   }
@@ -3343,7 +3564,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     this.inputsList.forEach((i) => {
       i.isLive = i.id === inputId;
     });
-    this.syncAnnouncementInput(this.inputsList.find((i) => i.id === inputId), true);
+    this.syncInputToLiveStore(this.inputsList.find((i) => i.id === inputId), true);
     this.updateMonitors(root);
     toastManager.show("Pushed Live to Program Screen");
   }
@@ -3370,7 +3591,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         }
         previewInput.isLive = true;
         previewInput.isPreview = false;
-        this.syncAnnouncementInput(previewInput, true);
+        this.syncInputToLiveStore(previewInput, true);
+        if (prevLive && prevLive.id !== previewInput.id) this.syncInputToLiveStore(prevLive, false);
         this.updateMonitors(root);
         progContent.style.opacity = "1";
         toastManager.show(`Transition [${type.toUpperCase()} ${dur}ms] executed`);
@@ -3383,7 +3605,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       }
       previewInput.isLive = true;
       previewInput.isPreview = false;
-      this.syncAnnouncementInput(previewInput, true);
+      this.syncInputToLiveStore(previewInput, true);
+      if (prevLive && prevLive.id !== previewInput.id) this.syncInputToLiveStore(prevLive, false);
       this.updateMonitors(root);
       toastManager.show(`Transition [CUT] executed`);
     }
@@ -3893,7 +4116,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const isVideo = file.type.startsWith("video");
       const type = isVideo ? "video" : "image";
       this.mediaAddMode = type;
-      if (this.mediaStagedUpload?.url) URL.revokeObjectURL(this.mediaStagedUpload.url);
+      this._revokeBlobUrlIfUnused(this.mediaStagedUpload?.url, true);
       const fileUrl = URL.createObjectURL(file);
       const cleanTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       const sizeInfo = `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
@@ -3963,6 +4186,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
               audio: type === "video"
             };
           } else {
+            this._revokeBlobUrlIfUnused(this.mediaStagedUpload.url, true);
             this.mediaStagedUpload.url = val;
           }
           const pBox = root.querySelector(".vmedia-preview-box");
