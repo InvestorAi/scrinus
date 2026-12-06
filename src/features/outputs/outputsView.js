@@ -10,6 +10,198 @@ import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 import { VERSE_STAGE_CSS, verseStageHTML, resolveVerseTheme } from '../bible/verseStage.js';
 
+/**
+ * The audience output document — the ONE composition the congregation
+ * sees (verse stage / title / text, ticker, alerts, blackout). Built
+ * here once and used by BOTH the real output window (openMainWindow)
+ * and the Program recorder's capture surface, so a recording can
+ * never drift from what is actually on air. The document syncs itself
+ * through the same 'scrinus_display_bus' LIVE_STATE broadcasts the
+ * live store posts on every state change.
+ */
+export function buildOutputDocumentHTML(state) {
+    const liveText = state.isBlackout ? '' : state.currentLive.text || state.currentLive.title || '';
+
+    // Scripture renders the shared verse stage (2026-12-06 design
+    // pass): the theme snapshot + layout ride the live payload, so the
+    // auditorium window shows exactly the design the operator picked
+    // in the console — no separate hardcoded output styling.
+    const initialStageHTML = state.currentLive.type === 'scripture'
+      ? verseStageHTML({
+          reference: state.currentLive.title || '',
+          text: liveText,
+          version: state.currentLive.version || '',
+          theme: resolveVerseTheme(state.currentLive.verseTheme),
+          layout: state.currentLive.verseLayout || 'hero',
+          refPos: state.currentLive.verseRefPos === 'bottom' ? 'bottom' : 'top'
+        })
+      : '';
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>SCRINUS Live Output (Auditorium Projection)</title>
+        <style>
+          body { background:#0d1417; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:6vw; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
+          .slide-box { max-width:1400px; margin:0 auto; transition:opacity 0.25s ease; }
+          h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
+          p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
+          .blackout { opacity:0 !important; }
+          /* Scripture mode: the shared verse stage fills the window
+             (VERSE_STAGE_CSS injected below); the plain title/text
+             elements step aside. */
+          #screen-stage { display:none; position:fixed; inset:0; z-index:5; }
+          body.scripture-mode #screen-stage { display:block; }
+          body.scripture-mode #screen-title, body.scripture-mode #screen-text { display:none; }
+          ${VERSE_STAGE_CSS}
+          #screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
+          body.announcement-mode #screen-eyebrow { display:block; }
+          /* Footer ticker: scrolling crawl fed only by church-entered
+             announcements flagged for the ticker (liveStore.activeTicker). */
+          #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
+          #ticker-track { display:inline-flex; white-space:nowrap; height:52px; align-items:center; animation-name:tickerScroll; animation-timing-function:linear; animation-iteration-count:infinite; will-change:transform; }
+          .ticker-chunk { font-size:22px; font-weight:600; color:#f3f4f6; padding-right:5em; }
+          @keyframes tickerScroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+          /* Audience alert: sits ABOVE the ticker (higher z-index, offset
+             bottom) so it takes visual precedence without stopping it. */
+          #alert-overlay { display:none; position:fixed; left:50%; bottom:76px; transform:translateX(-50%); max-width:82%; background:#991b1b; color:#fff; border:2px solid #fca5a5; border-radius:10px; padding:18px 30px; z-index:30; box-shadow:0 12px 40px rgba(0,0,0,0.6); align-items:center; gap:14px; }
+          #alert-overlay .alert-badge { background:#fff; color:#991b1b; font-size:13px; font-weight:900; letter-spacing:0.12em; padding:4px 10px; border-radius:9999px; white-space:nowrap; }
+          #alert-text { font-size:2vw; font-weight:700; line-height:1.3; }
+        </style>
+      </head>
+      <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''} ${state.currentLive.type === 'announcement' ? 'announcement-mode' : ''}">
+        <div class="slide-box ${state.isBlackout ? 'blackout' : ''}" id="slide-box">
+          <div id="screen-eyebrow">ANNOUNCEMENT</div>
+          <h1 id="screen-title">${state.isBlackout ? '' : esc(state.currentLive.title || '')}</h1>
+          <p id="screen-text">${esc(liveText)}</p>
+          <div id="screen-stage">${initialStageHTML}</div>
+        </div>
+        <div id="alert-overlay"><span class="alert-badge">PLEASE NOTE</span><span id="alert-text"></span></div>
+        <div id="ticker-bar"><div id="ticker-track"></div></div>
+        <script>
+          // Real-time synchronization bus
+          const TICKER_CPS = { slow: 7, normal: 12, fast: 20 };
+          let lastState = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
+          function renderOverlays(s) {
+            if (!s) return;
+            const tickerBar = document.getElementById('ticker-bar');
+            const track = document.getElementById('ticker-track');
+            const t = s.activeTicker;
+            if (t && t.text && !s.isBlackout) {
+              tickerBar.style.display = 'block';
+              if (track.dataset.text !== t.text || track.dataset.speed !== (t.speed || 'normal')) {
+                track.dataset.text = t.text;
+                track.dataset.speed = t.speed || 'normal';
+                track.innerHTML = '';
+                for (let i = 0; i < 2; i++) {
+                  const sp = document.createElement('span');
+                  sp.className = 'ticker-chunk';
+                  sp.textContent = t.text;
+                  track.appendChild(sp);
+                }
+                const cps = TICKER_CPS[t.speed] || TICKER_CPS.normal;
+                track.style.animationDuration = Math.max(8, Math.round(t.text.length / cps)) + 's';
+                track.style.animationName = 'none';
+                void track.offsetWidth;
+                track.style.animationName = 'tickerScroll';
+              }
+            } else {
+              tickerBar.style.display = 'none';
+            }
+            const alertEl = document.getElementById('alert-overlay');
+            const a = s.activeAlert;
+            if (a && a.text && !s.isBlackout && (!a.expiresAt || a.expiresAt > Date.now())) {
+              alertEl.style.display = 'flex';
+              document.getElementById('alert-text').textContent = a.text;
+            } else {
+              alertEl.style.display = 'none';
+            }
+          }
+          // Verse stage rebuild (DOM API + textContent only): mirrors
+          // verseStageHTML in the app so a LIVE_STATE update re-renders
+          // the identical designed stage from the payload's theme
+          // snapshot, layout and reference position.
+          function verseLenClass(text) {
+            var len = (text || '').length;
+            if (len <= 90) return 'vs-len-s';
+            if (len <= 190) return 'vs-len-m';
+            return 'vs-len-l';
+          }
+          function renderStage(s) {
+            var host = document.getElementById('screen-stage');
+            if (!host) return;
+            host.innerHTML = '';
+            var cl = (s && s.currentLive) || {};
+            if (cl.type !== 'scripture') return;
+            var t = cl.verseTheme || {};
+            var stage = document.createElement('div');
+            stage.className = 'verse-stage ' + verseLenClass(cl.text || '');
+            stage.setAttribute('data-layout', cl.verseLayout === 'lower-third' ? 'lower-third' : 'hero');
+            stage.setAttribute('data-refpos', cl.verseRefPos === 'bottom' ? 'bottom' : 'top');
+            stage.style.background = t.bg || 'radial-gradient(120% 120% at 50% 0%, #14386b 0%, #0a1f3d 48%, #050b1a 100%)';
+            stage.style.setProperty('--vs-ink', t.ink || '#f7f4ea');
+            stage.style.setProperty('--vs-accent', t.accent || '#d9a441');
+            stage.style.setProperty('--vs-soft', t.soft || 'rgba(247, 244, 234, 0.68)');
+            var ref = cl.title || '';
+            var ver = cl.version || '';
+            var m = ref.match(/^(.*?)\\s*\\(([A-Za-z]{2,5})\\)\\s*$/);
+            if (m) { ref = m[1].trim(); if (!ver) ver = m[2].toUpperCase(); }
+            var inner = document.createElement('div');
+            inner.className = 'verse-stage-inner';
+            var refRow = document.createElement('div');
+            refRow.className = 'verse-stage-ref';
+            var rule1 = document.createElement('span'); rule1.className = 'verse-stage-rule';
+            var refText = document.createElement('span'); refText.className = 'verse-stage-ref-text'; refText.textContent = ref;
+            var rule2 = document.createElement('span'); rule2.className = 'verse-stage-rule';
+            refRow.appendChild(rule1); refRow.appendChild(refText); refRow.appendChild(rule2);
+            var p = document.createElement('p');
+            p.className = 'verse-stage-text';
+            p.textContent = cl.text || '';
+            inner.appendChild(refRow);
+            inner.appendChild(p);
+            var labels = { WEB: 'World English Bible', KJV: 'King James Version' };
+            var verLabel = labels[ver] || ver;
+            if (verLabel) {
+              var v = document.createElement('div');
+              v.className = 'verse-stage-version';
+              v.textContent = verLabel;
+              inner.appendChild(v);
+            }
+            stage.appendChild(inner);
+            host.appendChild(stage);
+          }
+          renderStage(lastState);
+          renderOverlays(lastState);
+          // Local expiry sweep: a timed alert disappears on time even if a
+          // state message is missed (the store also clears + broadcasts it).
+          setInterval(() => renderOverlays(lastState), 500);
+          const bc = new BroadcastChannel('scrinus_display_bus');
+          bc.onmessage = (e) => {
+            if (e.data && e.data.type === 'LIVE_STATE') {
+              const s = e.data.payload;
+              lastState = s;
+              const box = document.getElementById('slide-box');
+              const titleEl = document.getElementById('screen-title');
+              const textEl = document.getElementById('screen-text');
+              if (s.isBlackout) {
+                box.classList.add('blackout');
+              } else {
+                box.classList.remove('blackout');
+                document.body.classList.toggle('scripture-mode', s.currentLive?.type === 'scripture');
+                document.body.classList.toggle('announcement-mode', s.currentLive?.type === 'announcement');
+                if (titleEl) titleEl.textContent = s.currentLive?.title || '';
+                if (textEl) textEl.textContent = s.currentLive?.text || '';
+              }
+              renderStage(s);
+              renderOverlays(s);
+            }
+          };
+        </script>
+      </body>
+      </html>
+    `;
+}
+
 export class OutputsView {
   static render() {
     return `
@@ -378,187 +570,7 @@ export class OutputsView {
     }
 
     const state = liveStore.getState();
-    const liveText = state.isBlackout ? '' : state.currentLive.text || state.currentLive.title || '';
-
-    // Scripture renders the shared verse stage (2026-12-06 design
-    // pass): the theme snapshot + layout ride the live payload, so the
-    // auditorium window shows exactly the design the operator picked
-    // in the console — no separate hardcoded output styling.
-    const initialStageHTML = state.currentLive.type === 'scripture'
-      ? verseStageHTML({
-          reference: state.currentLive.title || '',
-          text: liveText,
-          version: state.currentLive.version || '',
-          theme: resolveVerseTheme(state.currentLive.verseTheme),
-          layout: state.currentLive.verseLayout || 'hero',
-          refPos: state.currentLive.verseRefPos === 'bottom' ? 'bottom' : 'top'
-        })
-      : '';
-
-    mainWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>SCRINUS Live Output (Auditorium Projection)</title>
-        <style>
-          body { background:#0d1417; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:6vw; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
-          .slide-box { max-width:1400px; margin:0 auto; transition:opacity 0.25s ease; }
-          h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
-          p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
-          .blackout { opacity:0 !important; }
-          /* Scripture mode: the shared verse stage fills the window
-             (VERSE_STAGE_CSS injected below); the plain title/text
-             elements step aside. */
-          #screen-stage { display:none; position:fixed; inset:0; z-index:5; }
-          body.scripture-mode #screen-stage { display:block; }
-          body.scripture-mode #screen-title, body.scripture-mode #screen-text { display:none; }
-          ${VERSE_STAGE_CSS}
-          #screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
-          body.announcement-mode #screen-eyebrow { display:block; }
-          /* Footer ticker: scrolling crawl fed only by church-entered
-             announcements flagged for the ticker (liveStore.activeTicker). */
-          #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
-          #ticker-track { display:inline-flex; white-space:nowrap; height:52px; align-items:center; animation-name:tickerScroll; animation-timing-function:linear; animation-iteration-count:infinite; will-change:transform; }
-          .ticker-chunk { font-size:22px; font-weight:600; color:#f3f4f6; padding-right:5em; }
-          @keyframes tickerScroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-          /* Audience alert: sits ABOVE the ticker (higher z-index, offset
-             bottom) so it takes visual precedence without stopping it. */
-          #alert-overlay { display:none; position:fixed; left:50%; bottom:76px; transform:translateX(-50%); max-width:82%; background:#991b1b; color:#fff; border:2px solid #fca5a5; border-radius:10px; padding:18px 30px; z-index:30; box-shadow:0 12px 40px rgba(0,0,0,0.6); align-items:center; gap:14px; }
-          #alert-overlay .alert-badge { background:#fff; color:#991b1b; font-size:13px; font-weight:900; letter-spacing:0.12em; padding:4px 10px; border-radius:9999px; white-space:nowrap; }
-          #alert-text { font-size:2vw; font-weight:700; line-height:1.3; }
-        </style>
-      </head>
-      <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''} ${state.currentLive.type === 'announcement' ? 'announcement-mode' : ''}">
-        <div class="slide-box ${state.isBlackout ? 'blackout' : ''}" id="slide-box">
-          <div id="screen-eyebrow">ANNOUNCEMENT</div>
-          <h1 id="screen-title">${state.isBlackout ? '' : esc(state.currentLive.title || '')}</h1>
-          <p id="screen-text">${esc(liveText)}</p>
-          <div id="screen-stage">${initialStageHTML}</div>
-        </div>
-        <div id="alert-overlay"><span class="alert-badge">PLEASE NOTE</span><span id="alert-text"></span></div>
-        <div id="ticker-bar"><div id="ticker-track"></div></div>
-        <script>
-          // Real-time synchronization bus
-          const TICKER_CPS = { slow: 7, normal: 12, fast: 20 };
-          let lastState = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
-          function renderOverlays(s) {
-            if (!s) return;
-            const tickerBar = document.getElementById('ticker-bar');
-            const track = document.getElementById('ticker-track');
-            const t = s.activeTicker;
-            if (t && t.text && !s.isBlackout) {
-              tickerBar.style.display = 'block';
-              if (track.dataset.text !== t.text || track.dataset.speed !== (t.speed || 'normal')) {
-                track.dataset.text = t.text;
-                track.dataset.speed = t.speed || 'normal';
-                track.innerHTML = '';
-                for (let i = 0; i < 2; i++) {
-                  const sp = document.createElement('span');
-                  sp.className = 'ticker-chunk';
-                  sp.textContent = t.text;
-                  track.appendChild(sp);
-                }
-                const cps = TICKER_CPS[t.speed] || TICKER_CPS.normal;
-                track.style.animationDuration = Math.max(8, Math.round(t.text.length / cps)) + 's';
-                track.style.animationName = 'none';
-                void track.offsetWidth;
-                track.style.animationName = 'tickerScroll';
-              }
-            } else {
-              tickerBar.style.display = 'none';
-            }
-            const alertEl = document.getElementById('alert-overlay');
-            const a = s.activeAlert;
-            if (a && a.text && !s.isBlackout && (!a.expiresAt || a.expiresAt > Date.now())) {
-              alertEl.style.display = 'flex';
-              document.getElementById('alert-text').textContent = a.text;
-            } else {
-              alertEl.style.display = 'none';
-            }
-          }
-          // Verse stage rebuild (DOM API + textContent only): mirrors
-          // verseStageHTML in the app so a LIVE_STATE update re-renders
-          // the identical designed stage from the payload's theme
-          // snapshot, layout and reference position.
-          function verseLenClass(text) {
-            var len = (text || '').length;
-            if (len <= 90) return 'vs-len-s';
-            if (len <= 190) return 'vs-len-m';
-            return 'vs-len-l';
-          }
-          function renderStage(s) {
-            var host = document.getElementById('screen-stage');
-            if (!host) return;
-            host.innerHTML = '';
-            var cl = (s && s.currentLive) || {};
-            if (cl.type !== 'scripture') return;
-            var t = cl.verseTheme || {};
-            var stage = document.createElement('div');
-            stage.className = 'verse-stage ' + verseLenClass(cl.text || '');
-            stage.setAttribute('data-layout', cl.verseLayout === 'lower-third' ? 'lower-third' : 'hero');
-            stage.setAttribute('data-refpos', cl.verseRefPos === 'bottom' ? 'bottom' : 'top');
-            stage.style.background = t.bg || 'radial-gradient(120% 120% at 50% 0%, #14386b 0%, #0a1f3d 48%, #050b1a 100%)';
-            stage.style.setProperty('--vs-ink', t.ink || '#f7f4ea');
-            stage.style.setProperty('--vs-accent', t.accent || '#d9a441');
-            stage.style.setProperty('--vs-soft', t.soft || 'rgba(247, 244, 234, 0.68)');
-            var ref = cl.title || '';
-            var ver = cl.version || '';
-            var m = ref.match(/^(.*?)\\s*\\(([A-Za-z]{2,5})\\)\\s*$/);
-            if (m) { ref = m[1].trim(); if (!ver) ver = m[2].toUpperCase(); }
-            var inner = document.createElement('div');
-            inner.className = 'verse-stage-inner';
-            var refRow = document.createElement('div');
-            refRow.className = 'verse-stage-ref';
-            var rule1 = document.createElement('span'); rule1.className = 'verse-stage-rule';
-            var refText = document.createElement('span'); refText.className = 'verse-stage-ref-text'; refText.textContent = ref;
-            var rule2 = document.createElement('span'); rule2.className = 'verse-stage-rule';
-            refRow.appendChild(rule1); refRow.appendChild(refText); refRow.appendChild(rule2);
-            var p = document.createElement('p');
-            p.className = 'verse-stage-text';
-            p.textContent = cl.text || '';
-            inner.appendChild(refRow);
-            inner.appendChild(p);
-            var labels = { WEB: 'World English Bible', KJV: 'King James Version' };
-            var verLabel = labels[ver] || ver;
-            if (verLabel) {
-              var v = document.createElement('div');
-              v.className = 'verse-stage-version';
-              v.textContent = verLabel;
-              inner.appendChild(v);
-            }
-            stage.appendChild(inner);
-            host.appendChild(stage);
-          }
-          renderStage(lastState);
-          renderOverlays(lastState);
-          // Local expiry sweep: a timed alert disappears on time even if a
-          // state message is missed (the store also clears + broadcasts it).
-          setInterval(() => renderOverlays(lastState), 500);
-          const bc = new BroadcastChannel('scrinus_display_bus');
-          bc.onmessage = (e) => {
-            if (e.data && e.data.type === 'LIVE_STATE') {
-              const s = e.data.payload;
-              lastState = s;
-              const box = document.getElementById('slide-box');
-              const titleEl = document.getElementById('screen-title');
-              const textEl = document.getElementById('screen-text');
-              if (s.isBlackout) {
-                box.classList.add('blackout');
-              } else {
-                box.classList.remove('blackout');
-                document.body.classList.toggle('scripture-mode', s.currentLive?.type === 'scripture');
-                document.body.classList.toggle('announcement-mode', s.currentLive?.type === 'announcement');
-                if (titleEl) titleEl.textContent = s.currentLive?.title || '';
-                if (textEl) textEl.textContent = s.currentLive?.text || '';
-              }
-              renderStage(s);
-              renderOverlays(s);
-            }
-          };
-        </script>
-      </body>
-      </html>
-    `);
+    mainWindow.document.write(buildOutputDocumentHTML(state));
     mainWindow.document.close();
     return mainWindow;
   }

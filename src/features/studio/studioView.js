@@ -2920,8 +2920,9 @@ export class StudioView {
       this.openAssetDrawer('bible', root);
     });
 
-    // Record Toggle — REAL local recording (ProgramRecorder captures the
-    // screen/window the operator picks and downloads the file on stop).
+    // Record Toggle — REAL local recording (ProgramRecorder captures
+    // the PROGRAM FEED itself — the audience output composition — and
+    // downloads the file on stop; never the operator's screen).
     // This bottom-bar button is the real control (owner, 2026-12-05:
     // "Remove all duplicates") — the top-bar REC copy and its handler
     // are gone; the recording timer readout lives on this button.
@@ -2932,11 +2933,13 @@ export class StudioView {
       const recText = root.querySelector('#btn-bottom-rec-text');
       if (on) {
         this.recordSeconds = 0;
+        const recText0 = root.querySelector('#btn-bottom-rec-text');
+        if (recText0) recText0.textContent = `Record ${ProgramRecorder.modeLabel()} 0:00`;
         clearInterval(this.recordTimerInterval);
         this.recordTimerInterval = setInterval(() => {
           this.recordSeconds++;
           const t = root.querySelector('#btn-bottom-rec-text');
-          if (t) t.textContent = `Record ${this.formatDuration(this.recordSeconds)}`;
+          if (t) t.textContent = `Record ${ProgramRecorder.modeLabel()} ${this.formatDuration(this.recordSeconds)}`;
         }, 1000);
       } else {
         clearInterval(this.recordTimerInterval);
@@ -2951,12 +2954,19 @@ export class StudioView {
         toastManager.show('Recording stopped — the file is downloading to this device.');
         return;
       }
+      // The operator chooses what Record captures (owner, 2026-12-06):
+      // the live Program feed (no picker) or the full screen (the
+      // browser picker opens, because they chose it).
+      const mode = await ProgramRecorder.promptMode(recBtn?.getBoundingClientRect());
+      if (!mode) return;
       try {
-        await ProgramRecorder.start();
+        await ProgramRecorder.start(mode);
         setRecUi(true);
-        toastManager.show('Recording started — capturing the screen you picked.');
+        toastManager.show(mode === 'screen'
+          ? 'Recording started — capturing your full screen.'
+          : 'Recording started — capturing the Program output, exactly what the congregation sees. Video only: Scrinus has no program audio mix yet.');
       } catch (err) {
-        toastManager.show(`Recording not started: ${err.message || 'screen selection cancelled'}`);
+        toastManager.show(`Recording not started: ${err.message || 'the capture could not start'}`);
       }
     });
 
@@ -2978,8 +2988,8 @@ export class StudioView {
         // recording alongside the stream state.
         try {
           if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
-            await ProgramRecorder.start();
-            toastManager.show('Auto-record on: recording the screen you picked. Stop recording from the Record button.');
+            await ProgramRecorder.start('live');
+            toastManager.show('Auto-record on: recording the Program output (video only). Stop recording from the Record button.');
           }
         } catch (err) { /* recording is optional; never block the stream state */ }
         this.streamSeconds = 0;

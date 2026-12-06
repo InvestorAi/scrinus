@@ -165,7 +165,7 @@ export class StreamView {
 
     const setRecUi = (on) => {
       isRecording = on;
-      if (recLabel) recLabel.textContent = on ? 'Stop Recording ●' : 'Start Local Recording';
+      if (recLabel) recLabel.textContent = on ? `Stop Recording ● ${ProgramRecorder.modeLabel()}` : 'Start Local Recording';
       recBtn?.classList.toggle('recording-pulsing', on);
       if (on) {
         recSeconds = 0;
@@ -192,12 +192,16 @@ export class StreamView {
         eventBus.emit('toast:notify', { type: 'info', title: 'Recording Stopped', message: 'The recording file is downloading to this device now.' });
         return;
       }
+      const mode = await ProgramRecorder.promptMode(recBtn?.getBoundingClientRect());
+      if (!mode) return;
       try {
-        await ProgramRecorder.start();
+        await ProgramRecorder.start(mode);
         setRecUi(true);
-        eventBus.emit('toast:notify', { type: 'success', title: 'Recording Started', message: 'Recording the screen you picked. Stop to save the file to this device.' });
+        eventBus.emit('toast:notify', { type: 'success', title: 'Recording Started', message: mode === 'screen'
+          ? 'Recording your full screen. Stop to save the file to this device.'
+          : 'Recording the Program output, exactly what the congregation sees (video only — no program audio mix yet). Stop to save the file to this device.' });
       } catch (err) {
-        eventBus.emit('toast:notify', { type: 'warning', title: 'Recording Not Started', message: err.message || 'Screen selection was cancelled.' });
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Recording Not Started', message: err.message || 'The capture could not start.' });
       }
     });
 

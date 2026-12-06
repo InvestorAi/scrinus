@@ -1,13 +1,54 @@
 /**
- * SCRINUS Program Recorder — REAL local recording.
+ * SCRINUS Program Recorder — the operator CHOOSES what Record
+ * captures (owner directive, 2026-12-06). Clicking Record first
+ * asks, in-app (promptMode below — a small flat menu at the Record
+ * button, never a browser prompt):
  *
- * Records a screen/window the operator picks (normally the audience output
- * window or the projector display) with the browser's own capture APIs and
- * downloads the finished file to this device when stopped. Nothing is
- * uploaded anywhere. Before this module existed, the Record buttons in the
- * Studio and Stream views only ran a timer and claimed a file had been
- * saved — that was not true, and it is why recording now goes through here.
+ *   • "Record live screen" — the PROGRAM FEED. A hidden capture
+ *     surface holds the AUDIENCE OUTPUT DOCUMENT itself
+ *     (buildOutputDocumentHTML — the exact document openMainWindow
+ *     writes for the congregation's screen). It syncs through the
+ *     same 'scrinus_display_bus' LIVE_STATE broadcasts the live
+ *     store posts, so it always shows what is on air: verse stage /
+ *     slide, ticker, alerts, blackouts — composed by the same code
+ *     the real output window runs. Frames are painted to a canvas
+ *     at the output resolution (1280x720) and canvas.captureStream
+ *     feeds MediaRecorder. NO browser picker on this path, ever.
+ *     (Painting reads the live document's own computed styles,
+ *     geometry and text — colours, sizes and content can never
+ *     drift from the output, because they ARE the output's. The
+ *     browser's DOM-screenshot route, SVG foreignObject, taints
+ *     any canvas it touches, so computed-style painting is the
+ *     only in-page way to record this composition.)
+ *
+ *   • "Record full screen" — the operator's whole screen via the
+ *     browser's display-capture picker. The picker is expected
+ *     here: the operator chose this mode knowing it opens.
+ *
+ * AUDIO: the live-screen path is VIDEO-ONLY, stated in the choice
+ * menu, the start toast and here. Scrinus has no program audio mix
+ * to tap: the Studio's audio mixer is a state surface (faders and
+ * mutes are values, not a WebAudio graph — there is no master chain
+ * or MediaStreamDestination anywhere in the app), so there is no
+ * mixed program audio track to include. The full-screen path asks
+ * the browser for audio with the capture, as it always has — what
+ * it receives depends on what the operator shares.
+ *
+ * The finished file downloads to this device when stopped. Nothing
+ * is uploaded anywhere. (History: the Record buttons once only ran
+ * a timer and claimed a file had been saved — not true; the first
+ * real version always opened the screen picker, which is what the
+ * owner's choice menu now governs.)
  */
+import { liveStore } from '../stores/liveStore.js';
+import { buildOutputDocumentHTML } from '../features/outputs/outputsView.js';
+
+export const RECORDING_WIDTH = 1280;
+export const RECORDING_HEIGHT = 720;
+/** Paint cadence for the live-screen capture surface (its
+ *  captureStream runs at 30fps and holds the last painted frame). */
+const PAINT_INTERVAL_MS = 33;
+
 export class ProgramRecorder {
   static recorder = null;
   static stream = null;
@@ -16,9 +57,23 @@ export class ProgramRecorder {
   static onStateChange = null;
   static _listeners = new Set();
   static _finished = true;
+  static _iframe = null;
+  static _canvas = null;
+  static _ctx = null;
+  static _paintTimer = null;
+  /** Which capture is running: 'live' (Program feed) | 'screen'
+   *  (full screen) | null. The views show it in the REC readout. */
+  static mode = null;
+  /** The live-screen path carries no audio track — see header. */
+  static audioIncluded = false;
 
   static get isRecording() {
     return !!this.recorder && this.recorder.state === 'recording';
+  }
+
+  /** Human label for the running mode, for REC readouts. */
+  static modeLabel() {
+    return this.mode === 'screen' ? 'Full Screen' : 'Live Screen';
   }
 
   // Multi-listener state subscription: Studio and Stream both show REC
@@ -35,30 +90,346 @@ export class ProgramRecorder {
     this._listeners.forEach((fn) => { try { fn(on); } catch (e) { /* as above */ } });
   }
 
-  static async start() {
-    if (this.isRecording) return true;
-    if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
-      throw new Error('This browser cannot record the screen (no display capture support).');
+  /**
+   * The in-app mode choice (owner, 2026-12-06): a small flat menu at
+   * the Record button — "Record live screen" (Program feed, no
+   * picker) or "Record full screen" (the browser picker opens).
+   * Resolves 'live' | 'screen' | null (dismissed). Styled inline so
+   * Studio and Stream present the identical menu.
+   */
+  static promptMode(anchorRect) {
+    return new Promise((resolve) => {
+      const prev = document.querySelector('#scrinus-rec-mode-menu');
+      if (prev) prev.remove();
+      const wrap = document.createElement('div');
+      wrap.id = 'scrinus-rec-mode-menu';
+      wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.45);';
+      const card = document.createElement('div');
+      const width = 320;
+      const left = anchorRect
+        ? Math.max(8, Math.min(anchorRect.left, window.innerWidth - width - 8))
+        : Math.round(window.innerWidth / 2 - width / 2);
+      const top = anchorRect
+        ? Math.max(8, anchorRect.top - 178)
+        : Math.round(window.innerHeight / 2 - 90);
+      card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
+      card.innerHTML = `
+        <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD WHAT?</div>
+        <button type="button" data-rec-mode="live" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">● Record live screen</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">The Program output — exactly what the congregation sees. No picker. Video only (no program audio mix yet).</span>
+        </button>
+        <button type="button" data-rec-mode="screen" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">Record full screen</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Your whole screen — the browser will ask which screen or window to share.</span>
+        </button>
+        <button type="button" data-rec-mode="" style="display:block;width:100%;background:transparent;border:none;padding:7px;cursor:pointer;color:#8a8f98;font-size:12px;">Cancel</button>
+      `;
+      wrap.appendChild(card);
+      document.body.appendChild(wrap);
+      const done = (val) => { wrap.remove(); resolve(val); };
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) done(null); });
+      card.querySelectorAll('[data-rec-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => done(btn.dataset.recMode || null));
+      });
+    });
+  }
+
+  /**
+   * Build the live-screen capture surface: the audience output
+   * document in a hidden iframe (laid out at full output size,
+   * parked offscreen) + the canvas it is painted onto.
+   */
+  static _buildSurface() {
+    this._teardownSurface();
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.setAttribute('title', 'SCRINUS Program recording surface');
+    iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${RECORDING_WIDTH}px;height:${RECORDING_HEIGHT}px;border:0;pointer-events:none;`;
+    document.body.appendChild(iframe);
+    iframe.srcdoc = buildOutputDocumentHTML(liveStore.getState());
+    this._iframe = iframe;
+
+    this._canvas = document.createElement('canvas');
+    this._canvas.width = RECORDING_WIDTH;
+    this._canvas.height = RECORDING_HEIGHT;
+    this._ctx = this._canvas.getContext('2d');
+    this._ctx.fillStyle = '#000';
+    this._ctx.fillRect(0, 0, RECORDING_WIDTH, RECORDING_HEIGHT);
+
+    const paint = () => {
+      if (!this._iframe) return;
+      this._paintFrame();
+      this._paintTimer = setTimeout(paint, PAINT_INTERVAL_MS);
+    };
+    iframe.addEventListener('load', () => { this._paintFrame(); paint(); }, { once: true });
+    // Fallback: if the load event raced us, start painting anyway.
+    this._paintTimer = setTimeout(paint, 600);
+  }
+
+  /**
+   * Paint one frame from the capture surface's LIVE document: every
+   * colour, gradient, font size, position and string is read from
+   * the output document's own computed styles and geometry at paint
+   * time, so the recording follows the output exactly (theme
+   * changes included). A failed frame is skipped — the stream holds
+   * the last good one.
+   */
+  static _paintFrame() {
+    try {
+      const doc = this._iframe?.contentDocument;
+      const win = this._iframe?.contentWindow;
+      const ctx = this._ctx;
+      if (!doc || !win || !ctx) return;
+      const W = RECORDING_WIDTH;
+      const H = RECORDING_HEIGHT;
+      const cs = (el) => win.getComputedStyle(el);
+
+      // Ground: the output document's body background.
+      ctx.fillStyle = cs(doc.body).backgroundColor || '#0d1417';
+      ctx.fillRect(0, 0, W, H);
+
+      const box = doc.querySelector('#slide-box');
+      if (box && box.classList.contains('blackout')) return; // blackout: the congregation sees black
+
+      const stage = doc.querySelector('#screen-stage .verse-stage');
+      if (stage && doc.body.classList.contains('scripture-mode')) {
+        this._paintStage(ctx, cs, stage);
+      } else {
+        this._paintTitleText(ctx, cs, doc);
+      }
+      this._paintTicker(ctx, cs, doc);
+      this._paintAlert(ctx, cs, doc);
+    } catch (e) { /* skip frame */ }
+  }
+
+  /** Build a CanvasGradient from a computed background-image value
+   *  (linear/radial with colour stops), or null when it is not a
+   *  single gradient. Colours arrive as rgb()/rgba() strings, which
+   *  canvas accepts verbatim — the stops are the theme's own. */
+  static _gradientFrom(ctx, bgImage, rect) {
+    if (!bgImage || bgImage === 'none') return null;
+    const stops = [];
+    const stopRe = /(rgba?\([^)]+\)|#[0-9a-fA-F]{3,8})\s+(-?[\d.]+)%/g;
+    let m;
+    while ((m = stopRe.exec(bgImage)) !== null) stops.push({ color: m[1], pos: Math.max(0, Math.min(1, Number(m[2]) / 100)) });
+    if (!stops.length) return null;
+    let grad = null;
+    if (bgImage.startsWith('radial-gradient')) {
+      const at = bgImage.match(/at\s+([\d.]+)%\s+([\d.]+)%/);
+      const cx = rect.left + rect.width * ((at ? Number(at[1]) : 50) / 100);
+      const cy = rect.top + rect.height * ((at ? Number(at[2]) : 50) / 100);
+      const sizeM = bgImage.match(/([\d.]+)%\s+([\d.]+)%\s+at/);
+      const rx = sizeM ? rect.width * Number(sizeM[1]) / 100 : rect.width;
+      const ry = sizeM ? rect.height * Number(sizeM[2]) / 100 : rect.height;
+      grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
+    } else if (bgImage.startsWith('linear-gradient')) {
+      const angM = bgImage.match(/linear-gradient\(\s*(-?[\d.]+)deg/);
+      const ang = ((angM ? Number(angM[1]) : 180) - 90) * Math.PI / 180;
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const len = Math.abs(rect.width * Math.cos(ang)) + Math.abs(rect.height * Math.sin(ang));
+      grad = ctx.createLinearGradient(cx - Math.cos(ang) * len / 2, cy - Math.sin(ang) * len / 2, cx + Math.cos(ang) * len / 2, cy + Math.sin(ang) * len / 2);
     }
-    this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    if (!grad) return null;
+    for (const s of stops) { try { grad.addColorStop(s.pos, s.color); } catch (e) { /* skip bad stop */ } }
+    return grad;
+  }
+
+  static _fontOf(style) {
+    return `${style.fontStyle === 'normal' ? '' : style.fontStyle + ' '}${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  }
+
+  /** Word-wrap `text` to `maxWidth` under the current ctx font. */
+  static _wrapLines(ctx, text, maxWidth) {
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = '';
+    for (const w of words) {
+      const trial = line ? line + ' ' + w : w;
+      if (ctx.measureText(trial).width > maxWidth && line) { lines.push(line); line = w; }
+      else line = trial;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  /** Draw an element's text inside its own CONTENT box (border box
+   *  minus border + padding — so the lower-third's accent bar and
+   *  padding are honoured), with its computed font, colour,
+   *  letter-spacing, alignment and line-height. */
+  static _paintTextEl(ctx, cs, el) {
+    if (!el) return;
+    const style = cs(el);
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const text = (el.textContent || '').trim();
+    if (!text) return;
+    const left = rect.left + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
+    const right = rect.right - (parseFloat(style.borderRightWidth) || 0) - (parseFloat(style.paddingRight) || 0);
+    const top = rect.top + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.paddingTop) || 0);
+    const height = rect.height - (parseFloat(style.borderTopWidth) || 0) - (parseFloat(style.borderBottomWidth) || 0)
+      - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0);
+    const width = right - left;
+    if (width <= 0 || height <= 0) return;
+    let shown = text;
+    if (style.textTransform === 'uppercase') shown = shown.toUpperCase();
+    else if (style.textTransform === 'lowercase') shown = shown.toLowerCase();
+    ctx.save();
+    ctx.font = this._fontOf(style);
+    try { ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing; } catch (e) { /* older engines */ }
+    ctx.fillStyle = style.color;
+    const align = style.textAlign;
+    ctx.textAlign = align === 'left' ? 'left' : align === 'right' ? 'right' : 'center';
+    ctx.textBaseline = 'top';
+    const fontSize = parseFloat(style.fontSize) || 16;
+    const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.4;
+    const lines = this._wrapLines(ctx, shown, width);
+    const totalH = lines.length * lineHeight;
+    let y = top + Math.max(0, (height - totalH) / 2);
+    const x = ctx.textAlign === 'left' ? left : ctx.textAlign === 'right' ? right : left + width / 2;
+    for (const ln of lines) { ctx.fillText(ln, x, y); y += lineHeight; }
+    ctx.restore();
+  }
+
+  static _paintStage(ctx, cs, stage) {
+    const rect = stage.getBoundingClientRect();
+    const style = cs(stage);
+    // Lower-third scrim lives on the inner wrapper; stage ground first.
+    const grad = this._gradientFrom(ctx, style.backgroundImage, rect);
+    ctx.fillStyle = grad || style.backgroundColor || '#050b1a';
+    ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+    const inner = stage.querySelector('.verse-stage-inner');
+    if (inner) {
+      const ig = this._gradientFrom(ctx, cs(inner).backgroundImage, rect);
+      if (ig) { ctx.fillStyle = ig; ctx.fillRect(rect.left, rect.top, rect.width, rect.height); }
+    }
+    // Reference plate: hairline rules + letterspaced reference.
+    const refRow = stage.querySelector('.verse-stage-ref');
+    if (refRow) {
+      refRow.querySelectorAll('.verse-stage-rule').forEach((rule) => {
+        const rr = rule.getBoundingClientRect();
+        if (rr.width > 0) { ctx.fillStyle = cs(rule).backgroundColor; ctx.globalAlpha = Number(cs(rule).opacity || 1); ctx.fillRect(rr.left, rr.top, rr.width, Math.max(1, rr.height)); ctx.globalAlpha = 1; }
+      });
+      this._paintTextEl(ctx, cs, refRow.querySelector('.verse-stage-ref-text'));
+    }
+    // Lower-third accent bar (border-left on the verse text).
+    const textEl = stage.querySelector('.verse-stage-text');
+    if (textEl) {
+      const ts = cs(textEl);
+      const bw = parseFloat(ts.borderLeftWidth) || 0;
+      if (bw > 0 && ts.borderLeftStyle !== 'none') {
+        const tr = textEl.getBoundingClientRect();
+        ctx.fillStyle = ts.borderLeftColor;
+        ctx.fillRect(tr.left, tr.top, bw, tr.height);
+      }
+      this._paintTextEl(ctx, cs, textEl);
+    }
+    this._paintTextEl(ctx, cs, stage.querySelector('.verse-stage-version'));
+  }
+
+  static _paintTitleText(ctx, cs, doc) {
+    const eyebrow = doc.querySelector('#screen-eyebrow');
+    if (eyebrow && cs(eyebrow).display !== 'none') this._paintTextEl(ctx, cs, eyebrow);
+    this._paintTextEl(ctx, cs, doc.querySelector('#screen-title'));
+    this._paintTextEl(ctx, cs, doc.querySelector('#screen-text'));
+  }
+
+  static _paintTicker(ctx, cs, doc) {
+    const bar = doc.querySelector('#ticker-bar');
+    if (!bar || cs(bar).display === 'none') return;
+    const rect = bar.getBoundingClientRect();
+    const style = cs(bar);
+    ctx.fillStyle = style.backgroundColor;
+    ctx.fillRect(rect.left, rect.top, rect.width, rect.height);
+    const bt = parseFloat(style.borderTopWidth) || 0;
+    if (bt > 0) { ctx.fillStyle = style.borderTopColor; ctx.fillRect(rect.left, rect.top, rect.width, bt); }
+    // The chunks' own rects already carry the crawl animation's
+    // current position — paint each where it truly is.
+    bar.querySelectorAll('.ticker-chunk').forEach((chunk) => {
+      const cr = chunk.getBoundingClientRect();
+      if (cr.right < 0 || cr.left > RECORDING_WIDTH) return;
+      const st = cs(chunk);
+      ctx.save();
+      ctx.font = this._fontOf(st);
+      ctx.fillStyle = st.color;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(chunk.textContent || '', cr.left, cr.top + cr.height / 2);
+      ctx.restore();
+    });
+  }
+
+  static _paintAlert(ctx, cs, doc) {
+    const el = doc.querySelector('#alert-overlay');
+    if (!el || cs(el).display === 'none') return;
+    const style = cs(el);
+    const rect = el.getBoundingClientRect();
+    ctx.save();
+    ctx.fillStyle = style.backgroundColor;
+    const radius = parseFloat(style.borderTopLeftRadius) || 0;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(rect.left, rect.top, rect.width, rect.height, radius);
+    else ctx.rect(rect.left, rect.top, rect.width, rect.height);
+    ctx.fill();
+    const bw = parseFloat(style.borderTopWidth) || 0;
+    if (bw > 0) { ctx.strokeStyle = style.borderTopColor; ctx.lineWidth = bw; ctx.stroke(); }
+    ctx.restore();
+    this._paintTextEl(ctx, cs, el.querySelector('.alert-badge'));
+    this._paintTextEl(ctx, cs, el.querySelector('#alert-text'));
+  }
+
+  static _teardownSurface() {
+    if (this._paintTimer) { clearTimeout(this._paintTimer); this._paintTimer = null; }
+    if (this._iframe) { try { this._iframe.remove(); } catch (e) { /* already gone */ } this._iframe = null; }
+    this._canvas = null;
+    this._ctx = null;
+  }
+
+  /**
+   * Start recording in the given mode ('live' | 'screen'). Callers
+   * that must not interrupt the operator (auto-record on stream)
+   * pass 'live' directly — the Program feed, no picker.
+   */
+  static async start(mode = 'live') {
+    if (this.isRecording) return true;
+    if (typeof MediaRecorder === 'undefined') {
+      throw new Error('This browser cannot record (no MediaRecorder support).');
+    }
+    this.mode = mode === 'screen' ? 'screen' : 'live';
+    if (this.mode === 'screen') {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        this.mode = null;
+        throw new Error('This browser cannot capture the screen (no display capture support).');
+      }
+      this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      // If the operator stops sharing from the browser's own UI, stop cleanly.
+      const track = this.stream.getVideoTracks()[0];
+      if (track) track.addEventListener('ended', () => { if (this.isRecording) this.stop(); });
+    } else {
+      if (typeof HTMLCanvasElement === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+        this.mode = null;
+        throw new Error('This browser cannot record the Program output (no canvas capture support).');
+      }
+      this._buildSurface();
+      // Give the surface a first paint before the stream starts moving.
+      await new Promise((r) => setTimeout(r, 120));
+      this.stream = this._canvas.captureStream(30);
+    }
     this.chunks = [];
-    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4']
+    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
       .find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
     try {
       this.recorder = new MediaRecorder(this.stream, mime ? { mimeType: mime } : undefined);
     } catch (e) {
-      // A failed construction previously left the captured screen stream
-      // live (tracks running, "sharing" indicator on) with nothing
-      // recording it (audit 2026-12-04).
       this.stream.getTracks().forEach((t) => { try { t.stop(); } catch (err) {} });
       this.stream = null;
+      this._teardownSurface();
+      this.mode = null;
       throw e;
     }
     this.recorder.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
     this.recorder.onstop = () => this._finish();
-    // If the operator stops sharing from the browser's own UI, stop cleanly.
-    const track = this.stream.getVideoTracks()[0];
-    if (track) track.addEventListener('ended', () => { if (this.isRecording) this.stop(); });
     this.startedAt = Date.now();
     this._finished = false;
     this.recorder.start(1000);
@@ -85,6 +456,7 @@ export class ProgramRecorder {
       this.stream.getTracks().forEach((t) => t.stop());
       this.stream = null;
     }
+    this._teardownSurface();
     if (wasRecording && this.chunks.length) {
       const type = this.recorder.mimeType || 'video/webm';
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
@@ -100,6 +472,7 @@ export class ProgramRecorder {
     }
     this.recorder = null;
     this.chunks = [];
+    this.mode = null;
     this._emitState(false);
   }
 }
