@@ -9,10 +9,12 @@
  *   presentation decks (+ their slides), and the app settings.
  *
  * What is NEVER in the file, by construction:
- * - Provider keys (Groq / AssemblyAI). They live in their own
+ * - Provider keys. Platform keys live only on the server (Super
+ *   Admin console) and never reach this browser at all; older
+ *   installs may still hold legacy per-church key values in their own
  *   localStorage entries, which this module never reads for export —
  *   and as a second line of defence the finished file is scanned for
- *   the actual key values before it is handed back; if either value
+ *   those legacy values before it is handed back; if either value
  *   appeared anywhere in it, the export refuses rather than leak.
  * - The database `settings` table. Admin-saved stream configuration
  *   can hold stream credentials, so that table is deliberately NOT
@@ -31,7 +33,6 @@
 import { db } from '../database/db.js';
 import { TABLE_NAMES } from '../database/schema.js';
 import { appStore } from '../stores/appStore.js';
-import { TranscriptionSettings } from '../features/ai/groqTranscriber.js';
 
 export const BACKUP_FORMAT = 'scrinus-backup';
 export const BACKUP_VERSION = 1;
@@ -97,7 +98,18 @@ export async function buildDataBackup() {
   };
 
   const json = JSON.stringify(backup);
-  for (const keyValue of [TranscriptionSettings.getApiKey(), TranscriptionSettings.getAssemblyAiApiKey()]) {
+  // Legacy per-church key values from installs made before the
+  // platform-keys migration (2026-12-06): read the old localStorage
+  // entries directly, only so the scan below can guarantee none of
+  // those values ever rides in an export.
+  const legacyKeyValues = [];
+  try {
+    for (const name of ['scrinus.groq.apiKey', 'keryx.groq.apiKey', 'scrinus.assemblyai.apiKey', 'keryx.assemblyai.apiKey']) {
+      const value = localStorage.getItem(name);
+      if (value) legacyKeyValues.push(value);
+    }
+  } catch (e) { /* storage unavailable: nothing to scan for */ }
+  for (const keyValue of legacyKeyValues) {
     if (keyValue && keyValue.length > 8 && json.includes(keyValue)) {
       throw new Error('Export stopped: the backup would have contained a provider key. Nothing was written.');
     }

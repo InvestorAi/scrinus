@@ -12,7 +12,7 @@ const crypto = require('crypto');
 // Hosted accounts (churches, team memberships, cloud sync, platform admin).
 // Optional infrastructure: fully inert when DATABASE_URL is not set. See
 // server/accounts.js for the design notes.
-const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest } = require('./server/accounts');
+const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getPlatformAiKey, getAiIntegrationStatus } = require('./server/accounts');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
@@ -287,6 +287,27 @@ const TRANSCRIBE_MAX_BYTES = 10 * 1024 * 1024;
 // the token relay can be verified against a stub in tests without
 // touching real AssemblyAI.
 const ASSEMBLYAI_TOKEN_UPSTREAM = process.env.SCRINUS_ASSEMBLYAI_TOKEN_UPSTREAM || 'https://streaming.assemblyai.com/v3/token';
+
+// AI relay caller authorisation (platform keys, 2026-12-06): the AI
+// relays spend the PLATFORM's provider keys, which live only in the
+// platform settings store (Super Admin console). Clients therefore no
+// longer present a provider key — they present their church account
+// session (Bearer token), verified against the accounts store. The
+// server's own control key is also accepted when one is set (the
+// console-channel credential, same precedent as /api/v1/admin/status).
+// When accounts are not configured on this server there is no platform
+// key either (keys live in the accounts database), so the caller is
+// passed through and the route answers with its honest missing-key
+// response instead of an auth error.
+async function relayCallerAuthorized(req) {
+  if (!accountsStatus().configured) return true;
+  try {
+    const user = await authenticateAccountRequest(req);
+    if (user) return true;
+  } catch (e) { /* fall through to the control key */ }
+  if (CONTROL_KEY && controlKeyOk(req)) return true;
+  return false;
+}
 
 async function apiRelayRoute(res, action, params) {
   try {
@@ -767,14 +788,16 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // control relay, the public event stream and pairing start all
     // require it. Meetings and phone routes keep their own tokens and
     // are not affected.
-    // Exemption: POST /api/v1/ai/transcribe (the Groq relay, 2026-12-05)
-    // and POST /api/v1/ai/assemblyai/token (the AssemblyAI token relay,
-    // 2026-12-06) authenticate with the caller's own provider key in
-    // their Authorization header — the control key is a different
-    // credential and the browser app does not hold it in these flows.
-    // Each route enforces its own requirements (key present, body
-    // shape, size cap, rate limit).
-    const controlGated = pathname !== '/api/v1/ai/transcribe' && pathname !== '/api/v1/ai/assemblyai/token' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
+    // Exemption: the AI relay routes (POST /api/v1/ai/transcribe,
+    // POST /api/v1/ai/assemblyai/token, GET /api/v1/ai/integrations/
+    // status) authenticate with the caller's church account session —
+    // they spend the platform's provider keys, which live only in the
+    // platform settings store, so the control key is not the
+    // credential for these flows (it is accepted as a fallback when
+    // set; see relayCallerAuthorized). Each route enforces its own
+    // requirements (session, platform key configured, body shape,
+    // size cap, rate limit).
+    const controlGated = pathname !== '/api/v1/ai/transcribe' && pathname !== '/api/v1/ai/assemblyai/token' && pathname !== '/api/v1/ai/integrations/status' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
     // SSE streams authenticate with a stream token (or the header key);
     // every other gated route takes the header key ONLY — a ?key= query
     // parameter is never accepted (audit S1).
@@ -1576,24 +1599,29 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
 
     // --- AI & speech intelligence ---
-    // Groq transcription relay (2026-12-05): the console browser cannot
-    // POST directly to api.groq.com from some networks/browsers (the
-    // cross-origin request dies at network level — diagnosed live: the
-    // Groq root page loads, the transcription POST never lands). The
-    // app therefore falls back to this relay: server-to-server has no
-    // CORS. The caller's Groq key arrives in the Authorization header
-    // and is forwarded untouched — it is NEVER logged or stored, and
-    // neither is the audio. Groq's status passes through verbatim, so a
-    // rejected key reaches the app as Groq's own 401.
+    // Platform-key transcription relay (2026-12-05; platform keys
+    // 2026-12-06): the console browser cannot POST directly to the
+    // transcription provider from some networks/browsers (the
+    // cross-origin request dies at network level), so audio chunks go
+    // through this relay, server-to-server. The provider key is the
+    // PLATFORM's, held only in the platform settings store (Super
+    // Admin console) and supplied by the server — the client presents
+    // its church account session instead and never holds a provider
+    // key. The platform key is NEVER logged, and neither is the audio.
+    // The provider's status passes through verbatim, so a rejected
+    // platform key reaches the app as the provider's own 401.
     if (req.method === 'POST' && pathname === '/api/v1/ai/transcribe') {
       if (rateLimited(req, 'ai-transcribe', 120)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many transcription chunks — wait a moment and try again.' });
-      const auth = String(req.headers.authorization || '').trim();
-      if (!/^Bearer\s+\S+/i.test(auth)) {
-        return apiJson(res, 400, { ok: false, error: 'missing_transcription_key', message: 'Missing API key in the Authorization header.' });
+      if (!(await relayCallerAuthorized(req))) {
+        return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use AI listening.' });
+      }
+      const platformKey = await getPlatformAiKey('groq');
+      if (!platformKey) {
+        return apiJson(res, 400, { ok: false, error: 'missing_transcription_key', message: 'AI listening is not switched on for this platform yet.' });
       }
       const contentType = String(req.headers['content-type'] || '');
       if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
-        return apiJson(res, 400, { ok: false, error: 'expected_multipart', message: 'Expected the multipart audio form (file + model + response_format), exactly as sent to Groq.' });
+        return apiJson(res, 400, { ok: false, error: 'expected_multipart', message: 'Expected the multipart audio form (file + model + response_format), exactly as sent to the transcription provider.' });
       }
       let rawBody;
       try {
@@ -1611,57 +1639,68 @@ async function handleApi(req, res, pathname, parsedUrl) {
       try {
         upstream = await fetch(GROQ_TRANSCRIPTION_UPSTREAM, {
           method: 'POST',
-          headers: { Authorization: auth, 'Content-Type': contentType },
+          headers: { Authorization: `Bearer ${platformKey}`, 'Content-Type': contentType },
           body: rawBody
         });
       } catch (err) {
-        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach Groq. Try again in a moment.' });
+        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach the transcription service. Try again in a moment.' });
       }
       const upstreamBody = await upstream.text().catch(() => '');
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
       return res.end(upstreamBody);
     }
-    // AssemblyAI streaming-token relay (2026-12-06): AssemblyAI's
-    // streaming WebSocket must be opened with a short-lived token, and
-    // minting one takes the account's API key — which must never be
-    // exposed beyond the account holder's own calls. The console
-    // browser therefore sends the operator's key to THIS relay (raw in
-    // the Authorization header, or with a "Bearer " prefix, which is
-    // stripped); the relay forwards the RAW key to AssemblyAI's token
-    // endpoint — AssemblyAI expects no "Bearer" prefix — and returns
-    // AssemblyAI's response (the minted token) verbatim, status
-    // included, so a rejected key reaches the app as AssemblyAI's own
-    // error. The key is NEVER logged or stored; no audio passes
-    // through this route at all (audio streams browser → AssemblyAI
-    // directly over the token-authed WebSocket).
+    // Streaming-token relay (2026-12-06): the streaming provider's
+    // WebSocket must be opened with a short-lived token, and minting
+    // one takes the platform's API key — held only in the platform
+    // settings store, supplied by this relay. The client presents its
+    // church account session; the relay mints with the platform key
+    // (raw in the Authorization header, exactly as the provider
+    // expects) and returns the provider's response (the minted token)
+    // verbatim, status included. The key is NEVER logged or stored;
+    // no audio passes through this route at all (audio streams
+    // browser → provider directly over the token-authed WebSocket).
     if (req.method === 'POST' && pathname === '/api/v1/ai/assemblyai/token') {
-      if (rateLimited(req, 'ai-assemblyai-token', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many AssemblyAI token requests — wait a moment and try again.' });
-      const apiKey = String(req.headers.authorization || '').trim().replace(/^Bearer\s+/i, '').trim();
-      if (!apiKey) {
-        return apiJson(res, 400, { ok: false, error: 'missing_streaming_key', message: 'Missing API key in the Authorization header.' });
+      if (rateLimited(req, 'ai-assemblyai-token', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many streaming token requests — wait a moment and try again.' });
+      if (!(await relayCallerAuthorized(req))) {
+        return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use AI listening.' });
+      }
+      const platformKey = await getPlatformAiKey('assemblyai');
+      if (!platformKey) {
+        return apiJson(res, 400, { ok: false, error: 'missing_streaming_key', message: 'AI listening is not switched on for this platform yet.' });
       }
       const body = await apiReadBody(req).catch(() => ({}));
       const requestedTtl = Number(body && body.expires_in_seconds);
       const expiresInSeconds = Number.isFinite(requestedTtl) ? Math.min(3600, Math.max(60, Math.round(requestedTtl))) : 600;
       if (typeof fetch !== 'function') {
-        return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the AssemblyAI token relay.' });
+        return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the streaming token relay.' });
       }
-      // AssemblyAI's token mint is a GET with expires_in_seconds as a
-      // query parameter (verified live 2026-12-06: POST is 405 there;
-      // GET without the parameter is a 422 naming it). The key rides
-      // the Authorization header, raw.
+      // The provider's token mint is a GET with expires_in_seconds as
+      // a query parameter (verified live 2026-12-06: POST is 405
+      // there; GET without the parameter is a 422 naming it). The
+      // platform key rides the Authorization header, raw.
       let upstream;
       try {
         upstream = await fetch(`${ASSEMBLYAI_TOKEN_UPSTREAM}?expires_in_seconds=${expiresInSeconds}`, {
           method: 'GET',
-          headers: { Authorization: apiKey }
+          headers: { Authorization: platformKey }
         });
       } catch (err) {
-        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach AssemblyAI. Try again in a moment.' });
+        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach the streaming service. Try again in a moment.' });
       }
       const upstreamBody = await upstream.text().catch(() => '');
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
       return res.end(upstreamBody);
+    }
+    // AI integrations status: which cloud listening engines the
+    // platform has switched on (booleans only — never key material),
+    // so the app can pick its listening path without holding or
+    // naming any provider credential. Same caller rule as the relays.
+    if (req.method === 'GET' && pathname === '/api/v1/ai/integrations/status') {
+      if (!(await relayCallerAuthorized(req))) {
+        return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use AI listening.' });
+      }
+      const status = await getAiIntegrationStatus();
+      return apiJson(res, 200, { ok: true, configured: { chunked: status.groq, streaming: status.assemblyai } });
     }
     if (req.method === 'POST' && pathname === '/api/v1/ai/listening/toggle') {
       return await apiRelayRoute(res, 'ai.listening.toggle', await apiReadBody(req));

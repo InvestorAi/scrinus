@@ -2,16 +2,20 @@
  * SCRINUS Admin View — workspace administration for the church account's
  * owner and admins.
  *
- * Everything infrastructure lives here, moved out of the general Settings
- * in the 2026-12-04 production pass: AI provider API keys (Gemini, Groq,
- * plus the OCR.Space fallback key for Intake photo-to-text) and
- * the transcription provider choice, the meeting network configuration
+ * Workspace administration lives here, moved out of the general Settings
+ * in the 2026-12-04 production pass: the meeting network configuration
  * (public meetings server + TURN), stream keys and NDI configuration, the
  * HTTP Control API reference, user roles, data management (backup export /
- * restore / reset) and diagnostics (acceptance benchmarks plus the
- * Admin-only technical diagnostics log fed by core/diagnostics.js —
- * the channel where provider names and upstream detail belong, per
- * the 2026-12-06 exposure audit E1/E8).
+ * restore / reset) and local acceptance benchmarks.
+ *
+ * Platform migration (owner directive, 2026-12-06): speech-transcription
+ * provider keys and provider choice moved OUT of the church workspace to
+ * the platform owner's Super Admin console on the server. The app holds
+ * no transcription provider key, offers no provider choice, and shows no
+ * technical diagnostics log — listening runs through the platform service
+ * via the server relays, with the browser's built-in engine as fallback.
+ * (The Gemini and OCR.Space cards remain in this pane for now; they are
+ * a separate follow-up, not part of the transcription migration.)
  *
  * Naming (owner direction, 2026-12-04): this church-level area is "Admin".
  * "Super Admin" names exactly one seat in the whole product — the
@@ -23,15 +27,13 @@
  * and viewers never reach this view.
  *
  * Storage contract: this view reads and writes through the SAME storage
- * abstractions the features themselves use (GeminiClient,
- * TranscriptionSettings, MeetingSettings, db), so every value keeps living
- * under exactly the same keys as before the move
- * (scrinus.gemini.*, scrinus.groq.*, scrinus.assemblyai.*,
- * scrinus.transcription.provider, scrinus.meetings.*, scrinus.turn.*).
- * Existing configured installs are
- * untouched. Stream keys / NDI config are kept as one record in the db
- * SETTINGS table (id: stream_config) — before this pass those fields were
- * shown in Settings but never persisted anywhere.
+ * abstractions the features themselves use (GeminiClient, OcrSettings,
+ * MeetingSettings, db), so every value keeps living under exactly the
+ * same keys as before the move (scrinus.gemini.*, scrinus.ocrspace.*,
+ * scrinus.meetings.*, scrinus.turn.*). Stream keys / NDI config are kept
+ * as one record in the db SETTINGS table (id: stream_config) — before
+ * this pass those fields were shown in Settings but never persisted
+ * anywhere.
  */
 
 import { appStore } from '../../stores/appStore.js';
@@ -40,7 +42,6 @@ import { TABLE_NAMES as TABLES, DEFAULT_ROLES } from '../../database/schema.js';
 import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 import { GeminiClient } from '../ai/geminiClient.js';
-import { TranscriptionSettings } from '../ai/groqTranscriber.js';
 import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
 import { getControlKey, setControlKey, controlKeyHeaders } from '../../core/controlKey.js';
@@ -50,7 +51,6 @@ import { PlanService } from '../../core/plans.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
-import { getDiagnostics, clearDiagnostics } from '../../core/diagnostics.js';
 
 const STREAM_CONFIG_ID = 'stream_config';
 
@@ -72,7 +72,6 @@ export function membershipRoleLabel(role) {
 export class AdminView {
   static render() {
     const { church, currentUser } = appStore.getState();
-    const transcriptionProvider = TranscriptionSettings.getProvider();
 
     const rolesRows = DEFAULT_ROLES.map((role) => {
       const isWildcard = role.permissions.includes('*');
@@ -92,29 +91,29 @@ export class AdminView {
           <div>
             <span class="eyebrow">WORKSPACE ADMINISTRATION</span>
             <h1>🛡 Admin</h1>
-            <p class="subheading">API keys, integrations, meeting network, data and diagnostics for ${church?.name ? esc(church.name) : 'this workspace'}. Signed in as ${esc(currentUser?.name || 'Owner')}. Operators and volunteers never see this area — day-to-day controls stay in Settings.</p>
+            <p class="subheading">Meeting network, broadcast outputs, data and benchmarks for ${church?.name ? esc(church.name) : 'this workspace'}. Signed in as ${esc(currentUser?.name || 'Owner')}. Operators and volunteers never see this area — day-to-day controls stay in Settings.</p>
           </div>
         </div>
 
         <div class="settings-layout-grid">
           <div class="settings-category-nav panel">
-            <button class="settings-nav-btn sa-nav-btn active" data-tab="providers">✳ AI Provider Keys</button>
+            <button class="settings-nav-btn sa-nav-btn active" data-tab="providers">✳ Cloud AI</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="network">🌍 ScrinusMeet Network</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="streaming">📡 Stream Keys & NDI</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="controlapi">🔌 HTTP Control API</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="users">👥 Users & Roles</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="account">☁ Account & Team</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="data">💾 Data Management</button>
-            <button class="settings-nav-btn sa-nav-btn" data-tab="diagnostics">🩺 Diagnostics</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="diagnostics">🩺 Benchmarks</button>
           </div>
 
           <div class="settings-content-area panel">
 
             <!-- AI PROVIDER KEYS -->
             <div class="settings-pane sa-pane active" id="sa-pane-providers">
-              <span class="eyebrow">INTEGRATIONS · AI PROVIDERS</span>
-              <h3>AI Provider Keys & Transcription</h3>
-              <p>Your own provider keys, stored only in this browser on this machine. SCRINUS works fully offline without any of them.</p>
+              <span class="eyebrow">CLOUD AI · PHOTO TEXT</span>
+              <h3>Cloud AI & Photo-to-Text</h3>
+              <p>Optional cloud features for this workspace. Listening and scripture detection run through the Scrinus platform service — there are no transcription keys to manage here.</p>
 
               <div class="settings-gemini-cloud-card" style="background:rgba(223,101,78,0.08); border:1px solid rgba(223,101,78,0.3); border-radius:12px; padding:20px; margin-top:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -146,49 +145,11 @@ export class AdminView {
                 </div>
               </div>
 
-              <div class="settings-groq-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>🎙</span> Speech Transcription Provider</strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">Choose how sermon audio becomes text. Groq Whisper uses your own free Groq key and works in any browser; AssemblyAI streams the audio live with your own AssemblyAI key; the browser built-in option uses the Web Speech API.</small>
-                  </div>
-                  <span style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
-                    <span id="sa-groq-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? 'online' : 'standby'}">${TranscriptionSettings.hasApiKey() ? '● Groq Key Saved' : '○ No Groq Key'}</span>
-                    <span id="sa-assemblyai-pill" class="status-pill ${TranscriptionSettings.hasAssemblyAiApiKey() ? 'online' : 'standby'}">${TranscriptionSettings.hasAssemblyAiApiKey() ? '● AssemblyAI Key Saved' : '○ No AssemblyAI Key'}</span>
-                  </span>
-                </div>
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label>Transcription Provider
-                    <select id="sa-transcription-provider">
-                      <option value="browser" ${transcriptionProvider === 'browser' ? 'selected' : ''}>Browser built-in (Web Speech API)</option>
-                      <option value="groq" ${transcriptionProvider === 'groq' ? 'selected' : ''}>Groq Whisper (cloud — your own free Groq key)</option>
-                      <option value="assemblyai" ${transcriptionProvider === 'assemblyai' ? 'selected' : ''}>AssemblyAI (cloud — live streaming, your own AssemblyAI key)</option>
-                    </select>
-                  </label>
-                  <label style="grid-column: span 2;">Groq API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-groq-api-key" value="" placeholder="${TranscriptionSettings.hasApiKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
-                      <button class="secondary-button" id="sa-btn-toggle-groq-vis" type="button">Show</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://console.groq.com/" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in this browser only.</small>
-                  </label>
-                  <label style="grid-column: span 2;">AssemblyAI API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-assemblyai-api-key" value="" placeholder="${TranscriptionSettings.hasAssemblyAiApiKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
-                      <button class="secondary-button" id="sa-btn-toggle-assemblyai-vis" type="button">Show</button>
-                      <button class="primary-button" id="sa-btn-save-groq" type="button">Save Provider &amp; Keys</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">Get an API key at <a href="https://www.assemblyai.com/" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">AssemblyAI</a>. Saved in this browser only — the Scrinus server only ever forwards it to mint a short-lived streaming token; it is never stored there.</small>
-                  </label>
-                </div>
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">With Groq selected, sermon audio is sent to Groq for transcription. With AssemblyAI selected, sermon audio streams live to AssemblyAI. With Browser selected, Chrome sends audio to Google's speech service.</p>
-              </div>
-
               <div class="settings-ocr-card" style="background:rgba(139,92,246,0.07); border:1px solid rgba(139,92,246,0.3); border-radius:12px; padding:20px; margin-top:24px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                   <div>
                     <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>🔤</span> Photo-to-Text (OCR) — OCR.Space Fallback</strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">The Intake's "Extract Text" reads the writing in a photographed announcement, song or lyric sheet. It uses your Groq key first (Groq vision). Save an OCR.Space key here only if you want OCR.Space as the fallback when no Groq key is set.</small>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">The Intake's "Extract Text" reads the writing in a photographed announcement, song or lyric sheet. It first uses a saved extraction key from an earlier setup, if one is present. Save an OCR.Space key here only if you want OCR.Space as the fallback.</small>
                   </div>
                   <span id="sa-ocrspace-pill" class="status-pill ${OcrSettings.hasOcrSpaceKey() ? 'online' : 'standby'}">${OcrSettings.hasOcrSpaceKey() ? '● OCR.Space Key Saved' : '○ No OCR.Space Key'}</span>
                 </div>
@@ -362,7 +323,7 @@ export class AdminView {
                 </div>
                 <div class="storage-card panel">
                   <h4>Scrinus Data File (.scrinus)</h4>
-                  <p>The portable file for moving this church's work to another Scrinus home — for example from this browser to the Scrinus Windows app. It carries songs, custom scriptures, announcements, presentation decks and app settings. <strong>Provider keys (Groq / AssemblyAI) are never included</strong> — they are re-entered once on the new home.</p>
+                  <p>The portable file for moving this church's work to another Scrinus home — for example from this browser to the Scrinus Windows app. It carries songs, custom scriptures, announcements, presentation decks and app settings. <strong>Platform service keys are never included</strong> — they are managed centrally by the platform owner and never live in this workspace.</p>
                   <button class="primary-button small" id="sa-btn-export-scrinus">Export Data File (.scrinus) <span>↓</span></button>
                   <label class="secondary-button small" style="cursor:pointer; display:inline-block; margin-left:8px;">
                     Import Data File (.scrinus)
@@ -389,9 +350,9 @@ export class AdminView {
 
             <!-- DIAGNOSTICS -->
             <div class="settings-pane sa-pane" id="sa-pane-diagnostics" style="display:none;">
-              <span class="eyebrow">SYSTEM ENGINE &amp; DIAGNOSTICS</span>
-              <h3>Diagnostics &amp; Benchmarks</h3>
-              <p>Developer-grade checks for this workstation. The acceptance suite measures the real scripture-detection pipeline on this machine against the ≤300ms target.</p>
+              <span class="eyebrow">SYSTEM ENGINE &amp; BENCHMARKS</span>
+              <h3>Benchmarks</h3>
+              <p>Acceptance checks for this workstation. The suite measures the real scripture-detection pipeline on this machine against the ≤300ms target.</p>
 
               <div class="setting-toggle-row" style="margin-top: 8px;">
                 <div>
@@ -399,14 +360,6 @@ export class AdminView {
                   <small id="sa-bible-status">Checking the local Bible database…</small>
                 </div>
               </div>
-
-              <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 10px;">Technical Diagnostics Log</h4>
-              <p style="color:#94a3b8; font-size:12.5px; line-height:1.55;">The full technical detail behind the app's plain operator notices — provider names, paths taken and upstream messages — is recorded here and shown <strong>only in this Admin area</strong>. Newest first; the log keeps the most recent 200 entries on this machine.</p>
-              <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
-                <button class="secondary-button small" id="sa-btn-refresh-diagnostics" type="button">↻ Refresh Log</button>
-                <button class="secondary-button small" id="sa-btn-clear-diagnostics" type="button">Clear Log</button>
-              </div>
-              <div id="sa-diagnostics-log" style="margin-top:12px;"><p style="color:#94a3b8; font-size:12.5px;">Loading…</p></div>
 
               <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 10px;">300ms SLA Acceptance Benchmark Suite</h4>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -513,38 +466,7 @@ export class AdminView {
         container.querySelectorAll('.sa-pane').forEach((p) => { p.style.display = 'none'; });
         const target = container.querySelector(`#sa-pane-${btn.dataset.tab}`);
         if (target) target.style.display = 'block';
-        if (btn.dataset.tab === 'diagnostics') renderDiagnosticsLog();
       });
-    });
-
-    // ---- Diagnostics log (Admin-only technical detail, E1/E8) ----
-    const renderDiagnosticsLog = () => {
-      const el = container.querySelector('#sa-diagnostics-log');
-      if (!el) return;
-      const entries = getDiagnostics();
-      if (!entries.length) {
-        el.innerHTML = '<p style="color:#94a3b8; font-size:12.5px;">No diagnostics recorded yet on this machine.</p>';
-        return;
-      }
-      const rows = entries.map((entry) => {
-        let when = entry.timestamp || '';
-        try { when = new Date(entry.timestamp).toLocaleString(); } catch (e) { /* keep raw */ }
-        return `
-        <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05); vertical-align:top;">
-          <td style="padding: 8px 10px; color:#94a3b8; white-space:nowrap;">${esc(when)}</td>
-          <td style="padding: 8px 10px; color:#e2e8f0; white-space:nowrap;">${esc(entry.area)}</td>
-          <td style="padding: 8px 10px; color:#ffffff;">${esc(entry.summary)}</td>
-          <td style="padding: 8px 10px; color:#94a3b8; word-break:break-word;">${esc(entry.detail)}</td>
-        </tr>`;
-      }).join('');
-      el.innerHTML = `<div style="overflow-x:auto; max-height:420px; overflow-y:auto;"><table class="scrinus-table" style="width:100%; border-collapse:collapse; font-size:12.5px;"><thead><tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color:#e2e8f0; text-align:left;"><th style="padding:8px 10px;">Time</th><th style="padding:8px 10px;">Area</th><th style="padding:8px 10px;">Summary</th><th style="padding:8px 10px;">Detail</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-    };
-    renderDiagnosticsLog();
-    container.querySelector('#sa-btn-refresh-diagnostics')?.addEventListener('click', () => renderDiagnosticsLog());
-    container.querySelector('#sa-btn-clear-diagnostics')?.addEventListener('click', () => {
-      clearDiagnostics();
-      renderDiagnosticsLog();
-      notify('info', 'Diagnostics Cleared', 'The technical diagnostics log on this machine is now empty.');
     });
 
     // ---- Gemini key: visibility, test & save, model save ----
@@ -590,46 +512,6 @@ export class AdminView {
       notify('success', 'Gemini Settings Saved ✓', key ? 'Model choice and API key stored in this browser.' : 'Model choice saved. The saved API key was kept (the key field was left blank).');
     });
 
-    // ---- Transcription provider + provider keys (Groq + AssemblyAI) ----
-    const groqInput = container.querySelector('#sa-groq-api-key');
-    const groqVis = container.querySelector('#sa-btn-toggle-groq-vis');
-    const groqPill = container.querySelector('#sa-groq-pill');
-    groqVis?.addEventListener('click', () => {
-      groqInput.type = groqInput.type === 'password' ? 'text' : 'password';
-      groqVis.textContent = groqInput.type === 'password' ? 'Show' : 'Hide';
-    });
-    const assemblyAiInput = container.querySelector('#sa-assemblyai-api-key');
-    const assemblyAiVis = container.querySelector('#sa-btn-toggle-assemblyai-vis');
-    const assemblyAiPill = container.querySelector('#sa-assemblyai-pill');
-    assemblyAiVis?.addEventListener('click', () => {
-      assemblyAiInput.type = assemblyAiInput.type === 'password' ? 'text' : 'password';
-      assemblyAiVis.textContent = assemblyAiInput.type === 'password' ? 'Show' : 'Hide';
-    });
-    container.querySelector('#sa-btn-save-groq')?.addEventListener('click', () => {
-      const provider = container.querySelector('#sa-transcription-provider')?.value;
-      if (provider) TranscriptionSettings.setProvider(provider);
-      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
-      const key = groqInput?.value?.trim() || '';
-      if (key) TranscriptionSettings.setApiKey(key);
-      const assemblyAiKey = assemblyAiInput?.value?.trim() || '';
-      if (assemblyAiKey) TranscriptionSettings.setAssemblyAiApiKey(assemblyAiKey);
-      if (groqPill) {
-        const saved = TranscriptionSettings.hasApiKey();
-        groqPill.className = `status-pill ${saved ? 'online' : 'standby'}`;
-        groqPill.textContent = saved ? '● Groq Key Saved' : '○ No Groq Key';
-      }
-      if (assemblyAiPill) {
-        const saved = TranscriptionSettings.hasAssemblyAiApiKey();
-        assemblyAiPill.className = `status-pill ${saved ? 'online' : 'standby'}`;
-        assemblyAiPill.textContent = saved ? '● AssemblyAI Key Saved' : '○ No AssemblyAI Key';
-      }
-      if (groqInput && TranscriptionSettings.hasApiKey()) groqInput.placeholder = 'Key saved \u2014 type a new one to replace it';
-      if (assemblyAiInput && TranscriptionSettings.hasAssemblyAiApiKey()) assemblyAiInput.placeholder = 'Key saved \u2014 type a new one to replace it';
-      const anyKey = TranscriptionSettings.hasApiKey() || TranscriptionSettings.hasAssemblyAiApiKey();
-      notify(anyKey ? 'success' : 'info', anyKey ? 'Transcription Settings Saved ✓' : 'Provider Saved \u2014 No Keys Saved',
-        anyKey ? 'Transcription provider saved in this browser. Blank key fields kept the keys already saved.' : 'No provider key is saved. Cloud transcription will ask for a key before it can start.');
-    });
-
     // ---- OCR.Space fallback key (photo-to-text in the Intake) ----
     const ocrSpaceInput = container.querySelector('#sa-ocrspace-api-key');
     const ocrSpaceVis = container.querySelector('#sa-btn-toggle-ocrspace-vis');
@@ -649,7 +531,7 @@ export class AdminView {
       }
       if (ocrSpaceInput && saved) ocrSpaceInput.placeholder = 'Key saved \u2014 type a new one to replace it';
       notify(saved ? 'success' : 'info', key ? 'OCR.Space Key Saved ✓' : (saved ? 'OCR.Space Key Kept' : 'No OCR.Space Key Saved'),
-        key ? 'The Intake will use OCR.Space for photo-to-text when no Groq key is set.' : (saved ? 'The key field was left blank, so the saved OCR.Space key was kept.' : 'No OCR.Space key is saved. Photo-to-text will use the Groq key if one is set.'));
+        key ? 'The Intake will use OCR.Space for photo-to-text when no other saved extraction key is present.' : (saved ? 'The key field was left blank, so the saved OCR.Space key was kept.' : 'No OCR.Space key is saved. Photo-to-text will use another saved extraction key if one is present.'));
     });
 
     // ---- Meeting network ----
@@ -785,7 +667,7 @@ export class AdminView {
       try {
         const { filename, contents } = await exportDataBackup();
         SermonIntelligence.downloadFile(filename, contents, 'application/json');
-        notify('success', 'Data File Exported', 'Songs, custom scriptures, announcements, decks and settings saved. Provider keys are never included.');
+        notify('success', 'Data File Exported', 'Songs, custom scriptures, announcements, decks and settings saved. Platform service keys are never included.');
       } catch (err) {
         notify('error', 'Export Failed', err.message);
       }

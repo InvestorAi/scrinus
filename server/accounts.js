@@ -186,9 +186,10 @@ ALTER TABLE accounts ADD CONSTRAINT accounts_plan_check
   CHECK (plan IN ('free','standard','pro','pro_lifetime','premium'));
 -- Platform settings: single-row key/value store for platform-level
 -- configuration the platform admin sets from the Super Admin console —
--- today that is the bank-transfer payment details shown on the app's
--- Plans & Pricing surface (OPay / Moniepoint / bank). Values are set by
--- the owner himself; nothing is seeded or hard-coded.
+-- the bank-transfer payment details shown on the app's Plans & Pricing
+-- surface (OPay / Moniepoint / bank) and the AI service integration
+-- keys the relays use (values write-only; reads report state only).
+-- Values are set by the owner himself; nothing is seeded or hard-coded.
 CREATE TABLE IF NOT EXISTS platform_settings (
   key TEXT PRIMARY KEY,
   value JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -242,6 +243,68 @@ function paymentMethodConfigured(details, method) {
 async function readPaymentDetails() {
   const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [PAYMENT_DETAILS_KEY]);
   return sanitisePaymentDetails(rows[0]?.value);
+}
+
+// AI service integrations (platform keys, owner directive 2026-12-06):
+// ALL integration keys live ONLY here, in the platform settings store,
+// set by the platform owner from the Super Admin console. Churches
+// never hold a provider key: the app authenticates to the AI relays
+// with its church account session and the server supplies the platform
+// key upstream. Key VALUES are write-only from the console's point of
+// view — no route ever returns them; reads report only whether each
+// provider is configured. Keys are never logged.
+const AI_INTEGRATIONS_KEY = 'ai_integrations';
+const AI_PROVIDERS = ['groq', 'assemblyai'];
+const AI_PROVIDER_FIELDS = { groq: 'groqApiKey', assemblyai: 'assemblyAiApiKey' };
+function emptyAiIntegrations() {
+  return { groqApiKey: '', assemblyAiApiKey: '' };
+}
+function sanitiseAiIntegrations(input) {
+  const out = emptyAiIntegrations();
+  if (!input || typeof input !== 'object') return out;
+  for (const field of Object.values(AI_PROVIDER_FIELDS)) {
+    out[field] = String(input[field] || '').trim().slice(0, 512);
+  }
+  return out;
+}
+/** True when the named provider ('groq' | 'assemblyai') has a key stored. */
+function aiIntegrationConfigured(integrations, provider) {
+  const field = AI_PROVIDER_FIELDS[provider];
+  if (!field || !integrations) return false;
+  return String(integrations[field] || '').trim().length > 0;
+}
+async function readAiIntegrations() {
+  const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [AI_INTEGRATIONS_KEY]);
+  return sanitiseAiIntegrations(rows[0]?.value);
+}
+/**
+ * The platform key for one provider, for the server's own relay routes.
+ * Returns '' whenever accounts are not ready or no key is configured —
+ * callers answer with their honest missing-key response. Never throws,
+ * never logs the value.
+ */
+async function getPlatformAiKey(provider) {
+  const field = AI_PROVIDER_FIELDS[provider];
+  if (!field || state !== 'ready' || !pool) return '';
+  try {
+    const integrations = await readAiIntegrations();
+    return String(integrations[field] || '').trim();
+  } catch (err) {
+    console.error('[SCRINUS Accounts] platform AI key read failed:', err.message);
+    return '';
+  }
+}
+/** Configured-state map for the AI relays' status route — booleans only. */
+async function getAiIntegrationStatus() {
+  const status = { groq: false, assemblyai: false };
+  if (state !== 'ready' || !pool) return status;
+  try {
+    const integrations = await readAiIntegrations();
+    for (const provider of AI_PROVIDERS) status[provider] = aiIntegrationConfigured(integrations, provider);
+  } catch (err) {
+    console.error('[SCRINUS Accounts] platform AI status read failed:', err.message);
+  }
+  return status;
 }
 
 async function refreshAdminExists() {
@@ -738,6 +801,44 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         return json(res, 200, { ok: true, details }), true;
       }
 
+      // AI service integrations (platform keys): the platform owner
+      // sets the transcription providers' keys here and ONLY here.
+      // Reads report configured state per provider — the stored values
+      // are never returned to any client. On write, a non-empty field
+      // replaces that provider's key, an absent/empty field leaves it
+      // unchanged, and `clear: ['groq' | 'assemblyai', ...]` removes
+      // one. Values are never logged.
+      const integrationsState = async () => {
+        const integrations = await readAiIntegrations();
+        return {
+          groq: { configured: aiIntegrationConfigured(integrations, 'groq') },
+          assemblyai: { configured: aiIntegrationConfigured(integrations, 'assemblyai') }
+        };
+      };
+      if (req.method === 'GET' && pathname === '/api/v1/admin/integrations') {
+        return json(res, 200, { ok: true, integrations: await integrationsState() }), true;
+      }
+      if (req.method === 'PATCH' && pathname === '/api/v1/admin/integrations') {
+        const body = await readBody(req);
+        const next = await readAiIntegrations();
+        for (const provider of AI_PROVIDERS) {
+          const field = AI_PROVIDER_FIELDS[provider];
+          const value = typeof body[field] === 'string' ? body[field].trim().slice(0, 512) : '';
+          if (value) next[field] = value;
+        }
+        const clear = Array.isArray(body.clear) ? body.clear : [];
+        for (const provider of clear) {
+          const field = AI_PROVIDER_FIELDS[String(provider || '')];
+          if (field) next[field] = '';
+        }
+        await pool.query(
+          `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [AI_INTEGRATIONS_KEY, JSON.stringify(next)]
+        );
+        return json(res, 200, { ok: true, integrations: await integrationsState() }), true;
+      }
+
       if (req.method === 'GET' && pathname === '/api/v1/admin/accounts') {
         const { rows } = await pool.query(
           `SELECT a.id, a.name, a.email, a.plan, a.status, a.created_at,
@@ -783,4 +884,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS };
+module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, AI_PROVIDERS };

@@ -1,22 +1,28 @@
 /**
  * SCRINUS Real-Time Speech Recognition & Dual-Pipe Audio Pipeline
  *
- * Transcription provider is operator-selectable (Settings → AI & Intelligence,
- * persisted via TranscriptionSettings):
- * - 'browser' (default): the browser's built-in Web Speech recognition.
- * - 'groq': GroqTranscriber records the microphone and sends rolling chunks
- *   to Groq Whisper with the operator's own key; its final transcripts enter
- *   through the same handleFinalTranscript pipeline as browser finals.
- * - 'assemblyai': AssemblyAITranscriber streams microphone PCM to
- *   AssemblyAI's realtime endpoint (token minted via the Scrinus relay
- *   with the operator's own key); its end-of-turn finals enter through
- *   the same handleFinalTranscript pipeline too.
+ * Listening engines (platform service, owner directive 2026-12-06):
+ * provider keys live ONLY on the server (Super Admin console) — the
+ * app holds no key and offers no provider choice. When the church is
+ * signed in, the engine asks the Scrinus server which cloud engines
+ * the platform has switched on and uses them via the server relays,
+ * authenticated with the church account session:
+ * - the chunked cloud engine (GroqTranscriber): records the microphone
+ *   and sends rolling chunks to the server relay; its final
+ *   transcripts enter through the same handleFinalTranscript pipeline
+ *   as browser finals;
+ * - the streaming cloud engine (AssemblyAITranscriber): streams
+ *   microphone PCM live (token minted via the server relay); its
+ *   end-of-turn finals enter through the same pipeline too.
+ * When no cloud engine is available (signed out, platform not
+ * configured, or a cloud session failed), the browser's built-in Web
+ * Speech recognition is the local fallback.
  *
  * The audio SOURCE is separately selectable (Settings → Audio,
  * settings.audioSource): the microphone, or — in the Windows desktop
  * app only — this computer's sound (loopback capture via
- * core/desktopBridge.js), which the Groq/AssemblyAI paths consume
- * exactly like the mic stream. One source at a time (PRD v1 §5.2).
+ * core/desktopBridge.js), which the cloud paths consume exactly like
+ * the mic stream. One source at a time (PRD v1 §5.2).
  *
  * Ultra-low-latency dual-lane architecture:
  * Lane A (Fast Brain, <=300ms P95): Interim/partial streaming, incremental parsing,
@@ -26,10 +32,10 @@
 
 import { aiStore } from '../../stores/aiStore.js';
 import { appStore } from '../../stores/appStore.js';
-import { GroqTranscriber, TranscriptionSettings } from './groqTranscriber.js';
+import { GroqTranscriber } from './groqTranscriber.js';
 import { AssemblyAITranscriber } from './assemblyAiTranscriber.js';
 import { DesktopBridge } from '../../core/desktopBridge.js';
-import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { ScriptureDetector } from './scriptureDetector.js';
 import { SongDetector } from './songDetector.js';
 import { SermonIntelligence } from './sermonIntelligence.js';
@@ -38,7 +44,7 @@ import { latencyTelemetry } from './latencyTelemetry.js';
 import { eventBus } from '../../core/eventBus.js';
 import { recordDiagnostic } from '../../core/diagnostics.js';
 
-// Whisper filler hallucinations (2026-12-06): on silence, music or
+// Transcription filler hallucinations (2026-12-06): on silence, music or
 // room echo, the transcription engine classically invents short
 // courtesy phrases — the live symptom was a transcript (and therefore
 // sermon notes) made of "Senior Pastor: thank you" over and over.
@@ -97,14 +103,14 @@ class SpeechEngine {
     this.analyser = null;
     this.vuLevel = 0;
     this.deepLaneDebounceTimer = null;
-    this.groq = null; // GroqTranscriber session while the Groq provider is live
-    this.assemblyai = null; // AssemblyAITranscriber session while AssemblyAI is live
+    this.groq = null; // chunked cloud engine session while it is live
+    this.assemblyai = null; // streaming cloud engine session while it is live
     this.micStream = null; // shared microphone stream (VU analyser + provider capture)
     this.usingGroq = false;
     this.usingAssemblyAi = false;
     this.lastInterimProcessed = '';
     this._prevFinalText = ''; // previous final segment, for the rolling detection window
-    this._fillerGuard = new FillerRunGuard(); // Whisper filler-hallucination run guard
+    this._fillerGuard = new FillerRunGuard(); // transcription filler-hallucination run guard
     this.initSpeechRecognition();
   }
 
@@ -310,7 +316,7 @@ class SpeechEngine {
     if (!cleanText) return;
 
     // Filler-hallucination guard (see FillerRunGuard): a consecutive
-    // repeat of a known Whisper filler phrase is dropped HERE, before
+    // repeat of a known filler phrase is dropped HERE, before
     // the transcript store, detection and notes can ever see it. The
     // first filler in a run is delivered like any other segment.
     if (this._fillerGuard.isFillerRepeat(cleanText)) return;
@@ -333,7 +339,7 @@ class SpeechEngine {
     // 2. LANE A Fan-Out (Concurrent Non-blocking Execution)
     const laneAPromises = [
       // Fanout A: Scripture Detection & Presentation Event.
-      // Two-segment rolling window (2026-12-05): Groq finals arrive in
+      // Two-segment rolling window (2026-12-05): chunked cloud finals arrive in
       // ~5s chunks, so a reference called across a chunk boundary
       // ("Open your Bible to Romans" | "chapter eight verse
       // twenty-eight") exists in NEITHER chunk alone. Detection reads
@@ -442,21 +448,41 @@ class SpeechEngine {
     }
   }
 
-  async _start() {
-    // Operator-selectable transcription provider (Settings → AI & Intelligence).
-    // 'groq' captures via GroqTranscriber, 'assemblyai' via
-    // AssemblyAITranscriber; anything else uses the browser path below.
-    if (TranscriptionSettings.getProvider() === 'groq') {
-      const groqStarted = await this.startGroq();
-      if (groqStarted) return;
-      // startGroq already explained the problem to the operator; fall through
-      // to the browser speech engine so listening still works this session.
+  /**
+   * Which cloud listening engines the platform has switched on,
+   * reported by the Scrinus server ({ chunked, streaming } booleans).
+   * Null when unknown — signed out, or the server could not be asked —
+   * in which case listening uses the built-in engine. The app never
+   * holds a provider key; the server supplies the platform's keys
+   * behind its relays.
+   */
+  async _platformEngines() {
+    const session = AccountsClient.getSession();
+    if (!session?.token) return null;
+    try {
+      const data = await AccountsClient.request('/ai/integrations/status');
+      return (data && data.configured) || null;
+    } catch (e) {
+      return null;
     }
-    if (TranscriptionSettings.getProvider() === 'assemblyai') {
-      const assemblyAiStarted = await this.startAssemblyAi();
-      if (assemblyAiStarted) return;
-      // startAssemblyAi already explained the problem; fall through to
-      // the browser speech engine so listening still works this session.
+  }
+
+  async _start() {
+    // Platform listening service first (owner directive, 2026-12-06):
+    // the chunked cloud engine, then the streaming cloud engine, each
+    // only when the platform reports it switched on. A start that
+    // fails before its error handler engages the fallback falls
+    // through to the next engine; the browser speech engine below is
+    // the final fallback so listening still works this session.
+    const engines = await this._platformEngines();
+    this._engineFallbackHandled = false;
+    if (engines?.chunked) {
+      const chunkedStarted = await this.startGroq();
+      if (chunkedStarted || this._engineFallbackHandled) return;
+    }
+    if (engines?.streaming) {
+      const streamingStarted = await this.startAssemblyAi();
+      if (streamingStarted || this._engineFallbackHandled) return;
     }
 
     let hasNativeRecognition = false;
@@ -499,7 +525,7 @@ class SpeechEngine {
     // Say so plainly rather than let the operator believe the video's
     // own audio is being transcribed on this provider.
     if (this._activeAudioSource === 'system') {
-      recordDiagnostic('transcription', 'Built-in engine cannot hear system sound', 'Provider=browser (built-in speech engine); the operator selected the system-sound source, which only the cloud transcription providers can consume. Listening fell back to the microphone.');
+      recordDiagnostic('transcription', 'Built-in engine cannot hear system sound', 'Engine=browser (built-in speech engine); the operator selected the system-sound source, which only the cloud transcription engines can consume. Listening fell back to the microphone.');
       aiStore.setSessionNotice({
         kind: 'warning',
         text: 'Listening is using the microphone for this session \u2014 the built-in engine cannot hear this computer\u2019s sound directly. Ask your admin to check the AI settings if you need system-sound transcription.'
@@ -516,26 +542,17 @@ class SpeechEngine {
   }
 
   /**
-   * Groq provider path: capture the microphone with MediaRecorder and send
-   * rolling ~5s chunks to Groq Whisper. Final transcript text enters the
-   * exact same pipeline as browser-engine finals (handleFinalTranscript).
-   * @returns {Promise<boolean>} true if Groq capture is running
+   * Chunked cloud path: capture the microphone with MediaRecorder and
+   * send rolling ~5s chunks through the Scrinus relay to the
+   * platform's transcription service. Final transcript text enters the
+   * exact same pipeline as browser-engine finals
+   * (handleFinalTranscript).
+   * @returns {Promise<boolean>} true if cloud capture is running
    */
   async startGroq() {
-    const apiKey = TranscriptionSettings.getApiKey();
-    if (!apiKey) {
-      recordDiagnostic('transcription', 'Cloud transcription selected but no key saved', 'Provider=Groq; code=NO_KEY. Listening fell back to the built-in engine for this session.');
-      eventBus.emit('toast:notify', {
-        type: 'warning',
-        title: 'AI Listening Needs a Key',
-        message: 'AI listening needs a key \u2014 ask your admin to add it in the AI settings. Listening with the built-in engine for now.'
-      });
-      return false;
-    }
-
     if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined' ||
         (this._selectedAudioSource() !== 'system' && !navigator.mediaDevices.getUserMedia)) {
-      recordDiagnostic('transcription', 'Cloud transcription unavailable in this browser', 'Provider=Groq; MediaRecorder/mediaDevices unavailable. Listening fell back to the built-in engine for this session.');
+      recordDiagnostic('transcription', 'Cloud transcription unavailable in this browser', 'Engine=chunked cloud; MediaRecorder/mediaDevices unavailable. Listening fell back to the built-in engine for this session.');
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: 'Transcription Unavailable',
@@ -548,7 +565,7 @@ class SpeechEngine {
     try {
       stream = await this._getInputStream();
     } catch (e) {
-      recordDiagnostic('transcription', 'Audio capture failed before cloud transcription started', `Provider=Groq; source=${this._selectedAudioSource()}; ${(e && e.message) || e}`);
+      recordDiagnostic('transcription', 'Audio capture failed before cloud transcription started', `Engine=chunked cloud; source=${this._selectedAudioSource()}; ${(e && e.message) || e}`);
       eventBus.emit('toast:notify', {
         type: 'danger',
         title: 'Audio Access Denied',
@@ -574,26 +591,11 @@ class SpeechEngine {
     }
 
     this.groq = new GroqTranscriber({
-      apiKey,
-      // Relay fallback (2026-12-05): if the direct Groq call dies at
-      // network level in this browser, chunks reroute through the
-      // Scrinus server (same base URL the accounts/meetings use) for
-      // the rest of the session. Reaching Groq via the relay is a
-      // SUCCESS state — the notice says so calmly, it is not a failure.
+      // Platform service (2026-12-06): chunks go to the Scrinus server
+      // relay carrying the church account session; the server supplies
+      // the platform's provider key. The app holds no provider key.
+      getAuthToken: () => AccountsClient.getSession()?.token || '',
       relayBaseUrl: resolveAccountsBaseUrl(),
-      onRelayActive: (result) => {
-        recordDiagnostic('transcription', 'Transcription path switched for this session', `Provider=Groq; path=relay (this browser could not reach the provider directly, so audio chunks are carried by the Scrinus server); via=${(result && result.via) || 'relay'}; code=${(result && result.code) || ''}`);
-        if (!aiStore.isListening) return;
-        aiStore.setSessionNotice({
-          kind: 'info',
-          text: 'Listening is on \u2014 words are being written as they are spoken.'
-        });
-        eventBus.emit('toast:notify', {
-          type: 'info',
-          title: 'Listening Is On',
-          message: 'Listening is on \u2014 words are being written as they are spoken.'
-        });
-      },
       onFinalText: (text) => {
         // A chunk uploaded before the operator stopped can resolve after
         // stop(); its text must not land in the transcript (or duplicate
@@ -608,7 +610,7 @@ class SpeechEngine {
     const started = this.groq.start(stream);
     this.usingGroq = started;
     if (started) {
-      recordDiagnostic('transcription', 'Cloud transcription session started', `Provider=Groq (Whisper); path=direct (relay fallback armed); source=${this._activeAudioSource || 'microphone'}`);
+      recordDiagnostic('transcription', 'Cloud transcription session started', `Engine=chunked cloud; path=platform relay; source=${this._activeAudioSource || 'microphone'}`);
       eventBus.emit('toast:notify', {
         type: 'success',
         title: 'Listening Is On',
@@ -621,15 +623,17 @@ class SpeechEngine {
   }
 
   /**
-   * A Groq session failed fatally (bad key, API error, network down).
-   * Tell the operator plainly and fall back to the browser speech engine
-   * so the service is never left without transcription in silence.
+   * A chunked cloud session failed fatally (platform key rejected,
+   * API error, network down). Tell the operator plainly and fall back
+   * to the browser speech engine so the service is never left without
+   * transcription in silence.
    */
   handleGroqError(result) {
-    // Full detail (provider, code, status, path, upstream text) is
-    // ADMIN-ONLY (E1): it goes to the diagnostics log, never to the
-    // operator notice/toast, which stay neutral.
-    recordDiagnostic('transcription', 'Cloud transcription stopped', `Provider=Groq; code=${(result && result.code) || ''}; status=${(result && result.status) || ''}; via=${(result && result.via) || ''}; diagnostic=${(result && (result.diagnostic || result.message)) || 'no detail'}`);
+    // Full detail (code, status, upstream text) goes to the internal
+    // diagnostics channel, never to the operator notice/toast, which
+    // stay neutral.
+    this._engineFallbackHandled = true;
+    recordDiagnostic('transcription', 'Cloud transcription stopped', `Engine=chunked cloud; code=${(result && result.code) || ''}; status=${(result && result.status) || ''}; diagnostic=${(result && (result.diagnostic || result.message)) || 'no detail'}`);
     this.groq = null;
     this.usingGroq = false;
 
@@ -670,29 +674,19 @@ class SpeechEngine {
   }
 
   /**
-   * AssemblyAI provider path: stream the microphone to AssemblyAI's
-   * realtime endpoint. A short-lived streaming token is minted through
-   * the Scrinus server relay with the operator's own key (the key stays
-   * in this browser and is never stored server-side). End-of-turn final
-   * transcripts enter the exact same pipeline as browser-engine finals
+   * Streaming cloud path: stream the microphone live to the
+   * platform's streaming transcription service. A short-lived
+   * streaming token is minted through the Scrinus server relay with
+   * the platform's key — the app presents its church account session
+   * and never holds a provider key. End-of-turn final transcripts
+   * enter the exact same pipeline as browser-engine finals
    * (handleFinalTranscript).
-   * @returns {Promise<boolean>} true if AssemblyAI streaming is running
+   * @returns {Promise<boolean>} true if streaming is running
    */
   async startAssemblyAi() {
-    const apiKey = TranscriptionSettings.getAssemblyAiApiKey();
-    if (!apiKey) {
-      recordDiagnostic('transcription', 'Streaming transcription selected but no key saved', 'Provider=AssemblyAI; code=NO_KEY. Listening fell back to the built-in engine for this session.');
-      eventBus.emit('toast:notify', {
-        type: 'warning',
-        title: 'AI Listening Needs a Key',
-        message: 'AI listening needs a key \u2014 ask your admin to add it in the AI settings. Listening with the built-in engine for now.'
-      });
-      return false;
-    }
-
     if (!navigator.mediaDevices || typeof WebSocket === 'undefined' ||
         (this._selectedAudioSource() !== 'system' && !navigator.mediaDevices.getUserMedia)) {
-      recordDiagnostic('transcription', 'Streaming transcription unavailable in this browser', 'Provider=AssemblyAI; WebSocket/mediaDevices unavailable. Listening fell back to the built-in engine for this session.');
+      recordDiagnostic('transcription', 'Streaming transcription unavailable in this browser', 'Engine=streaming cloud; WebSocket/mediaDevices unavailable. Listening fell back to the built-in engine for this session.');
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: 'Transcription Unavailable',
@@ -705,7 +699,7 @@ class SpeechEngine {
     try {
       stream = await this._getInputStream();
     } catch (e) {
-      recordDiagnostic('transcription', 'Audio capture failed before streaming transcription started', `Provider=AssemblyAI; source=${this._selectedAudioSource()}; ${(e && e.message) || e}`);
+      recordDiagnostic('transcription', 'Audio capture failed before streaming transcription started', `Engine=streaming cloud; source=${this._selectedAudioSource()}; ${(e && e.message) || e}`);
       eventBus.emit('toast:notify', {
         type: 'danger',
         title: 'Audio Access Denied',
@@ -731,7 +725,7 @@ class SpeechEngine {
     }
 
     this.assemblyai = new AssemblyAITranscriber({
-      apiKey,
+      getAuthToken: () => AccountsClient.getSession()?.token || '',
       relayBaseUrl: resolveAccountsBaseUrl(),
       onFinalText: (text) => {
         // A turn completed before the operator stopped can resolve
@@ -747,7 +741,7 @@ class SpeechEngine {
     const started = await this.assemblyai.start(stream);
     this.usingAssemblyAi = started;
     if (started) {
-      recordDiagnostic('transcription', 'Streaming transcription session started', `Provider=AssemblyAI; streaming token minted via the Scrinus relay; source=${this._activeAudioSource || 'microphone'}`);
+      recordDiagnostic('transcription', 'Streaming transcription session started', `Engine=streaming cloud; streaming token minted via the Scrinus relay; source=${this._activeAudioSource || 'microphone'}`);
       aiStore.setSessionNotice({
         kind: 'info',
         text: this._activeAudioSource === 'system'
@@ -764,13 +758,15 @@ class SpeechEngine {
   }
 
   /**
-   * An AssemblyAI session failed fatally (bad key, token refused,
-   * stream down). Tell the operator plainly and fall back to the
-   * browser speech engine — the same contract as a Groq failure.
+   * A streaming cloud session failed fatally (token refused, stream
+   * down). Tell the operator plainly and fall back to the browser
+   * speech engine — the same contract as a chunked cloud failure.
    */
   handleAssemblyAiError(result) {
-    // Full detail is ADMIN-ONLY (E1) — diagnostics log, never the notice.
-    recordDiagnostic('transcription', 'Streaming transcription stopped', `Provider=AssemblyAI; code=${(result && result.code) || ''}; status=${(result && result.status) || ''}; diagnostic=${(result && (result.diagnostic || result.message)) || 'no detail'}`);
+    // Full detail goes to the internal diagnostics channel, never
+    // the operator notice/toast, which stay neutral.
+    this._engineFallbackHandled = true;
+    recordDiagnostic('transcription', 'Streaming transcription stopped', `Engine=streaming cloud; code=${(result && result.code) || ''}; status=${(result && result.status) || ''}; diagnostic=${(result && (result.diagnostic || result.message)) || 'no detail'}`);
     this.assemblyai = null;
     this.usingAssemblyAi = false;
 

@@ -45,6 +45,15 @@
   select{background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px}
   #pay-form label{display:block;margin:8px 0;font-size:13px;color:var(--muted)}
   #pay-form input{display:block;width:100%;max-width:420px;margin-top:4px}
+  #int-card{max-width:480px}
+  #int-form label{display:block;margin:8px 0;font-size:13px;color:var(--muted)}
+  #int-form input{display:block;width:100%;max-width:420px;margin-top:4px}
+  .int-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 2px}
+  .int-head h3{margin:0}
+  .int-status{font-size:11.5px;font-weight:700;letter-spacing:.04em;padding:2px 10px;border-radius:999px;background:rgba(164,159,196,.16);color:var(--muted)}
+  .int-status.on{background:rgba(52,211,153,.14);color:var(--ok)}
+  .int-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+  .int-actions button{padding:6px 11px;font-size:12px}
   .pill.active{background:rgba(52,211,153,.14);color:var(--ok)}
   .pill.suspended{background:rgba(248,113,113,.14);color:var(--warn)}
   td .row-actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -206,6 +215,32 @@
         <p class="note" id="pay-saved" style="display:none">Saved. The Plans &amp; Pricing page now shows these details.</p>
       </form>
     </div>
+
+    <div class="card" id="int-card">
+      <h2>Integrations — AI services</h2>
+      <p class="note">The platform's own transcription keys. AI listening for every church runs on these keys, supplied by the server — churches never hold a provider key, and no church admin can see this section. A key you save here is stored on the server only: this page shows whether each provider is configured, never the key itself, and the fields are never pre-filled. Type a new key to replace one; leave a field empty to keep what is saved.</p>
+      <form id="int-form">
+        <div class="int-head">
+          <h3>Groq (speech transcription)</h3>
+          <span class="int-status" id="int-groq-status">Checking…</span>
+        </div>
+        <label>Groq API key <input id="int-groq-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="int-groq-remove">Remove Groq key</button>
+        </div>
+        <div class="int-head">
+          <h3>AssemblyAI (live streaming transcription)</h3>
+          <span class="int-status" id="int-assemblyai-status">Checking…</span>
+        </div>
+        <label>AssemblyAI API key <input id="int-assemblyai-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="int-assemblyai-remove">Remove AssemblyAI key</button>
+        </div>
+        <div style="margin-top:18px"><button class="primary" type="submit" id="int-save-btn">Save integration keys</button></div>
+        <div class="error" id="int-error"></div>
+        <p class="note" id="int-saved" style="display:none">Saved. The app picks up the change the next time listening starts.</p>
+      </form>
+    </div>
   </section>
 </main>
 
@@ -261,6 +296,7 @@
       el('stat-users').textContent = stats.users;
       el('stat-premium').textContent = stats.premiumAccounts;
       loadPaymentDetails();
+      loadIntegrations();
       var list = await api('/api/v1/admin/accounts');
       var body = el('accounts-body');
       if (!list.accounts.length) {
@@ -340,6 +376,70 @@
       el('pay-error').textContent = 'Could not load the saved transfer details: ' + e.message;
     }
   }
+
+  // Integrations (platform AI keys): reads report configured state
+  // only — the server never returns a stored key, so the fields stay
+  // empty and are never pre-filled. Saving sends only the fields the
+  // owner actually typed; removing sends an explicit clear per
+  // provider. After every change the inputs are wiped and the state
+  // pills are re-read from the server.
+  var intLoaded = false;
+  function paintIntegrations(state) {
+    var map = [
+      ['groq', el('int-groq-status'), el('int-groq-key')],
+      ['assemblyai', el('int-assemblyai-status'), el('int-assemblyai-key')]
+    ];
+    map.forEach(function (row) {
+      var configured = !!(state && state[row[0]] && state[row[0]].configured);
+      row[1].textContent = configured ? 'Configured' : 'Not configured';
+      row[1].classList.toggle('on', configured);
+      row[2].value = '';
+      row[2].placeholder = configured ? 'Key saved — type a new one to replace it' : 'No key saved — paste a key';
+    });
+  }
+  async function loadIntegrations(force) {
+    if (intLoaded && !force) return;
+    try {
+      var res = await api('/api/v1/admin/integrations');
+      paintIntegrations(res.integrations || {});
+      intLoaded = true;
+    } catch (e) {
+      el('int-error').textContent = 'Could not load the integration state: ' + e.message;
+    }
+  }
+  async function patchIntegrations(body, btn) {
+    el('int-error').textContent = '';
+    el('int-saved').style.display = 'none';
+    if (btn) btn.disabled = true;
+    try {
+      var res = await api('/api/v1/admin/integrations', { method: 'PATCH', body: JSON.stringify(body) });
+      paintIntegrations(res.integrations || {});
+      intLoaded = true;
+      el('int-saved').style.display = '';
+    } catch (e) {
+      el('int-error').textContent = 'That change failed: ' + e.message;
+    }
+    if (btn) btn.disabled = false;
+  }
+  el('int-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var body = {};
+    var groqKey = el('int-groq-key').value.trim();
+    var assemblyAiKey = el('int-assemblyai-key').value.trim();
+    if (groqKey) body.groqApiKey = groqKey;
+    if (assemblyAiKey) body.assemblyAiApiKey = assemblyAiKey;
+    if (!groqKey && !assemblyAiKey) {
+      el('int-error').textContent = 'Type a key first — an empty field leaves the saved key unchanged.';
+      return;
+    }
+    await patchIntegrations(body, el('int-save-btn'));
+  });
+  el('int-groq-remove').addEventListener('click', async function () {
+    await patchIntegrations({ clear: ['groq'] }, el('int-groq-remove'));
+  });
+  el('int-assemblyai-remove').addEventListener('click', async function () {
+    await patchIntegrations({ clear: ['assemblyai'] }, el('int-assemblyai-remove'));
+  });
 
   el('pay-form').addEventListener('submit', async function (ev) {
     ev.preventDefault();

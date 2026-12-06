@@ -2,8 +2,7 @@
  * SCRINUS Meeting Network Settings (internet meetings)
  *
  * Operator settings for running meetings beyond the church LAN, persisted
- * in localStorage alongside the other operator keys (mirrors the
- * TranscriptionSettings pattern in ../ai/groqTranscriber.js):
+ * in localStorage alongside the other operator settings:
  *
  * - `scrinus.meetings.publicUrl` — the public base URL of a SCRINUS server
  *   the operator has deployed at an internet address (e.g. a free-tier

@@ -120,7 +120,7 @@ export const PLANS = {
       'Live captions and translation',
       'AI sermon notes, written from the live transcript',
       'The full AI suite (Copilot and AI tools)',
-      'Bring your own AI provider key — the AI itself costs you nothing extra'
+      'AI listening & scripture detection included'
     ]
   },
   pro_lifetime: {

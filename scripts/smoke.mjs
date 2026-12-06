@@ -252,6 +252,11 @@ try {
     'transcribing through the Scrinus relay', 'Groq Whisper Listening',
     'AssemblyAI Listening', 'Groq Transcription Stopped', 'Gemini Cloud Notice',
     'OCR.Space could not read', 'Text read by', 'missing_groq_key', 'missing_assemblyai_key',
+    // Platform-keys migration (2026-12-06): the church app must carry no
+    // provider-key UI, no bring-your-own-key copy and no diagnostics log.
+    'AI Provider Keys', 'Groq API Key', 'AssemblyAI API Key',
+    'your own free Groq key', 'Bring your own AI provider key',
+    'Technical Diagnostics Log', 'AI Listening Needs a Key',
   ];
   for (const bad of exposureStrings) {
     check(`shipped app contains no exposure string: "${bad}"`, !shipped.includes(bad));
@@ -280,14 +285,23 @@ try {
     check(`GET /assets/${asset} serves the brand asset`, (await get(`/assets/${asset}`)).status === 200);
   }
   check('app bundle ships the new logo (no Scroll S remnants)', jsBody.includes('/assets/scrinus-mark-transparent.png') && !jsBody.includes('F5C451') && !appPage.body.includes('F5C451'));
-  check('app ships the Groq transcription provider', jsBody.includes('api.groq.com') && jsBody.includes('whisper-large-v3-turbo'));
-  check('app ships the transcription provider settings', jsBody.includes('scrinus.groq.apiKey') && jsBody.includes('scrinus.transcription.provider'));
+  check('app ships the platform transcription model id (server relay path)', jsBody.includes('whisper-large-v3-turbo'));
+  check('platform migration: bundle carries the three platform AI endpoints and no provider-settings key',
+    jsBody.includes('/api/v1/ai/transcribe') && jsBody.includes('/api/v1/ai/assemblyai/token') &&
+    jsBody.includes('/ai/integrations/status') && !jsBody.includes('scrinus.transcription.provider'));
+  check('platform migration: listening-path sources hold no provider-key storage or settings store', (() => {
+    const files = ['features/ai/groqTranscriber.js', 'features/ai/assemblyAiTranscriber.js', 'features/ai/speechEngine.js', 'app/preflight.js', 'features/admin/adminView.js'];
+    return files.every((f) => {
+      const src = readFileSync(path.join(root, 'src', f), 'utf8');
+      return !src.includes('scrinus.groq.apiKey') && !src.includes('scrinus.assemblyai.apiKey') && !src.includes('TranscriptionSettings');
+    });
+  })());
   check('app ships the Intake inbox with photo-to-text + filing destinations', jsBody.includes('Intake Inbox') && jsBody.includes('Extract Text') && jsBody.includes('Add to Announcements') && jsBody.includes('Add to Lyrics') && jsBody.includes('Add to Songs'));
   check('app ships the announcements library + footer ticker (church-entered text only)', jsBody.includes('Your Announcements') && jsBody.includes('Include in footer ticker') && jsBody.includes('activeTicker') && jsBody.includes('ticker-bar') && jsBody.includes('tickerScroll'));
   check('app ships audience alerts with blank-fill preset templates', jsBody.includes('On-Screen Alert Messages') && jsBody.includes('Nursery call') && jsBody.includes('parent or guardian of {name}') && jsBody.includes('activeAlert'));
   check('app ships the Studio Phone Camera input on the shared pairing', jsBody.includes('Add Phone Camera') && jsBody.includes('Show Pairing QR') && jsBody.includes('phone-camera') && jsBody.includes('phoneCompanion'));
   check('app ships CCLI song fields + the usage report with CSV export', jsBody.includes('CCLI Number') && jsBody.includes('song_usage') && jsBody.includes('Songs Taken Live') && jsBody.includes('scrinus-song-usage.csv'));
-  check('app ships the transcription relay fallback (direct network failure reroutes via the Scrinus server; detail goes to the Admin diagnostics log, E1)', jsBody.includes('/api/v1/ai/transcribe') && jsBody.includes('resolveAccountsBaseUrl') && jsBody.includes('scrinus.diagnostics.log'));
+  check('app ships the internal diagnostics ring buffer (recorded, never displayed in the app)', jsBody.includes('scrinus.diagnostics.log'));
   check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', jsBody.includes('api.ocr.space') && jsBody.includes('llama-4-scout') && jsBody.includes('scrinus.ocrspace.apiKey'));
 
   // ---- Accounts phase (2026-12-04): the gate ships in the app, the
@@ -1041,11 +1055,13 @@ try {
     keyServer.kill();
   }
 
-  // --- Groq transcription relay (2026-12-05) ---
-  // A stub upstream stands in for api.groq.com (via the server's
-  // SCRINUS_GROQ_UPSTREAM override): the relay must forward the
-  // multipart form + the caller's own key, pass Groq's status through
-  // verbatim (a 401 stays a 401), and never log the key.
+  // --- AI relays, platform-keys contract (2026-12-06) ---
+  // This instance runs WITHOUT DATABASE_URL, so no platform key can
+  // exist: both relays must answer the neutral missing_* 400, client-
+  // supplied keys must be IGNORED (the upstream stubs must never be
+  // hit), the status endpoint must report both engines unconfigured,
+  // and nothing key-shaped may reach the server log. The success path
+  // (platform key set in the DB) is proven by the DB-backed harness.
   const RELAY_PORT = 8936;
   const STUB_PORT = 8937;
   const stubHits = [];
@@ -1055,18 +1071,11 @@ try {
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
       stubHits.push({ auth: req.headers.authorization || '', contentType: req.headers['content-type'] || '', body });
-      if ((req.headers.authorization || '').includes('smoke-bad-key')) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: { message: 'Invalid API Key', type: 'invalid_request_error', code: 'invalid_api_key' } }));
-      } else {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ text: 'stub transcript text' }));
-      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ text: 'stub transcript text' }));
     });
   });
   await new Promise((r) => stubServer.listen(STUB_PORT, '127.0.0.1', r));
-  // AssemblyAI token stub (2026-12-06): stands in for
-  // streaming.assemblyai.com/v3/token via SCRINUS_ASSEMBLYAI_TOKEN_UPSTREAM.
   const AAI_STUB_PORT = 8938;
   const aaiStubHits = [];
   const aaiStubServer = http.createServer((req, res) => {
@@ -1075,13 +1084,8 @@ try {
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
       aaiStubHits.push({ auth: req.headers.authorization || '', body, method: req.method, url: req.url });
-      if ((req.headers.authorization || '').includes('smoke-bad-key')) {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Invalid API key' }));
-      } else {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ token: 'stub-aai-token-abc' }));
-      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ token: 'stub-aai-token-abc' }));
     });
   });
   await new Promise((r) => aaiStubServer.listen(AAI_STUB_PORT, '127.0.0.1', r));
@@ -1103,6 +1107,15 @@ try {
     if (body) r.write(body);
     r.end();
   });
+  const tget = (pathname) => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: RELAY_PORT, path: pathname, method: 'GET', setHost: true }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    r.on('error', reject);
+    r.end();
+  });
   try {
     let rup = false;
     for (let i = 0; i < 40 && !rup; i++) {
@@ -1112,34 +1125,26 @@ try {
       } catch { /* not up yet */ }
       if (!rup) await new Promise((r) => setTimeout(r, 250));
     }
-    check('transcribe relay server instance came up', rup);
+    check('AI relay server instance came up', rup);
     if (rup) {
       const formBody = '------smoke\r\nContent-Disposition: form-data; name="file"; filename="chunk.webm"\r\nContent-Type: audio/webm\r\n\r\nFAKEAUDIO\r\n------smoke\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n------smoke\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n------smoke\r\nContent-Disposition: form-data; name="temperature"\r\n\r\n0\r\n------smoke\r\nContent-Disposition: form-data; name="language"\r\n\r\nen\r\n------smoke\r\nContent-Disposition: form-data; name="prompt"\r\n\r\nA church sermon. Psalm 114 verse 4\r\n------smoke--\r\n';
       const mpHeaders = { 'Content-Type': 'multipart/form-data; boundary=----smoke' };
       const noKeyRes = await treq('/api/v1/ai/transcribe', { headers: mpHeaders, body: formBody });
-      check('transcribe relay rejects a missing key with a neutral 400 (E6)', noKeyRes.status === 400 && noKeyRes.body.includes('missing_transcription_key') && !noKeyRes.body.includes('missing_groq_key'), `got ${noKeyRes.status}`);
-      const badKeyRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-bad-key-12345' }, body: formBody });
-      check("transcribe relay passes Groq's 401 through verbatim", badKeyRes.status === 401 && badKeyRes.body.includes('Invalid API Key'), `got ${badKeyRes.status}`);
-      check("transcribe relay forwarded the caller's key + multipart form to the upstream", stubHits.length >= 1 && stubHits[0].auth === 'Bearer smoke-bad-key-12345' && stubHits[0].contentType.includes('multipart/form-data') && stubHits[0].body.includes('whisper-large-v3-turbo') && stubHits[0].body.includes('FAKEAUDIO'), `hits=${stubHits.length}`);
-      check('transcribe relay forwards the whisper quality fields (temperature / language / prompt) to the upstream untouched',
-        stubHits.length >= 1 && stubHits[0].body.includes('name="temperature"') && stubHits[0].body.includes('name="language"') && stubHits[0].body.includes('name="prompt"') && stubHits[0].body.includes('A church sermon. Psalm 114 verse 4'), `hits=${stubHits.length}`);
-      const okRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-good-key-67890' }, body: formBody });
-      check("transcribe relay returns Groq's transcript response", okRes.status === 200 && okRes.body.includes('stub transcript text'), `got ${okRes.status}`);
-      check("transcribe relay never logs the caller's key", !relayLog.includes('smoke-bad-key-12345') && !relayLog.includes('smoke-good-key-67890'));
-
-      // --- AssemblyAI token relay (2026-12-06) ---
+      check('transcribe relay: no platform key configured -> neutral 400 missing_transcription_key (E6)', noKeyRes.status === 400 && noKeyRes.body.includes('missing_transcription_key') && !noKeyRes.body.includes('missing_groq_key'), `got ${noKeyRes.status}`);
+      const clientKeyRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-client-key-12345' }, body: formBody });
+      check('transcribe relay IGNORES a client-supplied key (still the neutral missing-key 400, upstream never hit)',
+        clientKeyRes.status === 400 && clientKeyRes.body.includes('missing_transcription_key') && stubHits.length === 0, `got ${clientKeyRes.status}, stubHits=${stubHits.length}`);
       const aaiNoKey = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      check('streaming token relay rejects a missing key with a neutral 400 (E6)', aaiNoKey.status === 400 && aaiNoKey.body.includes('missing_streaming_key') && !aaiNoKey.body.includes('missing_assemblyai_key'), `got ${aaiNoKey.status}`);
-      const aaiOk = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-aai-key-12345' }, body: JSON.stringify({ expires_in_seconds: 3600 }) });
-      check('AssemblyAI token relay returns the minted token', aaiOk.status === 200 && aaiOk.body.includes('stub-aai-token-abc'), `got ${aaiOk.status}`);
-      check("AssemblyAI token relay forwarded the caller's key RAW (no Bearer prefix) to the upstream, as a GET carrying expires_in_seconds",
-        aaiStubHits.length >= 1 && aaiStubHits[0].auth === 'smoke-aai-key-12345' && aaiStubHits[0].method === 'GET' && aaiStubHits[0].url.includes('expires_in_seconds=3600'), `hits=${aaiStubHits.length}`);
-      const aaiBearer = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer smoke-aai-key-67890' }, body: '{}' });
-      check('AssemblyAI token relay strips a Bearer prefix before forwarding (upstream always gets the raw key)',
-        aaiBearer.status === 200 && aaiStubHits.length >= 2 && aaiStubHits[1].auth === 'smoke-aai-key-67890', `got ${aaiBearer.status}`);
-      const aaiBad = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-bad-key-aai' }, body: '{}' });
-      check("AssemblyAI token relay passes AssemblyAI's 401 through verbatim", aaiBad.status === 401 && aaiBad.body.includes('Invalid API key'), `got ${aaiBad.status}`);
-      check("AssemblyAI token relay never logs the caller's key", !relayLog.includes('smoke-aai-key-12345') && !relayLog.includes('smoke-aai-key-67890') && !relayLog.includes('smoke-bad-key-aai'));
+      check('streaming token relay: no platform key configured -> neutral 400 missing_streaming_key (E6)', aaiNoKey.status === 400 && aaiNoKey.body.includes('missing_streaming_key') && !aaiNoKey.body.includes('missing_assemblyai_key'), `got ${aaiNoKey.status}`);
+      const aaiClientKey = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-client-aai-key' }, body: '{}' });
+      check('streaming token relay IGNORES a client-supplied key (upstream never hit)',
+        aaiClientKey.status === 400 && aaiClientKey.body.includes('missing_streaming_key') && aaiStubHits.length === 0, `got ${aaiClientKey.status}, stubHits=${aaiStubHits.length}`);
+      const statusRes = await tget('/api/v1/ai/integrations/status');
+      let statusJson = {};
+      try { statusJson = JSON.parse(statusRes.body); } catch (e) { /* handled below */ }
+      check('integrations status endpoint reports both engines unconfigured when no platform key exists',
+        statusRes.status === 200 && statusJson.configured && statusJson.configured.chunked === false && statusJson.configured.streaming === false, `got ${statusRes.status}`);
+      check('AI relays never log client-supplied key material', !relayLog.includes('smoke-client-key-12345') && !relayLog.includes('smoke-client-aai-key'));
     }
   } finally {
     relayServer.kill();
@@ -1934,12 +1939,11 @@ try {
     globalThis.localStorage.getItem('scrinus.meetings.publicUrl') === 'https://scrinus.onrender.com' &&
     globalThis.localStorage.getItem('scrinus.turn.url') === 'turn:turn.example.org:3478' &&
     MeetingSettings.getPublicUrl() === 'https://scrinus.onrender.com');
-  const { TranscriptionSettings } = await import(new URL('features/ai/groqTranscriber.js', srcRoot));
-  TranscriptionSettings.setApiKey('gsk_smoke_key');
-  TranscriptionSettings.setProvider('groq');
-  check('moved settings still write the same scrinus.* keys (Groq + provider)',
-    globalThis.localStorage.getItem('scrinus.groq.apiKey') === 'gsk_smoke_key' &&
-    globalThis.localStorage.getItem('scrinus.transcription.provider') === 'groq');
+  const groqModule = await import(new URL('features/ai/groqTranscriber.js', srcRoot));
+  const groqSrcUnit = readFileSync(new URL('features/ai/groqTranscriber.js', srcRoot), 'utf8');
+  check('platform migration: the transcription module exports no settings store and reads no provider-key storage',
+    !('TranscriptionSettings' in groqModule) && !groqSrcUnit.includes('TranscriptionSettings') &&
+    !groqSrcUnit.includes('scrinus.groq.apiKey') && !groqSrcUnit.includes('scrinus.transcription.provider'));
   const { ScriptureEngine } = await import(new URL('features/bible/scriptureEngine.js', srcRoot));
   // Load the REAL Bible data assets through the production loader: the
   // harness fetch stub serves them from the repo's assets/bible/ files.
@@ -2111,19 +2115,12 @@ try {
     whisperForm.get('temperature') === '0' && whisperForm.get('language') === 'en' &&
     whisperForm.get('prompt') === GROQ_WHISPER_PROMPT && GROQ_WHISPER_PROMPT.includes('Psalm 114 verse 4'));
 
-  // --- AssemblyAI provider (2026-12-06): settings persistence, the
-  // transcriber against stubbed token/WS/audio, and full engine routing
-  // (a stubbed final "Psalm 114 verse 4" must land in the store and
-  // detect as Psalms 114:4 — the same ingestion as Groq finals). ---
-  TranscriptionSettings.setAssemblyAiApiKey('smoke-aai-key-12345');
-  TranscriptionSettings.setProvider('assemblyai');
-  check('AssemblyAI settings persist under their own scrinus.* keys (provider + key)',
-    globalThis.localStorage.getItem('scrinus.assemblyai.apiKey') === 'smoke-aai-key-12345' &&
-    globalThis.localStorage.getItem('scrinus.transcription.provider') === 'assemblyai' &&
-    TranscriptionSettings.getProvider() === 'assemblyai' &&
-    TranscriptionSettings.getAssemblyAiApiKey() === 'smoke-aai-key-12345' &&
-    TranscriptionSettings.hasAssemblyAiApiKey() === true);
-  TranscriptionSettings.setProvider('browser');
+  // --- Streaming cloud engine (2026-12-06, platform keys): the
+  // transcriber holds NO key — it mints its token through the relay
+  // with the church account session (Bearer). No session -> NO_SESSION
+  // refusal with zero network calls. Full engine routing below: a
+  // stubbed final "Psalm 114 verse 4" must land in the store and
+  // detect as Psalms 114:4 — the same ingestion as chunked finals. ---
 
   const { AssemblyAITranscriber, ASSEMBLYAI_KEYTERMS } = await import(new URL('features/ai/assemblyAiTranscriber.js', srcRoot));
   const pcm = AssemblyAITranscriber.floatTo16BitPCM(new Float32Array([0, 0.5, -0.5, 1, -1]));
@@ -2162,17 +2159,18 @@ try {
   }
   const fakeMicStream = { getTracks: () => [{ stop() {} }] };
 
-  // Transcriber unit: no key -> honest refusal, zero network calls.
+  // Transcriber unit: no account session -> honest refusal, zero network calls.
   let aaiFetchCalls = 0;
   const aaiNoKey = new AssemblyAITranscriber({
-    apiKey: '',
+    getAuthToken: () => '',
     fetchImpl: async () => { aaiFetchCalls += 1; throw new Error('must not be called'); },
     webSocketImpl: FakeWebSocket,
     audioContextImpl: FakeAudioContext,
     onError: () => {}
   });
-  check('AssemblyAI transcriber refuses without a key (NO_KEY, no network call)',
-    (await aaiNoKey.start(fakeMicStream)) === false && aaiNoKey.failed === true && aaiFetchCalls === 0);
+  check('streaming transcriber refuses without an account session (NO_SESSION, no network call)',
+    (await aaiNoKey.start(fakeMicStream)) === false && aaiNoKey.failed === true && aaiFetchCalls === 0 &&
+    (await aaiNoKey.mintToken()).code === 'NO_SESSION');
 
   // Transcriber unit: mint -> open -> partial turns stay internal,
   // the end-of-turn final is emitted verbatim.
@@ -2180,7 +2178,7 @@ try {
   const aaiFinals = [];
   let aaiMintAuth = '';
   const aaiTranscriber = new AssemblyAITranscriber({
-    apiKey: 'unit-aai-key-999',
+    getAuthToken: () => 'unit-session-token-999',
     relayBaseUrl: 'http://relay.test',
     fetchImpl: async (url, options) => {
       aaiMintAuth = options.headers.Authorization;
@@ -2194,8 +2192,8 @@ try {
   const aaiStartPromise = aaiTranscriber.start(fakeMicStream);
   for (let i = 0; i < 40 && !FakeWebSocket.instances.length; i++) await new Promise((r) => setTimeout(r, 25));
   const aaiSocket = FakeWebSocket.instances[0];
-  check('AssemblyAI transcriber mints via the relay with the RAW key and opens the streaming socket',
-    aaiMintAuth === 'unit-aai-key-999' && !!aaiSocket && aaiSocket.url.includes('token=unit-token-1'));
+  check('streaming transcriber mints via the relay with the SESSION (Bearer) and opens the streaming socket',
+    aaiMintAuth === 'Bearer unit-session-token-999' && !!aaiSocket && aaiSocket.url.includes('token=unit-token-1'));
   aaiSocket.simulateOpen();
   check('AssemblyAI transcriber start resolves once the stream is open', (await aaiStartPromise) === true && aaiTranscriber.active === true);
   aaiSocket.simulateMessage({ type: 'Turn', transcript: 'Psalm one hundred', end_of_turn: false });
@@ -2215,6 +2213,9 @@ try {
   const realRaf = globalThis.requestAnimationFrame;
   FakeWebSocket.instances = [];
   globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/v1/ai/integrations/status')) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, configured: { chunked: false, streaming: true } }) };
+    }
     if (String(url).includes('/api/v1/ai/assemblyai/token')) {
       return { ok: true, status: 200, json: async () => ({ token: 'engine-token-1' }) };
     }
@@ -2228,7 +2229,15 @@ try {
     value: { mediaDevices: { getUserMedia: async () => fakeMicStream } },
     configurable: true, writable: true
   });
-  TranscriptionSettings.setProvider('assemblyai');
+  globalThis.localStorage.setItem('scrinus.accounts.session', JSON.stringify({
+    token: 'smoke-session-token', expiresAt: Date.now() + 3600000,
+    user: { id: 'u_smoke', email: 'smoke@example.org', name: 'Smoke' },
+    // A Pro membership: AI listening is a Pro feature, and the store's
+    // plan gate would (correctly) refuse a Free/plan-less session.
+    memberships: [{ role: 'owner', account: { id: 'acc_smoke', name: 'Smoke Church', plan: 'pro' } }],
+    activeAccountId: 'acc_smoke'
+  }));
+  globalThis.localStorage.setItem('scrinus.accounts.serverUrl', 'http://relay.test');
   aiStore.clearTranscript();
   aiStore.clearDetections();
   resetDetection();
@@ -2238,7 +2247,7 @@ try {
     engineSocket = FakeWebSocket.instances[0] || null;
     if (!engineSocket) await new Promise((r) => setTimeout(r, 50));
   }
-  check('engine routing: provider=assemblyai builds the AssemblyAI transcriber (socket opened with the minted token)',
+  check('engine routing: platform streaming engine builds the streaming transcriber (socket opened with the minted token)',
     !!engineSocket && engineSocket.url.includes('token=engine-token-1'),
     engineSocket ? engineSocket.url : 'no socket');
   if (engineSocket) {
@@ -2247,16 +2256,17 @@ try {
     engineSocket.simulateMessage({ type: 'Turn', transcript: 'Psalm 114 verse 4', end_of_turn: true });
     for (let i = 0; i < 40 && !aiStore.detectedScriptures.length; i++) await new Promise((r) => setTimeout(r, 50));
   }
-  check('engine routing: speechEngine reports the AssemblyAI session live once the stream opens',
+  check('engine routing: speechEngine reports the streaming session live once the stream opens',
     speechEngine.usingAssemblyAi === true);
-  check('engine routing: the AssemblyAI final lands in the transcript store',
+  check('engine routing: the streaming final lands in the transcript store',
     aiStore.transcriptSegments.some((s) => s.text === 'Psalm 114 verse 4'),
     `segments=${aiStore.transcriptSegments.map((s) => s.text).join(' | ')}`);
-  check('engine routing: the AssemblyAI final detects as Psalms 114:4 (same ingestion as Groq)',
+  check('engine routing: the streaming final detects as Psalms 114:4 (same ingestion as the chunked engine)',
     aiStore.detectedScriptures.some((d) => d.reference === 'Psalms 114:4'),
     `detections=${aiStore.detectedScriptures.map((d) => d.reference).join(' | ')}`);
   aiStore.setListening(false);
-  TranscriptionSettings.setProvider('browser');
+  globalThis.localStorage.removeItem('scrinus.accounts.session');
+  globalThis.localStorage.removeItem('scrinus.accounts.serverUrl');
   globalThis.fetch = realFetchForAai;
   globalThis.WebSocket = realWebSocket;
   globalThis.AudioContext = realAudioContext;
@@ -2266,11 +2276,14 @@ try {
     Object.defineProperty(globalThis, 'navigator', { value: realNavigator, configurable: true, writable: true });
   }
 
-  // Admin carries the AssemblyAI key field + provider option (source guard).
+  // Admin source guard (platform migration, 2026-12-06): the church
+  // Admin must carry NO transcription provider keys UI, no provider
+  // choice and no technical diagnostics log — all Super Admin only.
   const adminSrcAai = readFileSync(path.join(root, 'src/features/admin/adminView.js'), 'utf8');
-  check('Admin → AI Provider Keys carries the AssemblyAI option, key field and save wiring',
-    adminSrcAai.includes('value="assemblyai"') && adminSrcAai.includes('sa-assemblyai-api-key') &&
-    adminSrcAai.includes('setAssemblyAiApiKey') && adminSrcAai.includes('sa-assemblyai-pill'));
+  check('Admin carries no transcription keys UI, provider choice or diagnostics log (Super Admin territory)',
+    !adminSrcAai.includes('sa-groq-api-key') && !adminSrcAai.includes('sa-assemblyai-api-key') &&
+    !adminSrcAai.includes('sa-transcription-provider') && !adminSrcAai.includes('Technical Diagnostics Log') &&
+    !adminSrcAai.includes('sa-diagnostics-log') && !adminSrcAai.includes('AI Provider Keys'));
 
   // --- Control client server-base fix (2026-12-06): the health probe
   // used a relative URL, so on the public site it hit the static site's
@@ -2883,10 +2896,12 @@ if (process.env.SMOKE_DATABASE_URL) {
   const { db: dbD } = await import(new URL('database/db.js', srcRootD));
   const { TABLE_NAMES: TN } = await import(new URL('database/schema.js', srcRootD));
   await dbD.init();
-  const { TranscriptionSettings: TS } = await import(new URL('features/ai/groqTranscriber.js', srcRootD));
-  TS.setApiKey('gsk_desktop_smoke_secret');
-  TS.setAssemblyAiApiKey('aai_desktop_smoke_secret');
-  TS.setProvider('groq');
+  // Legacy per-church secrets, planted directly under the OLD
+  // localStorage names (pre-migration installs): the .scrinus export
+  // leak-scan must still guarantee none of these values ever rides
+  // in an export, even though the app no longer writes them.
+  globalThis.localStorage.setItem('scrinus.groq.apiKey', 'gsk_desktop_smoke_secret');
+  globalThis.localStorage.setItem('scrinus.assemblyai.apiKey', 'aai_desktop_smoke_secret');
   const { appStore: appStoreD } = await import(new URL('stores/appStore.js', srcRootD));
   appStoreD.setSettings({ audioSource: 'system', streamKey: 'do-not-export', audioInputDeviceId: 'mic-device-xyz' });
   await dbD.set(TN.SONGS, { id: 'song_smoke_1', title: 'Smoke Song' });
@@ -2946,7 +2961,7 @@ if (process.env.SMOKE_DATABASE_URL) {
   const adminSrcD = readFileSync(new URL('../src/features/admin/adminView.js', import.meta.url), 'utf8');
   check('desktop: Admin → Data carries the .scrinus export/import with the never-keys copy',
     adminSrcD.includes('sa-btn-export-scrinus') && adminSrcD.includes('sa-file-import-scrinus') &&
-    adminSrcD.includes('exportDataBackup') && adminSrcD.includes('Provider keys (Groq / AssemblyAI) are never included'));
+    adminSrcD.includes('exportDataBackup') && adminSrcD.includes('Platform service keys are never included'));
   const mainSrcD = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
   check('desktop: boot offers the first-run welcome + update-ready signal (desktop only)',
     mainSrcD.includes('maybeShowDesktopWelcome') && mainSrcD.includes('DesktopBridge.onUpdateReady'));

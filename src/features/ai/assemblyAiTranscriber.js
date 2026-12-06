@@ -1,32 +1,32 @@
 /**
- * SCRINUS AssemblyAI Streaming Transcription Provider
+ * SCRINUS Streaming Transcription — platform service client.
  *
- * The second cloud transcription provider (alongside Groq Whisper),
- * selected in Admin → AI Provider Keys via TranscriptionSettings. The
- * operator's OWN AssemblyAI API key stays in this browser
- * (localStorage `scrinus.assemblyai.apiKey`); it is never sent anywhere
- * except — per session — to the Scrinus server's token relay, which
- * forwards it to AssemblyAI's token endpoint and hands back a
- * short-lived streaming token. The key itself never reaches the
- * WebSocket and is never stored server-side.
+ * The second cloud listening engine: microphone audio streams live to
+ * the platform's streaming transcription provider over a WebSocket,
+ * gated by a short-lived token minted by the Scrinus server's relay.
  *
- * Transport (AssemblyAI Streaming v3):
- * 1. POST {relayBaseUrl}/api/v1/ai/assemblyai/token with the raw key in
- *    the Authorization header → { token } (the relay is needed for the
- *    same reason as the Groq relay: the key must not be exposed to the
- *    streaming endpoint directly, and some networks block the direct
- *    call — the server mints the token server-to-server).
+ * Platform keys (owner directive, 2026-12-06): provider keys live ONLY
+ * in the Super Admin console, stored server-side. This browser never
+ * holds, reads or sends a provider key — the token mint carries the
+ * church account SESSION (Bearer token, supplied by the caller via
+ * `getAuthToken`), and the server mints the streaming token with the
+ * platform's key. No key ever reaches the WebSocket.
+ *
+ * Transport (streaming v3):
+ * 1. POST {relayBaseUrl}/api/v1/ai/assemblyai/token with the church
+ *    account session in the Authorization header → { token }.
  * 2. WebSocket wss://streaming.assemblyai.com/v3/ws?token=<token> with
  *    sample_rate=16000, the realtime speech model, and a
  *    keyterms_prompt carrying Bible book names + reference style so
  *    "Psalm" is recognised as "Psalm".
  * 3. Microphone audio is converted to 16 kHz PCM (WebAudio) and streamed
- *    as binary frames. AssemblyAI "Turn" events with end_of_turn=true
- *    are FINAL transcripts and enter through onFinalText — the exact
- *    same ingestion path as Groq finals and browser finals.
+ *    as binary frames. "Turn" events with end_of_turn=true are FINAL
+ *    transcripts and enter through onFinalText — the exact same
+ *    ingestion path as the chunked engine's finals and browser finals.
  *
- * Honesty rules for this module (mirroring GroqTranscriber):
- * - No key saved -> refuses cleanly (code NO_KEY), no network call.
+ * Honesty rules for this module (mirroring the chunked engine):
+ * - No account session -> refuses cleanly (code NO_SESSION), no
+ *   network call.
  * - Token / network / stream failure -> a typed error result; the
  *   caller decides the fallback. This module NEVER invents a transcript.
  * - Only final (end-of-turn) transcript text is emitted.
@@ -44,7 +44,7 @@ export const ASSEMBLYAI_SAMPLE_RATE = 16000;
 // re-mints a fresh token before reconnecting (see _handleUnexpectedClose).
 export const ASSEMBLYAI_TOKEN_TTL_SECONDS = 3600;
 
-// Bible vocabulary for AssemblyAI's keyterms_prompt: book names plus
+// Bible vocabulary for the streaming provider's keyterms_prompt: book names plus
 // reference-style words, so spoken references are spelled as references
 // ("Psalm 114 verse 4") instead of drifting into sound-alike words.
 export const ASSEMBLYAI_KEYTERMS = [
@@ -63,7 +63,7 @@ export const ASSEMBLYAI_KEYTERMS = [
 export class AssemblyAITranscriber {
   /**
    * @param {object} options
-   * @param {string} options.apiKey operator's AssemblyAI API key
+   * @param {() => string} [options.getAuthToken] returns the current church account session token ('' when signed out)
    * @param {string} [options.relayBaseUrl] base URL of the Scrinus server ('' = same origin)
    * @param {(text: string) => void} [options.onFinalText] called with each final transcript segment
    * @param {(result: object) => void} [options.onError] called once when the session fails fatally
@@ -72,7 +72,7 @@ export class AssemblyAITranscriber {
    * @param {Function} [options.audioContextImpl] AudioContext constructor (injectable for tests)
    */
   constructor(options = {}) {
-    this.apiKey = (options.apiKey || '').trim();
+    this.getAuthToken = typeof options.getAuthToken === 'function' ? options.getAuthToken : () => '';
     this.relayBaseUrl = (options.relayBaseUrl || '').replace(/\/+$/, '');
     this.onFinalText = options.onFinalText || null;
     this.onError = options.onError || null;
@@ -111,42 +111,43 @@ export class AssemblyAITranscriber {
 
   /**
    * Mint a short-lived streaming token through the Scrinus relay. The
-   * operator's key rides in the Authorization header of THIS request
-   * only (raw, exactly as AssemblyAI expects it upstream — the relay
-   * forwards it untouched); the response carries only the token.
-   * @returns {Promise<{ok:true, token:string} | {ok:false, code:string, message:string, diagnostic?:string, status?:number}>} — on failure `message` is the stable internal code only; upstream detail lives in `diagnostic` (Admin diagnostics only, E1).
+   * church account session rides in the Authorization header of THIS
+   * request (Bearer); the relay mints with the platform's key and the
+   * response carries only the token.
+   * @returns {Promise<{ok:true, token:string} | {ok:false, code:string, message:string, diagnostic?:string, status?:number}>} — on failure `message` is the stable internal code only; upstream detail lives in `diagnostic` (internal diagnostics channel).
    */
   async mintToken() {
-    const key = (this.apiKey || '').trim();
-    if (!key) {
+    let authToken = '';
+    try { authToken = (this.getAuthToken() || '').trim(); } catch (e) { authToken = ''; }
+    if (!authToken) {
       return {
         ok: false,
-        code: 'NO_KEY',
-        message: 'NO_KEY',
-        diagnostic: 'AssemblyAI transcription: no API key is saved, so no network call was made.'
+        code: 'NO_SESSION',
+        message: 'NO_SESSION',
+        diagnostic: 'Streaming transcription: no church account session is available, so no network call was made.'
       };
     }
     const doFetch = this.fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
     if (!doFetch) {
-      return { ok: false, code: 'NO_FETCH', message: 'NO_FETCH', diagnostic: 'AssemblyAI transcription: no network fetch implementation is available in this browser.' };
+      return { ok: false, code: 'NO_FETCH', message: 'NO_FETCH', diagnostic: 'Streaming transcription: no network fetch implementation is available in this browser.' };
     }
     let response;
     try {
       response = await doFetch(this.tokenUrl(), {
         method: 'POST',
-        headers: { Authorization: key, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${authToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ expires_in_seconds: ASSEMBLYAI_TOKEN_TTL_SECONDS })
       });
     } catch (err) {
-      return { ok: false, code: 'NETWORK_ERROR', message: 'NETWORK_ERROR', diagnostic: `AssemblyAI token mint: could not reach the Scrinus server (${(err && err.message) || 'network error'}).` };
+      return { ok: false, code: 'NETWORK_ERROR', message: 'NETWORK_ERROR', diagnostic: `Streaming token mint: could not reach the Scrinus server (${(err && err.message) || 'network error'}).` };
     }
     let data = null;
     try { data = await response.json(); } catch (e) { /* not JSON */ }
     if (!response.ok) {
-      // Upstream / relay detail is ADMIN-ONLY (E1): the relay's renamed
-      // neutral code (missing_streaming_key, in data.error) and any
-      // upstream message travel in `diagnostic`; `message` is the
-      // stable internal code only.
+      // Upstream / relay detail is internal-only: the relay's neutral
+      // code (missing_streaming_key, in data.error) and any upstream
+      // message travel in `diagnostic`; `message` is the stable
+      // internal code only.
       const upstreamDetail = data && typeof data.error === 'string' ? data.error
         : data && typeof data.message === 'string' ? data.message
         : null;
@@ -156,12 +157,12 @@ export class AssemblyAITranscriber {
         code: 'TOKEN_ERROR',
         status: response.status,
         message: 'TOKEN_ERROR',
-        diagnostic: `AssemblyAI token request failed (HTTP ${response.status})${upstreamDetail ? `: ${upstreamDetail}` : ''}${relayMessage && relayMessage !== upstreamDetail ? ` — ${relayMessage}` : ''}`
+        diagnostic: `Streaming token request failed (HTTP ${response.status})${upstreamDetail ? `: ${upstreamDetail}` : ''}${relayMessage && relayMessage !== upstreamDetail ? ` — ${relayMessage}` : ''}`
       };
     }
     const token = data && typeof data.token === 'string' ? data.token.trim() : '';
     if (!token) {
-      return { ok: false, code: 'BAD_RESPONSE', message: 'BAD_RESPONSE', diagnostic: 'AssemblyAI token mint: the Scrinus server answered the token request without a token.' };
+      return { ok: false, code: 'BAD_RESPONSE', message: 'BAD_RESPONSE', diagnostic: 'Streaming token mint: the Scrinus server answered the token request without a token.' };
     }
     return { ok: true, token };
   }
@@ -190,15 +191,15 @@ export class AssemblyAITranscriber {
   async start(stream) {
     if (this.active) return true;
     if (!stream) {
-      this.fail({ ok: false, code: 'NO_STREAM', message: 'NO_STREAM', diagnostic: 'AssemblyAI transcription: no microphone stream is available.' });
+      this.fail({ ok: false, code: 'NO_STREAM', message: 'NO_STREAM', diagnostic: 'Streaming transcription: no microphone stream is available.' });
       return false;
     }
     if (!this._socketCtor()) {
-      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'UNSUPPORTED', diagnostic: 'AssemblyAI transcription: this browser does not support WebSocket, which streaming needs.' });
+      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'UNSUPPORTED', diagnostic: 'Streaming transcription: this browser does not support WebSocket, which streaming needs.' });
       return false;
     }
     if (!this._audioContextCtor()) {
-      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'UNSUPPORTED', diagnostic: 'AssemblyAI transcription: this browser does not support WebAudio, which streaming needs to prepare the microphone audio.' });
+      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'UNSUPPORTED', diagnostic: 'Streaming transcription: this browser does not support WebAudio, which streaming needs to prepare the microphone audio.' });
       return false;
     }
     this.stream = stream;
@@ -223,7 +224,7 @@ export class AssemblyAITranscriber {
     try {
       socket = new SocketCtor(AssemblyAITranscriber.buildSocketUrl(minted.token));
     } catch (err) {
-      this.fail({ ok: false, code: 'WS_ERROR', message: 'WS_ERROR', diagnostic: `AssemblyAI stream: could not open the stream: ${(err && err.message) || err}` });
+      this.fail({ ok: false, code: 'WS_ERROR', message: 'WS_ERROR', diagnostic: `Streaming transcription stream: could not open the stream: ${(err && err.message) || err}` });
       return false;
     }
     this.socket = socket;
@@ -250,7 +251,7 @@ export class AssemblyAITranscriber {
       // An error before open fails the start; an error mid-stream is
       // followed by onclose, which owns the reconnect/fail decision.
       if (this._openResolve) {
-        this.fail({ ok: false, code: 'WS_ERROR', message: 'WS_ERROR', diagnostic: 'AssemblyAI stream: the stream reported an error before it opened.' });
+        this.fail({ ok: false, code: 'WS_ERROR', message: 'WS_ERROR', diagnostic: 'Streaming transcription stream: the stream reported an error before it opened.' });
       }
     };
     socket.onclose = () => {
@@ -283,7 +284,7 @@ export class AssemblyAITranscriber {
       return;
     }
     if (finalText && this.onFinalText) {
-      try { this.onFinalText(finalText); } catch (e) { console.warn('[SCRINUS AssemblyAI] Transcript handler error:', e); }
+      try { this.onFinalText(finalText); } catch (e) { console.warn('[SCRINUS Streaming] Transcript handler error:', e); }
     }
   }
 
@@ -293,7 +294,7 @@ export class AssemblyAITranscriber {
     // The minted token may have expired or the network blinked: re-mint
     // and reconnect a few times before declaring the session dead.
     if (this._reconnects >= 3) {
-      this.fail({ ok: false, code: 'STREAM_CLOSED', message: 'STREAM_CLOSED', diagnostic: 'AssemblyAI stream: the stream closed and reconnecting failed after 3 attempts.' });
+      this.fail({ ok: false, code: 'STREAM_CLOSED', message: 'STREAM_CLOSED', diagnostic: 'Streaming transcription stream: the stream closed and reconnecting failed after 3 attempts.' });
       return;
     }
     this._reconnects += 1;
@@ -340,7 +341,7 @@ export class AssemblyAITranscriber {
       this.audioSource = source;
       this.audioProcessor = processor;
     } catch (e) {
-      console.warn('[SCRINUS AssemblyAI] Audio pump notice:', e);
+      console.warn('[SCRINUS Streaming] Audio pump notice:', e);
     }
   }
 
@@ -394,7 +395,7 @@ export class AssemblyAITranscriber {
     this.failed = true;
     this.stop();
     if (this.onError) {
-      try { this.onError(result); } catch (e) { console.warn('[SCRINUS AssemblyAI] Error handler error:', e); }
+      try { this.onError(result); } catch (e) { console.warn('[SCRINUS Streaming] Error handler error:', e); }
     }
   }
 

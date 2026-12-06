@@ -6,9 +6,11 @@
  * edit and file. Two provider routes, both using the operator's OWN
  * keys, tried in this order:
  *
- * 1. Groq vision — the same Groq key that powers Whisper transcription
- *    (Admin → AI Provider Keys), sent to Groq's chat completions
- *    endpoint with a vision-capable model and the image as a data URL.
+ * 1. Groq vision — a legacy key saved by an earlier setup, sent to
+ *    Groq's chat completions endpoint with a vision-capable model and
+ *    the image as a data URL. (Transcription keys themselves moved to
+ *    the platform Super Admin on 2026-12-06; this legacy read only
+ *    keeps photo-to-text working on installs that already had a key.)
  * 2. OCR.Space — a dedicated OCR service, used when an OCR.Space key is
  *    saved in Admin and no Groq key exists.
  *
@@ -25,12 +27,10 @@
  * - Extraction needs internet (both providers are cloud APIs). File
  *   transfer into the Intake does not — it stays on the local network.
  *
- * This module is intentionally dependency-light (only the
- * TranscriptionSettings key reader) so it can be unit-tested in Node
- * with fetch stubbed.
+ * This module is intentionally dependency-light (localStorage key
+ * readers only) so it can be unit-tested in Node with fetch stubbed.
  */
 
-import { TranscriptionSettings } from './groqTranscriber.js';
 import { recordDiagnostic } from '../../core/diagnostics.js';
 
 export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -48,9 +48,8 @@ const TRANSCRIBE_PROMPT = [
 ].join(' ');
 
 /**
- * OCR.Space API key settings, persisted in localStorage alongside the
- * other provider keys (mirrors the TranscriptionSettings pattern).
- * The key lives in Admin → AI Provider Keys.
+ * OCR.Space API key settings, persisted in localStorage. The key is
+ * saved from the workspace Admin area.
  */
 export class OcrSettings {
   static getOcrSpaceKey() {
@@ -72,8 +71,13 @@ export class OcrSettings {
   }
 
   static getGroqKey() {
+    // Legacy read (2026-12-06 platform-keys migration): installs made
+    // before the migration may still hold a per-church key under the
+    // old localStorage names. Read them directly — the transcription
+    // settings store no longer exists — so photo-to-text keeps
+    // working on those installs.
     try {
-      return TranscriptionSettings.getApiKey();
+      return (localStorage.getItem('scrinus.groq.apiKey') || localStorage.getItem('keryx.groq.apiKey') || '').trim();
     } catch (e) {
       return '';
     }

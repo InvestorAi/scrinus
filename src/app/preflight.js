@@ -27,7 +27,7 @@ import { appStore } from '../stores/appStore.js';
 import { liveStore } from '../stores/liveStore.js';
 import { db } from '../database/db.js';
 import { TABLE_NAMES } from '../database/schema.js';
-import { TranscriptionSettings } from '../features/ai/groqTranscriber.js';
+import { AccountsClient } from '../features/accounts/accountsClient.js';
 import { GeminiClient } from '../features/ai/geminiClient.js';
 import { Modal } from '../components/modal.js';
 import { eventBus } from '../core/eventBus.js';
@@ -111,11 +111,20 @@ export class PreflightDiagnostics {
     }
 
     // Transcription readiness — neutral for every role: no provider
-    // name, no key status (E2). The provider-and-key detail rows below
-    // render ONLY for admins (can_access_admin).
-    const provider = TranscriptionSettings.getProvider();
-    const transcriptionReady = (provider !== 'groq' || TranscriptionSettings.hasApiKey()) &&
-      (provider !== 'assemblyai' || TranscriptionSettings.hasAssemblyAiApiKey());
+    // name, no key status (E2). Listening runs on the platform
+    // service when the church is signed in and the platform has a
+    // cloud engine switched on; the browser's built-in engine is the
+    // local fallback. Ready when either path exists.
+    let cloudListening = false;
+    if (AccountsClient.getSession()?.token) {
+      try {
+        const status = await AccountsClient.request('/ai/integrations/status');
+        cloudListening = !!(status?.configured?.chunked || status?.configured?.streaming);
+      } catch (e) { /* unreachable: the built-in engine decides below */ }
+    }
+    const hasBrowserEngine = typeof window !== 'undefined' &&
+      !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    const transcriptionReady = cloudListening || hasBrowserEngine;
     checks.push({
       name: 'Transcription',
       status: transcriptionReady ? 'ready' : 'needs attention',
@@ -123,15 +132,6 @@ export class PreflightDiagnostics {
     });
     const canAccessAdmin = PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin');
     if (canAccessAdmin) {
-      checks.push({
-        name: 'AI Speech & Scripture Detector',
-        status: provider === 'groq'
-          ? (TranscriptionSettings.hasApiKey() ? 'Groq Whisper selected, key saved' : 'Groq Whisper selected but NO key saved — add it in Admin')
-          : provider === 'assemblyai'
-            ? (TranscriptionSettings.hasAssemblyAiApiKey() ? 'AssemblyAI selected, key saved' : 'AssemblyAI selected but NO key saved — add it in Admin')
-            : 'Browser speech recognition selected (Chrome recommended)',
-        ok: transcriptionReady
-      });
       checks.push({
         name: 'Gemini Cloud AI (optional)',
         status: GeminiClient.isAvailable() ? 'API key saved — cloud summaries available' : 'No key saved — SCRINUS runs on local intelligence only',

@@ -274,7 +274,7 @@ export class SettingsView {
                 </label>
               </div>
               <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:14px;">The microphone list is read from this device when you open this pane (the browser may ask for microphone permission to show device names). The AI listener uses the device you pick here. Live mixing levels are controlled in the Studio's audio mixer.</p>
-              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:10px;"><strong style="color:#cbd5e1;">This computer's sound</strong> lets the AI listener hear what this computer plays — a sermon video, a media file — from its own clean audio instead of through the microphone. It captures everything the computer plays through its default speakers, so play only the sermon on this machine while listening. Available in the Scrinus Windows app; on the web the listener falls back to the microphone and says so. It works with the Groq and AssemblyAI transcription providers (Settings → AI & Intelligence / Admin keys).</p>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:10px;"><strong style="color:#cbd5e1;">This computer's sound</strong> lets the AI listener hear what this computer plays — a sermon video, a media file — from its own clean audio instead of through the microphone. It captures everything the computer plays through its default speakers, so play only the sermon on this machine while listening. Available in the Scrinus Windows app; on the web the listener falls back to the microphone and says so. It works with the Scrinus listening service — no keys or provider settings are needed here.</p>
             </div>
 
             <!-- 8. AI PANE -->
