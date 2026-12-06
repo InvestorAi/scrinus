@@ -59,6 +59,48 @@
   button:hover{border-color:rgba(56,189,248,.55)}
   button:focus-visible,input:focus-visible{outline:2px solid rgba(56,189,248,.75);outline-offset:2px}
   .card{box-shadow:0 0 46px -18px rgba(99,102,241,.45)}
+  /* Content-sized cards (owner, 2026-12-06: "This card is too big and
+     large"): a card sizes to its content, never to the full column.
+     The sign-in card becomes a compact centred card (fields fill the
+     card; the button keeps its natural label size). The transfer
+     details card hugs its form — its inputs already cap at 420px.
+     The stats and church-accounts cards keep the full width: their
+     content (three stat blocks, a seven-column table) uses it. */
+  #signin-card{max-width:420px;margin-left:auto;margin-right:auto}
+  #pay-card{max-width:480px}
+  /* Logo reveal above the sign-in card (owner, 2026-12-06: "add a
+     logo reveal to it") — the app boot intro's choreography
+     (src/styles.css / src/app/bootIntro.js, fixed in 8851cb9)
+     restaged inline: the S mark runs its whole arc — rise, hold,
+     fully out — inside ONE animation, and only then does the full
+     lockup fade in, alone, a shine sweeps it, and it settles as the
+     static lockup above the card. NO-OVERLAP RULE: the mark and the
+     lockup are never on stage at the same time (the mark is centred
+     and 118% of the lockup's height — any crossfade would silhouette
+     it around the lockup as a second, ghost logo). The artwork is
+     the owner's original files, served untouched from /assets/; the
+     white lockup variant is used because the navy one is illegible
+     on this page's near-black ground (same call as the boot intro). */
+  .admin-reveal{max-width:420px;margin:6px auto 22px;position:relative;visibility:hidden}
+  .admin-reveal.reveal-play,.admin-reveal.reveal-settled{visibility:visible}
+  .admin-reveal-glow{position:absolute;left:50%;top:50%;width:340px;height:340px;transform:translate(-50%,-50%);background:radial-gradient(circle,rgba(43,125,225,.32) 0%,rgba(56,189,248,.12) 42%,rgba(56,189,248,0) 68%);opacity:.55;pointer-events:none}
+  .admin-reveal-stage{position:relative;width:100%}
+  .admin-reveal-mark{position:absolute;left:50%;top:50%;height:118%;transform:translate(-50%,-50%);pointer-events:none;user-select:none}
+  .admin-reveal-lockup{position:relative;width:100%;aspect-ratio:1529/448;overflow:hidden}
+  .admin-lockup-img{display:block;width:100%;height:100%;pointer-events:none;user-select:none}
+  .admin-shine{position:absolute;top:-12%;bottom:-12%;left:0;width:34%;background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.32) 50%,rgba(255,255,255,0) 100%);transform:translateX(-170%) skewX(-14deg);pointer-events:none}
+  .reveal-play .admin-reveal-glow{animation:admin-glow 1.5s ease-out both}
+  .reveal-play .admin-reveal-mark{animation:admin-mark-arc 1.05s cubic-bezier(.2,.9,.25,1) both}
+  .reveal-play .admin-lockup-img{animation:admin-lockup-in .65s cubic-bezier(.22,.8,.24,1) 1.15s both}
+  .reveal-play .admin-shine{animation:admin-shine .6s ease-in-out 1.95s both}
+  @keyframes admin-glow{0%{opacity:0;transform:translate(-50%,-50%) scale(.8)}100%{opacity:.9;transform:translate(-50%,-50%) scale(1.08)}}
+  @keyframes admin-mark-arc{0%{opacity:0;transform:translate(-50%,-44%) scale(.82)}57%{opacity:1;transform:translate(-50%,-50%) scale(1)}67%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-53%) scale(.9)}}
+  @keyframes admin-lockup-in{0%{opacity:0;transform:translateY(8px) scale(.985)}100%{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes admin-shine{0%{transform:translateX(-170%) skewX(-14deg)}100%{transform:translateX(430%) skewX(-14deg)}}
+  /* Settled (show finished, skipped, or reduced motion): the mark
+     and shine are gone; the lockup simply stands above the card. */
+  .admin-reveal.reveal-settled .admin-reveal-mark,.admin-reveal.reveal-settled .admin-shine{display:none}
+  .admin-reveal.reveal-settled .admin-reveal-glow,.admin-reveal.reveal-settled .admin-lockup-img{animation:none!important}
 </style>
 </head>
 <body>
@@ -74,6 +116,19 @@
 </header>
 
 <main>
+  <!-- Logo reveal: plays once over the sign-in card, settles to the
+       static lockup above it (see the .admin-reveal styles above). -->
+  <div class="admin-reveal" id="signin-reveal" aria-hidden="true">
+    <div class="admin-reveal-glow"></div>
+    <div class="admin-reveal-stage">
+      <img class="admin-reveal-mark" src="/assets/scrinus-mark-transparent.png" alt="" draggable="false" />
+      <div class="admin-reveal-lockup">
+        <img class="admin-lockup-img" src="/assets/scrinus-lockup-white.png" alt="" draggable="false" />
+        <div class="admin-shine"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Sign-in -->
   <section class="card" id="signin-card">
     <h1>Platform owner sign-in</h1>
@@ -115,7 +170,7 @@
       <div class="error" id="console-error"></div>
     </div>
 
-    <div class="card">
+    <div class="card" id="pay-card">
       <h2>Bank transfer details</h2>
       <p class="note">These are the accounts churches see on the Plans &amp; Pricing page when they choose to pay by transfer. Fill in your own OPay, Moniepoint and bank details — a method is only shown to churches when both its account number and account name are filled in. Leave everything empty and the page honestly says transfer details are available on request. Nothing here is pre-filled.</p>
       <form id="pay-form">
@@ -167,6 +222,7 @@
 
   function showConsole(email) {
     el('signin-card').classList.add('hidden');
+    el('signin-reveal').classList.add('hidden');
     el('console').classList.remove('hidden');
     el('signout').classList.remove('hidden');
     el('who').textContent = email || '';
@@ -176,6 +232,7 @@
   function showSignin() {
     el('console').classList.add('hidden');
     el('signin-card').classList.remove('hidden');
+    el('signin-reveal').classList.remove('hidden');
     el('signout').classList.add('hidden');
     el('who').textContent = '';
   }
@@ -322,6 +379,52 @@
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     showSignin();
   });
+
+  // Logo reveal (see the .admin-reveal styles): plays the boot
+  // intro's no-overlap sequence once the artwork is confirmed
+  // loaded, then settles to the static lockup above the card.
+  // Click / any key skips straight to the settled lockup; reduced
+  // motion settles immediately with no show; if the artwork fails
+  // to load the block removes itself and the page is as it was.
+  (function () {
+    var reveal = el('signin-reveal');
+    if (!reveal) return;
+    var reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var done = false;
+    function settle() {
+      if (done) return;
+      done = true;
+      reveal.classList.remove('reveal-play');
+      reveal.classList.add('reveal-settled');
+      window.removeEventListener('pointerdown', settle, true);
+      window.removeEventListener('keydown', settle, true);
+    }
+    if (reduced) { settle(); return; }
+    window.addEventListener('pointerdown', settle, true);
+    window.addEventListener('keydown', settle, true);
+    setTimeout(function () {
+      window.removeEventListener('pointerdown', settle, true);
+      window.removeEventListener('keydown', settle, true);
+    }, 3200);
+    var markOk = false, lockupOk = false, played = false;
+    function maybePlay() {
+      if (played || done) return;
+      if (markOk && lockupOk) { played = true; reveal.classList.add('reveal-play'); }
+    }
+    function fail() { reveal.style.display = 'none'; }
+    function probe(src, onOk) {
+      var img = new Image();
+      img.onload = onOk;
+      img.onerror = fail;
+      img.src = src;
+    }
+    probe('/assets/scrinus-mark-transparent.png', function () { markOk = true; maybePlay(); });
+    probe('/assets/scrinus-lockup-white.png', function () { lockupOk = true; maybePlay(); });
+    // Slow artwork still starts the show at the boot intro's wait cap.
+    setTimeout(function () {
+      if (!played && !done) { played = true; reveal.classList.add('reveal-play'); }
+    }, 900);
+  })();
 
   // Restore an existing platform session on load.
   if (token) {
