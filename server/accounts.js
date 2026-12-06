@@ -619,6 +619,31 @@ async function getAccount(accountId) {
   return rows[0] || null;
 }
 
+// Plan ranks, mirroring src/core/plans.js (free 0, standard 1, pro 2;
+// 'premium' is the pre-2026-12-06 name of the Pro tier).
+const PLAN_RANKS = { free: 0, standard: 1, pro: 2, pro_lifetime: 2, premium: 2 };
+
+/**
+ * The caller's effective plan rank: the highest rank across the accounts
+ * they belong to that are ACTIVE (a suspended church confers nothing).
+ * Used by the server-side plan gate on the AI relays (pentest P1,
+ * 2026-12-06): until now the plan gates were client-side only, so any
+ * signed-in church — Free included — could spend the platform's AI keys.
+ * Platform admins are handled by the caller (they count as Pro).
+ */
+async function getCallerMaxPlanRank(userId) {
+  if (state !== 'ready' || !pool) return 0;
+  const { rows } = await pool.query(
+    `SELECT a.plan
+       FROM memberships m JOIN accounts a ON a.id = m.account_id
+      WHERE m.user_id = $1 AND a.status = 'active'`,
+    [userId]
+  );
+  let rank = 0;
+  for (const r of rows) rank = Math.max(rank, PLAN_RANKS[r.plan] ?? 0);
+  return rank;
+}
+
 async function mePayload(user) {
   const { rows } = await pool.query(
     `SELECT a.id, a.name, a.email, a.plan, a.status, a.created_at, m.role
@@ -1173,4 +1198,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };
+module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, getCallerMaxPlanRank, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };

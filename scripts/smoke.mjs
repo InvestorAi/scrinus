@@ -384,9 +384,9 @@ try {
     stylesCss.body.includes('.vmix-screen-card.is-live') && stylesCss.body.includes('#ef4444'));
   check('AI Center subscription helper subscribes via eventBus (no self-recursion — view renders)',
     aiCenterSrc.includes('this._busUnsubs.push(eventBus.on(eventName, fn))') && !aiCenterSrc.includes('this._busUnsubs.push(this._trackedOn('));
-  const remoteSrc = readFileSync(new URL('../src/features/remote/remoteView.js', import.meta.url), 'utf8');
+  const remoteViewSrcP3 = readFileSync(new URL('../src/features/remote/remoteView.js', import.meta.url), 'utf8');
   check('Remote (ScrinusMeet) subscription helper subscribes via eventBus (no self-recursion — view renders)',
-    remoteSrc.includes('this._busUnsubs.push(eventBus.on(eventName, fn))') && !remoteSrc.includes('this._busUnsubs.push(this._trackedOn('));
+    remoteViewSrcP3.includes('this._busUnsubs.push(eventBus.on(eventName, fn))') && !remoteViewSrcP3.includes('this._busUnsubs.push(this._trackedOn('));
   check('pre-flight dialog renders through the shared DARK modal system',
     preflightSrc.includes('Modal.open(') && stylesCss.body.includes('.scrinus-modal-container') &&
     stylesCss.body.includes('linear-gradient(180deg, #141c2b, #0b111d)'));
@@ -844,6 +844,20 @@ try {
   // --- Security audit regressions (2026-12-04) ---
   const appHeaders = await raw('GET', '/app.html');
   check('app is served with nosniff + frame protection', appHeaders.headers['x-content-type-options'] === 'nosniff' && appHeaders.headers['x-frame-options'] === 'SAMEORIGIN');
+  // Pentest pass (2026-12-06) regressions: P5 HSTS (HTTPS only), P3
+  // remote-view escaping, P1 server-side plan gate, P2 console-channel
+  // identity binding, P4 streaming-token clamp + neutral errors. The
+  // live behaviour of P1/P2 is proven against the accounts-backed
+  // deployment; here the wiring and the open-mode invariants are pinned.
+  const appHeadersHttps = await raw('GET', '/app.html', { 'x-forwarded-proto': 'https' });
+  check('P5: HTTPS responses carry HSTS; plain HTTP is not pinned', String(appHeadersHttps.headers['strict-transport-security'] || '').includes('max-age=31536000') && !('strict-transport-security' in appHeaders.headers));
+  const pentestRemoteSrc = readFileSync(path.join(root, 'src/features/remote/remoteView.js'), 'utf8');
+  check('P3: remote view escapes the preview title and countdown', pentestRemoteSrc.includes('esc(liveState.preview?.title') && pentestRemoteSrc.includes('esc(liveState.activeCountdown?.formatted'));
+  const pentestServerSrc = readFileSync(path.join(root, 'server.js'), 'utf8');
+  const pentestAccountsSrc = readFileSync(path.join(root, 'server/accounts.js'), 'utf8');
+  check('P1: AI relays enforce the Pro plan server-side (plan_required 403)', pentestServerSrc.includes('relayProPlanAllowed') && pentestServerSrc.includes("error: 'plan_required'") && pentestAccountsSrc.includes('getCallerMaxPlanRank'));
+  check('P2: console channel is identity-bound (stream tokens, pairing, pending responses)', pentestServerSrc.includes('consoleCallerIdentity') && pentestServerSrc.includes('console_binding_mismatch') && pentestServerSrc.includes('apiStreamIdentity'));
+  check('P4: streaming token relay clamps TTL to the upstream 600s cap and neutralises upstream errors', pentestServerSrc.includes('Math.min(600, Math.max(60') && pentestServerSrc.includes("error: 'streaming_token_failed'"));
   const healthSec = JSON.parse((await get('/api/v1/health')).body);
   check('public health is minimal: { ok: true } only, no operational state (E5)', healthSec.ok === true && !('control_auth' in healthSec) && !('console_connected' in healthSec) && !('accounts' in healthSec));
   const adminStatusOpen = JSON.parse((await get('/api/v1/admin/status')).body);

@@ -12,7 +12,7 @@ const crypto = require('crypto');
 // Hosted accounts (churches, team memberships, cloud sync, platform admin).
 // Optional infrastructure: fully inert when DATABASE_URL is not set. See
 // server/accounts.js for the design notes.
-const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey } = require('./server/accounts');
+const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getCallerMaxPlanRank, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey } = require('./server/accounts');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
@@ -54,6 +54,8 @@ const MIME_TYPES = {
 // ============================================================================
 const apiConsoles = new Set();
 const apiEventSubscribers = new Set();
+const apiStreamIdentity = new Map(); // SSE res (console or subscriber) -> bound identity (P2)
+const apiStatusByIdentity = new Map(); // console identity -> last status it posted (P2)
 const apiPending = new Map();
 let apiLastStatus = null;
 let apiRequestSeq = 0;
@@ -160,23 +162,30 @@ function controlKeyOk(req) {
   return safeEqual(provided, key);
 }
 const STREAM_TOKEN_TTL_MS = 10 * 60 * 1000;
-const streamTokens = new Map(); // token -> expiresAt (ms epoch)
-function mintStreamToken() {
+const streamTokens = new Map(); // token -> { expiresAt, identity }
+// Pentest P2 (2026-12-06): a stream token is bound to the identity that
+// minted it (a church account's user id, the control key, or open mode),
+// so the console channel a token opens belongs to that identity alone —
+// one church's token can no longer register as another church's console.
+function mintStreamToken(identity) {
   const now = Date.now();
-  for (const [token, expiresAt] of streamTokens) if (expiresAt <= now) streamTokens.delete(token);
+  for (const [token, rec] of streamTokens) if (rec.expiresAt <= now) streamTokens.delete(token);
   const token = crypto.randomBytes(32).toString('base64url');
-  streamTokens.set(token, now + STREAM_TOKEN_TTL_MS);
+  streamTokens.set(token, { expiresAt: now + STREAM_TOKEN_TTL_MS, identity: identity || 'open' });
   return { token, expiresInSeconds: STREAM_TOKEN_TTL_MS / 1000 };
+}
+function streamTokenRecord(req, parsedUrl) {
+  const provided = (parsedUrl && parsedUrl.searchParams.get('stream_token')) || '';
+  if (!provided) return null;
+  const rec = streamTokens.get(provided);
+  if (!rec) return null;
+  if (rec.expiresAt <= Date.now()) { streamTokens.delete(provided); return null; }
+  return rec;
 }
 function streamTokenOk(req, parsedUrl) {
   if (!effectiveControlKey()) return true;
   if (controlKeyOk(req)) return true; // header-capable stream clients may present the key directly
-  const provided = (parsedUrl && parsedUrl.searchParams.get('stream_token')) || '';
-  if (!provided) return false;
-  const expiresAt = streamTokens.get(provided);
-  if (!expiresAt) return false;
-  if (expiresAt <= Date.now()) { streamTokens.delete(provided); return false; }
-  return true;
+  return !!streamTokenRecord(req, parsedUrl);
 }
 // SSE routes gated by the control key: they accept a stream token (or the
 // header key), never the master key in the query string.
@@ -230,9 +239,19 @@ function apiReadBodyLarge(req, maxBytes) {
   });
 }
 
-function apiRelay(action, params) {
+function apiRelay(action, params, boundIdentity) {
   return new Promise((resolve, reject) => {
-    if (apiConsoles.size === 0) {
+    // Pentest P2: a relay request is delivered only to a console bound
+    // to the caller's identity (a phone clicker relays to the console
+    // that started its pairing; a session caller to its own console).
+    // Key/open callers keep the legacy behaviour — the most recently
+    // connected console — because external tools drive the real console
+    // and hold the platform credential, not a church's.
+    const bound = boundIdentity !== undefined ? boundIdentity : null;
+    const candidates = identityTier(bound) === 'user'
+      ? [...apiConsoles].filter((consoleRes) => apiStreamIdentity.get(consoleRes) === bound)
+      : [...apiConsoles];
+    if (candidates.length === 0) {
       reject(Object.assign(new Error('console_offline'), { code: 503 }));
       return;
     }
@@ -241,14 +260,16 @@ function apiRelay(action, params) {
       apiPending.delete(id);
       reject(Object.assign(new Error('console_timeout'), { code: 504 }));
     }, 6000);
-    apiPending.set(id, { resolve, timer });
-    const message = { id, action, params: params || {} };
     // Deliver to exactly ONE console — the most recently connected. Every
     // connected console used to receive and EXECUTE the request while only
     // the first response was used, so a toggle action (blackout, clear,
     // freeze) ran once per open console and the states diverged
-    // (audit 2026-12-04).
-    const target = [...apiConsoles].pop();
+    // (audit 2026-12-04). The pending entry records WHICH console the
+    // request went to: /console/respond accepts an answer only from
+    // that same binding (P2).
+    const target = candidates.pop();
+    apiPending.set(id, { resolve, timer, identity: apiStreamIdentity.get(target) ?? null });
+    const message = { id, action, params: params || {} };
     try {
       apiSse(target, 'request', message);
     } catch (e) {
@@ -360,9 +381,86 @@ async function callerHasAccountSession(req) {
   }
 }
 
-async function apiRelayRoute(res, action, params) {
+// Pentest P1 (2026-12-06): the AI relays spend the platform's provider
+// keys, and ai_listening / ai_suite are Pro features — but the plan
+// gates existed only in the client, so any signed-in church (Free
+// included) could call the relays directly. This is the server-side
+// gate: a session caller must hold Pro rank across their ACTIVE
+// memberships (platform admin counts as Pro, mirroring the client).
+// Control-key callers (the platform owner's credential) and servers
+// without accounts configured (no plan exists to gate by, and no
+// platform key either) pass, exactly as relayCallerAuthorized allows.
+const PRO_PLAN_RANK = 2;
+async function relayProPlanAllowed(req) {
+  if (!accountsStatus().configured) return true;
+  let user = null;
   try {
-    const reply = await apiRelay(action, params);
+    user = await authenticateAccountRequest(req);
+  } catch (e) { /* treated as a non-session caller below */ }
+  if (!user) return true; // control-key caller — relayCallerAuthorized already enforced auth
+  if (user.is_platform_admin) return true;
+  try {
+    return (await getCallerMaxPlanRank(user.id)) >= PRO_PLAN_RANK;
+  } catch (e) {
+    return false; // a plan that cannot be proven does not spend platform keys
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Console-channel identity binding (pentest P2, 2026-12-06).
+//
+// The console channel was single global state: ANY signed-in church
+// could register as "the console", receive the relay requests meant for
+// another church's console, answer its pending requests, poison the
+// shared live status, broadcast events to every subscriber, and mint
+// pairing sessions whose phone traffic landed on every console. Every
+// console-channel participant now carries an identity —
+// 'user:<account user id>' for a church account session, 'key' for the
+// platform control key, 'open' when no credential is in force — and
+// traffic is delivered only to the binding it belongs to. In open mode
+// (no control key, no accounts) every participant is 'open', so the
+// LAN behaviour the smoke suite pins stays exactly as it was.
+// ---------------------------------------------------------------------------
+async function consoleCallerIdentity(req, parsedUrl, pathname) {
+  if (accountsStatus().configured) {
+    try {
+      const user = await authenticateAccountRequest(req);
+      if (user) return 'user:' + user.id;
+    } catch (e) { /* fall through to the key / token / open modes */ }
+  }
+  if (!effectiveControlKey()) return 'open';
+  if (controlKeyOk(req)) return 'key';
+  if (pathname && CONTROL_STREAM_ROUTES.includes(pathname)) {
+    const rec = streamTokenRecord(req, parsedUrl);
+    if (rec) return rec.identity;
+  }
+  return null; // the gate has already refused this caller
+}
+function identityTier(identity) {
+  if (!identity) return 'open';
+  return identity.startsWith('user:') ? 'user' : identity;
+}
+/**
+ * May a console bound to `consoleIdentity` receive traffic bound to
+ * `boundIdentity`? A null binding is unbound (legacy) traffic: it goes
+ * to platform/open consoles only, never to another church's console.
+ * The control-key console is the platform owner's seat and may receive
+ * any church's bound traffic; a church console receives only its own.
+ */
+function consoleDeliveryOk(consoleIdentity, boundIdentity) {
+  if (boundIdentity == null) return identityTier(consoleIdentity) !== 'user';
+  if (identityTier(boundIdentity) !== 'user') return true;
+  return consoleIdentity === boundIdentity || consoleIdentity === 'key';
+}
+/** May `responderIdentity` answer a request delivered to `deliveredIdentity`? */
+function consoleRespondOk(responderIdentity, deliveredIdentity) {
+  if (deliveredIdentity == null) return true;
+  return responderIdentity === deliveredIdentity || responderIdentity === 'key';
+}
+
+async function apiRelayRoute(res, action, params, boundIdentity) {
+  try {
+    const reply = await apiRelay(action, params, boundIdentity);
     if (reply && reply.ok) {
       apiJson(res, 200, { ok: true, result: reply.data ?? null });
     } else {
@@ -373,13 +471,14 @@ async function apiRelayRoute(res, action, params) {
   }
 }
 
-function apiOpenStream(req, res, registry, helloEvent) {
+function apiOpenStream(req, res, registry, helloEvent, identity) {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache',
     Connection: 'keep-alive'
   });
   registry.add(res);
+  apiStreamIdentity.set(res, identity || 'open');
   apiSse(res, helloEvent, { service: 'scrinus', api: 'v1' });
   const heartbeat = setInterval(() => {
     try {
@@ -391,6 +490,7 @@ function apiOpenStream(req, res, registry, helloEvent) {
   req.on('close', () => {
     clearInterval(heartbeat);
     registry.delete(res);
+    apiStreamIdentity.delete(res);
   });
 }
 
@@ -414,7 +514,7 @@ const PAIRING_TTL_MS = 10 * 60 * 1000;
 const phoneMediaDir = path.join(__dirname, 'phone-media');
 try { fs.mkdirSync(phoneMediaDir, { recursive: true }); } catch { /* read-only fs: media save will report honestly */ }
 
-function newPairingSession() {
+function newPairingSession(identity) {
   // Cap live sessions so unauthenticated session minting cannot grow
   // memory without bound; the oldest sessions are evicted first.
   if (pairingSessions.size >= 200) {
@@ -425,7 +525,9 @@ function newPairingSession() {
   do {
     code = Array.from(crypto.randomBytes(6)).map((b) => PAIRING_ALPHABET[b % PAIRING_ALPHABET.length]).join('');
   } while (pairingSessions.has(code));
-  const session = { code, token: crypto.randomBytes(16).toString('hex'), createdAt: Date.now(), phoneName: null, claimedAt: null };
+  // Pentest P2: the session is bound to the console identity that
+  // started it; its phone events and clicker relays go to that binding.
+  const session = { code, token: crypto.randomBytes(16).toString('hex'), createdAt: Date.now(), phoneName: null, claimedAt: null, identity: identity || 'open' };
   pairingSessions.set(code, session);
   return session;
 }
@@ -457,8 +559,11 @@ function pairingByToken(token) {
   }
   return null;
 }
-function notifyPhoneEvent(event, payload) {
+function notifyPhoneEvent(event, payload, boundIdentity) {
+  // Pentest P2: phone traffic belongs to the console identity that
+  // started the pairing — other churches' consoles no longer see it.
   for (const consoleRes of apiConsoles) {
+    if (!consoleDeliveryOk(apiStreamIdentity.get(consoleRes), boundIdentity !== undefined ? boundIdentity : null)) continue;
     try {
       apiSse(consoleRes, 'phone', { event, payload });
     } catch { /* dead console sockets are cleaned up on close */ }
@@ -663,7 +768,16 @@ function meetingRoomInfo(room) {
   return { code: room.code, name: room.name, lobby: room.lobby, locked: room.locked };
 }
 function notifyMeetingConsoles(event, payload) {
+  // Pentest P2: meeting notifications go to the console identity that
+  // created the room when the creator presented one (session or key);
+  // rooms created without a credential are unbound, and their traffic
+  // goes to platform/open consoles only — never to another church's
+  // console. Host streams (below) are host-token authenticated and
+  // unchanged.
+  const boundRoom = payload && payload.code ? meetingRooms.get(payload.code) : null;
+  const boundIdentity = boundRoom ? (boundRoom.consoleIdentity ?? null) : null;
   for (const consoleRes of apiConsoles) {
+    if (!consoleDeliveryOk(apiStreamIdentity.get(consoleRes), boundIdentity)) continue;
     try {
       apiSse(consoleRes, 'meeting', { event, payload });
     } catch { /* dead console sockets are cleaned up on close */ }
@@ -847,7 +961,9 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!controlKeyOk(req) && !(await callerHasAccountSession(req))) {
         return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key in the x-scrinus-control-key header, or a signed-in church console.' });
       }
-      const minted = mintStreamToken();
+      // Pentest P2: the minted token carries the minter's identity, so
+      // the stream it opens is bound to that church (or key/open mode).
+      const minted = mintStreamToken(await consoleCallerIdentity(req, parsedUrl, pathname));
       return apiJson(res, 200, { ok: true, stream_token: minted.token, expires_in_seconds: minted.expiresInSeconds });
     }
 
@@ -893,7 +1009,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // --- Phone Companion ---
     if (req.method === 'POST' && pathname === '/api/v1/pairing/start') {
       if (rateLimited(req, 'pairing-start', 30)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many pairing requests — wait a moment and try again.' });
-      const session = newPairingSession();
+      const session = newPairingSession(await consoleCallerIdentity(req, parsedUrl, pathname));
       return apiJson(res, 201, {
         code: session.code,
         token: session.token,
@@ -908,7 +1024,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!session) return apiJson(res, 404, { error: 'pairing_not_found', message: 'This pairing code is unknown or expired. Generate a new QR code in SCRINUS (Remote → Phone Companion).' });
       session.phoneName = String(body.phone_name || 'Phone').slice(0, 60);
       session.claimedAt = Date.now();
-      notifyPhoneEvent('phone.connected', { code: session.code, phone_name: session.phoneName });
+      notifyPhoneEvent('phone.connected', { code: session.code, phone_name: session.phoneName }, session.identity);
       return apiJson(res, 200, { ok: true, token: session.token, code: session.code });
     }
     // Phone clicker (2026-12-05): the paired phone drives the console
@@ -934,7 +1050,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       };
       const action = CLICKER_ACTIONS[String(body.action || '')];
       if (!action) return apiJson(res, 400, { error: 'unknown_action', message: 'Expected one of: next, previous, transition, black, clear, freeze.' });
-      return apiRelayRoute(res, action, {});
+      return apiRelayRoute(res, action, {}, session.identity);
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/media') {
       if (rateLimited(req, 'phone-media', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many uploads — wait a moment and try again.' });
@@ -976,7 +1092,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         mime
       };
       phoneMediaIndex.push(item);
-      notifyPhoneEvent('phone.media', item);
+      notifyPhoneEvent('phone.media', item, session.identity);
       return apiJson(res, 201, { ok: true, id, url: item.url, media: item });
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/frame') {
@@ -1029,7 +1145,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       }
       const item = { id, code: session.code, kind: 'photo', fileName, url: `/phone-media/${fileName}`, at: new Date().toISOString(), phoneName: session.phoneName };
       phoneMediaIndex.push(item);
-      notifyPhoneEvent('phone.media', item);
+      notifyPhoneEvent('phone.media', item, session.identity);
       return apiJson(res, 201, { ok: true, media: item });
     }
 
@@ -1048,6 +1164,12 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (rateLimited(req, 'meetings-create', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
       const body = await apiReadBody(req).catch(() => ({}));
       const room = newMeetingRoom(body.name, body.lobby === true);
+      // Pentest P2: bind the room to the creator's console identity
+      // when one is presented (session or control key), so meeting
+      // notifications reach that church's console only. Credential-less
+      // creation stays possible (the meeting page's own flow) and the
+      // room is then unbound — see notifyMeetingConsoles.
+      room.consoleIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
       return apiJson(res, 201, {
         code: room.code,
         host_token: room.hostToken,
@@ -1605,13 +1727,21 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
 
     // --- Console channel (the running SCRINUS app) ---
+    // Pentest P2: every console-channel route resolves the caller's
+    // binding first; streams register under it, state is stored per
+    // binding, events broadcast only within it, and a response is
+    // accepted only from the binding the request was delivered to.
     if (req.method === 'GET' && pathname === '/api/v1/console/stream') {
-      return apiOpenStream(req, res, apiConsoles, 'ready');
+      return apiOpenStream(req, res, apiConsoles, 'ready', await consoleCallerIdentity(req, parsedUrl, pathname));
     }
     if (req.method === 'POST' && pathname === '/api/v1/console/respond') {
       const body = await apiReadBody(req);
       const pending = body.id ? apiPending.get(body.id) : null;
       if (pending) {
+        const responderIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
+        if (!consoleRespondOk(responderIdentity, pending.identity)) {
+          return apiJson(res, 403, { received: false, error: 'console_binding_mismatch' });
+        }
         clearTimeout(pending.timer);
         apiPending.delete(body.id);
         pending.resolve({ ok: !!body.ok, data: body.data, error: body.error });
@@ -1620,34 +1750,57 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
     if (req.method === 'POST' && pathname === '/api/v1/console/state') {
       const body = await apiReadBody(req);
-      apiLastStatus = { ...body, received_at: new Date().toISOString() };
+      const status = { ...body, received_at: new Date().toISOString() };
+      const posterIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
+      if (posterIdentity) apiStatusByIdentity.set(posterIdentity, status);
+      apiLastStatus = status;
       return apiJson(res, 200, { stored: true });
     }
     if (req.method === 'POST' && pathname === '/api/v1/console/event') {
       const body = await apiReadBody(req);
+      let delivered = 0;
       if (body.name) {
+        const posterIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
         for (const sub of apiEventSubscribers) {
+          if (!consoleDeliveryOk(apiStreamIdentity.get(sub), posterIdentity)) continue;
           try {
             apiSse(sub, body.name, body.payload || {});
+            delivered += 1;
           } catch (e) {
             /* cleaned up on close */
           }
         }
       }
-      return apiJson(res, 200, { broadcast: apiEventSubscribers.size });
+      return apiJson(res, 200, { broadcast: delivered });
     }
 
     // --- Public event stream (API.md section 2) ---
     if (req.method === 'GET' && pathname === '/api/v1/events') {
-      return apiOpenStream(req, res, apiEventSubscribers, 'ready');
+      return apiOpenStream(req, res, apiEventSubscribers, 'ready', await consoleCallerIdentity(req, parsedUrl, pathname));
     }
 
     // --- Live broadcast control ---
     if (req.method === 'GET' && pathname === '/api/v1/live/status') {
-      if (!apiLastStatus) {
+      // Pentest P2: a church session reads only its own console's
+      // status; platform/open callers read the most recently connected
+      // console's status (falling back to the last status posted by
+      // any console), so one church can no longer poison the shared
+      // status another church's tools rely on.
+      const callerIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
+      let status = null;
+      if (identityTier(callerIdentity) === 'user') {
+        status = apiStatusByIdentity.get(callerIdentity) || null;
+      } else {
+        for (const consoleRes of [...apiConsoles].reverse()) {
+          const s = apiStatusByIdentity.get(apiStreamIdentity.get(consoleRes));
+          if (s) { status = s; break; }
+        }
+        if (!status) status = apiLastStatus;
+      }
+      if (!status) {
         return apiJson(res, 503, { ok: false, error: apiConsoles.size ? 'no_status_yet' : 'console_offline' });
       }
-      return apiJson(res, 200, { ok: true, live: apiLastStatus.live || null, ai: apiLastStatus.ai || null, received_at: apiLastStatus.received_at });
+      return apiJson(res, 200, { ok: true, live: status.live || null, ai: status.ai || null, received_at: status.received_at });
     }
     const liveActions = {
       '/api/v1/live/transition': 'live.transition',
@@ -1661,20 +1814,20 @@ async function handleApi(req, res, pathname, parsedUrl) {
       '/api/v1/presentation/previous': 'presentation.previous'
     };
     if (req.method === 'POST' && liveActions[pathname]) {
-      return await apiRelayRoute(res, liveActions[pathname], await apiReadBody(req));
+      return await apiRelayRoute(res, liveActions[pathname], await apiReadBody(req), await consoleCallerIdentity(req, parsedUrl, pathname));
     }
 
     // --- Bible & scripture ---
     if (req.method === 'GET' && pathname === '/api/v1/bible/search') {
       const q = parsedUrl.searchParams.get('q');
       if (!q) return apiJson(res, 400, { ok: false, error: 'missing_query_parameter_q' });
-      return await apiRelayRoute(res, 'bible.search', { query: q });
+      return await apiRelayRoute(res, 'bible.search', { query: q }, await consoleCallerIdentity(req, parsedUrl, pathname));
     }
     if (req.method === 'POST' && pathname === '/api/v1/bible/preview') {
-      return await apiRelayRoute(res, 'bible.preview', await apiReadBody(req));
+      return await apiRelayRoute(res, 'bible.preview', await apiReadBody(req), await consoleCallerIdentity(req, parsedUrl, pathname));
     }
     if (req.method === 'POST' && pathname === '/api/v1/bible/live') {
-      return await apiRelayRoute(res, 'bible.live', await apiReadBody(req));
+      return await apiRelayRoute(res, 'bible.live', await apiReadBody(req), await consoleCallerIdentity(req, parsedUrl, pathname));
     }
 
     // --- AI & speech intelligence ---
@@ -1693,6 +1846,9 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (rateLimited(req, 'ai-transcribe', 120)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many transcription chunks — wait a moment and try again.' });
       if (!(await relayCallerAuthorized(req))) {
         return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use AI listening.' });
+      }
+      if (!(await relayProPlanAllowed(req))) {
+        return apiJson(res, 403, { ok: false, error: 'plan_required', message: 'AI listening is part of the Pro plan. Open Plans & Pricing in the app to compare plans.' });
       }
       const platformKey = await getPlatformAiKey('groq');
       if (!platformKey) {
@@ -1734,8 +1890,9 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // settings store, supplied by this relay. The client presents its
     // church account session; the relay mints with the platform key
     // (raw in the Authorization header, exactly as the provider
-    // expects) and returns the provider's response (the minted token)
-    // verbatim, status included. The key is NEVER logged or stored;
+    // expects) and returns the minted token verbatim on success —
+    // upstream failures answer with a neutral relay body (P4). The
+    // key is NEVER logged or stored;
     // no audio passes through this route at all (audio streams
     // browser → provider directly over the token-authed WebSocket).
     if (req.method === 'POST' && pathname === '/api/v1/ai/assemblyai/token') {
@@ -1743,13 +1900,20 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!(await relayCallerAuthorized(req))) {
         return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use AI listening.' });
       }
+      if (!(await relayProPlanAllowed(req))) {
+        return apiJson(res, 403, { ok: false, error: 'plan_required', message: 'AI listening is part of the Pro plan. Open Plans & Pricing in the app to compare plans.' });
+      }
       const platformKey = await getPlatformAiKey('assemblyai');
       if (!platformKey) {
         return apiJson(res, 400, { ok: false, error: 'missing_streaming_key', message: 'AI listening is not switched on for this platform yet.' });
       }
       const body = await apiReadBody(req).catch(() => ({}));
       const requestedTtl = Number(body && body.expires_in_seconds);
-      const expiresInSeconds = Number.isFinite(requestedTtl) ? Math.min(3600, Math.max(60, Math.round(requestedTtl))) : 600;
+      // Pentest P4 (2026-12-06): the upstream caps token lifetime at
+      // 600 seconds — the old 3600 clamp made the upstream answer 422
+      // for long requests, and that provider body passed through
+      // verbatim. Clamp to the real cap.
+      const expiresInSeconds = Number.isFinite(requestedTtl) ? Math.min(600, Math.max(60, Math.round(requestedTtl))) : 600;
       if (typeof fetch !== 'function') {
         return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the streaming token relay.' });
       }
@@ -1765,6 +1929,14 @@ async function handleApi(req, res, pathname, parsedUrl) {
         });
       } catch (err) {
         return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach the streaming service. Try again in a moment.' });
+      }
+      // Pentest P4: an upstream failure answers with the relay's own
+      // neutral body — the provider's error text (which names its
+      // internals) never crosses to the client. Success still passes
+      // the minted token through verbatim.
+      if (!upstream.ok) {
+        console.error('[SCRINUS API] streaming token upstream answered', upstream.status);
+        return apiJson(res, 502, { ok: false, error: 'streaming_token_failed', message: 'The streaming service could not issue a token. Try again in a moment.' });
       }
       const upstreamBody = await upstream.text().catch(() => '');
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
@@ -1794,6 +1966,9 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (rateLimited(req, 'ai-generate', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many AI requests — wait a moment and try again.' });
       if (!(await relayCallerAuthorized(req))) {
         return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use the AI features.' });
+      }
+      if (!(await relayProPlanAllowed(req))) {
+        return apiJson(res, 403, { ok: false, error: 'plan_required', message: 'The AI suite is part of the Pro plan. Open Plans & Pricing in the app to compare plans.' });
       }
       const platformKey = await getPlatformAiKey('gemini');
       if (!platformKey) {
@@ -1918,17 +2093,17 @@ async function handleApi(req, res, pathname, parsedUrl) {
       }
     }
     if (req.method === 'POST' && pathname === '/api/v1/ai/listening/toggle') {
-      return await apiRelayRoute(res, 'ai.listening.toggle', await apiReadBody(req));
+      return await apiRelayRoute(res, 'ai.listening.toggle', await apiReadBody(req), await consoleCallerIdentity(req, parsedUrl, pathname));
     }
     if (req.method === 'GET' && pathname === '/api/v1/ai/detections') {
-      return await apiRelayRoute(res, 'ai.detections', {});
+      return await apiRelayRoute(res, 'ai.detections', {}, await consoleCallerIdentity(req, parsedUrl, pathname));
     }
     const approveMatch = pathname.match(/^\/api\/v1\/ai\/detections\/([^/]+)\/approve$/);
     if (req.method === 'POST' && approveMatch) {
-      return await apiRelayRoute(res, 'ai.detections.approve', { id: decodeURIComponent(approveMatch[1]) });
+      return await apiRelayRoute(res, 'ai.detections.approve', { id: decodeURIComponent(approveMatch[1]) }, await consoleCallerIdentity(req, parsedUrl, pathname));
     }
     if (req.method === 'GET' && pathname === '/api/v1/ai/transcript') {
-      return await apiRelayRoute(res, 'ai.transcript', {});
+      return await apiRelayRoute(res, 'ai.transcript', {}, await consoleCallerIdentity(req, parsedUrl, pathname));
     }
 
     // --- Hosted accounts + platform admin (server/accounts.js) ---
@@ -1982,6 +2157,13 @@ function handleRequest(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Pentest P5 (2026-12-06): HSTS on HTTPS responses only — the public
+  // deployment terminates TLS at its proxy (x-forwarded-proto), while
+  // LAN installs serve plain HTTP and must not be pinned to HTTPS.
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  if (forwardedProto === 'https' || (req.socket && req.socket.encrypted)) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204);

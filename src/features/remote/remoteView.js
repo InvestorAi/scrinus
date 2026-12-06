@@ -77,13 +77,13 @@ export class RemoteView {
             <!-- Staged Next Item in Phone -->
             <div class="phone-preview-box">
               <span class="phone-box-label">NEXT IN PREVIEW</span>
-              <strong class="phone-prev-title" id="remote-prev-title">${liveState.preview?.title || 'Next Slide Staged'}</strong>
+              <strong class="phone-prev-title" id="remote-prev-title">${esc(liveState.preview?.title || 'Next Slide Staged')}</strong>
             </div>
 
             <!-- Countdown Timer in Phone -->
             <div class="phone-timer-bar">
               <span>SERVICE TIMER:</span>
-              <strong id="remote-timer-val">${liveState.activeCountdown?.formatted || '05:00'}</strong>
+              <strong id="remote-timer-val">${esc(liveState.activeCountdown?.formatted || '05:00')}</strong>
             </div>
 
             <!-- Tactile Touch Buttons Grid -->
