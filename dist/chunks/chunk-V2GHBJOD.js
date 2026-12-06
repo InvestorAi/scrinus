@@ -1,7 +1,7 @@
 import {
   ACCOUNT_ROLE_TO_APP_ROLE,
   AccountsClient
-} from "./chunk-D5CDJLVZ.js";
+} from "./chunk-RIXMJLDM.js";
 import {
   appStore
 } from "./chunk-OQGNCKKR.js";

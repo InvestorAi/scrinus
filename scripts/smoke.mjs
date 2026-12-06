@@ -2189,6 +2189,30 @@ try {
     adminSrcAai.includes('value="assemblyai"') && adminSrcAai.includes('sa-assemblyai-api-key') &&
     adminSrcAai.includes('setAssemblyAiApiKey') && adminSrcAai.includes('sa-assemblyai-pill'));
 
+  // --- Control client server-base fix (2026-12-06): the health probe
+  // used a relative URL, so on the public site it hit the static site's
+  // own origin (404 loop) instead of the Scrinus server. It now
+  // resolves the base exactly like the transcription relays, retries
+  // on a bounded backoff, and surfaces one notice when it gives up. ---
+  const controlSrc = readFileSync(path.join(root, 'src/features/remote/controlClient.js'), 'utf8');
+  check('control client resolves its API base via resolveAccountsBaseUrl with a bounded backoff (no relative probe, no flat retry loop)',
+    controlSrc.includes('resolveAccountsBaseUrl') && !controlSrc.includes("fetch('/api/v1/health')") &&
+    controlSrc.includes('PROBE_BACKOFF_MS') && controlSrc.includes('surfaceProbeFailure'));
+  const { initControlClient } = await import(new URL('features/remote/controlClient.js', srcRoot));
+  const realFetchCc = globalThis.fetch;
+  const ccProbeUrls = [];
+  globalThis.localStorage.setItem('scrinus.accounts.serverUrl', 'http://control.test:9999');
+  globalThis.fetch = async (url) => {
+    ccProbeUrls.push(String(url));
+    return { ok: true, status: 200, json: async () => ({ service: 'not-scrinus', api: 'v9' }) };
+  };
+  await initControlClient();
+  globalThis.fetch = realFetchCc;
+  globalThis.localStorage.removeItem('scrinus.accounts.serverUrl');
+  check('control client probes the RESOLVED server base, not the page origin (and stays inert for a non-Scrinus answer)',
+    ccProbeUrls.length === 1 && ccProbeUrls[0] === 'http://control.test:9999/api/v1/health',
+    ccProbeUrls.join(',') || 'no probe made');
+
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));
   let ocrFetchCalled = false;

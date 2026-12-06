@@ -1,16 +1,25 @@
 /**
  * SCRINUS Control API — console client (2026-12-03, S3).
  *
- * When SCRINUS is served by its own broadcast server (server.js), this module
- * connects the running app to the server's /api/v1 relay so external tools
- * (Stream Deck, OBS companions, church systems) can drive the REAL live
- * state: transitions, blackout, Bible search, AI detections and transcripts.
+ * This module connects the running app to the Scrinus server's /api/v1
+ * relay so external tools (Stream Deck, OBS companions, church systems)
+ * can drive the REAL live state: transitions, blackout, Bible search,
+ * AI detections and transcripts.
  *
- * On any other host (e.g. the public Vercel site) the health probe fails and
- * this module stays completely inert — zero effect on the app.
+ * Server base (2026-12-06 fix): the API base is resolved with the SAME
+ * logic the transcription relays use (resolveAccountsBaseUrl: operator
+ * override → scrinus.onrender.com on the public site → the configured
+ * meetings URL → same origin). The probe previously fetched a RELATIVE
+ * /api/v1/health, which on the public site hit the static site's own
+ * origin — where no API exists — and 404-retried in a loop (owner's
+ * live console log). If the resolved server answers but is not a
+ * Scrinus server, this module stays completely inert; if it cannot be
+ * reached, the probe retries on a bounded backoff (the server may be
+ * asleep) and then stops, surfacing ONE honest notice — never a loop.
  */
 
 import { controlKeyHeaders, withControlKey } from '../../core/controlKey.js';
+import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { eventBus } from '../../core/eventBus.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { presentationStore } from '../../stores/presentationStore.js';
@@ -21,8 +30,13 @@ import { TABLE_NAMES } from '../../database/schema.js';
 
 let started = false;
 
+/** Absolute API URL on the resolved Scrinus server base. */
+function apiUrl(path) {
+  return `${resolveAccountsBaseUrl()}${path}`;
+}
+
 function post(path, body) {
-  fetch(path, {
+  fetch(apiUrl(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() },
     body: JSON.stringify(body || {})
@@ -191,39 +205,62 @@ function scheduleSync() {
   }, 800);
 }
 
+// Bounded probe backoff (2026-12-06): the Scrinus server may be
+// asleep (free-tier hosting wakes in ~a minute), so a failed probe
+// retries on a growing delay — 3s, 6s, 12s, 24s, 30s — and then STOPS.
+// When it stops it surfaces exactly ONE notice (toast + one console
+// line). The previous shape (relative-URL probe against the site
+// origin + flat 15s retries) spammed the console with 404s and never
+// reached the real server from the public site at all.
+const PROBE_BACKOFF_MS = [3000, 6000, 12000, 24000, 30000];
 let probeAttempts = 0;
 let retryScheduled = false;
+let failureNoticeShown = false;
+
+function surfaceProbeFailure(base) {
+  if (failureNoticeShown) return;
+  failureNoticeShown = true;
+  const where = base || 'this origin';
+  console.warn(`[SCRINUS API] Control API: could not reach the Scrinus server at ${where} after ${PROBE_BACKOFF_MS.length + 1} attempts — external control is off for this session. The app itself is unaffected.`);
+  eventBus.emit('toast:notify', {
+    type: 'warning',
+    title: 'Control Connection Unavailable',
+    message: 'Could not reach the Scrinus server, so external control (Stream Deck, companions) is off for now. The app works normally — reloading the page tries again.'
+  });
+}
 
 export async function initControlClient() {
   if (started) return;
+  const base = resolveAccountsBaseUrl();
   try {
-    const probe = await fetch('/api/v1/health');
-    if (!probe.ok) throw new Error('probe not ok');
+    const probe = await fetch(`${base}/api/v1/health`);
+    if (!probe.ok) throw new Error(`probe HTTP ${probe.status}`);
     const health = await probe.json();
     if (health.service !== 'scrinus' || health.api !== 'v1') {
-      // Definitively a different server (e.g. the static Vercel host):
-      // stay inert and do not retry.
+      // Definitively a different server answered: stay inert, silently,
+      // and do not retry — this deployment simply has no Control API.
       started = true;
       return;
     }
   } catch (e) {
-    // A failed probe used to disable the Control API for the whole session
-    // (started was set before probing) — one transient failure while the
-    // meeting server was asleep/waking killed external control until a
-    // reload. Retry a bounded number of times instead (audit 2026-12-04).
-    if (probeAttempts < 8 && !retryScheduled) {
+    if (probeAttempts < PROBE_BACKOFF_MS.length && !retryScheduled) {
+      const delay = PROBE_BACKOFF_MS[probeAttempts];
       probeAttempts++;
       retryScheduled = true;
       setTimeout(() => {
         retryScheduled = false;
         initControlClient();
-      }, 15000);
+      }, delay);
+    } else if (!retryScheduled) {
+      // Backoff exhausted: stop, and say so exactly once.
+      started = true;
+      surfaceProbeFailure(base);
     }
     return;
   }
   started = true;
 
-  const stream = new EventSource(withControlKey('/api/v1/console/stream'));
+  const stream = new EventSource(withControlKey(apiUrl('/api/v1/console/stream')));
   stream.addEventListener('request', async (event) => {
     let message;
     try {

@@ -7,7 +7,7 @@ import {
 } from "./chunk-25BUSAKS.js";
 import {
   speechEngine
-} from "./chunk-75BAEQDQ.js";
+} from "./chunk-F6JAXPDR.js";
 import "./chunk-U43A6HKA.js";
 import {
   syncTickerText
@@ -18,8 +18,9 @@ import {
 import {
   pendingStudioInputs
 } from "./chunk-H2HIYLLL.js";
-import "./chunk-D5CDJLVZ.js";
-import "./chunk-2V3QHDDH.js";
+import "./chunk-R535TOEY.js";
+import "./chunk-RIXMJLDM.js";
+import "./chunk-7FMVIUOA.js";
 import {
   aiStore,
   latencyTelemetry

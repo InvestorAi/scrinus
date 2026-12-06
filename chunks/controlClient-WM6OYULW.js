@@ -3,6 +3,10 @@ import {
   withControlKey
 } from "./chunk-U43A6HKA.js";
 import {
+  resolveAccountsBaseUrl
+} from "./chunk-RIXMJLDM.js";
+import "./chunk-7FMVIUOA.js";
+import {
   aiStore
 } from "./chunk-PNVBVL7W.js";
 import {
@@ -28,8 +32,11 @@ import {
 
 // src/features/remote/controlClient.js
 var started = false;
+function apiUrl(path) {
+  return `${resolveAccountsBaseUrl()}${path}`;
+}
 function post(path, body) {
-  fetch(path, {
+  fetch(apiUrl(path), {
     method: "POST",
     headers: { "Content-Type": "application/json", ...controlKeyHeaders() },
     body: JSON.stringify(body || {})
@@ -189,31 +196,49 @@ function scheduleSync() {
     forwardEvents();
   }, 800);
 }
+var PROBE_BACKOFF_MS = [3e3, 6e3, 12e3, 24e3, 3e4];
 var probeAttempts = 0;
 var retryScheduled = false;
+var failureNoticeShown = false;
+function surfaceProbeFailure(base) {
+  if (failureNoticeShown) return;
+  failureNoticeShown = true;
+  const where = base || "this origin";
+  console.warn(`[SCRINUS API] Control API: could not reach the Scrinus server at ${where} after ${PROBE_BACKOFF_MS.length + 1} attempts \u2014 external control is off for this session. The app itself is unaffected.`);
+  eventBus.emit("toast:notify", {
+    type: "warning",
+    title: "Control Connection Unavailable",
+    message: "Could not reach the Scrinus server, so external control (Stream Deck, companions) is off for now. The app works normally \u2014 reloading the page tries again."
+  });
+}
 async function initControlClient() {
   if (started) return;
+  const base = resolveAccountsBaseUrl();
   try {
-    const probe = await fetch("/api/v1/health");
-    if (!probe.ok) throw new Error("probe not ok");
+    const probe = await fetch(`${base}/api/v1/health`);
+    if (!probe.ok) throw new Error(`probe HTTP ${probe.status}`);
     const health = await probe.json();
     if (health.service !== "scrinus" || health.api !== "v1") {
       started = true;
       return;
     }
   } catch (e) {
-    if (probeAttempts < 8 && !retryScheduled) {
+    if (probeAttempts < PROBE_BACKOFF_MS.length && !retryScheduled) {
+      const delay = PROBE_BACKOFF_MS[probeAttempts];
       probeAttempts++;
       retryScheduled = true;
       setTimeout(() => {
         retryScheduled = false;
         initControlClient();
-      }, 15e3);
+      }, delay);
+    } else if (!retryScheduled) {
+      started = true;
+      surfaceProbeFailure(base);
     }
     return;
   }
   started = true;
-  const stream = new EventSource(withControlKey("/api/v1/console/stream"));
+  const stream = new EventSource(withControlKey(apiUrl("/api/v1/console/stream")));
   stream.addEventListener("request", async (event) => {
     let message;
     try {

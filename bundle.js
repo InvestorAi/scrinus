@@ -1,15 +1,16 @@
 import {
   AccountSync
-} from "./chunks/chunk-MMFHKBBG.js";
+} from "./chunks/chunk-V2GHBJOD.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
-  AccountsClient
-} from "./chunks/chunk-D5CDJLVZ.js";
-import {
   TranscriptionSettings
-} from "./chunks/chunk-2V3QHDDH.js";
+} from "./chunks/chunk-R535TOEY.js";
+import {
+  AccountsClient
+} from "./chunks/chunk-RIXMJLDM.js";
+import "./chunks/chunk-7FMVIUOA.js";
 import {
   CommandPalette
 } from "./chunks/chunk-JLZH56U2.js";
@@ -1146,7 +1147,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-3P3SSF5L.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-O3LSQ3TW.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-RL552K2J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-6ZTKSJYH.js").then((m) => m.AnnouncementsView),
@@ -1156,12 +1157,12 @@ var VIEW_LOADERS = {
   Songs: () => import("./chunks/songsView-AOF7LYUZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-AUOBRQCU.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-4JFKNNFM.js").then((m) => m.AICenterView),
+  "AI Center": () => import("./chunks/aiCenterView-NKUW27QX.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-V6FI7AIU.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-T573VTRH.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-6MDEZ66W.js").then((m) => m.RemoteView),
+  Remote: () => import("./chunks/remoteView-XJ6UEV74.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-4SDGH7QU.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-SSEI2RMW.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-OYFAAVWT.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-JRY7MRRU.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-GO55GHC6.js").then((m) => m.SettingsView)
 };
@@ -1850,7 +1851,7 @@ async function bootstrap() {
     console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-L2G7N7YG.js");
+    const { initControlClient } = await import("./chunks/controlClient-WM6OYULW.js");
     await initControlClient();
   } catch (err) {
     console.warn("[SCRINUS API] Control API console unavailable:", err);
