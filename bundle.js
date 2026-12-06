@@ -4,34 +4,34 @@ import {
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
+import "./chunks/chunk-64KIN4UA.js";
 import {
   CommandPalette
-} from "./chunks/chunk-2K6FUH5D.js";
+} from "./chunks/chunk-CWALVFSN.js";
 import {
   aiStore
 } from "./chunks/chunk-3ZCJR45W.js";
 import {
   presentationStore
 } from "./chunks/chunk-PWOTBNQQ.js";
-import {
-  AccountsClient,
-  getCustomAccountsServerHost
-} from "./chunks/chunk-W2ZMQFCA.js";
-import "./chunks/chunk-7OCIHOHE.js";
-import "./chunks/chunk-64KIN4UA.js";
 import "./chunks/chunk-4HOYB5OX.js";
 import "./chunks/chunk-B2PPW4HR.js";
 import {
   Modal
 } from "./chunks/chunk-67VYTNQM.js";
 import {
+  AccountsClient,
+  getCustomAccountsServerHost
+} from "./chunks/chunk-W2ZMQFCA.js";
+import {
+  esc
+} from "./chunks/chunk-BNP2EWNS.js";
+import "./chunks/chunk-7OCIHOHE.js";
+import {
   PermissionsEngine,
   liveStore,
   requirePermission
 } from "./chunks/chunk-U5ROA3TM.js";
-import {
-  esc
-} from "./chunks/chunk-BNP2EWNS.js";
 import {
   ShellPrefs,
   appStore,
@@ -336,11 +336,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-WZNMEMRW.js");
+      const { OutputsView } = await import("./chunks/outputsView-NNU5EKRF.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-WZNMEMRW.js");
+      const { OutputsView } = await import("./chunks/outputsView-NNU5EKRF.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1173,25 +1173,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-FAYVU3YU.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-ZKVVEJ24.js").then((m) => m.DashboardView),
-  Service: () => import("./chunks/serviceView-RADBL4ZR.js").then((m) => m.ServiceView),
-  Announcements: () => import("./chunks/announcementsView-I2EMOBIM.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-5Q3SSZ4K.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-I75WRKH5.js").then((m) => m.BibleView),
-  CustomScripture: () => import("./chunks/customScriptureView-YVLEKC4X.js").then((m) => m.CustomScriptureView),
-  Songs: () => import("./chunks/songsView-L324WX2S.js").then((m) => m.SongsView),
-  Media: () => import("./chunks/mediaView-I4QTG3FE.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-JSUIF6XJ.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-YB4JA7O4.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-2PMYL2TF.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-WZNMEMRW.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-EMBICDP6.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-BZMDZD57.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-N4KMUCJT.js").then((m) => m.AdminView),
-  Plans: () => import("./chunks/plansView-FRN6BSAY.js").then((m) => m.PlansView),
+  Studio: () => import("./chunks/studioView-NXBB5Y7S.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-DSRKMAEK.js").then((m) => m.DashboardView),
+  Service: () => import("./chunks/serviceView-AJFEDQZ7.js").then((m) => m.ServiceView),
+  Announcements: () => import("./chunks/announcementsView-BV6O2MCE.js").then((m) => m.AnnouncementsView),
+  Present: () => import("./chunks/presentationView-QLQXWOQD.js").then((m) => m.PresentationView),
+  Bible: () => import("./chunks/bibleView-C6KCYRYC.js").then((m) => m.BibleView),
+  CustomScripture: () => import("./chunks/customScriptureView-4UXBTE7W.js").then((m) => m.CustomScriptureView),
+  Songs: () => import("./chunks/songsView-TBBAUG32.js").then((m) => m.SongsView),
+  Media: () => import("./chunks/mediaView-KYP47Q5Y.js").then((m) => m.MediaView),
+  Sermons: () => import("./chunks/sermonsView-BUG3GUGM.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-CW7BHLZL.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-3LBEC2ZJ.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-NNU5EKRF.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-VBENUVSS.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-I6OBK6EP.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-ECY7ONRK.js").then((m) => m.AdminView),
+  Plans: () => import("./chunks/plansView-ESUAKSHM.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-HRP6BQGO.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-QYBLSUU3.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-C4IRWG6U.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1614,7 +1614,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-MEWCRLWP.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-MP3GMXEM.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1865,8 +1865,13 @@ async function bootstrap() {
   }).catch((err) => {
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-YYKBCJWM.js");
+    const { initControlClient } = await import("./chunks/controlClient-Z77T3GWH.js");
     await initControlClient();
+  } catch (err) {
+  }
+  try {
+    const { ProgramVideoBridge } = await import("./chunks/programVideoBridge-5OK2C7QE.js");
+    ProgramVideoBridge.start();
   } catch (err) {
   }
   try {
