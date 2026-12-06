@@ -289,6 +289,23 @@ export class AccountsClient {
     });
   }
 
+  // ---- Stream keys (church owner/admin; enforced again server-side) ----
+  // The church's own broadcast destination keys, held on the server.
+  // Reads return configured state only — a saved key value is never
+  // sent back to any client, including this one.
+  static async getStreamKeys(accountId) {
+    return this.request(`/accounts/stream-keys?accountId=${encodeURIComponent(accountId)}`);
+  }
+
+  static async updateStreamKeys(accountId, body) {
+    return this.request('/accounts/stream-keys', { method: 'PATCH', body: { accountId, ...body } });
+  }
+
+  /** The Studio-facing read: configured state + ingest URLs, no keys. */
+  static async getStreamDestinations(accountId) {
+    return this.request(`/accounts/stream-destinations?accountId=${encodeURIComponent(accountId)}`);
+  }
+
   // ---- Sync ----
   static async syncPull(accountId, sinceIso) {
     const since = sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : '';

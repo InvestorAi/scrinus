@@ -4,20 +4,26 @@
  *
  * Workspace administration lives here, moved out of the general Settings
  * in the 2026-12-04 production pass: the meeting network configuration
- * (public meetings server address), user roles, data management (backup
- * export / restore / reset) and local acceptance benchmarks.
+ * (public meetings server address), user roles, the church's own stream
+ * destination keys, data management (backup export / restore / reset)
+ * and local acceptance benchmarks.
  *
  * Platform migration + sweep (owner directive, 2026-12-06): ALL
  * integration keys and platform configuration moved OUT of the church
  * workspace to the platform owner's Super Admin console on the server —
  * transcription keys first, then the generation and photo-to-text keys,
  * the per-church stream destination keys, the meeting relay settings
- * and the HTTP Control API key. This view holds none of them: no key
- * fields, no provider names, no relay or control settings. Listening,
- * AI features and photo-to-text run through the platform service via
- * the server relays; stream destinations are read back from the server
- * as configured state only; the console channel signs in with the
- * church account session.
+ * and the HTTP Control API key. Listening, AI features and photo-to-text
+ * still run through the platform service via the server relays, and this
+ * view holds no platform keys, no relay or control settings.
+ *
+ * Stream keys came back (owner reversal, later 2026-12-06): the ONE
+ * integration a church manages for itself is its own broadcast
+ * destination keys. They live in this view's Integrations tab, behind
+ * the church's own owner/admin membership, and are held on the server:
+ * fields are never pre-filled, saved keys are never shown back (state
+ * only), and the Studio reads configured state + ingest URLs from the
+ * same server store. The platform owner has no surface for them.
  *
  * Naming (owner direction, 2026-12-04): this church-level area is "Admin".
  * "Super Admin" names exactly one seat in the whole product — the
@@ -47,6 +53,20 @@ import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
  * The person who registered the account is its Admin (Owner); "Super
  * Admin" is never a church-level label — it is the platform owner alone.
  */
+/**
+ * The broadcast destinations a church can hold a stream key for — the
+ * ids mirror the server's whitelist (server/accounts.js
+ * STREAM_DESTINATION_IDS); labels match what the Studio calls them.
+ */
+export const STREAM_DESTINATIONS = [
+  ['youtube', 'YouTube Live'], ['facebook', 'Facebook Live'], ['tiktok', 'TikTok Live'],
+  ['instagram', 'Instagram Live'], ['x_twitter', 'X / Twitter Live'], ['twitch', 'Twitch TV'],
+  ['church_online', 'Church Online / Restream'], ['custom_rtmp', 'Custom RTMP / SRT Server']
+];
+
+/** The gate's eye toggle (accountGateView.js): shows only what was just typed. */
+const STREAM_REVEAL_BTN = '<button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>';
+
 export function membershipRoleLabel(role) {
   switch (role) {
     case 'owner': return 'Admin (Owner)';
@@ -88,6 +108,7 @@ export class AdminView {
             <button class="settings-nav-btn sa-nav-btn active" data-tab="network">🌍 ScrinusMeet Network</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="users">👥 Users & Roles</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="account">☁ Account & Team</button>
+            <button class="settings-nav-btn sa-nav-btn" data-tab="integrations">🔗 Integrations</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="data">💾 Data Management</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="diagnostics">🩺 Benchmarks</button>
           </div>
@@ -144,6 +165,13 @@ export class AdminView {
               <span class="eyebrow">HOSTED ACCOUNT · TEAM & SYNC</span>
               <h3>Account &amp; Team</h3>
               ${AdminView.renderAccountPane()}
+            </div>
+
+            <!-- INTEGRATIONS — STREAM KEYS (the church's own) -->
+            <div class="settings-pane sa-pane" id="sa-pane-integrations" style="display:none;">
+              <span class="eyebrow">INTEGRATIONS · STREAM KEYS</span>
+              <h3>Stream Keys</h3>
+              ${AdminView.renderStreamKeysPane()}
             </div>
 
             <!-- DATA MANAGEMENT -->
@@ -295,6 +323,44 @@ export class AdminView {
       </form>
       <p style="color:#94a3b8; font-size:12.5px;">There is no email invite yet: give the member their password yourself (in person or by phone). They sign in with it on the app's sign-in screen. If they forget it, remove and re-add them here — email password reset arrives when SCRINUS email sending is switched on.</p>
       ` : '<p style="color:#94a3b8; font-size:12.5px;">Your role can use the library and run services, but only the church owner or an admin can change the team.</p>'}
+    `;
+  }
+
+  /**
+   * The Integrations pane body: the church's OWN stream destination
+   * keys (owner reversal, 2026-12-06 — they moved here from the
+   * platform console). Keys are held on the server under this church's
+   * account; the form is painted live in attachEvents. Fields are
+   * never pre-filled and a saved key is never shown back — the pane
+   * reports state only (Saved / Not configured, ingest URL saved or
+   * not). In device-only mode there is no account to hold keys under,
+   * so the pane offers the sign-in route instead — never a local fake.
+   */
+  static renderStreamKeysPane() {
+    const session = AccountsClient.getSession();
+    const membership = AccountsClient.activeMembership();
+    if (!session?.user || !membership?.account) {
+      return `
+        <p>Stream keys belong to your church account and are kept on the server, so the Studio on any of your computers can use them. This workstation is in <strong>device-only mode</strong>, so there is no account to hold them under yet.</p>
+        <p style="color:#94a3b8; font-size:12.5px;">Sign in to your church account (or create one) and this tab will manage your YouTube, Facebook and other broadcast destination keys.</p>
+        <button class="primary-button small" id="sa-btn-goto-signin-stream" type="button">Sign in / Create account <span>→</span></button>
+      `;
+    }
+    const canManage = membership.role === 'owner' || membership.role === 'admin';
+    if (!canManage) {
+      return `
+        <p>Your church's broadcast destination keys, held on the server. Your role can see which destinations are ready, but only the church owner or an admin can set or change a key.</p>
+        <div id="sa-stream-dests"><p style="color:#94a3b8; font-size:12.5px;">Loading your destinations…</p></div>
+      `;
+    }
+    return `
+      <p>Your church's broadcast destination keys, held on the server. Type a key to set or replace it — fields are never pre-filled and saved keys are never shown to anyone: the Studio sees only which destinations are ready. Clearing a destination removes both its key and its saved ingest URL.</p>
+      <form id="sa-stream-form">
+        <div id="sa-stream-dests"><p style="color:#94a3b8; font-size:12.5px;">Loading your destinations…</p></div>
+        <div style="margin-top:18px;"><button class="primary-button small" type="submit" id="sa-stream-save">Save stream keys</button></div>
+        <p id="sa-stream-error" style="color:#f87171; font-size:12.5px; display:none;"></p>
+        <p id="sa-stream-saved" style="color:#34d399; font-size:12.5px; display:none;">Saved. The Studio picks up the change when it next opens.</p>
+      </form>
     `;
   }
 
@@ -544,6 +610,117 @@ export class AdminView {
       try { window.location.hash = '#account'; } catch (e) { /* ignore */ }
       eventBus.emit('view:refresh');
     });
+
+    // ---- Integrations: the church's own stream keys (owner reversal,
+    // 2026-12-06). Managers (owner/admin) get the form; other roles get
+    // the read-only state the Studio sees. Keys are never pre-filled
+    // and never shown back — the server returns state only. ----
+    container.querySelector('#sa-btn-goto-signin-stream')?.addEventListener('click', () => {
+      AccountsClient.setMode('');
+      try { window.location.hash = '#account'; } catch (e) { /* ignore */ }
+      eventBus.emit('view:refresh');
+    });
+
+    const streamDestsEl = container.querySelector('#sa-stream-dests');
+    if (streamDestsEl && accountId) {
+      const streamError = container.querySelector('#sa-stream-error');
+      const streamSaved = container.querySelector('#sa-stream-saved');
+      const showStreamError = (msg) => {
+        if (streamError) { streamError.textContent = msg || ''; streamError.style.display = msg ? '' : 'none'; }
+      };
+      const bindStreamReveals = () => {
+        streamDestsEl.querySelectorAll('[data-password-reveal]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const input = btn.closest('.password-field')?.querySelector('input');
+            if (!input) return;
+            const showing = input.type === 'password';
+            input.type = showing ? 'text' : 'password';
+            btn.classList.toggle('is-showing', showing);
+            btn.setAttribute('aria-pressed', String(showing));
+            btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+            btn.title = showing ? 'Hide password' : 'Show password';
+            input.focus();
+          });
+        });
+      };
+      const paintStreamForm = (state) => {
+        streamDestsEl.innerHTML = STREAM_DESTINATIONS.map(([id, label]) => {
+          const st = (state && state[id]) || {};
+          const keyPlaceholder = st.configured ? 'Key saved — type a new one to replace it' : 'No key saved — paste a key';
+          const rtmpNote = st.rtmpSet ? 'Ingest URL saved — type a new one to replace it' : 'No ingest URL saved (the Studio uses its built-in default)';
+          return `<div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:6px; margin-top:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin:10px 0 2px;">
+              <strong style="color:#fff; font-size:14px;">${label}</strong>
+              <span class="status-pill ${st.configured ? 'online' : 'standby'}">${st.configured ? '● Configured' : '○ Not configured'}</span>
+            </div>
+            <div class="settings-form-grid" style="margin-top:8px;">
+              <label>Stream key
+                <span class="password-field"><input type="password" autocomplete="off" id="sa-stream-key-${id}" placeholder="${keyPlaceholder}" />${STREAM_REVEAL_BTN}</span>
+              </label>
+              <label>Ingest URL
+                <input type="text" autocomplete="off" id="sa-stream-rtmp-${id}" placeholder="${rtmpNote}" />
+              </label>
+            </div>
+            <div style="margin-top:8px;"><button class="danger-button" type="button" data-stream-clear="${id}" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;">Clear ${label}</button></div>
+          </div>`;
+        }).join('');
+        bindStreamReveals();
+        streamDestsEl.querySelectorAll('button[data-stream-clear]').forEach((btn) => {
+          btn.addEventListener('click', async () => { await patchStreamKeys({ clear: [btn.dataset.streamClear] }, btn); });
+        });
+      };
+      const paintStreamReadOnly = (destinations) => {
+        streamDestsEl.innerHTML = STREAM_DESTINATIONS.map(([id, label]) => {
+          const st = (destinations && destinations[id]) || {};
+          return `<div class="setting-toggle-row" style="margin-top: 10px;">
+            <div>
+              <strong>${label}</strong>
+              <small>Ingest URL: ${st.rtmp ? esc(st.rtmp) : 'Built-in default'}</small>
+            </div>
+            <span class="status-pill ${st.configured ? 'online' : 'standby'}">${st.configured ? '● Configured' : '○ Not configured'}</span>
+          </div>`;
+        }).join('');
+      };
+      const patchStreamKeys = async (body, btn) => {
+        showStreamError('');
+        if (streamSaved) streamSaved.style.display = 'none';
+        if (btn) btn.disabled = true;
+        try {
+          const res = await AccountsClient.updateStreamKeys(accountId, body);
+          paintStreamForm(res.destinations || {});
+          if (streamSaved) streamSaved.style.display = '';
+        } catch (err) {
+          showStreamError(`That change failed: ${err.message}${err.code === 'network_error' ? ' You may be offline — stream keys live on the accounts server.' : ''}`);
+        }
+        if (btn) btn.disabled = false;
+      };
+      if (canManageTeam) {
+        AccountsClient.getStreamKeys(accountId)
+          .then((res) => paintStreamForm(res.destinations || {}))
+          .catch((err) => { streamDestsEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load your stream keys: ${esc(err.message)}</p>`; });
+        container.querySelector('#sa-stream-form')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const destinations = {};
+          for (const [id] of STREAM_DESTINATIONS) {
+            const key = container.querySelector(`#sa-stream-key-${id}`)?.value.trim() || '';
+            const rtmp = container.querySelector(`#sa-stream-rtmp-${id}`)?.value.trim() || '';
+            const entry = {};
+            if (key) entry.key = key;
+            if (rtmp) entry.rtmp = rtmp;
+            if (key || rtmp) destinations[id] = entry;
+          }
+          if (!Object.keys(destinations).length) {
+            showStreamError('Type a key or an ingest URL first — empty fields leave what is saved unchanged.');
+            return;
+          }
+          await patchStreamKeys({ destinations }, container.querySelector('#sa-stream-save'));
+        });
+      } else {
+        AccountsClient.getStreamDestinations(accountId)
+          .then((res) => paintStreamReadOnly(res.destinations || {}))
+          .catch((err) => { streamDestsEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load your destinations: ${esc(err.message)}</p>`; });
+      }
+    }
 
     container.querySelector('#sa-btn-bench-all')?.addEventListener('click', () => runBench('Complete 5-Test Acceptance Suite', () => BenchmarkSuite.runAll()));
     container.querySelector('#sa-btn-bench-1')?.addEventListener('click', () => runBench('Test 1: Romans 8:28 (1,000 Iterations)', () => BenchmarkSuite.runTest1_Romans828(1000)));

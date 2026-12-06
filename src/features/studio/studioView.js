@@ -3486,8 +3486,9 @@ export class StudioView {
   }
 
   /**
-   * Stream destinations: the platform holds each church's stream
-   * keys server-side (Super Admin only). The Studio asks the server
+   * Stream destinations: each church's stream keys are held
+   * server-side, managed by the church's own owner/admins in the
+   * church Admin area (Integrations tab). The Studio asks the server
    * which destinations have a key saved and which ingest address
    * applies — booleans and public ingest addresses only; a key value
    * never reaches, renders or persists in the app. Best-effort: any

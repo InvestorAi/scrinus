@@ -320,7 +320,22 @@ try {
   const adminPage = await get('/admin');
   check('GET /admin serves the SCRINUS Super Admin console (the one platform seat)', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
   check('admin console carries the neon form treatment', adminPage.body.includes('glow-form-system'));
-  check('admin console is rearranged behind a nav bar: Overview / Churches / Integrations / Payments sections, payments kept separate from integrations', adminPage.body.includes('console-nav') && adminPage.body.includes('data-section="overview"') && adminPage.body.includes('data-section="churches"') && adminPage.body.includes('data-section="integrations"') && adminPage.body.includes('data-section="payments"') && adminPage.body.includes('/api/v1/admin/stream-keys') && adminPage.body.includes('/api/v1/admin/meeting-relay') && adminPage.body.includes('/api/v1/admin/control-access'));
+  check('admin console is rearranged behind a nav bar: Overview / Churches / Integrations / Payments sections, payments kept separate from integrations', adminPage.body.includes('console-nav') && adminPage.body.includes('data-section="overview"') && adminPage.body.includes('data-section="churches"') && adminPage.body.includes('data-section="integrations"') && adminPage.body.includes('data-section="payments"') && adminPage.body.includes('/api/v1/admin/meeting-relay') && adminPage.body.includes('/api/v1/admin/control-access'));
+  // Stream keys moved to the churches (owner reversal, 2026-12-06):
+  // the Super Admin console carries NO per-church stream-key card,
+  // picker or endpoint; the church Admin carries its own Integrations
+  // tab calling the church-scoped endpoints; the server holds no
+  // platform stream-keys route and gates the church route by
+  // membership + owner/admin role.
+  check('stream keys: Super Admin console carries no per-church stream-key card, picker or endpoint',
+    !adminPage.body.includes('stream-card') && !adminPage.body.includes('stream-account') && !adminPage.body.includes('stream-dests') && !adminPage.body.includes('/api/v1/admin/stream-keys'));
+  check('stream keys: church Admin ships its own Integrations tab + management form on the church-scoped endpoints',
+    jsBody.includes('sa-pane-integrations') && jsBody.includes('/accounts/stream-keys') && jsBody.includes('sa-stream-form') && jsBody.includes('data-stream-clear'));
+  const streamMoveAccountsSrc = readFileSync(path.join(root, 'server/accounts.js'), 'utf8');
+  check('stream keys: server holds no platform route; the church route gates on membership + owner/admin role',
+    !streamMoveAccountsSrc.includes("'/api/v1/admin/stream-keys'") && !streamMoveAccountsSrc.includes('"/api/v1/admin/stream-keys"') &&
+    streamMoveAccountsSrc.includes("pathname === '/api/v1/accounts/stream-keys'") &&
+    streamMoveAccountsSrc.includes('Only the church owner or an admin can manage stream keys.'));
   check('admin console Churches rows carry a permanent Delete action behind a named confirmation (account id + confirm flag)', adminPage.body.includes('data-act="delete"') && adminPage.body.includes('delete-account') && adminPage.body.includes('id="delete-confirm"') && adminPage.body.includes('Delete permanently') && adminPage.body.includes('permanently removed. This cannot be undone') && adminPage.body.includes("method: 'DELETE'") && adminPage.body.includes('confirm: true'));
   const accStatus = await get('/api/v1/accounts/status');
   let accStatusJson = {};
@@ -2909,8 +2924,37 @@ if (process.env.SMOKE_DATABASE_URL) {
       check('accounts DB: ELEVATION proof — a church admin member is not a platform admin (flag false, 403)',
         addAdminMember.status === 201 && annLogin.status === 200 && annLogin.json?.user?.isPlatformAdmin === false && annAtPlatform.status === 403,
         `got add=${addAdminMember.status} login=${annLogin.status} platform=${annAtPlatform.status}`);
+      // Stream keys (owner reversal, 2026-12-06): managed by the
+      // church's OWN owner/admins from the church Admin area — the
+      // platform console route is gone and there is no override.
+      const skState0 = await req('GET', `/api/v1/accounts/stream-keys?accountId=${aAccount}`, { token: aToken });
+      check('accounts DB: stream keys — owner reads own management state, nothing configured yet', skState0.status === 200 && skState0.json?.destinations?.youtube?.configured === false, `got ${skState0.status}`);
+      const skSet = await req('PATCH', '/api/v1/accounts/stream-keys', { token: aToken, body: { accountId: aAccount, destinations: { youtube: { key: 'smoke-yt-key-123', rtmp: 'rtmp://a.rtmp.youtube.com/live2' } } } });
+      check('accounts DB: stream keys — owner sets own YouTube key; state reports configured and the value is never returned', skSet.status === 200 && skSet.json?.destinations?.youtube?.configured === true && skSet.json?.destinations?.youtube?.rtmpSet === true && !(skSet.body || '').includes('smoke-yt-key-123'), `got ${skSet.status}`);
+      const skAdminSet = await req('PATCH', '/api/v1/accounts/stream-keys', { token: annLogin.json?.session?.token, body: { accountId: aAccount, destinations: { facebook: { key: 'smoke-fb-key-456' } } } });
+      check('accounts DB: stream keys — a church admin member can set the church keys', skAdminSet.status === 200 && skAdminSet.json?.destinations?.facebook?.configured === true, `got ${skAdminSet.status}`);
+      const skOpGet = await req('GET', `/api/v1/accounts/stream-keys?accountId=${aAccount}`, { token: opToken });
+      const skOpSet = await req('PATCH', '/api/v1/accounts/stream-keys', { token: opToken, body: { accountId: aAccount, destinations: { twitch: { key: 'op-should-fail' } } } });
+      check('accounts DB: stream keys — an operator can neither read management state nor set keys (403 admin_required)', skOpGet.status === 403 && skOpGet.json?.error === 'admin_required' && skOpSet.status === 403, `got ${skOpGet.status}/${skOpSet.status}`);
+      const skXGet = await req('GET', `/api/v1/accounts/stream-keys?accountId=${aAccount}`, { token: bToken });
+      const skXSet = await req('PATCH', '/api/v1/accounts/stream-keys', { token: bToken, body: { accountId: aAccount, destinations: { youtube: { key: 'bob-should-fail' } } } });
+      const skXClear = await req('PATCH', '/api/v1/accounts/stream-keys', { token: bToken, body: { accountId: aAccount, clear: ['youtube'] } });
+      check('accounts DB: CROSS-ACCOUNT proof — B cannot read, set or clear A stream keys (403)', skXGet.status === 403 && skXSet.status === 403 && skXClear.status === 403, `got ${skXGet.status}/${skXSet.status}/${skXClear.status}`);
+      const skPaGet = await req('GET', `/api/v1/admin/stream-keys?accountId=${aAccount}`, { token: paToken });
+      const skPaSet = await req('PATCH', '/api/v1/admin/stream-keys', { token: paToken, body: { accountId: aAccount, destinations: { youtube: { key: 'platform-should-fail' } } } });
+      check('accounts DB: stream keys — the platform route is GONE (404 even for the platform admin; no override)', skPaGet.status === 404 && skPaSet.status === 404, `got ${skPaGet.status}/${skPaSet.status}`);
+      const skDests = await req('GET', `/api/v1/accounts/stream-destinations?accountId=${aAccount}`, { token: opToken });
+      check('accounts DB: stream destinations (Studio read) — configured + ingest URL, never a key value', skDests.status === 200 && skDests.json?.destinations?.youtube?.configured === true && skDests.json?.destinations?.youtube?.rtmp === 'rtmp://a.rtmp.youtube.com/live2' && skDests.json?.destinations?.youtube?.key === undefined && !(skDests.body || '').includes('smoke-yt-key-123'), `got ${skDests.status}`);
+      const skClear = await req('PATCH', '/api/v1/accounts/stream-keys', { token: aToken, body: { accountId: aAccount, clear: ['youtube'] } });
+      check('accounts DB: stream keys — clearing a destination removes its key + saved ingest URL (other destinations untouched)', skClear.status === 200 && skClear.json?.destinations?.youtube?.configured === false && skClear.json?.destinations?.youtube?.rtmpSet === false && skClear.json?.destinations?.facebook?.configured === true, `got ${skClear.status}`);
+
       const premium = await req('PATCH', `/api/v1/admin/accounts/${bAccount}`, { token: paToken, body: { plan: 'premium' } });
-      check('accounts DB: platform admin can set the Premium plan flag', premium.status === 200 && premium.json?.account?.plan === 'premium', `got ${premium.status}`);
+      // 'premium' is the legacy alias: the server normalises it to
+      // 'pro' by design (normaliseAssignedPlan), so the response
+      // carries 'pro'. (Check corrected 2026-12-06 — it previously
+      // expected the alias echoed back and failed on the pristine
+      // tree.)
+      check('accounts DB: platform admin can set the Premium plan flag (alias normalised to pro)', premium.status === 200 && premium.json?.account?.plan === 'pro', `got ${premium.status}`);
       const suspend = await req('PATCH', `/api/v1/admin/accounts/${aAccount}`, { token: paToken, body: { status: 'suspended' } });
       const suspPut = await req('PUT', '/api/v1/accounts/sync', { token: aToken, body: { accountId: aAccount, storeKey: 'songs', payload: [], updatedAt: 5000 } });
       check('accounts DB: suspension blocks sync writes (403) but the account row stays readable', suspend.status === 200 && suspPut.status === 403 && suspPut.json?.error === 'account_suspended', `got ${suspPut.status}`);

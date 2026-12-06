@@ -195,12 +195,14 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   value JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
--- Per-church stream destination keys (sweep, 2026-12-06): each church's
--- broadcast destination keys live ONLY here, on the server, keyed by
--- the church account. They are set exclusively from the Super Admin
--- console by the platform owner; no route ever returns a key value to
--- any client — churches read back configured state and ingest URLs
--- only, and the platform owner reads back configured state only.
+-- Per-church stream destination keys (sweep, 2026-12-06; placement
+-- reversed by the owner later the same day): each church's broadcast
+-- destination keys live ONLY here, on the server, keyed by the church
+-- account. They are managed by the church's OWN owner/admins from the
+-- church Admin area — never from the Super Admin console, which holds
+-- no per-church key surface at all. No route ever returns a key value
+-- to any client: managers read back configured state only, and the
+-- church's Studio reads configured state plus ingest URLs.
 CREATE TABLE IF NOT EXISTS account_stream_keys (
   account_id UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   value JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -416,14 +418,17 @@ async function refreshPlatformControlKey() {
   }
 }
 
-// Per-church stream destination keys (sweep, 2026-12-06). The shape is
-// a fixed whitelist of destination ids, each { key, rtmp }: the key is
-// the church's secret for that destination; the rtmp is the ingest URL
+// Per-church stream destination keys (sweep, 2026-12-06; placement
+// reversed by the owner later the same day). The shape is a fixed
+// whitelist of destination ids, each { key, rtmp }: the key is the
+// church's secret for that destination; the rtmp is the ingest URL
 // (public for the built-in destinations, church-specific for the custom
-// one). Keys are write-only from every client: the platform owner sets
-// them per church in the Super Admin console and reads back configured
-// state only; the church's own app reads back configured state plus the
-// ingest URLs — never a key, including its own.
+// one). Keys are write-only from every client: the church's own
+// owner/admins set them from the church Admin area and read back
+// configured state only; the church's Studio reads back configured
+// state plus the ingest URLs — never a key, including its own. The
+// platform owner has NO route to these keys: there is deliberately no
+// platform override.
 const STREAM_DESTINATION_IDS = ['youtube', 'facebook', 'tiktok', 'instagram', 'x_twitter', 'twitch', 'church_online', 'custom_rtmp'];
 function emptyStreamDestinations() {
   const out = {};
@@ -969,8 +974,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
     // ---- Stream destinations (church-facing, sweep 2026-12-06) --------------
     // The signed-in church reads back its OWN destinations as configured
     // state + ingest URLs. Key values never leave the server — not even
-    // to the church they belong to: the platform owner manages them in
-    // the Super Admin console, and the Studio only needs to know which
+    // to the church they belong to: the church's own owner/admins manage
+    // the keys (below), and the Studio only needs to know which
     // destinations are ready.
     if (req.method === 'GET' && pathname === '/api/v1/accounts/stream-destinations') {
       const accountId = parsedUrl.searchParams.get('accountId');
@@ -978,6 +983,53 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
       const destinations = await readStreamKeys(accountId);
       return json(res, 200, { ok: true, destinations: streamDestinationsForChurch(destinations) }), true;
+    }
+
+    // ---- Stream keys (church owner/admin, owner reversal 2026-12-06) --------
+    // Stream-key management lives with the church itself: a church's
+    // owner/admins manage ONLY their own church's destinations from the
+    // church Admin area. Authorisation is the caller's own membership —
+    // there is no platform-admin path here (the Super Admin console
+    // surface was removed on the owner's word; a platform session that
+    // is not a member of the church is refused like any stranger).
+    // Reads report configured state only — never a key value, never a
+    // saved ingest URL (the manager re-types to change one). On write,
+    // a non-empty key replaces that destination's key, an empty one
+    // leaves it unchanged, an ingest URL present in the body is the
+    // full new value, and `clear: [ids]` removes key + ingest URL.
+    if (pathname === '/api/v1/accounts/stream-keys' && (req.method === 'GET' || req.method === 'PATCH')) {
+      const streamBody = req.method === 'PATCH' ? await readBody(req) : {};
+      const accountId = req.method === 'GET'
+        ? parsedUrl.searchParams.get('accountId')
+        : streamBody.accountId;
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      if (!['owner', 'admin'].includes(membership.role)) {
+        return json(res, 403, { ok: false, error: 'admin_required', message: 'Only the church owner or an admin can manage stream keys.' }), true;
+      }
+      if (req.method === 'GET') {
+        const destinations = await readStreamKeys(accountId);
+        return json(res, 200, { ok: true, accountId, destinations: streamKeysState(destinations) }), true;
+      }
+      const account = await getAccount(accountId);
+      if (account && account.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
+      const next = await readStreamKeys(accountId);
+      const incoming = streamBody.destinations && typeof streamBody.destinations === 'object' ? streamBody.destinations : {};
+      for (const id of STREAM_DESTINATION_IDS) {
+        const src = incoming[id];
+        if (!src || typeof src !== 'object') continue;
+        // Ingest URLs are plain configuration (full-state write);
+        // keys follow the key rule: non-empty replaces, empty keeps.
+        if (typeof src.rtmp === 'string') next[id].rtmp = src.rtmp.trim().slice(0, 300);
+        if (typeof src.key === 'string' && src.key.trim()) next[id].key = src.key.trim().slice(0, 512);
+      }
+      const clear = Array.isArray(streamBody.clear) ? streamBody.clear : [];
+      for (const id of clear) {
+        if (STREAM_DESTINATION_IDS.includes(id)) next[id] = { key: '', rtmp: '' };
+      }
+      await writeStreamKeys(accountId, next);
+      const saved = await readStreamKeys(accountId);
+      return json(res, 200, { ok: true, accountId, destinations: streamKeysState(saved) }), true;
     }
 
     // ---- Platform admin (Godswill only) --------------------------------------
@@ -1131,39 +1183,11 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         return json(res, 200, { ok: true, access: await controlAccessState() }), true;
       }
 
-      // Per-church stream destination keys: set by the platform owner
-      // for one church at a time. Reads report configured state only —
-      // never a key value, never an ingest URL the owner typed for the
-      // custom destination (he re-types to change it).
-      if (req.method === 'GET' && pathname === '/api/v1/admin/stream-keys') {
-        const accountId = parsedUrl.searchParams.get('accountId');
-        const account = await getAccount(accountId);
-        if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
-        const destinations = await readStreamKeys(account.id);
-        return json(res, 200, { ok: true, accountId: account.id, destinations: streamKeysState(destinations) }), true;
-      }
-      if (req.method === 'PATCH' && pathname === '/api/v1/admin/stream-keys') {
-        const body = await readBody(req);
-        const account = await getAccount(body.accountId);
-        if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
-        const next = await readStreamKeys(account.id);
-        const incoming = body.destinations && typeof body.destinations === 'object' ? body.destinations : {};
-        for (const id of STREAM_DESTINATION_IDS) {
-          const src = incoming[id];
-          if (!src || typeof src !== 'object') continue;
-          // Ingest URLs are plain configuration (full-state write);
-          // keys follow the key rule: non-empty replaces, empty keeps.
-          if (typeof src.rtmp === 'string') next[id].rtmp = src.rtmp.trim().slice(0, 300);
-          if (typeof src.key === 'string' && src.key.trim()) next[id].key = src.key.trim().slice(0, 512);
-        }
-        const clear = Array.isArray(body.clear) ? body.clear : [];
-        for (const id of clear) {
-          if (STREAM_DESTINATION_IDS.includes(id)) next[id] = { key: '', rtmp: '' };
-        }
-        await writeStreamKeys(account.id, next);
-        const saved = await readStreamKeys(account.id);
-        return json(res, 200, { ok: true, accountId: account.id, destinations: streamKeysState(saved) }), true;
-      }
+      // Per-church stream destination keys are NOT managed here: on
+      // the owner's word (2026-12-06) they moved to the church's own
+      // Admin area, behind the church's own membership — see
+      // /api/v1/accounts/stream-keys. There is deliberately no
+      // platform route and no platform override for them.
 
       if (req.method === 'GET' && pathname === '/api/v1/admin/accounts') {
         const { rows } = await pool.query(
