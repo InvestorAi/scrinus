@@ -194,6 +194,17 @@ export class AccountGateView {
 
     container.querySelector('#gate-device-btn')?.addEventListener('click', () => {
       AccountsClient.setMode('device');
+      // Clear a stale #account deep-link before refreshing: needsGate()
+      // lets that hash outrank the device-only choice, so leaving it in
+      // place would bounce this very click straight back to the gate
+      // (the trap the onboarding "Back to sign in" round trip exposed,
+      // 2026-12-06). replaceState swaps the URL silently — no history
+      // entry, no hashchange storm; the refresh below does the render.
+      try {
+        if (window.location.hash.replace('#', '').trim() === 'account') {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
+      } catch (e) { /* ignore */ }
       eventBus.emit('view:refresh');
     });
   }

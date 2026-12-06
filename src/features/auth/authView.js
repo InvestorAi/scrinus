@@ -6,6 +6,7 @@
 import { appStore } from '../../stores/appStore.js';
 import { DEFAULT_ROLES } from '../../database/schema.js';
 import { eventBus } from '../../core/eventBus.js';
+import { AccountsClient } from '../accounts/accountsClient.js';
 
 export class AuthView {
   static renderOnboarding() {
@@ -38,6 +39,7 @@ export class AuthView {
           <div class="form-meta">
             <span>SETUP 01 / 01</span>
             <span>OFFLINE WORKSPACE INITIALIZATION</span>
+            <button type="button" class="onboarding-back-btn" id="onboarding-back-to-signin">← Back to sign in</button>
           </div>
 
           <div class="form-body">
@@ -115,6 +117,18 @@ export class AuthView {
   }
 
   static attachEvents(container) {
+    // Back to the first page (sign in / sign up). This is the same route
+    // the Admin "Sign in / Create account" action uses: clear the
+    // device-only choice, point at the account gate, and let the router
+    // render it. Nothing else is touched — a saved account session (if
+    // one exists) and all local data stay exactly as they are; only the
+    // device-only detour is undone. (Owner request, 2026-12-06.)
+    container.querySelector('#onboarding-back-to-signin')?.addEventListener('click', () => {
+      AccountsClient.setMode('');
+      try { window.location.hash = '#account'; } catch (e) { /* ignore */ }
+      eventBus.emit('view:refresh');
+    });
+
     const form = container.querySelector('#onboarding-church-form');
     form?.addEventListener('submit', (e) => {
       e.preventDefault();

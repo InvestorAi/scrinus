@@ -372,6 +372,20 @@ try {
   check('the shipped app contains NO built-in named owner persona', !jsBody.includes('Godswill Johnson') && !appPage.body.includes('Godswill Johnson') && !jsBody.includes('Senior Pastor & System Overseer'));
   check('onboarding collects the operator\u2019s own name (first-run identity)', jsBody.includes('operatorName') && jsBody.includes('Your Full Name'));
 
+  // ---- Auth flow fixes (owner, 2026-12-06): a way back from Create
+  // Your Church to the sign in / sign up page, and auth pages that
+  // scroll instead of clipping on short screens. ----
+  const authViewSrc = readFileSync(new URL('../src/features/auth/authView.js', import.meta.url), 'utf8');
+  check('onboarding offers a way back to the sign in / sign up page',
+    jsBody.includes('onboarding-back-to-signin') && jsBody.includes('Back to sign in'));
+  check('the way back uses the account-gate route (clear device-only choice + #account + refresh, session untouched)',
+    authViewSrc.includes("AccountsClient.setMode('')") && authViewSrc.includes("'#account'") && authViewSrc.includes("eventBus.emit('view:refresh')"));
+  check('auth screens scroll: the shared onboarding container is a bounded scroll region',
+    /\.onboarding-container\s*\{[^}]*height:\s*100dvh[^}]*overflow-y:\s*auto/.test(stylesCss.body));
+  const gateViewSrc = readFileSync(new URL('../src/features/accounts/accountGateView.js', import.meta.url), 'utf8');
+  check('gate device-only choice clears a stale #account link (cannot bounce back to the gate)',
+    gateViewSrc.includes("AccountsClient.setMode('device')") && gateViewSrc.includes('history.replaceState'));
+
   // ---- Broadcast bar REVERSAL (owner, 2026-12-04): the relocated strip
   // was removed from Church Studio + Present — it duplicated their
   // native live controls. Every bar action is preserved natively:
