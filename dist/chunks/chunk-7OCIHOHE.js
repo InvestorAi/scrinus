@@ -1,0 +1,219 @@
+// src/core/desktopBridge.js
+function shell() {
+  try {
+    return typeof window !== "undefined" && window.scrinusDesktop ? window.scrinusDesktop : null;
+  } catch (e) {
+    return null;
+  }
+}
+var DesktopBridge = {
+  /** True only inside the installed Windows app. */
+  isDesktop() {
+    const s = shell();
+    return !!(s && s.isDesktopApp);
+  },
+  /**
+   * Launch facts from the shell: { isDesktop, firstRun, version }.
+   * On the web: { isDesktop: false, firstRun: false, version: null }.
+   */
+  async getLaunchInfo() {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.getLaunchInfo !== "function") {
+      return { isDesktop: false, firstRun: false, version: null };
+    }
+    try {
+      const info = await s.getLaunchInfo();
+      return {
+        isDesktop: true,
+        firstRun: !!(info && info.firstRun),
+        version: info && info.version || null
+      };
+    } catch (e) {
+      return { isDesktop: true, firstRun: false, version: null };
+    }
+  },
+  /**
+   * Accounts server base URL provided by the shell itself, if it
+   * exposes one as a synchronous preload property (`accountsBaseUrl`).
+   * The Phase 1 shell does not — this returns null there, and the
+   * accounts resolver falls back to its bridge-presence rule
+   * (bridge present ⇒ production accounts server). A future shell
+   * can steer accounts by setting the property, no app change needed.
+   */
+  getAccountsBaseUrl() {
+    const s = shell();
+    if (!s || !s.isDesktopApp) return null;
+    const v = typeof s.accountsBaseUrl === "string" ? s.accountsBaseUrl.trim().replace(/\/+$/, "") : "";
+    return v || null;
+  },
+  /** Tell the shell the first-run welcome has been shown (once). */
+  async markWelcomed() {
+    const s = shell();
+    if (!s || typeof s.markWelcomed !== "function") return false;
+    try {
+      await s.markWelcomed();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+  /**
+   * Capture this computer's sound (system/loopback audio) as a
+   * MediaStream with a single audio track. Desktop only.
+   * Returns the stream, or null when unavailable/denied — callers
+   * fall back to the microphone and say so.
+   */
+  async getSystemSoundStream() {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.armLoopback !== "function") return null;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return null;
+    try {
+      await s.armLoopback();
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      stream.getVideoTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (e) {
+        }
+      });
+      const audioTracks = stream.getAudioTracks();
+      if (!audioTracks.length) return null;
+      return new MediaStream(audioTracks);
+    } catch (e) {
+      return null;
+    }
+  },
+  /**
+   * Full-screen recording source on desktop: ask the shell for the
+   * screen/window sources, let the operator pick one in-app (flat
+   * menu, same visual language as the Record mode menu), then run
+   * the capture the shell has been told to expect. Desktop only;
+   * returns a MediaStream or null (web / cancelled / denied).
+   */
+  async getScreenShareStream() {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.listSources !== "function" || typeof s.selectSource !== "function") return null;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return null;
+    let sources;
+    try {
+      sources = await s.listSources();
+    } catch (e) {
+      return null;
+    }
+    if (!Array.isArray(sources) || !sources.length) return null;
+    const chosen = await pickSourceInApp(sources);
+    if (!chosen) return null;
+    try {
+      await s.selectSource(chosen);
+      return await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+    } catch (e) {
+      return null;
+    }
+  },
+  /**
+   * Save a finished recording through the native dialog (desktop).
+   * Returns { saved: true, path } | { saved: false, reason } — on
+   * 'cancelled' the caller falls back to the browser download so a
+   * recording is never lost. Web: always { saved: false }.
+   * @param {string} suggestedName
+   * @param {Uint8Array} bytes
+   */
+  async saveRecordingFile(suggestedName, bytes) {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.saveRecording !== "function") {
+      return { saved: false, reason: "not-desktop" };
+    }
+    try {
+      const res = await s.saveRecording(suggestedName, bytes);
+      if (res && res.saved && res.path) return { saved: true, path: res.path };
+      return { saved: false, reason: res && res.reason || "cancelled" };
+    } catch (e) {
+      return { saved: false, reason: "error" };
+    }
+  },
+  /**
+   * Subscribe to "an update has downloaded and is ready to install".
+   * The callback fires at most once per session; installing is always
+   * the operator's choice (never forced, never mid-service).
+   */
+  onUpdateReady(callback) {
+    const s = shell();
+    if (!s || typeof s.onUpdateReady !== "function") return () => {
+    };
+    try {
+      return s.onUpdateReady(() => {
+        try {
+          callback();
+        } catch (e) {
+        }
+      }) || (() => {
+      });
+    } catch (e) {
+      return () => {
+      };
+    }
+  },
+  /** Restart into the downloaded update (operator-initiated only). */
+  async installUpdate() {
+    const s = shell();
+    if (!s || typeof s.installUpdate !== "function") return false;
+    try {
+      await s.installUpdate();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+};
+function pickSourceInApp(sources) {
+  return new Promise((resolve) => {
+    const prev = document.querySelector("#scrinus-share-source-menu");
+    if (prev) prev.remove();
+    const wrap = document.createElement("div");
+    wrap.id = "scrinus-share-source-menu";
+    wrap.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.45);display:flex;align-items:center;justify-content:center;";
+    const card = document.createElement("div");
+    card.style.cssText = "width:340px;max-height:80vh;overflow:auto;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;";
+    const title = document.createElement("div");
+    title.style.cssText = "font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;";
+    title.textContent = "SHARE WHICH SCREEN OR WINDOW?";
+    card.appendChild(title);
+    const done = (val) => {
+      wrap.remove();
+      resolve(val);
+    };
+    sources.forEach((src) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.style.cssText = "display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:8px 10px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;";
+      if (src.thumbnail) {
+        const img = document.createElement("img");
+        img.src = src.thumbnail;
+        img.alt = "";
+        img.style.cssText = "width:72px;height:44px;object-fit:cover;border-radius:4px;flex:none;background:#000;";
+        btn.appendChild(img);
+      }
+      const label = document.createElement("span");
+      label.style.cssText = "font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+      label.textContent = src.name || "Screen";
+      btn.appendChild(label);
+      btn.addEventListener("click", () => done(src.id));
+      card.appendChild(btn);
+    });
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.style.cssText = "display:block;width:100%;background:transparent;border:none;padding:7px;cursor:pointer;color:#8a8f98;font-size:12px;";
+    cancel.textContent = "Cancel";
+    cancel.addEventListener("click", () => done(null));
+    card.appendChild(cancel);
+    wrap.appendChild(card);
+    wrap.addEventListener("click", (e) => {
+      if (e.target === wrap) done(null);
+    });
+    document.body.appendChild(wrap);
+  });
+}
+
+export {
+  DesktopBridge
+};
