@@ -75,6 +75,14 @@
   .pill.suspended{background:rgba(248,113,113,.14);color:var(--warn)}
   td .row-actions{display:flex;gap:8px;flex-wrap:wrap}
   td .row-actions button{padding:6px 11px;font-size:12px}
+  /* Permanent delete (2026-12-06): Suspend is a plain red-text button
+     (reversible); Delete gets a filled red treatment so the two can
+     never be confused at a glance. */
+  button.delete-account{background:rgba(248,113,113,.16);border-color:rgba(248,113,113,.6);color:#fca5a5}
+  button.delete-account:hover{background:rgba(248,113,113,.3);border-color:var(--warn)}
+  .delete-confirm{margin-top:18px;border:1px solid rgba(248,113,113,.55);background:rgba(248,113,113,.07);border-radius:12px;padding:16px 18px;max-width:560px}
+  .delete-confirm h3{margin:0 0 8px;color:#fca5a5;font-size:15px}
+  .delete-confirm .row-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .hidden{display:none!important}
   .who{color:var(--muted);font-size:13px}
   /* glow-form-system (2026-12-04) — same design language as the console. */
@@ -209,7 +217,7 @@
     <div class="console-section" id="section-churches">
     <div class="card">
       <h2>Church accounts</h2>
-      <p class="note">Plans are set here by hand — churches pay the team directly (bank transfer, see the Payments section) and the plan is activated here once payment is confirmed. Suspending an account blocks its cloud sync and team changes immediately; the church's on-device data is untouched.</p>
+      <p class="note">Plans are set here by hand — churches pay the team directly (bank transfer, see the Payments section) and the plan is activated here once payment is confirmed. Suspending an account blocks its cloud sync and team changes immediately; the church's on-device data is untouched. Deleting an account is different: it permanently removes the account and everything synced to it, and cannot be undone — it exists for clearing out test accounts.</p>
       <div style="overflow-x:auto">
         <table>
           <thead>
@@ -219,6 +227,15 @@
             <tr><td colspan="7" class="who">Loading…</td></tr>
           </tbody>
         </table>
+      </div>
+      <div class="delete-confirm hidden" id="delete-confirm">
+        <h3>Delete this account permanently?</h3>
+        <p class="note" id="delete-confirm-text" style="margin:0"></p>
+        <div class="row-actions">
+          <button type="button" class="delete-account" id="delete-confirm-btn">Delete permanently</button>
+          <button type="button" id="delete-cancel-btn">Cancel</button>
+        </div>
+        <div class="error" id="delete-error"></div>
       </div>
       <div class="error" id="console-error"></div>
     </div>
@@ -434,6 +451,7 @@
         var statusBtn = a.status === 'suspended'
           ? '<button type="button" data-act="status" data-status="active" data-id="' + a.id + '">Reactivate</button>'
           : '<button type="button" class="danger" data-act="status" data-status="suspended" data-id="' + a.id + '">Suspend</button>';
+        var deleteBtn = '<button type="button" class="delete-account" data-act="delete" data-id="' + a.id + '" data-name="' + esc(a.name) + '" data-owner="' + esc(a.ownerEmail || a.email || '') + '">Delete</button>';
         return '<tr>' +
           '<td><strong>' + esc(a.name) + '</strong></td>' +
           '<td>' + esc(a.ownerEmail || a.email || '') + '</td>' +
@@ -441,11 +459,18 @@
           '<td><span class="pill ' + a.plan + '">' + a.plan.toUpperCase() + '</span></td>' +
           '<td><span class="pill ' + a.status + '">' + a.status.toUpperCase() + '</span></td>' +
           '<td>' + esc(joined) + '</td>' +
-          '<td><div class="row-actions">' + planBtn + statusBtn + '</div></td>' +
+          '<td><div class="row-actions">' + planBtn + statusBtn + deleteBtn + '</div></td>' +
           '</tr>';
       }).join('');
+      // A repaint invalidates any pending delete confirmation.
+      deleteTarget = null;
+      el('delete-confirm').classList.add('hidden');
       body.querySelectorAll('button[data-act]').forEach(function (btn) {
         btn.addEventListener('click', async function () {
+          if (btn.dataset.act === 'delete') {
+            showDeleteConfirm(btn.dataset.id, btn.dataset.name, btn.dataset.owner);
+            return;
+          }
           btn.disabled = true;
           el('console-error').textContent = '';
           try {
@@ -476,6 +501,45 @@
       }
     }
   }
+
+  // Permanent account deletion (2026-12-06): the row's Delete button
+  // never deletes directly — it opens this confirmation, which names
+  // the church and its owner and says plainly what will happen. Only
+  // the confirm button calls the server, carrying the account id and
+  // the explicit confirmation flag the endpoint requires. The server
+  // additionally refuses any account holding a platform admin sign-in.
+  var deleteTarget = null;
+  function showDeleteConfirm(id, name, owner) {
+    deleteTarget = id;
+    el('delete-error').textContent = '';
+    el('delete-confirm-text').textContent =
+      (name || 'This church') + (owner ? ' — owner ' + owner : '') +
+      ': the account and everything synced to it (its team memberships, its cloud library and its stream keys) will be permanently removed. This cannot be undone.';
+    el('delete-confirm').classList.remove('hidden');
+    el('delete-confirm').scrollIntoView({ block: 'nearest' });
+  }
+  el('delete-cancel-btn').addEventListener('click', function () {
+    deleteTarget = null;
+    el('delete-confirm').classList.add('hidden');
+  });
+  el('delete-confirm-btn').addEventListener('click', async function () {
+    if (!deleteTarget) return;
+    var btn = el('delete-confirm-btn');
+    btn.disabled = true;
+    el('delete-error').textContent = '';
+    try {
+      await api('/api/v1/admin/accounts/' + deleteTarget, {
+        method: 'DELETE',
+        body: JSON.stringify({ confirm: true })
+      });
+      deleteTarget = null;
+      el('delete-confirm').classList.add('hidden');
+      refresh();
+    } catch (e) {
+      el('delete-error').textContent = 'That deletion failed: ' + (e.message || e.code || 'unknown error');
+    }
+    btn.disabled = false;
+  });
 
   var payLoaded = false;
   async function loadPaymentDetails() {

@@ -206,6 +206,18 @@ CREATE TABLE IF NOT EXISTS account_stream_keys (
   value JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Account deletion tombstones (Super Admin delete, 2026-12-06): when
+-- the platform owner permanently deletes a church account from the
+-- Super Admin console, the account and everything under it is removed;
+-- this table keeps ONLY the minimal proof that the deletion happened
+-- (which account id, its email, when, and which platform admin did
+-- it). No church content, member data or payload is retained here.
+CREATE TABLE IF NOT EXISTS deleted_accounts (
+  account_id UUID PRIMARY KEY,
+  email TEXT NOT NULL DEFAULT '',
+  deleted_by TEXT NOT NULL DEFAULT '',
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
@@ -1181,6 +1193,72 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         if (!['active', 'suspended'].includes(status)) return json(res, 400, { ok: false, error: 'invalid_status' }), true;
         await pool.query('UPDATE accounts SET plan = $1, status = $2 WHERE id = $3', [plan, status, account.id]);
         return json(res, 200, { ok: true, account: { id: account.id, name: account.name, plan, status } }), true;
+      }
+
+      // Permanent account deletion (owner request, 2026-12-06): the
+      // Churches table could suspend an account but never remove one,
+      // so throwaway test churches accumulated with no way out. This is
+      // the platform owner's delete — platform-admin session only (the
+      // isAdmin gate above already refused church sessions with 403).
+      // Semantics, all inside ONE transaction so nothing half-deletes:
+      //   1. a minimal tombstone row (account id + email + deleted-by
+      //      + timestamp) is written to deleted_accounts — proof the
+      //      deletion happened, with no church content retained;
+      //   2. the account row is deleted, which cascades to its
+      //      memberships, its synced library data (account_data) and
+      //      its per-church stream keys;
+      //   3. member users whose ONLY membership was this account are
+      //      deleted too, which cascades their sessions/tokens — a
+      //      throwaway test church leaves nobody behind. A user who
+      //      also belongs to another church keeps their sign-in and
+      //      that church is untouched.
+      // Safety rails: the caller must send { confirm: true } — a bare
+      // DELETE is refused — and an account holding ANY platform-admin
+      // member is refused outright (that covers the platform owner's
+      // own church: deleting it would lock the platform's only admin
+      // seat inside a dead account).
+      if (req.method === 'DELETE' && adminAccountMatch) {
+        const body = await readBody(req);
+        const account = await getAccount(adminAccountMatch[1]);
+        if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
+        if (body.confirm !== true) {
+          return json(res, 400, { ok: false, error: 'confirmation_required', message: 'Deleting an account is permanent. Send { "confirm": true } to proceed.' }), true;
+        }
+        const adminMember = await pool.query(
+          `SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id
+            WHERE m.account_id = $1 AND u.is_platform_admin = true LIMIT 1`,
+          [account.id]
+        );
+        if (adminMember.rows.length) {
+          return json(res, 403, { ok: false, error: 'platform_admin_account', message: 'This account holds a platform admin sign-in and cannot be deleted.' }), true;
+        }
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const members = await client.query('SELECT user_id FROM memberships WHERE account_id = $1', [account.id]);
+          await client.query(
+            'INSERT INTO deleted_accounts (account_id, email, deleted_by) VALUES ($1,$2,$3)',
+            [account.id, account.email || '', user.email]
+          );
+          await client.query('DELETE FROM accounts WHERE id = $1', [account.id]);
+          for (const member of members.rows) {
+            // Sessions ride on the user row's cascade; only users
+            // orphaned by this deletion (no other church left) go.
+            await client.query(
+              `DELETE FROM users u
+                WHERE u.id = $1
+                  AND NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = u.id)`,
+              [member.user_id]
+            );
+          }
+          await client.query('COMMIT');
+        } catch (e) {
+          await client.query('ROLLBACK');
+          throw e;
+        } finally {
+          client.release();
+        }
+        return json(res, 200, { ok: true, deleted: { id: account.id, email: account.email } }), true;
       }
       return json(res, 404, { ok: false, error: 'unknown_admin_route' }), true;
     }
