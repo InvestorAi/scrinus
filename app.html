@@ -4075,10 +4075,25 @@ h3 {
 }
 
 /* Onboarding */
+/* Auth screens scroll (owner finding, 2026-12-06): the app shell sets
+   body { overflow: hidden }, and the gate / onboarding render straight
+   into #app with no shell scroll region of their own — so a container
+   that was only min-height: 100vh let tall forms (Create Your Church on
+   a 1366x768 screen) run past the bottom of the window, clipped and
+   unreachable. The container is now the scroll region, exactly like
+   .main-content-viewport inside the shell: bounded to the viewport,
+   content at natural height, vertical scroll whenever the form is
+   taller than the screen. Covers every auth screen that uses this
+   container — onboarding and the account gate (sign in + sign up). The
+   gate's sticky 100vh aside now behaves as its own comment always
+   intended: it stays put while the form side scrolls. */
 .onboarding-container {
   display: grid;
   grid-template-columns: 42% 58%;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
   background: var(--paper);
 }
 
@@ -4124,6 +4139,29 @@ h3 {
   flex-direction: column;
   justify-content: center;
 }
+
+/* Setup header row: the meta labels on the left, the way back to the
+   sign in / sign up page on the right (owner request, 2026-12-06). The
+   button borrows the account gate's plain text-link treatment
+   (.account-gate-device-btn) so the auth flow reads as one family. */
+.form-meta {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.onboarding-back-btn {
+  margin-left: auto;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #38bdf8;
+  font: 600 13px 'Plus Jakarta Sans', 'Inter', sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.onboarding-back-btn:hover { text-decoration: underline; }
 
 .form-body {
   max-width: 520px;

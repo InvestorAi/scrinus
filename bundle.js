@@ -868,6 +868,7 @@ var AuthView = class {
           <div class="form-meta">
             <span>SETUP 01 / 01</span>
             <span>OFFLINE WORKSPACE INITIALIZATION</span>
+            <button type="button" class="onboarding-back-btn" id="onboarding-back-to-signin">\u2190 Back to sign in</button>
           </div>
 
           <div class="form-body">
@@ -944,6 +945,14 @@ var AuthView = class {
     `;
   }
   static attachEvents(container) {
+    container.querySelector("#onboarding-back-to-signin")?.addEventListener("click", () => {
+      AccountsClient.setMode("");
+      try {
+        window.location.hash = "#account";
+      } catch (e) {
+      }
+      eventBus.emit("view:refresh");
+    });
     const form = container.querySelector("#onboarding-church-form");
     form?.addEventListener("submit", (e) => {
       e.preventDefault();
@@ -1135,6 +1144,12 @@ var AccountGateView = class {
     });
     container.querySelector("#gate-device-btn")?.addEventListener("click", () => {
       AccountsClient.setMode("device");
+      try {
+        if (window.location.hash.replace("#", "").trim() === "account") {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+      } catch (e) {
+      }
       eventBus.emit("view:refresh");
     });
   }
