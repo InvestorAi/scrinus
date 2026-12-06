@@ -7,6 +7,7 @@ import { aiStore } from '../../stores/aiStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { GeminiClient } from './geminiClient.js';
+import { extractScriptureMentions, verifyGeneratedSummary, isProjectableDetection } from './scriptureVerification.js';
 
 export class SermonIntelligence {
   static generateNotes(transcriptSegments) {
@@ -23,11 +24,17 @@ export class SermonIntelligence {
       return [];
     }
 
-    const raw = texts.join(' ');
-
-    // Dynamically detect spoken scriptures across the transcript
-    const scriptureRegex = /\b(?:Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1\s*Samuel|2\s*Samuel|1\s*Kings|2\s*Kings|1\s*Chronicles|2\s*Chronicles|Ezra|Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|1\s*Corinthians|2\s*Corinthians|Galatians|Ephesians|Philippians|Colossians|1\s*Thessalonians|2\s*Thessalonians|1\s*Timothy|2\s*Timothy|Titus|Philemon|Hebrews|James|1\s*Peter|2\s*Peter|1\s*John|2\s*John|3\s*John|Jude|Revelation)\s+\d+(?::\d+)?\b/gi;
-    const detectedScriptures = [...new Set(raw.match(scriptureRegex) || [])];
+    // Scripture mentions across the transcript, classified under the
+    // owner's scripture law (2026-12-06): VERIFIED verse-level anchors,
+    // chapter mentions labelled as mentions, and unverifiable
+    // references dropped entirely. The previous loose regex listed raw
+    // chapter mentions ("Matthew 5", "Psalm 114") as "Anchor
+    // Scriptures" — and would have listed the nonexistent "Psalm
+    // 114:9" as one too. Extraction now runs through the same
+    // verification module (and the same spoken-form parser) as the
+    // detector, so the notes can never assert what the detector would
+    // not confirm.
+    const mentions = extractScriptureMentions(texts);
 
     // Find questions asked by preacher
     const spokenQuestion = texts.find((t) => t.includes('?') || /\b(how can|why do|who is|where are|what is|how do)\b/i.test(t));
@@ -40,10 +47,13 @@ export class SermonIntelligence {
     // here so the smoke guard can assert their total absence.
     const coreThesis = leadQuote || texts[0];
 
-    // Anchor Scriptures list
-    const anchorScriptures = detectedScriptures.length > 0
-      ? detectedScriptures.join('; ')
-      : (aiStore.detectedScriptures?.[0]?.reference || 'None detected in this session');
+    // Anchor Scriptures: verified verse-level references ONLY. The
+    // fallback detection must itself be a confirmed, text-carrying
+    // detection — never a raw first detection of any status.
+    const confirmedDetection = (aiStore.detectedScriptures || []).find((d) => isProjectableDetection(d));
+    const anchorScriptures = mentions.anchors.length > 0
+      ? mentions.anchors.map((a) => a.reference).join('; ')
+      : (confirmedDetection ? confirmedDetection.reference : 'None detected in this session');
 
     // Practical Application: REMOVED 2026-12-05. It was a canned line
     // (keyword-switched between four stock sentences) presented as a
@@ -58,6 +68,17 @@ export class SermonIntelligence {
       { id: 'note_ai_thesis', category: 'Core Thesis', content: coreThesis },
       { id: 'note_ai_anchors', category: 'Anchor Scriptures', content: anchorScriptures }
     ];
+
+    // Chapter mentions are recorded honestly as mentions — a book and
+    // chapter were named, but no verse was specified, so nothing here
+    // is presented as an anchor scripture.
+    if (mentions.chapterMentions.length > 0) {
+      notes.push({
+        id: 'note_ai_chapter_mentions',
+        category: 'Chapter Mentions',
+        content: mentions.chapterMentions.map((cm) => `${cm.reference} — chapter mentioned, no verse specified`).join('; ')
+      });
+    }
 
     // Extract outline points & specific ministerial declarations from spoken segments
     const extractedPoints = [];
@@ -191,7 +212,12 @@ Return ONLY valid JSON.`;
         const cleaned = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
         const parsed = JSON.parse(cleaned);
         if (parsed.title && parsed.keyPoints) {
-          return parsed;
+          // The model's words are not scripture authority (2026-12-06):
+          // every reference it writes is verified against the bundled
+          // Bible before the summary is stored, and any reference that
+          // does not exist — or whose quotation is not the bundled
+          // text — is marked unverified rather than presented as fact.
+          return verifyGeneratedSummary(parsed);
         }
       }
     } catch (e) {
@@ -213,7 +239,9 @@ Return ONLY valid JSON.`;
     const { summary, detectedScriptures } = aiStore.getState();
     const title = sermonTitle || summary.title || '';
     const points = Array.isArray(summary.keyPoints) ? summary.keyPoints.filter(Boolean) : [];
-    const leadRef = detectedScriptures && detectedScriptures[0];
+    // Only a confirmed, text-carrying detection may be quoted into
+    // shared content — an unverified detection is never quoted.
+    const leadRef = (detectedScriptures || []).find((d) => isProjectableDetection(d)) || null;
     const preacher = pastorName || 'the preacher';
 
     if (!title && points.length === 0 && !leadRef) {
@@ -267,7 +295,13 @@ Return ONLY valid JSON.`;
 
     md += `## 3. Detected Scriptures\n\n`;
     detectedScriptures.forEach((d) => {
-      md += `- **${d.reference}** (${d.translation}) — *${d.type}* (${d.confidence}% confidence)\n  > "${d.text}"\n\n`;
+      if (isProjectableDetection(d)) {
+        md += `- **${d.reference}** (${d.translation}) — *${d.type}* (${d.confidence}% confidence)\n  > "${d.text}"\n\n`;
+      } else {
+        // Unverified detections are listed without any quoted text —
+        // an empty or invented quotation must never reach an export.
+        md += `- **${d.reference}** — not verified in the bundled Bible (no text shown)\n\n`;
+      }
     });
 
     md += `## 4. Verbatim Pulpit Transcript\n\n`;

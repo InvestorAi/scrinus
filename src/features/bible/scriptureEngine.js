@@ -95,13 +95,13 @@ export const BOOK_ALIASES = {
   // Song of Solomon
   'song of solomon': 'Song of Solomon', 'song of songs': 'Song of Solomon', 'song': 'Song of Solomon', 'sos': 'Song of Solomon', 'canticles': 'Song of Solomon',
   // Isaiah
-  'isaiah': 'Isaiah', 'isa': 'Isaiah', 'is': 'Isaiah',
+  'isaiah': 'Isaiah', 'isa': 'Isaiah', 'is': 'Isaiah', 'isiah': 'Isaiah',
   // Jeremiah
-  'jeremiah': 'Jeremiah', 'jer': 'Jeremiah', 'je': 'Jeremiah', 'jr': 'Jeremiah',
+  'jeremiah': 'Jeremiah', 'jer': 'Jeremiah', 'je': 'Jeremiah', 'jr': 'Jeremiah', 'jerimiah': 'Jeremiah',
   // Lamentations
   'lamentations': 'Lamentations', 'lam': 'Lamentations', 'la': 'Lamentations',
   // Ezekiel
-  'ezekiel': 'Ezekiel', 'ezek': 'Ezekiel', 'eze': 'Ezekiel', 'ezk': 'Ezekiel',
+  'ezekiel': 'Ezekiel', 'ezek': 'Ezekiel', 'eze': 'Ezekiel', 'ezk': 'Ezekiel', 'ezekial': 'Ezekiel',
   // Daniel
   'daniel': 'Daniel', 'dan': 'Daniel', 'da': 'Daniel', 'dn': 'Daniel',
   // Hosea
@@ -125,11 +125,11 @@ export const BOOK_ALIASES = {
   // Haggai
   'haggai': 'Haggai', 'hag': 'Haggai', 'hg': 'Haggai',
   // Zechariah
-  'zechariah': 'Zechariah', 'zech': 'Zechariah', 'zec': 'Zechariah', 'zc': 'Zechariah',
+  'zechariah': 'Zechariah', 'zech': 'Zechariah', 'zec': 'Zechariah', 'zc': 'Zechariah', 'zachariah': 'Zechariah',
   // Malachi
-  'malachi': 'Malachi', 'mal': 'Malachi', 'ml': 'Malachi',
+  'malachi': 'Malachi', 'mal': 'Malachi', 'ml': 'Malachi', 'malachai': 'Malachi',
   // Matthew
-  'matthew': 'Matthew', 'matt': 'Matthew', 'mat': 'Matthew', 'mt': 'Matthew',
+  'matthew': 'Matthew', 'matt': 'Matthew', 'mat': 'Matthew', 'mt': 'Matthew', 'mathew': 'Matthew',
   // Mark
   'mark': 'Mark', 'mrk': 'Mark', 'mar': 'Mark', 'mk': 'Mark', 'mr': 'Mark',
   // Luke

@@ -80,8 +80,12 @@ export class StreamingScriptureParser {
     if (!text) return '';
     let s = text.toLowerCase();
 
-    // 1. Remove punctuation but keep hyphens for compound numbers (twenty-eight) and colons
-    s = s.replace(/[,;?!'"()[\]]/g, ' ');
+    // 1. Remove punctuation but keep hyphens for compound numbers (twenty-eight) and colons.
+    //    '.' MUST be stripped too (2026-12-06): speech engines end finals
+    //    with a full stop — "Matthew 5 verse 5." — and the unstripped
+    //    token "5." is not a number token, which silently dropped the
+    //    most common spoken reference form of all.
+    s = s.replace(/[,;?!'"()[\].…]/g, ' ');
 
     // 2. Normalize prefixes (first corinthians -> 1 corinthians)
     s = s.replace(/\bfirst\s+/g, '1 ')
@@ -139,6 +143,29 @@ export class StreamingScriptureParser {
     // "one hundred and fourteen" is 114 (2026-12-06 — a broken run here
     // once fed the fabricated "Psalms 1:100" confirmation).
     const parts = clean.split(/\s+/).filter((p) => p !== 'and');
+    // Digit-by-digit runs (2026-12-06): preachers call big chapter
+    // numbers digit by digit — "one one four" means 114, not 1+1+4.
+    // Applies only when EVERY part is a single-digit word/digit.
+    if (parts.length >= 2 && parts.every((p) => /^\d$/.test(p) || StreamingScriptureParser.DIGIT_WORDS[p] !== undefined)) {
+      return parseInt(parts.map((p) => (/^\d$/.test(p) ? p : String(StreamingScriptureParser.DIGIT_WORDS[p]))).join(''), 10);
+    }
+    // Unit-hundred shorthand (2026-12-06): "one fourteen" = 114 and
+    // "one twenty eight" = 128 — a leading unit before a 10–99
+    // remainder, with no 'hundred' spoken. Only when the remainder is
+    // genuinely two-digit, so plain additive forms are untouched.
+    if (parts.length >= 2 && !parts.includes('hundred')) {
+      const firstVal = /^\d+$/.test(parts[0]) ? parseInt(parts[0], 10) : SPOKEN_NUMBERS[parts[0]];
+      if (firstVal >= 1 && firstVal <= 9) {
+        let rest = 0;
+        let restOk = true;
+        for (const p of parts.slice(1)) {
+          const v = /^\d+$/.test(p) ? parseInt(p, 10) : SPOKEN_NUMBERS[p];
+          if (v === undefined) { restOk = false; break; }
+          rest += v;
+        }
+        if (restOk && rest >= 10 && rest <= 99) return firstVal * 100 + rest;
+      }
+    }
     let total = 0;
     let current = 0;
     let hasMatch = false;
@@ -221,8 +248,29 @@ export class StreamingScriptureParser {
    */
   parse(text, activeContext = {}) {
     const startTime = performance.now();
+    // Streaming-state expiry (2026-12-06): a book/chapter candidate left
+    // over from an earlier part of the service must not silently adopt
+    // references spoken much later. Candidates idle for over 45 seconds
+    // are forgotten; the resolver-level context (set by confirmed
+    // detections) is managed by the detector and is not touched here.
+    if (Date.now() - (this.streamingState.lastActivityTime || 0) > 45000) {
+      this.resetStreamingState();
+    }
+    this.streamingState.lastActivityTime = Date.now();
     const normalized = StreamingScriptureParser.normalizeASR(text);
     const tokens = normalized.split(/\s+/).filter(Boolean);
+
+    // Stale-context guard (2026-12-06): when THIS segment names a book
+    // different from the running context book, the bare "verse N" /
+    // "chapter N" steps below must not resolve against the old book —
+    // "John 3:16" followed by "Genesis 1 verse 1" used to confirm
+    // John 3:1, because the trailing "verse 1" resolved contextually
+    // before the new book was ever considered.
+    const contextBook = activeContext.currentBook || this.streamingState.bookCandidate;
+    const mentionedBook = this.findMentionedBook(tokens);
+    const foreignBook = mentionedBook && contextBook && mentionedBook !== contextBook ? mentionedBook : null;
+    if (foreignBook) this.streamingState.bookCandidate = foreignBook;
+    const contextUsable = !foreignBook;
 
     // 1. Check for Relative Reference Directives (Fast-Path)
     const relativeResult = this.checkRelativeReference(normalized, activeContext);
@@ -314,7 +362,7 @@ export class StreamingScriptureParser {
     // 4. Standalone "verse twenty-eight" or "verse 28" (Contextual Resolution)
     const verseOnlyRegex = /\b(?:read\s+|look\s+at\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+)?)\b/i;
     const verseOnlyMatch = normalized.match(verseOnlyRegex);
-    if (verseOnlyMatch && (activeContext.currentBook || this.streamingState.bookCandidate)) {
+    if (verseOnlyMatch && contextUsable && (activeContext.currentBook || this.streamingState.bookCandidate)) {
       const vNum = StreamingScriptureParser.parseSpokenVerseNumber(verseOnlyMatch[1]);
       if (vNum) {
         const book = activeContext.currentBook || this.streamingState.bookCandidate;
@@ -350,7 +398,7 @@ export class StreamingScriptureParser {
     // 5. Standalone "chapter eight" or "chapter 8"
     const chapterOnlyRegex = /\bchapter\s+([a-z0-9\-]+)\b/i;
     const chOnlyMatch = normalized.match(chapterOnlyRegex);
-    if (chOnlyMatch && (activeContext.currentBook || this.streamingState.bookCandidate)) {
+    if (chOnlyMatch && contextUsable && (activeContext.currentBook || this.streamingState.bookCandidate)) {
       const chNum = StreamingScriptureParser.parseSpokenNumber(chOnlyMatch[1]);
       if (chNum) {
         const book = activeContext.currentBook || this.streamingState.bookCandidate;
@@ -484,6 +532,15 @@ export class StreamingScriptureParser {
         if (BOOK_ALIASES[cand]) { book = BOOK_ALIASES[cand]; bookLen = len; break; }
         const squashed = slice.join('');
         if (BOOK_ALIASES[squashed]) { book = BOOK_ALIASES[squashed]; bookLen = len; break; }
+        // Mishear guard (2026-12-06): engines often render "Psalms" as
+        // "songs". Accept it as Psalms ONLY in the pulpit position —
+        // a bare number run immediately after it ("songs 114 verse 4").
+        // Bare "song" keeps its Song of Solomon meaning, and "songs"
+        // in ordinary speech ("songs of praise") never reaches here
+        // because no number follows.
+        if (len === 1 && slice[0] === 'songs' && isNumTok(tokens[i + 1])) {
+          book = 'Psalms'; bookLen = 1; break;
+        }
       }
       if (!book) continue;
 
@@ -541,6 +598,26 @@ export class StreamingScriptureParser {
       }
     }
 
+    return null;
+  }
+
+  /**
+   * First Bible book explicitly named in the token stream (longest
+   * match wins at each position), or null. Used by the stale-context
+   * guard in parse(): a segment that names a NEW book must never have
+   * its bare "verse N" resolved against the previous book.
+   */
+  findMentionedBook(tokens) {
+    for (let i = 0; i < tokens.length; i++) {
+      for (const len of [3, 2, 1]) {
+        if (i + len > tokens.length) continue;
+        const slice = tokens.slice(i, i + len);
+        const cand = slice.join(' ');
+        if (BOOK_ALIASES[cand]) return BOOK_ALIASES[cand];
+        const squashed = slice.join('');
+        if (BOOK_ALIASES[squashed]) return BOOK_ALIASES[squashed];
+      }
+    }
     return null;
   }
 

@@ -10,6 +10,7 @@ import { AuditLogger } from '../core/auditLogger.js';
 import { requirePermission } from '../core/permissions.js';
 import { PlanService } from '../core/plans.js';
 import { latencyTelemetry } from '../features/ai/latencyTelemetry.js';
+import { isProjectableDetection, reverifyDetection } from '../features/ai/scriptureVerification.js';
 
 class AIStore {
   constructor() {
@@ -58,6 +59,11 @@ class AIStore {
     // Listen for SCRIPTURE_READY event to trigger presentation recommendations
     eventBus.on('scripture:ready', (payload) => {
       if (!payload || !payload.reference) return;
+      // Defence in depth (2026-12-06): a scripture payload with no
+      // verse text must never reach Preview or Program — a card whose
+      // entire content is its own reference is exactly the failure the
+      // owner photographed ("PSALMS 114:9" staged with no verse text).
+      if (!payload.text || !String(payload.text).trim()) return;
 
       if (payload.action === 'LIVE') {
         liveStore.goLive({
@@ -223,7 +229,7 @@ class AIStore {
       // threshold announces readiness exactly like a first detection —
       // previously it silently updated the number and autopilot never
       // fired for it (audit 2026-12-04).
-      if (!wasLive && this.autopilotMode === 'Automatic' && exists.confidence >= this.autoApproveThreshold) {
+      if (!wasLive && this.autopilotMode === 'Automatic' && exists.confidence >= this.autoApproveThreshold && reverifyDetection(exists)) {
         eventBus.emit('scripture:ready', {
           event: 'SCRIPTURE_READY',
           reference: exists.reference,
@@ -253,22 +259,35 @@ class AIStore {
 
     eventBus.emit('ai:scripture_detected', detection);
 
+    // Scripture law (2026-12-06): only a CONFIRMED detection carrying
+    // bundled-Bible text may be announced to the presentation system.
+    // An unconfirmed detection (out-of-range verse, unverifiable text)
+    // is kept as a note in AI Captures only — it is never staged to
+    // Preview or Program, whatever the autopilot mode or confidence.
+    // (This gate was missing entirely: a 99% "candidate" for the
+    // nonexistent Psalms 114:9 was emitted as PREVIEW and staged.)
+    const projectable = isProjectableDetection(detection);
+
     // Emit formal SCRIPTURE_READY event to presentation system
-    const action = (this.autopilotMode === 'Automatic' && detection.confidence >= this.autoApproveThreshold)
+    const action = !projectable
+      ? 'NONE'
+      : (this.autopilotMode === 'Automatic' && detection.confidence >= this.autoApproveThreshold)
       ? 'LIVE'
       : (this.autopilotMode === 'Assisted' || this.autopilotMode === 'Automatic')
       ? 'PREVIEW'
       : 'NONE';
 
-    eventBus.emit('scripture:ready', {
-      event: 'SCRIPTURE_READY',
-      reference: detection.reference,
-      translation: detection.translation || 'WEB',
-      text: detection.text,
-      confidence: detection.confidence / 100,
-      action,
-      latencyMs: detection.telemetry?.totalProcessingMs || 0
-    });
+    if (action !== 'NONE') {
+      eventBus.emit('scripture:ready', {
+        event: 'SCRIPTURE_READY',
+        reference: detection.reference,
+        translation: detection.translation || 'WEB',
+        text: detection.text,
+        confidence: detection.confidence / 100,
+        action,
+        latencyMs: detection.telemetry?.totalProcessingMs || 0
+      });
+    }
 
     if (action === 'LIVE') {
       detection.status = 'live';
@@ -279,11 +298,17 @@ class AIStore {
           details: `Confidence: ${detection.confidence}%, Mode: ${this.autopilotMode}`
         }).catch(() => {});
       }, 0);
-    } else {
+    } else if (projectable) {
       eventBus.emit('toast:notify', {
         type: 'info',
         title: 'Scripture Detected',
         message: `${detection.reference} (${detection.confidence.toFixed(1)}% confidence)`
+      });
+    } else {
+      eventBus.emit('toast:notify', {
+        type: 'info',
+        title: 'Scripture Noted',
+        message: `${detection.reference} could not be verified in the bundled Bible — kept as a note only.`
       });
     }
 
@@ -369,9 +394,29 @@ class AIStore {
     this.notify();
   }
 
+  /**
+   * Projection gate (2026-12-06): an operator pressing Preview / Go
+   * Live on a detection re-verifies it against the bundled Bible at
+   * press time. A detection recorded before the Bible data finished
+   * loading upgrades in place when it verifies; one that does not
+   * verify (e.g. a verse that does not exist) is refused honestly and
+   * never reaches the stage.
+   * @returns {boolean} true when the item may be projected.
+   */
+  _ensureProjectable(item) {
+    if (reverifyDetection(item)) return true;
+    eventBus.emit('toast:notify', {
+      type: 'warning',
+      title: 'Not Verified',
+      message: `${item.reference} is not in the bundled Bible, so it can't be projected.`
+    });
+    return false;
+  }
+
   previewScripture(detectionId) {
     const item = this.detectedScriptures.find((d) => d.id === detectionId);
     if (!item) return;
+    if (!this._ensureProjectable(item)) return;
 
     liveStore.setPreview({
       type: 'scripture',
@@ -386,6 +431,7 @@ class AIStore {
   sendScriptureLive(detectionId, source = 'Operator Approval') {
     const item = this.detectedScriptures.find((d) => d.id === detectionId);
     if (!item) return;
+    if (!this._ensureProjectable(item)) return;
 
     item.status = 'live';
 

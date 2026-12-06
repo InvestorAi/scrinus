@@ -191,8 +191,18 @@ export class ScriptureDetector {
       return null;
     }
 
-    // Stage 5: In-Memory Bible Text Lookup (O(1) Memory Index)
-    const verseObj = localBibleIndex.lookupVerse(resolvedBook, resolvedChapter, resolvedVerse || 1, 'WEB');
+    // Stage 5: Authoritative verification against the bundled Bible
+    // (2026-12-06, hardened). The payload text comes from BibleData —
+    // the actual bundled KJV/WEB data — never from the seed index, so a
+    // confirmed detection always carries the verse text word for word.
+    // The detector WAITS for the bundled data: confirming before it
+    // loads was the hole that let a nonexistent "Psalms 114:9" confirm
+    // with empty text (the old guard silently skipped itself whenever
+    // the data had not finished loading).
+    await BibleData.ensureLoaded();
+    const verifiedText = BibleData.isLoaded()
+      ? BibleData.getVerse(resolvedBook, resolvedChapter, resolvedVerse || 1, 'WEB')
+      : null;
     tracker.split('lookup');
 
     // Stage 6: Confidence Engine & Correction Check
@@ -202,21 +212,14 @@ export class ScriptureDetector {
       verse: resolvedVerse
     });
 
-    let status = isCandidate ? 'candidate' : confidence >= 0.95 ? 'confirmed' : 'candidate';
-
-    // Existence guard (2026-12-06): CONFIRMED requires the verse to
-    // actually exist in the bundled Bible — whatever pattern produced
-    // it. A broken number run once turned "Psalm one hundred and
-    // fourteen verse four" into a CONFIRMED "Psalms 1:100": a verse
-    // that does not exist, carrying empty text. When the full text is
-    // loaded, verify against it and demote a nonexistent verse to
-    // candidate — never a confirmation, never empty-text confirmed.
-    // When the text has not loaded yet, existence cannot be checked
-    // and the confidence status stands.
-    if (status === 'confirmed' && BibleData.isLoaded()) {
-      const exists = BibleData.getVerse(resolvedBook, resolvedChapter, resolvedVerse || 1, 'WEB') !== null;
-      if (!exists) status = 'candidate';
-    }
+    // CONFIRMED now requires BOTH the confidence bar AND a verified
+    // verse with bundled text — unconditionally, whichever stage
+    // produced the reference (explicit, spoken, quotation, topical or
+    // relative). A reference that fails verification — out-of-range
+    // verse, missing chapter, or Bible data unavailable — degrades to
+    // an unconfirmed candidate note: stored, shown as unverified, and
+    // never projectable.
+    let status = (!isCandidate && confidence >= 0.95 && verifiedText) ? 'confirmed' : 'candidate';
     tracker.split('confidence');
 
     // Update deterministic context
@@ -246,8 +249,8 @@ export class ScriptureDetector {
       book: resolvedBook,
       chapter: resolvedChapter,
       verse: resolvedVerse || 1,
-      translation: verseObj ? verseObj.translation || 'WEB' : 'WEB',
-      text: verseObj ? verseObj.text : '', // reference detected; text not in the bundled Bible
+      translation: 'WEB',
+      text: verifiedText || '', // empty only on unconfirmed candidates — never projectable
       confidence: parseFloat((confidence * 100).toFixed(1)),
       method: matchMethod,
       type: matchMethod.replace(/_/g, ' '),

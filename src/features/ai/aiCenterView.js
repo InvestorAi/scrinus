@@ -203,13 +203,20 @@ export class AICenterView {
                     <span class="detection-time">${item.timestamp}</span>
                   </div>
 
-                  <p class="detection-verse-body">“${item.text}”</p>
+                  ${item.status === 'confirmed' && item.text && item.text.trim()
+                    ? `<p class="detection-verse-body">“${item.text}”</p>
 
                   <div class="detection-actions">
                     <button class="secondary-button small det-btn-preview" data-id="${item.id}">Preview</button>
                     <button class="primary-button small det-btn-live" data-id="${item.id}">Go Live <span>→</span></button>
                     <button class="icon-button det-btn-reject" data-id="${item.id}" title="Reject suggestion">✕</button>
-                  </div>
+                  </div>`
+                    : `<p class="detection-verse-body">Not verified in the bundled Bible — kept as a note only, not projectable.</p>
+
+                  <div class="detection-actions">
+                    <span class="live-badge" style="background:#8a6d1f;">NOT VERIFIED</span>
+                    <button class="icon-button det-btn-reject" data-id="${item.id}" title="Reject suggestion">✕</button>
+                  </div>`}
                 </div>
               `
                 )
@@ -575,12 +582,18 @@ export class AICenterView {
           <span class="detection-strategy-badge">${esc(det.type || det.method)}</span>
           <span class="detection-time">${esc(det.timestamp)}</span>
         </div>
-        <p class="detection-verse-body">“${esc(det.text)}”</p>
+        ${det.status === 'confirmed' && det.text && det.text.trim()
+          ? `<p class="detection-verse-body">“${esc(det.text)}”</p>
         <div class="detection-actions">
           <button class="secondary-button small det-btn-preview" data-id="${esc(det.id)}">Preview</button>
           <button class="primary-button small det-btn-live" data-id="${esc(det.id)}">Go Live <span>→</span></button>
           <button class="icon-button det-btn-reject" data-id="${esc(det.id)}" title="Reject suggestion">✕</button>
-        </div>
+        </div>`
+          : `<p class="detection-verse-body">Not verified in the bundled Bible — kept as a note only, not projectable.</p>
+        <div class="detection-actions">
+          <span class="live-badge" style="background:#8a6d1f;">NOT VERIFIED</span>
+          <button class="icon-button det-btn-reject" data-id="${esc(det.id)}" title="Reject suggestion">✕</button>
+        </div>`}
       `;
 
       card.querySelector('.det-btn-preview')?.addEventListener('click', () => aiStore.previewScripture(det.id));

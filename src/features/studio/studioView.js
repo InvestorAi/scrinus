@@ -47,6 +47,7 @@ import { BibleData, BUNDLED_TRANSLATIONS } from '../bible/bibleData.js';
 import { TranslationEngine } from '../ai/translationEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { ScriptureDetector } from '../ai/scriptureDetector.js';
+import { reverifyDetection, verifyReferenceString } from '../ai/scriptureVerification.js';
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 import { PhoneCompanion } from '../remote/phoneCompanion.js';
@@ -2142,23 +2143,29 @@ export class StudioView {
                 </div>
               </div>
             ` : `
-              ${detectedScriptures.map((det, idx) => `
+              ${detectedScriptures.map((det, idx) => {
+                // Scripture law (2026-12-06): an unconfirmed detection
+                // (no verified bundled-Bible text) renders as a note
+                // only — no projection buttons, no empty quotation.
+                const detProjectable = det.status === 'confirmed' && det.text && det.text.trim();
+                return `
                 <div class="drawer-verse-card ${idx === 0 ? 'active' : ''}">
                   <div class="dverse-head">
                     <span class="dverse-badge" style="display: inline-flex; align-items: center; gap: 6px;">
                       <span class="status-pip pulse-emerald" style="width: 6px; height: 6px;"></span>
-                      Detected: ${det.reference}${det.confidence ? ` (${det.confidence}%)` : ''}${det.processingTimeMs ? ` &bull; ${det.processingTimeMs}ms` : ''}
+                      Detected: ${det.reference}${det.confidence ? ` (${det.confidence}%)` : ''}${det.processingTimeMs ? ` &bull; ${det.processingTimeMs}ms` : ''}${detProjectable ? '' : ' — NOT VERIFIED'}
                     </span>
-                    <div class="dverse-btns">
+                    ${detProjectable ? `<div class="dverse-btns">
                       <button class="btn-add-grid" data-item-type="scripture" data-item-category="scriptures" data-verse-text="${det.text.replace(/"/g, '&quot;')}" data-ref="${det.reference}">+ Add to Section</button>
                       <button class="btn-cue-stage" data-item-type="scripture" data-item-category="scriptures" data-verse-text="${det.text.replace(/"/g, '&quot;')}" data-ref="${det.reference}">To Preview</button>
                       <button class="btn-cue-live" data-item-type="scripture" data-item-category="scriptures" data-verse-text="${det.text.replace(/"/g, '&quot;')}" data-ref="${det.reference}">Go Live ↵</button>
                       <button class="btn-cue-lt" data-action="drawer-ai-lt" data-verse-text="${det.text.replace(/"/g, '&quot;')}" data-ref="${det.reference}" style="background: #1e3a8a; color: #93c5fd; border: 1px solid #2563eb; font-size: 10px; padding: 2px 7px; border-radius: 3px; cursor: pointer;">Lower Third</button>
-                    </div>
+                    </div>` : ''}
                   </div>
-                  <p class="dverse-text">"${det.text}"</p>
+                  <p class="dverse-text">${detProjectable ? `"${det.text}"` : 'Not verified in the bundled Bible — kept as a note only, not projectable.'}</p>
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
 
               ${microNoteEvents.slice(0, 6).map(mn => `
                 <div class="drawer-verse-card" style="border-left: 3px solid #f59e0b;">
@@ -4175,6 +4182,19 @@ export class StudioView {
       btn.addEventListener('click', () => {
         const text = btn.dataset.verseText || '';
         const ref = btn.dataset.ref || 'Scripture';
+        // Scripture-law gate (2026-12-06): an AI detection may go to a
+        // lower third only when it verifies against the bundled Bible.
+        if (btn.dataset.action === 'drawer-ai-lt') {
+          const det = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
+          if (det && !reverifyDetection(det)) {
+            toastManager.show(`${ref} could not be verified in the bundled Bible — it can't be projected.`);
+            return;
+          }
+          if (!det && !verifyReferenceString(ref).verified) {
+            toastManager.show(`${ref} could not be verified in the bundled Bible — it can't be projected.`);
+            return;
+          }
+        }
         this.upsertInputCard({
           title: `${ref} (Lower Third)`,
           sub: ref,
@@ -4517,6 +4537,14 @@ export class StudioView {
         const text = unescape(btn.dataset.verseText || btn.dataset.stanzaText || '');
         const ref = btn.dataset.ref || btn.dataset.title || 'Church Asset';
         const type = btn.dataset.itemType || 'scripture';
+        // Scripture-law gate (2026-12-06): see btn-add-grid above.
+        if (type === 'scripture') {
+          const aiDet = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
+          if (aiDet && !reverifyDetection(aiDet)) {
+            toastManager.show(`${ref} could not be verified in the bundled Bible — it can't be projected.`);
+            return;
+          }
+        }
         const category = btn.dataset.itemCategory || 'scriptures';
         const mediaType = btn.dataset.mediaType || (type === 'image' ? 'image' : type === 'video' ? 'video' : null);
         const isAudio = btn.dataset.audio === 'true' || type === 'worship' || mediaType === 'video';
@@ -4553,6 +4581,16 @@ export class StudioView {
         const text = unescape(btn.dataset.verseText || btn.dataset.stanzaText || '');
         const ref = btn.dataset.ref || btn.dataset.title || 'Church Asset';
         const type = btn.dataset.itemType || 'scripture';
+        // Scripture-law gate (2026-12-06): when this button belongs to
+        // an AI detection, the detection must verify against the
+        // bundled Bible before anything is charged.
+        if (type === 'scripture') {
+          const aiDet = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
+          if (aiDet && !reverifyDetection(aiDet)) {
+            toastManager.show(`${ref} could not be verified in the bundled Bible — it can't be projected.`);
+            return;
+          }
+        }
         const category = btn.dataset.itemCategory || 'scriptures';
         const mediaType = btn.dataset.mediaType || (type === 'image' ? 'image' : type === 'video' ? 'video' : null);
         const isAudio = btn.dataset.audio === 'true' || type === 'worship' || mediaType === 'video';
@@ -4589,6 +4627,14 @@ export class StudioView {
         const text = unescape(btn.dataset.verseText || btn.dataset.stanzaText || '');
         const ref = btn.dataset.ref || btn.dataset.title || 'Church Asset';
         const type = btn.dataset.itemType || 'scripture';
+        // Scripture-law gate (2026-12-06): see btn-add-grid above.
+        if (type === 'scripture') {
+          const aiDet = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
+          if (aiDet && !reverifyDetection(aiDet)) {
+            toastManager.show(`${ref} could not be verified in the bundled Bible — it can't be projected.`);
+            return;
+          }
+        }
         const category = btn.dataset.itemCategory || 'scriptures';
         const mediaType = btn.dataset.mediaType || (type === 'image' ? 'image' : type === 'video' ? 'video' : null);
         const isAudio = btn.dataset.audio === 'true' || type === 'worship' || mediaType === 'video';
@@ -6198,6 +6244,7 @@ export class StudioView {
                     </div>
                     <span class="aisuite-det-confidence">✦ ${det.confidence}% MATCH (${det.processingTimeMs || '1.1'}ms)</span>
                   </div>
+                  ${det.status === 'confirmed' && det.text && det.text.trim() ? `
                   <div class="aisuite-det-text">"${det.text}"</div>
                   <div class="aisuite-det-actions">
                     <button class="aisuite-det-btn live" data-action="ai-det-live" data-ref="${det.reference}" data-text="${det.text.replace(/"/g, '&quot;')}" data-trans="${det.translation || 'WEB'}">▶ Go Live</button>
@@ -6205,7 +6252,11 @@ export class StudioView {
                     <button class="aisuite-det-btn overlay ${isOl1 ? 'active' : ''}" data-action="ai-det-ol1" data-ref="${det.reference}" data-text="${det.text.replace(/"/g, '&quot;')}">${isOl1 ? '✓ ON AIR (LT)' : '▤ Overlay 1 (LT)'}</button>
                     <button class="aisuite-det-btn overlay ${isOl3 ? 'active' : ''}" data-action="ai-det-ol3" data-ref="${det.reference}">${isOl3 ? '✓ ON AIR (Pill)' : '✦ Overlay 3 (Pill)'}</button>
                     <button class="aisuite-det-btn input" data-action="ai-det-add" data-ref="${det.reference}" data-text="${det.text.replace(/"/g, '&quot;')}">＋ Add Input</button>
-                  </div>
+                  </div>` : `
+                  <div class="aisuite-det-text">Not verified in the bundled Bible — kept as a note only, not projectable.</div>
+                  <div class="aisuite-det-actions">
+                    <span style="font-size: 10px; font-weight: 700; color: #d9a821; letter-spacing: 0.4px;">NOT VERIFIED</span>
+                  </div>`}
                 </div>
               `;
             }).join('')}
@@ -7015,11 +7066,27 @@ export class StudioView {
         return;
       }
 
+      // Scripture-law gate for every AI-detection action below
+      // (2026-12-06): a detection may be charged to Preview, Program,
+      // an overlay or the input dock ONLY when it is confirmed with
+      // bundled-Bible text — re-verified at click time, so a detection
+      // recorded before the Bible data loaded upgrades honestly and an
+      // out-of-range reference (e.g. the nonexistent Psalms 114:9) is
+      // refused. Returns the text to charge, or null when refused.
+      const aiDetectionText = (ref, datasetText) => {
+        const det = (aiStore.getState().detectedScriptures || []).find((d) => d.reference === ref);
+        if (!det) return datasetText;
+        if (reverifyDetection(det)) return det.text;
+        toastManager.show(`${ref} could not be verified in the bundled Bible — it can't be projected.`);
+        return null;
+      };
+
       // N. Detected Scriptures: Go Live
       const detLiveBtn = e.target.closest('[data-action="ai-det-live"]');
       if (detLiveBtn) {
         const ref = detLiveBtn.dataset.ref;
-        const txt = detLiveBtn.dataset.text;
+        const txt = aiDetectionText(ref, detLiveBtn.dataset.text);
+        if (txt === null) return;
         const trans = detLiveBtn.dataset.trans;
 
         this.upsertInputCard({
@@ -7039,7 +7106,8 @@ export class StudioView {
       const detPrevBtn = e.target.closest('[data-action="ai-det-prev"]');
       if (detPrevBtn) {
         const ref = detPrevBtn.dataset.ref;
-        const txt = detPrevBtn.dataset.text;
+        const txt = aiDetectionText(ref, detPrevBtn.dataset.text);
+        if (txt === null) return;
         const trans = detPrevBtn.dataset.trans;
 
         this.upsertInputCard({
@@ -7059,7 +7127,8 @@ export class StudioView {
       const detOl1Btn = e.target.closest('[data-action="ai-det-ol1"]');
       if (detOl1Btn) {
         const ref = detOl1Btn.dataset.ref;
-        const txt = detOl1Btn.dataset.text;
+        const txt = aiDetectionText(ref, detOl1Btn.dataset.text);
+        if (txt === null) return;
 
         this.upsertInputCard({
           title: `${ref} (Detected)`,
@@ -7083,6 +7152,9 @@ export class StudioView {
       const detOl3Btn = e.target.closest('[data-action="ai-det-ol3"]');
       if (detOl3Btn) {
         const ref = detOl3Btn.dataset.ref;
+        // The pill shows the reference only, but the reference itself
+        // must still be a verified verse before it may be charged.
+        if (aiDetectionText(ref, ref) === null) return;
 
         this.upsertInputCard({
           title: `${ref} (Detected)`,
@@ -7106,7 +7178,8 @@ export class StudioView {
       const detAddBtn = e.target.closest('[data-action="ai-det-add"]');
       if (detAddBtn) {
         const ref = detAddBtn.dataset.ref;
-        const txt = detAddBtn.dataset.text;
+        const txt = aiDetectionText(ref, detAddBtn.dataset.text);
+        if (txt === null) return;
 
         const card = this.upsertInputCard({
           title: `${ref} (AI Detected)`,

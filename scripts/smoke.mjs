@@ -2116,6 +2116,172 @@ try {
     (await detectOnce('The youth choir will rehearse on Saturday afternoon at four in the main hall')) === null);
   check('quotation (curated fast path unchanged): Psalms 23:2 still matches from its wording',
     await refOf('He makes me lie down in green pastures. He leads me beside still waters.', 'Psalms 23:2'));
+
+  // --- Phase 3 battery (2026-12-06, detector-fix pass): the owner's
+  // live-test faults. (a) "Psalms 114:9" — a verse that does not exist
+  // (Psalm 114 has 8 verses) — reached Preview as a card whose entire
+  // content was the reference text, no verse text. (b) "Matthew 5
+  // verse 5", spoken plainly and repeatedly, was never detected, while
+  // the Note Taker's loose regex DID write "Matthew 5" into its anchor
+  // list. Root causes pinned here: engine finals carry a trailing full
+  // stop ("5." is not a number token, so the pulpit form missed);
+  // "Mathew" (one t) was missing from the book aliases; the detector's
+  // existence guard skipped itself while the bundled Bible was still
+  // loading; aiStore announced readiness for ANY detection regardless
+  // of status (a 99% candidate staged to Preview); and the notes
+  // anchors were raw chapter mentions with no existence check at all.
+  // The law now: CONFIRMED requires verified existence + the bundled
+  // text, and only projectable detections may be announced, charged or
+  // quoted — in the detector, the store, the Studio and the notes. ---
+  const { liveStore: liveStoreP3 } = await import(new URL('stores/liveStore.js', srcRoot));
+  const { SermonIntelligence } = await import(new URL('features/ai/sermonIntelligence.js', srcRoot));
+  const { extractScriptureMentions, verifyGeneratedSummary, isProjectableDetection } = await import(new URL('features/ai/scriptureVerification.js', srcRoot));
+  const confirmedWithText = async (text, expectedRef) => {
+    const d = await detectOnce(text);
+    return !!d && d.reference === expectedRef && d.status === 'confirmed' &&
+      d.text.length > 0 && d.text === BibleData.getVerse(d.book, d.chapter, d.verse, 'WEB');
+  };
+  // HEADLINE: the owner's exact spoken reference, in every realistic
+  // transcript form an engine produces.
+  check('owner headline: "Matthew 5 verse 5" confirms Matthew 5:5 with the bundled text',
+    await confirmedWithText('Matthew 5 verse 5', 'Matthew 5:5'));
+  check('owner headline: "Matthew 5 verse 5." (final with trailing full stop) confirms Matthew 5:5',
+    await confirmedWithText('Matthew 5 verse 5.', 'Matthew 5:5'));
+  check('owner headline: "Matthew 5, verse 5." confirms Matthew 5:5',
+    await confirmedWithText('Matthew 5, verse 5.', 'Matthew 5:5'));
+  check('owner headline: "Mathew 5 verse 5" (one-t mishear) confirms Matthew 5:5',
+    await confirmedWithText('Mathew 5 verse 5', 'Matthew 5:5'));
+  check('owner headline: "Matthew five verse five" confirms Matthew 5:5',
+    await confirmedWithText('Matthew five verse five', 'Matthew 5:5'));
+  check('owner headline: "Matthew chapter 5 verse 5" confirms Matthew 5:5',
+    await confirmedWithText('Matthew chapter 5 verse 5', 'Matthew 5:5'));
+  check('owner headline: the bundled WEB text of Matthew 5:5 is what detections carry, word for word',
+    BibleData.getVerse('Matthew', 5, 5, 'WEB') === 'Blessed are the gentle, for they shall inherit the earth.');
+  // Further spoken forms added by this pass.
+  check('detector battery: "Psalm one fourteen verse four" (unit-hundred shorthand) confirms Psalms 114:4',
+    await confirmedWithText('Psalm one fourteen verse four', 'Psalms 114:4'));
+  check('detector battery: "Psalm one one four verse four" (digit-by-digit chapter) confirms Psalms 114:4',
+    await confirmedWithText('Psalm one one four verse four', 'Psalms 114:4'));
+  check('detector battery: "Sams 114 verse 4" (accent mishear) confirms Psalms 114:4',
+    await confirmedWithText('Sams 114 verse 4', 'Psalms 114:4'));
+  check('detector battery: "Songs 114 verse 4" (accent mishear, number-guarded) confirms Psalms 114:4',
+    await confirmedWithText('Songs 114 verse 4', 'Psalms 114:4'));
+  check('parser: chapter numbers — digit-by-digit and unit-hundred forms parse as ONE number, plain forms unchanged',
+    StreamingScriptureParser.parseSpokenNumber('one one four') === 114 &&
+    StreamingScriptureParser.parseSpokenNumber('one fourteen') === 114 &&
+    StreamingScriptureParser.parseSpokenNumber('one twenty eight') === 128 &&
+    StreamingScriptureParser.parseSpokenNumber('twenty eight') === 28 &&
+    StreamingScriptureParser.parseSpokenNumber('one hundred and fourteen') === 114);
+  // Negatives: out-of-range references NEVER confirm, carry no text,
+  // and are not projectable.
+  const neverConfirms = async (text, expectedRef) => {
+    const d = await detectOnce(text);
+    return !!d && d.reference === expectedRef && d.status === 'candidate' && d.text === '' && isProjectableDetection(d) === false;
+  };
+  check('existence guard: "Psalm 114 verse 9" (Psalm 114 has 8 verses) never confirms and carries no text',
+    await neverConfirms('Psalm 114 verse 9', 'Psalms 114:9'));
+  check('existence guard: "Psalm 114:9" never confirms', await neverConfirms('Psalm 114:9', 'Psalms 114:9'));
+  check('existence guard: "Psalms 114 verse nine" never confirms', await neverConfirms('Psalms 114 verse nine', 'Psalms 114:9'));
+  check('existence guard: "Matthew 5 verse 99" never confirms', await neverConfirms('Matthew 5 verse 99', 'Matthew 5:99'));
+  check('existence guard: "John 3 verse 99" never confirms', await neverConfirms('John 3 verse 99', 'John 3:99'));
+  check('existence guard: "Psalm 23 verse 7" (Psalm 23 has 6 verses) never confirms', await neverConfirms('Psalm 23 verse 7', 'Psalms 23:7'));
+  // Stale-context regression: a segment naming a NEW book must never
+  // resolve its bare "verse N" against the previous book.
+  resetDetection();
+  const seqJohn = await ScriptureDetector.analyzeText('John 3 verse 16');
+  const seqGen = await ScriptureDetector.analyzeText('Genesis 1 verse 1.');
+  check('stale context: after John 3:16, "Genesis 1 verse 1." confirms Genesis 1:1 — never John 3:1',
+    !!seqJohn && seqJohn.reference === 'John 3:16' && !!seqGen && seqGen.reference === 'Genesis 1:1' && seqGen.status === 'confirmed');
+  // Store-level law: the 114:9 candidate changes NOTHING on Preview or
+  // Program, and the operator buttons cannot force it there; a
+  // confirmed detection in Assisted mode stages WITH its text.
+  aiStore.clearDetections();
+  aiStore.setAutopilotMode('Assisted');
+  const badDet = await detectOnce('Psalm 114 verse 9');
+  const previewBefore = liveStoreP3.getState().currentPreview;
+  const liveBefore = liveStoreP3.getState().currentLive;
+  aiStore.addDetectedScripture(badDet);
+  check('store law: a 99%-confidence candidate for a nonexistent verse is NOT announced to Preview or Program',
+    liveStoreP3.getState().currentPreview === previewBefore && liveStoreP3.getState().currentLive === liveBefore);
+  aiStore.previewScripture(badDet.id);
+  aiStore.sendScriptureLive(badDet.id);
+  check('store law: Preview / Go Live on an unverified detection are refused — it can never be forced to the stage',
+    liveStoreP3.getState().currentPreview === previewBefore && liveStoreP3.getState().currentLive === liveBefore &&
+    badDet.status !== 'live');
+  const goodDet = await detectOnce('Matthew 5 verse 5');
+  aiStore.addDetectedScripture(goodDet);
+  check('store law: a confirmed detection stages to Preview carrying the bundled verse text (never reference-only)',
+    liveStoreP3.getState().currentPreview?.reference === 'Matthew 5:5' &&
+    liveStoreP3.getState().currentPreview?.text === BibleData.getVerse('Matthew', 5, 5, 'WEB'));
+  // The real engine path: a reference split across two finals lands as
+  // a confirmed, text-carrying detection through the rolling window.
+  globalThis.window = {};
+  const { speechEngine: speechEngineP3 } = await import(new URL('features/ai/speechEngine.js', srcRoot));
+  aiStore.clearDetections();
+  aiStore.clearTranscript();
+  speechEngineP3.stop();
+  await speechEngineP3.handleFinalTranscript('Turn with me to Matthew chapter five');
+  await speechEngineP3.handleFinalTranscript('verse five');
+  const engineDet = aiStore.detectedScriptures.find((d) => d.reference === 'Matthew 5:5');
+  check('engine path: split finals "…Matthew chapter five" | "verse five" land Matthew 5:5 confirmed, with text, via the rolling window',
+    !!engineDet && engineDet.status === 'confirmed' && engineDet.text === BibleData.getVerse('Matthew', 5, 5, 'WEB'),
+    `detections=${aiStore.detectedScriptures.map((d) => `${d.reference}:${d.status}`).join(',')}`);
+  delete globalThis.window;
+  aiStore.clearDetections();
+  // Notes law: anchors are verified verse-level references only;
+  // chapter mentions are labelled as mentions; out-of-range references
+  // are dropped entirely — never presented anywhere as fact.
+  const noteSegs = [
+    { text: 'Turn with me to Matthew 5 verse 5 this morning' },
+    { text: 'In Genesis 1 verse 1 we see the beginning of all things' },
+    { text: 'Romans chapter eight verse twenty-eight assures us' },
+    { text: 'The pastor also mentioned Matthew chapter 9 and Psalm 113' },
+    { text: 'Someone shouted Psalm 114 verse 9 from the back' }
+  ];
+  const notesOut = SermonIntelligence.generateNotes(noteSegs);
+  const anchorsNote = notesOut.find((n) => n.category === 'Anchor Scriptures');
+  const mentionsNote = notesOut.find((n) => n.category === 'Chapter Mentions');
+  check('notes law: Anchor Scriptures contain ONLY verified verse-level references (Matthew 5:5, Genesis 1:1, Romans 8:28)',
+    !!anchorsNote && anchorsNote.content === 'Matthew 5:5; Genesis 1:1; Romans 8:28',
+    `anchors=${anchorsNote?.content}`);
+  check('notes law: chapter-only mentions are labelled as mentions, never anchors (Matthew 9, Psalms 113)',
+    !!mentionsNote && mentionsNote.content.includes('Matthew 9 — chapter mentioned') &&
+    mentionsNote.content.includes('Psalms 113 — chapter mentioned') &&
+    !anchorsNote.content.includes('Matthew 9') && !anchorsNote.content.includes('113'));
+  check('notes law: the nonexistent Psalm 114:9 appears NOWHERE in the notes',
+    notesOut.every((n) => !n.content.includes('114:9')));
+  const onlyBadNotes = SermonIntelligence.generateNotes([{ text: 'Someone shouted Psalm 114 verse 9 from the back' }]);
+  check('notes law: a transcript whose only reference is out-of-range gets the honest empty anchor line',
+    onlyBadNotes.find((n) => n.category === 'Anchor Scriptures')?.content === 'None detected in this session');
+  const mentionsExtract = extractScriptureMentions(noteSegs.map((s) => s.text));
+  check('notes law: extraction itself classifies — verified anchors, labelled mentions, dropped unverified',
+    mentionsExtract.anchors.map((a) => a.reference).join(',') === 'Matthew 5:5,Genesis 1:1,Romans 8:28' &&
+    mentionsExtract.chapterMentions.map((c) => c.reference).join(',') === 'Matthew 9,Psalms 113' &&
+    mentionsExtract.dropped.includes('Psalms 114:9') &&
+    mentionsExtract.anchors.every((a) => a.text === BibleData.getVerse(a.book, a.chapter, a.verse, 'WEB')));
+  // Generated-summary law: model-written references are post-verified.
+  const mattText = BibleData.getVerse('Matthew', 5, 5, 'WEB');
+  const summaryVerified = verifyGeneratedSummary({
+    title: 'The Meek Shall Inherit',
+    oneLiner: `As Matthew 5:5 says, "${mattText}"`,
+    detailed: 'The pastor opened Psalm 114:9 and taught from it at length.',
+    keyPoints: [
+      'Matthew 5 verse 5 teaches meekness',
+      'He quoted Matthew 5:5, "Blessed are the meek, for they will inherit the land of promise"'
+    ]
+  });
+  check('summary law: a verified reference with its exact bundled quotation passes through untouched',
+    summaryVerified.oneLiner === `As Matthew 5:5 says, "${mattText}"` && summaryVerified.keyPoints[0] === 'Matthew 5 verse 5 teaches meekness');
+  check('summary law: a model-written reference that does not exist is marked unverified, never presented as fact',
+    summaryVerified.detailed.includes('Psalm 114:9 (unverified)'));
+  check('summary law: a quotation that is not the bundled text marks its reference unverified',
+    summaryVerified.keyPoints[1].includes('Matthew 5:5 (unverified)'));
+  // Source-level wiring guards for the Studio charge paths.
+  const aiStoreSrcP3 = readFileSync(new URL('stores/aiStore.js', srcRoot), 'utf8');
+  const studioSrcP3 = readFileSync(new URL('features/studio/studioView.js', srcRoot), 'utf8');
+  check('wiring: the store announces readiness only for projectable detections and the Studio re-verifies detection actions',
+    aiStoreSrcP3.includes('isProjectableDetection(detection)') && aiStoreSrcP3.includes('_ensureProjectable') &&
+    studioSrcP3.includes('reverifyDetection') && studioSrcP3.includes('aiDetectionText'));
   // The speech engine's constructor probes window.SpeechRecognition —
   // stub `window` empty (no recognition in Node) for the import.
   globalThis.window = {};
