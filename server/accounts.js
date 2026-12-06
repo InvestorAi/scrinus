@@ -394,9 +394,14 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   const isAdmin = pathname.startsWith('/api/v1/admin');
   if (!isAccounts && !isAdmin) return false;
 
-  // Status is always answerable, configured or not.
+  // Status is always answerable, configured or not — but unauthenticated
+  // callers get only the minimal shape the sign-in flow actually reads
+  // (`configured`). The full detail (adminBootstrap / admin existence,
+  // starting state) is admin detail, served by /api/v1/admin/status in
+  // server.js behind the control key / a platform-admin session
+  // (audit E5, 2026-12-06).
   if (req.method === 'GET' && pathname === '/api/v1/accounts/status') {
-    json(res, 200, { ok: true, service: 'scrinus', ...accountsStatus() });
+    json(res, 200, { ok: true, service: 'scrinus', configured: accountsStatus().configured });
     return true;
   }
 
@@ -743,4 +748,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, accountsStatus, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS };
+module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS };

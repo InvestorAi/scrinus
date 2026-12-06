@@ -17,7 +17,9 @@
  *   the network. The intake editor surfaces the notice and still lets
  *   the operator type or paste the text by hand.
  * - API / network failure -> a typed error result (code PROVIDER_ERROR)
- *   with the provider's own message where it gives one.
+ *   whose `message` is neutral operator wording only (E8); the
+ *   provider's own message travels in the separate `diagnostic` field,
+ *   which only the Admin diagnostics log renders.
  * - An image with no readable writing -> { ok: true, text: '', empty:
  *   true }. This module NEVER invents text that is not in the picture.
  * - Extraction needs internet (both providers are cloud APIs). File
@@ -29,6 +31,7 @@
  */
 
 import { TranscriptionSettings } from './groqTranscriber.js';
+import { recordDiagnostic } from '../../core/diagnostics.js';
 
 export const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
@@ -136,12 +139,12 @@ export class OcrEngine {
     };
   }
 
-  /** Parse an OCR.Space response into { text } or { error }. */
+  /** Parse an OCR.Space response into { text } or { error, diagnostic }. */
   static parseOcrSpaceResponse(json) {
-    if (!json || typeof json !== 'object') return { text: '', error: 'OCR.Space returned an unreadable response.' };
+    if (!json || typeof json !== 'object') return { text: '', error: 'Photo text could not be read \u2014 check your connection and try again.', diagnostic: 'provider=ocrspace returned an unreadable response.' };
     if (json.IsErroredOnProcessing) {
       const msg = Array.isArray(json.ErrorMessage) ? json.ErrorMessage.join(' ') : json.ErrorMessage;
-      return { text: '', error: `OCR.Space could not read this image: ${msg || 'unknown error'}` };
+      return { text: '', error: 'Photo text could not be read \u2014 check your connection and try again.', diagnostic: `provider=ocrspace could not read this image: ${msg || 'unknown error'}` };
     }
     const text = json.ParsedResults?.[0]?.ParsedText;
     return { text: typeof text === 'string' ? text.replace(/\r\n/g, '\n').trim() : '', error: '' };
@@ -155,7 +158,8 @@ export class OcrEngine {
    * @param {Function} [options.fetchImpl] fetch implementation (injectable for tests)
    * @param {string} [options.groqKey] override the saved Groq key
    * @param {string} [options.ocrSpaceKey] override the saved OCR.Space key
-   * @returns {Promise<{ok:boolean, code?:string, provider?:string, text?:string, empty?:boolean, message?:string}>}
+   * @returns {Promise<{ok:boolean, code?:string, provider?:string, text?:string, empty?:boolean, message?:string, diagnostic?:string}>}
+   *   `message` is neutral operator wording; provider/upstream detail is in `diagnostic` (Admin only).
    */
   static async extractText(options = {}) {
     const { dataUrl } = options;
@@ -179,14 +183,14 @@ export class OcrEngine {
         const res = await fetchImpl(req.url, req.options);
         const json = await res.json().catch(() => null);
         if (!res.ok) {
-          const detail = json?.error?.message || `Groq answered with HTTP ${res.status}`;
-          groqFailure = { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: `Groq could not read this image: ${detail}` };
+          const detail = json?.error?.message || `answered with HTTP ${res.status}`;
+          groqFailure = { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: 'Photo text could not be read \u2014 check your connection and try again.', diagnostic: `provider=groq (vision) could not read this image: ${detail}` };
         } else {
           const text = this.parseGroqResponse(json);
           return { ok: true, provider: 'groq', text, empty: text.length === 0 };
         }
       } catch (err) {
-        groqFailure = { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: `Groq could not be reached (${err.message}). Text extraction needs internet.` };
+        groqFailure = { ok: false, code: 'PROVIDER_ERROR', provider: 'groq', message: 'Photo text could not be read \u2014 check your connection and try again.', diagnostic: `provider=groq (vision) could not be reached (${err.message}). Text extraction needs internet.` };
       }
     }
 
@@ -195,21 +199,24 @@ export class OcrEngine {
       try {
         const res = await fetchImpl(req.url, req.options);
         const json = await res.json().catch(() => null);
-        if (!res.ok) return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: `OCR.Space answered with HTTP ${res.status}.` };
+        const prior = groqFailure ? `${groqFailure.diagnostic} ` : '';
+        if (!res.ok) { const d = `${prior}provider=ocrspace answered with HTTP ${res.status}.`; recordDiagnostic('ocr', 'Photo text extraction failed', d); return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: 'Photo text could not be read \u2014 check your connection and try again.', diagnostic: d }; }
         const parsed = this.parseOcrSpaceResponse(json);
-        if (parsed.error) return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: parsed.error };
+        if (parsed.error) { const d = `${prior}${parsed.diagnostic || parsed.error}`; recordDiagnostic('ocr', 'Photo text extraction failed', d); return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: parsed.error, diagnostic: d }; }
         return { ok: true, provider: 'ocrspace', text: parsed.text, empty: parsed.text.length === 0 };
       } catch (err) {
-        return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: `OCR.Space could not be reached (${err.message}). Text extraction needs internet.` };
+        const d = `${groqFailure ? `${groqFailure.diagnostic} ` : ''}provider=ocrspace could not be reached (${err.message}). Text extraction needs internet.`; recordDiagnostic('ocr', 'Photo text extraction failed', d); return { ok: false, code: 'PROVIDER_ERROR', provider: 'ocrspace', message: 'Photo text could not be read \u2014 check your connection and try again.', diagnostic: d };
       }
     }
 
-    if (groqFailure) return groqFailure;
+    if (groqFailure) { recordDiagnostic('ocr', 'Photo text extraction failed', groqFailure.diagnostic); return groqFailure; }
 
+    recordDiagnostic('ocr', 'Photo text extraction has no key configured', 'OCR: no provider key configured (neither the Groq vision key nor the OCR.Space fallback key), so no network call was made.');
     return {
       ok: false,
       code: 'NO_KEY',
-      message: 'Text extraction needs a provider key. Add a Groq key or an OCR.Space key in Admin → AI Provider Keys — or type the text in by hand.'
+      message: 'Photo text could not be read \u2014 ask your admin to add a key in the AI settings, or type the text in by hand.',
+      diagnostic: 'OCR: no provider key configured (neither the Groq vision key nor the OCR.Space fallback key), so no network call was made.'
     };
   }
 }

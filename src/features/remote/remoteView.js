@@ -68,10 +68,10 @@ export class RemoteView {
             <div class="phone-live-box">
               <div class="phone-box-header">
                 <span class="live-dot-red"><i></i> ON AIR (LIVE)</span>
-                <small>${church.name}</small>
+                <small>${esc(church.name)}</small>
               </div>
-              <strong class="phone-live-title" id="remote-live-title">${liveState.live?.title || 'Sanctuary Main Output'}</strong>
-              <p class="phone-live-sub" id="remote-live-sub">${liveState.live?.subtitle || 'Live broadcast operational'}</p>
+              <strong class="phone-live-title" id="remote-live-title">${esc(liveState.live?.title || 'Sanctuary Main Output')}</strong>
+              <p class="phone-live-sub" id="remote-live-sub">${esc(liveState.live?.subtitle || 'Live broadcast operational')}</p>
             </div>
 
             <!-- Staged Next Item in Phone -->
@@ -389,7 +389,7 @@ export class RemoteView {
       } else if (result && result.empty) {
         notice = `<p style="background:rgba(255,196,0,0.08);border:1px solid rgba(255,196,0,0.35);border-radius:8px;padding:10px 12px;line-height:1.5">No readable text was found in this picture — nothing has been invented for you. If the writing is there, type it below.</p>`;
       } else if (result && result.ok) {
-        notice = `<p style="line-height:1.5"><small>Text read by ${result.provider === 'groq' ? 'Groq vision' : 'OCR.Space'} — check it against the picture and edit anything it got wrong before filing.</small></p>`;
+        notice = `<p style="line-height:1.5"><small>Text read from the picture — check it against the picture and edit anything it got wrong before filing.</small></p>`;
       }
 
       Modal.open({

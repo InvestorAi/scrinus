@@ -114,7 +114,7 @@ export class AssemblyAITranscriber {
    * operator's key rides in the Authorization header of THIS request
    * only (raw, exactly as AssemblyAI expects it upstream — the relay
    * forwards it untouched); the response carries only the token.
-   * @returns {Promise<{ok:true, token:string} | {ok:false, code:string, message:string, status?:number}>}
+   * @returns {Promise<{ok:true, token:string} | {ok:false, code:string, message:string, diagnostic?:string, status?:number}>} — on failure `message` is the stable internal code only; upstream detail lives in `diagnostic` (Admin diagnostics only, E1).
    */
   async mintToken() {
     const key = (this.apiKey || '').trim();
@@ -122,12 +122,13 @@ export class AssemblyAITranscriber {
       return {
         ok: false,
         code: 'NO_KEY',
-        message: 'No AssemblyAI API key is saved. Add your AssemblyAI API key in Admin → AI Provider Keys to use AssemblyAI transcription.'
+        message: 'NO_KEY',
+        diagnostic: 'AssemblyAI transcription: no API key is saved, so no network call was made.'
       };
     }
     const doFetch = this.fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
     if (!doFetch) {
-      return { ok: false, code: 'NO_FETCH', message: 'No network fetch implementation is available in this browser.' };
+      return { ok: false, code: 'NO_FETCH', message: 'NO_FETCH', diagnostic: 'AssemblyAI transcription: no network fetch implementation is available in this browser.' };
     }
     let response;
     try {
@@ -137,26 +138,30 @@ export class AssemblyAITranscriber {
         body: JSON.stringify({ expires_in_seconds: ASSEMBLYAI_TOKEN_TTL_SECONDS })
       });
     } catch (err) {
-      return { ok: false, code: 'NETWORK_ERROR', message: `Could not reach the Scrinus server to start AssemblyAI (${(err && err.message) || 'network error'}). Check the internet connection on this machine.` };
+      return { ok: false, code: 'NETWORK_ERROR', message: 'NETWORK_ERROR', diagnostic: `AssemblyAI token mint: could not reach the Scrinus server (${(err && err.message) || 'network error'}).` };
     }
     let data = null;
     try { data = await response.json(); } catch (e) { /* not JSON */ }
     if (!response.ok) {
-      const upstreamMessage = data && typeof data.error === 'string' ? data.error
+      // Upstream / relay detail is ADMIN-ONLY (E1): the relay's renamed
+      // neutral code (missing_streaming_key, in data.error) and any
+      // upstream message travel in `diagnostic`; `message` is the
+      // stable internal code only.
+      const upstreamDetail = data && typeof data.error === 'string' ? data.error
         : data && typeof data.message === 'string' ? data.message
         : null;
+      const relayMessage = data && typeof data.message === 'string' ? data.message : null;
       return {
         ok: false,
         code: 'TOKEN_ERROR',
         status: response.status,
-        message: upstreamMessage
-          ? `AssemblyAI token request failed: ${upstreamMessage}`
-          : `AssemblyAI token request failed: HTTP ${response.status}`
+        message: 'TOKEN_ERROR',
+        diagnostic: `AssemblyAI token request failed (HTTP ${response.status})${upstreamDetail ? `: ${upstreamDetail}` : ''}${relayMessage && relayMessage !== upstreamDetail ? ` — ${relayMessage}` : ''}`
       };
     }
     const token = data && typeof data.token === 'string' ? data.token.trim() : '';
     if (!token) {
-      return { ok: false, code: 'BAD_RESPONSE', message: 'The Scrinus server answered the AssemblyAI token request without a token.' };
+      return { ok: false, code: 'BAD_RESPONSE', message: 'BAD_RESPONSE', diagnostic: 'AssemblyAI token mint: the Scrinus server answered the token request without a token.' };
     }
     return { ok: true, token };
   }
@@ -185,15 +190,15 @@ export class AssemblyAITranscriber {
   async start(stream) {
     if (this.active) return true;
     if (!stream) {
-      this.fail({ ok: false, code: 'NO_STREAM', message: 'No microphone stream is available for AssemblyAI transcription.' });
+      this.fail({ ok: false, code: 'NO_STREAM', message: 'NO_STREAM', diagnostic: 'AssemblyAI transcription: no microphone stream is available.' });
       return false;
     }
     if (!this._socketCtor()) {
-      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'This browser does not support WebSocket, which AssemblyAI streaming needs.' });
+      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'UNSUPPORTED', diagnostic: 'AssemblyAI transcription: this browser does not support WebSocket, which streaming needs.' });
       return false;
     }
     if (!this._audioContextCtor()) {
-      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'This browser does not support WebAudio, which AssemblyAI streaming needs to prepare the microphone audio.' });
+      this.fail({ ok: false, code: 'UNSUPPORTED', message: 'UNSUPPORTED', diagnostic: 'AssemblyAI transcription: this browser does not support WebAudio, which streaming needs to prepare the microphone audio.' });
       return false;
     }
     this.stream = stream;
@@ -218,7 +223,7 @@ export class AssemblyAITranscriber {
     try {
       socket = new SocketCtor(AssemblyAITranscriber.buildSocketUrl(minted.token));
     } catch (err) {
-      this.fail({ ok: false, code: 'WS_ERROR', message: `Could not open the AssemblyAI stream: ${(err && err.message) || err}` });
+      this.fail({ ok: false, code: 'WS_ERROR', message: 'WS_ERROR', diagnostic: `AssemblyAI stream: could not open the stream: ${(err && err.message) || err}` });
       return false;
     }
     this.socket = socket;
@@ -245,7 +250,7 @@ export class AssemblyAITranscriber {
       // An error before open fails the start; an error mid-stream is
       // followed by onclose, which owns the reconnect/fail decision.
       if (this._openResolve) {
-        this.fail({ ok: false, code: 'WS_ERROR', message: 'The AssemblyAI stream reported an error before it opened. Check the connection and the AssemblyAI key.' });
+        this.fail({ ok: false, code: 'WS_ERROR', message: 'WS_ERROR', diagnostic: 'AssemblyAI stream: the stream reported an error before it opened.' });
       }
     };
     socket.onclose = () => {
@@ -288,7 +293,7 @@ export class AssemblyAITranscriber {
     // The minted token may have expired or the network blinked: re-mint
     // and reconnect a few times before declaring the session dead.
     if (this._reconnects >= 3) {
-      this.fail({ ok: false, code: 'STREAM_CLOSED', message: 'The AssemblyAI stream closed and reconnecting failed. Check the internet connection on this machine.' });
+      this.fail({ ok: false, code: 'STREAM_CLOSED', message: 'STREAM_CLOSED', diagnostic: 'AssemblyAI stream: the stream closed and reconnecting failed after 3 attempts.' });
       return;
     }
     this._reconnects += 1;

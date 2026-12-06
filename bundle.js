@@ -1,30 +1,32 @@
 import {
   AccountSync
-} from "./chunks/chunk-6W3XELW7.js";
+} from "./chunks/chunk-SUUKT7RC.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   TranscriptionSettings
-} from "./chunks/chunk-R535TOEY.js";
+} from "./chunks/chunk-GNNAZTGW.js";
 import {
   CommandPalette
-} from "./chunks/chunk-FXIE2EWM.js";
+} from "./chunks/chunk-3T3PFCXV.js";
 import {
   aiStore
-} from "./chunks/chunk-HJKJQP6L.js";
+} from "./chunks/chunk-A3JNVOMS.js";
 import {
   GeminiClient
-} from "./chunks/chunk-6PCHRG2U.js";
+} from "./chunks/chunk-U4KLVEAY.js";
+import "./chunks/chunk-BSKVUX5H.js";
 import {
   presentationStore
-} from "./chunks/chunk-BVEDJ73T.js";
+} from "./chunks/chunk-PWOTBNQQ.js";
 import {
-  AccountsClient
-} from "./chunks/chunk-K3MJTFQL.js";
-import "./chunks/chunk-NOIDVE4N.js";
-import "./chunks/chunk-DN3RZJV7.js";
-import "./chunks/chunk-KKBHEQJE.js";
+  AccountsClient,
+  getCustomAccountsServerHost
+} from "./chunks/chunk-GNFQIYX6.js";
+import "./chunks/chunk-64KIN4UA.js";
+import "./chunks/chunk-4HOYB5OX.js";
+import "./chunks/chunk-B2PPW4HR.js";
 import {
   Modal
 } from "./chunks/chunk-67VYTNQM.js";
@@ -32,7 +34,7 @@ import {
   PermissionsEngine,
   liveStore,
   requirePermission
-} from "./chunks/chunk-BBOL5M4L.js";
+} from "./chunks/chunk-U5ROA3TM.js";
 import {
   esc
 } from "./chunks/chunk-BNP2EWNS.js";
@@ -40,12 +42,12 @@ import {
   ShellPrefs,
   appStore,
   eventBus
-} from "./chunks/chunk-C2MLPW4X.js";
-import "./chunks/chunk-G6FHKNE6.js";
+} from "./chunks/chunk-YVOVRRP2.js";
+import "./chunks/chunk-WIR374XI.js";
 import {
   LEGACY_SEED_VERSE_IDS,
   db
-} from "./chunks/chunk-B6N4K7NU.js";
+} from "./chunks/chunk-W4JU6VT4.js";
 import {
   DEFAULT_ROLES,
   TABLE_NAMES,
@@ -340,11 +342,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-JBXBPH7L.js");
+      const { OutputsView } = await import("./chunks/outputsView-REPBU5NV.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-JBXBPH7L.js");
+      const { OutputsView } = await import("./chunks/outputsView-REPBU5NV.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -565,7 +567,7 @@ function buildPreflightLoadingHtml() {
     <div class="preflight-modal-content">
       <div class="preflight-status-banner">
         <div class="preflight-badge"><span>RUNNING CHECKS\u2026</span></div>
-        <p>Testing the local database, library, microphone, AI keys and network on this workstation. Results appear here as soon as the checks finish.</p>
+        <p>Testing the local database, library, microphone, transcription and network on this workstation. Results appear here as soon as the checks finish.</p>
       </div>
       <div class="preflight-checklist">
         <div class="preflight-row">
@@ -678,16 +680,25 @@ var PreflightDiagnostics = class {
       checks.push({ name: "Audio In / Speech Microphone", status: "Could not be checked in this browser", ok: false });
     }
     const provider = TranscriptionSettings.getProvider();
+    const transcriptionReady = (provider !== "groq" || TranscriptionSettings.hasApiKey()) && (provider !== "assemblyai" || TranscriptionSettings.hasAssemblyAiApiKey());
     checks.push({
-      name: "AI Speech & Scripture Detector",
-      status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Admin" : provider === "assemblyai" ? TranscriptionSettings.hasAssemblyAiApiKey() ? "AssemblyAI selected, key saved" : "AssemblyAI selected but NO key saved \u2014 add it in Admin" : "Browser speech recognition selected (Chrome recommended)",
-      ok: (provider !== "groq" || TranscriptionSettings.hasApiKey()) && (provider !== "assemblyai" || TranscriptionSettings.hasAssemblyAiApiKey())
+      name: "Transcription",
+      status: transcriptionReady ? "ready" : "needs attention",
+      ok: transcriptionReady
     });
-    checks.push({
-      name: "Gemini Cloud AI (optional)",
-      status: GeminiClient.isAvailable() ? "API key saved \u2014 cloud summaries available" : "No key saved \u2014 SCRINUS runs on local intelligence only",
-      ok: true
-    });
+    const canAccessAdmin = PermissionsEngine.hasPermission(appStore.getState().currentUser, "can_access_admin");
+    if (canAccessAdmin) {
+      checks.push({
+        name: "AI Speech & Scripture Detector",
+        status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Admin" : provider === "assemblyai" ? TranscriptionSettings.hasAssemblyAiApiKey() ? "AssemblyAI selected, key saved" : "AssemblyAI selected but NO key saved \u2014 add it in Admin" : "Browser speech recognition selected (Chrome recommended)",
+        ok: transcriptionReady
+      });
+      checks.push({
+        name: "Gemini Cloud AI (optional)",
+        status: GeminiClient.isAvailable() ? "API key saved \u2014 cloud summaries available" : "No key saved \u2014 SCRINUS runs on local intelligence only",
+        ok: true
+      });
+    }
     checks.push({
       name: "Internet Connection",
       status: navigator.onLine ? "Online (cloud features available)" : "Offline \u2014 SCRINUS continues fully on local data",
@@ -964,6 +975,7 @@ var AuthView = class {
 // src/features/accounts/accountGateView.js
 var AccountGateView = class {
   static render() {
+    const customServerHost = getCustomAccountsServerHost();
     return `
       <div class="onboarding-container account-gate">
         <aside class="onboarding-aside">
@@ -989,6 +1001,7 @@ var AccountGateView = class {
 
         <main class="onboarding-form">
           <div class="form-body">
+            ${customServerHost ? `<p class="account-gate-status is-warn account-gate-custom-server" role="note">This app is set to use a custom server: ${esc(customServerHost)}</p>` : ""}
             <div class="account-gate-tabs" role="tablist">
               <button type="button" class="account-gate-tab active" id="gate-tab-signin">Sign in</button>
               <button type="button" class="account-gate-tab" id="gate-tab-signup">Create free account</button>
@@ -1146,25 +1159,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-3WVGBP55.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-BWHTHZXJ.js").then((m) => m.DashboardView),
-  Service: () => import("./chunks/serviceView-WVXQ7N66.js").then((m) => m.ServiceView),
-  Announcements: () => import("./chunks/announcementsView-GX3OZ7UL.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-EJRV46UE.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-ELC4UFSU.js").then((m) => m.BibleView),
-  CustomScripture: () => import("./chunks/customScriptureView-2HIAGQI7.js").then((m) => m.CustomScriptureView),
-  Songs: () => import("./chunks/songsView-GNGF6NWI.js").then((m) => m.SongsView),
-  Media: () => import("./chunks/mediaView-WEN6NWMX.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-EUVVHSQ7.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-XSKGUPQB.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-WP4MJP42.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-JBXBPH7L.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-G7OTSJFG.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-BUDVE3M5.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-S4KWGSA7.js").then((m) => m.AdminView),
-  Plans: () => import("./chunks/plansView-DK36QGCD.js").then((m) => m.PlansView),
-  Church: () => import("./chunks/churchView-BG7ZVAQB.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-262YZFZO.js").then((m) => m.SettingsView)
+  Studio: () => import("./chunks/studioView-GCEJAC7B.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-HRQZUF46.js").then((m) => m.DashboardView),
+  Service: () => import("./chunks/serviceView-RADBL4ZR.js").then((m) => m.ServiceView),
+  Announcements: () => import("./chunks/announcementsView-I2EMOBIM.js").then((m) => m.AnnouncementsView),
+  Present: () => import("./chunks/presentationView-46BLQVYI.js").then((m) => m.PresentationView),
+  Bible: () => import("./chunks/bibleView-I75WRKH5.js").then((m) => m.BibleView),
+  CustomScripture: () => import("./chunks/customScriptureView-YVLEKC4X.js").then((m) => m.CustomScriptureView),
+  Songs: () => import("./chunks/songsView-L324WX2S.js").then((m) => m.SongsView),
+  Media: () => import("./chunks/mediaView-TZ73NPBH.js").then((m) => m.MediaView),
+  Sermons: () => import("./chunks/sermonsView-OREE33XV.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-OAW4H763.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-V4KG3S5N.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-REPBU5NV.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-XTEAAWDT.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-NJTJP63U.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-FXRQIMKS.js").then((m) => m.AdminView),
+  Plans: () => import("./chunks/plansView-LMOS3IXS.js").then((m) => m.PlansView),
+  Church: () => import("./chunks/churchView-HRP6BQGO.js").then((m) => m.ChurchView),
+  Settings: () => import("./chunks/settingsView-4P5PSAP2.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1495,12 +1508,11 @@ var AppRouter = class _AppRouter {
       `;
       this.attachShellEvents(root, activeView);
     } catch (renderError) {
-      console.error("[SCRINUS AppRouter Render Failure]:", renderError);
       root.innerHTML = `
         <div style="background:#0d1417; color:#fff; padding:40px; font-family:sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
-            <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${esc(renderError.message)}</p>
+            <p style="color:#a0b0b8; margin-bottom:20px;">Something went wrong while rendering the workspace \u2014 the service is unaffected.</p>
             <button onclick="localStorage.removeItem('scrinus.app.state.v2'); localStorage.removeItem('keryx.app.state.v2'); localStorage.removeItem('keryx.app.state.v1'); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Workspace State &amp; Reload</button>
           </div>
         </div>
@@ -1522,7 +1534,6 @@ var AppRouter = class _AppRouter {
     }).catch((err) => {
       delete this._viewLoads[name];
       this._viewErrors[name] = err;
-      console.error(`[SCRINUS View Load Error in ${name}]:`, err);
       if ((appStore.getState().activeView || "Dashboard") === name) this.render();
     });
   }
@@ -1551,7 +1562,6 @@ var AppRouter = class _AppRouter {
     try {
       return ViewClass.render();
     } catch (e) {
-      console.error(`[SCRINUS View Render Error in ${activeView}]:`, e);
       return `
         <div style="padding:40px; text-align:center; color:#df654e;">
           <h3>Failed to load view: ${activeView}</h3>
@@ -1590,7 +1600,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-7UDWBLJS.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-V6LKVVF3.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1690,11 +1700,10 @@ var SafeBoundary = class {
     try {
       return fn();
     } catch (error) {
-      console.error(`[SCRINUS ERROR BOUNDARY] Non-fatal failure in "${operationName}":`, error);
       eventBus.emit("toast:notify", {
         type: "warning",
         title: `${operationName} Warning`,
-        message: error.message || "Operation failed safely without disrupting live presentation."
+        message: "Something went wrong \u2014 the service is unaffected"
       });
       return fallback;
     }
@@ -1703,11 +1712,10 @@ var SafeBoundary = class {
     try {
       return await asyncFn();
     } catch (error) {
-      console.error(`[SCRINUS ERROR BOUNDARY] Non-fatal async failure in "${operationName}":`, error);
       eventBus.emit("toast:notify", {
         type: "warning",
         title: `${operationName} Warning`,
-        message: error.message || "Background service error; live presentation remains active."
+        message: "Something went wrong \u2014 the service is unaffected"
       });
       return fallback;
     }
@@ -1809,7 +1817,6 @@ function startBootIntro() {
 // src/app/main.js
 startBootIntro();
 async function bootstrap() {
-  console.log("[SCRINUS] Bootstrapping Church Presentation & Ministry OS...");
   try {
     appStore.applyConsoleSettings();
     if (PermissionsEngine.hasPermission(appStore.getState().currentUser, "can_manage_ai")) {
@@ -1824,40 +1831,32 @@ async function bootstrap() {
   }
   try {
     AppRouter.init();
-    console.log("[SCRINUS Router] Shell and navigation mounted.");
   } catch (err) {
-    console.error("[SCRINUS Router Error]:", err);
   }
   try {
     await db.init();
-    console.log("[SCRINUS DB] Relational storage ready (Bibles, Songs, Outputs, Services).");
     try {
       const purgeReport = await DemoPurgeMigration.run(db, { blankChurch: appStore.getState().church });
       if (!purgeReport.skipped && (purgeReport.total > 0 || purgeReport.mirrorsScrubbed > 0 || purgeReport.profilesScrubbed > 0)) {
-        console.info("[SCRINUS] Demo seed purge complete:", purgeReport);
       }
     } catch (purgeErr) {
-      console.warn("[SCRINUS] Demo seed purge failed (will retry next boot):", purgeErr);
     }
     await presentationStore.loadPersistedDeck();
-    import("./chunks/bibleData-3GAX2FA2.js").then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {
+    import("./chunks/bibleData-5LCPDPUM.js").then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {
     });
   } catch (err) {
-    console.warn("[SCRINUS DB] Storage initialized with warnings:", err);
   }
   AccountSync.start().then(() => DemoPurgeMigration.recheck(db)).then((recheck) => {
-    if (recheck && recheck.total > 0) console.info("[SCRINUS] Post-sync demo purge recheck removed:", recheck.removed);
+    if (recheck && recheck.total > 0) ;
   }).catch((err) => {
-    console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-YOBNSCCA.js");
+    const { initControlClient } = await import("./chunks/controlClient-5ZRKJRGX.js");
     await initControlClient();
   } catch (err) {
-    console.warn("[SCRINUS API] Control API console unavailable:", err);
   }
   try {
-    const { maybeShowDesktopWelcome } = await import("./chunks/desktopWelcome-Z2A2D4EB.js");
+    const { maybeShowDesktopWelcome } = await import("./chunks/desktopWelcome-YWBQ5P7W.js");
     await maybeShowDesktopWelcome();
     const { DesktopBridge } = await import("./chunks/desktopBridge-DS7H6UUD.js");
     DesktopBridge.onUpdateReady(() => {
@@ -1868,7 +1867,6 @@ async function bootstrap() {
       });
     });
   } catch (err) {
-    console.warn("[SCRINUS Desktop] Desktop shell extras unavailable:", err);
   }
   if (liveStore.recoveredSessionAt) {
     eventBus.emit("toast:notify", {
@@ -1888,7 +1886,6 @@ async function bootstrap() {
       }
     }
   });
-  console.log("[SCRINUS] System operational. Control room online.");
 }
 var init = () => {
   SafeBoundary.runSafeAsync("System Bootstrap", bootstrap);

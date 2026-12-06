@@ -10,7 +10,7 @@ import { SermonIntelligence } from './sermonIntelligence.js';
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
-import { requirePermission } from '../../core/permissions.js';
+import { PermissionsEngine, requirePermission } from '../../core/permissions.js';
 import { PlanService } from '../../core/plans.js';
 import { esc } from '../../core/html.js';
 
@@ -46,6 +46,10 @@ export class AICenterView {
     } = aiStore.getState();
 
     const { church } = appStore.getState();
+    // E3: latency telemetry / SLA detail is Admin-only diagnostics.
+    // Non-admin operators keep the live-status summary (the SLA pill in
+    // the audio status bar above) but not the Telemetry tab.
+    const canAccessAdmin = PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin');
     const repurposed = SermonIntelligence.generateRepurposedContent(summary.title, church.pastor);
 
     return `
@@ -220,7 +224,7 @@ export class AICenterView {
             <div class="intel-tabs" id="intel-tabs">
               <button class="intel-tab active" data-tab="micro-notes">⚡ Real-Time Micro-Notes (<span id="micro-notes-badge-count">${microNoteEvents.length}</span>)</button>
               <button class="intel-tab" data-tab="notes">📝 AI Sermon Notes (<span id="sermon-notes-badge-count">${notes.length}</span>)</button>
-              <button class="intel-tab" data-tab="telemetry">📊 Realtime Telemetry & SLA</button>
+              ${canAccessAdmin ? '<button class="intel-tab" data-tab="telemetry">📊 Realtime Telemetry & SLA</button>' : ''}
               <button class="intel-tab" data-tab="summary">Sermon Summary</button>
               <button class="intel-tab" data-tab="repurpose">Content Repurposing</button>
             </div>
@@ -257,7 +261,8 @@ export class AICenterView {
             </div>
           </div>
 
-          <!-- Tab 2: Latency Telemetry & SLA Monitor -->
+          <!-- Tab 2: Latency Telemetry & SLA Monitor (Admin only — E3) -->
+          ${canAccessAdmin ? `
           <div class="intel-tab-content" id="tab-content-telemetry" style="display:none;">
             <div class="telemetry-dashboard-grid">
               <!-- KPI Row -->
@@ -337,6 +342,7 @@ export class AICenterView {
               </div>
             </div>
           </div>
+          ` : ''}
 
           <!-- Tab 3: Deep AI Sermon Notes (Lane A + Lane B) -->
           <div class="intel-tab-content" id="tab-content-notes" style="display:none;">

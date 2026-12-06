@@ -18,7 +18,7 @@
  * asleep) and then stops, surfacing ONE honest notice — never a loop.
  */
 
-import { controlKeyHeaders, withControlKey } from '../../core/controlKey.js';
+import { controlKeyHeaders, mintStreamToken, withStreamToken } from '../../core/controlKey.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { eventBus } from '../../core/eventBus.js';
 import { liveStore } from '../../stores/liveStore.js';
@@ -236,7 +236,10 @@ export async function initControlClient() {
     const probe = await fetch(`${base}/api/v1/health`);
     if (!probe.ok) throw new Error(`probe HTTP ${probe.status}`);
     const health = await probe.json();
-    if (health.service !== 'scrinus' || health.api !== 'v1') {
+    // Health is intentionally minimal since the E5 fix ({ ok: true });
+    // older servers answer with the full { service, api } shape. Either
+    // proves a Scrinus server answered.
+    if (!(health.ok === true || (health.service === 'scrinus' && health.api === 'v1'))) {
       // Definitively a different server answered: stay inert, silently,
       // and do not retry — this deployment simply has no Control API.
       started = true;
@@ -260,8 +263,17 @@ export async function initControlClient() {
   }
   started = true;
 
-  const stream = new EventSource(withControlKey(apiUrl('/api/v1/console/stream')));
-  stream.addEventListener('request', async (event) => {
+  // Console stream (audit S1, 2026-12-06): EventSource cannot set
+  // headers, so the stream URL carries a short-lived stream token —
+  // never the master control key. The token is minted with the header
+  // key, refreshed before it expires (~10 min), and re-minted whenever
+  // the stream closes so a dropped/rejected connection recovers.
+  let stream = null;
+  let streamRefreshTimer = null;
+  let streamReconnectTimer = null;
+
+  const attachStreamHandlers = (es) => {
+  es.addEventListener('request', async (event) => {
     let message;
     try {
       message = JSON.parse(event.data);
@@ -279,7 +291,7 @@ export async function initControlClient() {
 
   // Phone Companion events (pairing claims, incoming phone media) are
   // re-published on the app event bus for the Remote view's panel.
-  stream.addEventListener('phone', (event) => {
+  es.addEventListener('phone', (event) => {
     try {
       const message = JSON.parse(event.data);
       eventBus.emit('phone:companion', message);
@@ -290,7 +302,7 @@ export async function initControlClient() {
 
   // Meeting events (participants joining/leaving, meeting ended) are
   // re-published the same way for the Remote view's Meetings panel.
-  stream.addEventListener('meeting', (event) => {
+  es.addEventListener('meeting', (event) => {
     try {
       const message = JSON.parse(event.data);
       eventBus.emit('meeting:companion', message);
@@ -298,6 +310,37 @@ export async function initControlClient() {
       /* malformed meeting event — ignore */
     }
   });
+  };
+
+  const openStream = async () => {
+    const minted = await mintStreamToken(base);
+    const es = new EventSource(withStreamToken(apiUrl('/api/v1/console/stream'), minted && minted.token));
+    stream = es;
+    attachStreamHandlers(es);
+    es.addEventListener('error', () => {
+      // EventSource retries transient drops itself with the same URL;
+      // a CLOSED stream (e.g. the stream token expired and the server
+      // answered 401) never recovers that way — re-mint and reopen.
+      if (es.readyState === EventSource.CLOSED && stream === es && !streamReconnectTimer) {
+        streamReconnectTimer = setTimeout(() => {
+          streamReconnectTimer = null;
+          openStream();
+        }, 5000);
+      }
+    });
+    if (minted && minted.expiresInSeconds > 60) {
+      // Refresh shortly before expiry so the live console channel never
+      // rides an expired token.
+      if (streamRefreshTimer) clearTimeout(streamRefreshTimer);
+      streamRefreshTimer = setTimeout(() => {
+        if (stream === es) {
+          try { es.close(); } catch (e) { /* already closed */ }
+          openStream();
+        }
+      }, (minted.expiresInSeconds - 60) * 1000);
+    }
+  };
+  openStream();
 
   liveStore.subscribe(scheduleSync);
   aiStore.subscribe(scheduleSync);

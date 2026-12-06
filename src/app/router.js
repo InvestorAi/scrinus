@@ -439,7 +439,7 @@ export class AppRouter {
         <div style="background:#0d1417; color:#fff; padding:40px; font-family:sans-serif; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;">
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
-            <p style="color:#a0b0b8; margin-bottom:20px;">An error occurred while rendering the workspace: ${esc(renderError.message)}</p>
+            <p style="color:#a0b0b8; margin-bottom:20px;">Something went wrong while rendering the workspace — the service is unaffected.</p>
             <button onclick="localStorage.removeItem('scrinus.app.state.v2'); localStorage.removeItem('keryx.app.state.v2'); localStorage.removeItem('keryx.app.state.v1'); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Workspace State &amp; Reload</button>
           </div>
         </div>

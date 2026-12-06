@@ -14,7 +14,7 @@ export class SafeBoundary {
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: `${operationName} Warning`,
-        message: error.message || 'Operation failed safely without disrupting live presentation.'
+        message: 'Something went wrong — the service is unaffected'
       });
       return fallback;
     }
@@ -28,7 +28,7 @@ export class SafeBoundary {
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: `${operationName} Warning`,
-        message: error.message || 'Background service error; live presentation remains active.'
+        message: 'Something went wrong — the service is unaffected'
       });
       return fallback;
     }

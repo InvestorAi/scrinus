@@ -8,7 +8,10 @@
  * the transcription provider choice, the meeting network configuration
  * (public meetings server + TURN), stream keys and NDI configuration, the
  * HTTP Control API reference, user roles, data management (backup export /
- * restore / reset) and diagnostics (acceptance benchmarks).
+ * restore / reset) and diagnostics (acceptance benchmarks plus the
+ * Admin-only technical diagnostics log fed by core/diagnostics.js —
+ * the channel where provider names and upstream detail belong, per
+ * the 2026-12-06 exposure audit E1/E8).
  *
  * Naming (owner direction, 2026-12-04): this church-level area is "Admin".
  * "Super Admin" names exactly one seat in the whole product — the
@@ -40,13 +43,14 @@ import { GeminiClient } from '../ai/geminiClient.js';
 import { TranscriptionSettings } from '../ai/groqTranscriber.js';
 import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
-import { getControlKey, setControlKey } from '../../core/controlKey.js';
+import { getControlKey, setControlKey, controlKeyHeaders } from '../../core/controlKey.js';
 import { exportDataBackup, parseDataBackup, importDataBackup } from '../../core/dataBackup.js';
 import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { PlanService } from '../../core/plans.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
+import { getDiagnostics, clearDiagnostics } from '../../core/diagnostics.js';
 
 const STREAM_CONFIG_ID = 'stream_config';
 
@@ -123,7 +127,7 @@ export class AdminView {
                 <div class="settings-form-grid" style="margin-top:16px;">
                   <label style="grid-column: span 2;">Google Gemini API Key
                     <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-gemini-api-key" value="${esc(GeminiClient.getApiKey())}" placeholder="Enter Gemini API key (AIzaSy...)" style="flex:1;" />
+                      <input type="password" id="sa-gemini-api-key" value="" placeholder="${GeminiClient.getApiKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-gemini-vis" type="button">Show</button>
                       <button class="primary-button" id="sa-btn-test-gemini" type="button">Test &amp; Save</button>
                     </div>
@@ -163,14 +167,14 @@ export class AdminView {
                   </label>
                   <label style="grid-column: span 2;">Groq API Key
                     <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-groq-api-key" value="${esc(TranscriptionSettings.getApiKey())}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
+                      <input type="password" id="sa-groq-api-key" value="" placeholder="${TranscriptionSettings.hasApiKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-groq-vis" type="button">Show</button>
                     </div>
                     <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://console.groq.com/" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in this browser only.</small>
                   </label>
                   <label style="grid-column: span 2;">AssemblyAI API Key
                     <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-assemblyai-api-key" value="${esc(TranscriptionSettings.getAssemblyAiApiKey())}" placeholder="Enter AssemblyAI API key" style="flex:1;" />
+                      <input type="password" id="sa-assemblyai-api-key" value="" placeholder="${TranscriptionSettings.hasAssemblyAiApiKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-assemblyai-vis" type="button">Show</button>
                       <button class="primary-button" id="sa-btn-save-groq" type="button">Save Provider &amp; Keys</button>
                     </div>
@@ -191,7 +195,7 @@ export class AdminView {
                 <div class="settings-form-grid" style="margin-top:16px;">
                   <label style="grid-column: span 2;">OCR.Space API Key
                     <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-ocrspace-api-key" value="${esc(OcrSettings.getOcrSpaceKey())}" placeholder="Enter OCR.Space API key" style="flex:1;" />
+                      <input type="password" id="sa-ocrspace-api-key" value="" placeholder="${OcrSettings.hasOcrSpaceKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-ocrspace-vis" type="button">Show</button>
                       <button class="primary-button" id="sa-btn-save-ocrspace" type="button">Save OCR.Space Key</button>
                     </div>
@@ -226,7 +230,7 @@ export class AdminView {
                   </label>
                   <label>TURN Credential (legacy)
                     <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-turn-credential" value="${esc(MeetingSettings.getTurn().credential)}" placeholder="TURN account credential" style="flex:1;" />
+                      <input type="password" id="sa-turn-credential" value="" placeholder="${MeetingSettings.getTurn().credential ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-turn-vis" type="button">Show</button>
                     </div>
                   </label>
@@ -282,7 +286,7 @@ export class AdminView {
               <div style="margin-top:16px;">
                 <label style="display:block; font-size:12.5px; color:#e2e8f0; margin-bottom:6px;">Control API Key (only needed when the server sets one)</label>
                 <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                  <input type="password" id="sa-control-key" value="${esc(getControlKey())}" placeholder="Matches SCRINUS_CONTROL_KEY on the server" style="flex:1; min-width:240px;" autocomplete="off" />
+                  <input type="password" id="sa-control-key" value="" placeholder="${getControlKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key (matches SCRINUS_CONTROL_KEY on the server)'}" style="flex:1; min-width:240px;" autocomplete="off" />
                   <button class="primary-button small" id="sa-btn-save-control-key" type="button">Save Key</button>
                 </div>
                 <p style="color:#94a3b8; font-size:12.5px; margin-top:8px;">If the SCRINUS server is reachable beyond your church network, set <code>SCRINUS_CONTROL_KEY</code> in the server's environment and the same value here: the console channel, the control endpoints and pairing start will then refuse anyone without the key. Leave both unset on a trusted church network. Reload the app after saving so the console reconnects with the key.</p>
@@ -296,7 +300,7 @@ export class AdminView {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/health</code></td><td style="padding:10px 14px; color:#94a3b8;">Server health and console connection state</td></tr>
+                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/admin/status</code></td><td style="padding:10px 14px; color:#94a3b8;">Server status and console connection state (control key required; the public health check answers only ok)</td></tr>
                     <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/live/status</code></td><td style="padding:10px 14px; color:#94a3b8;">Current preview and live on-air payloads</td></tr>
                     <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/live/transition</code></td><td style="padding:10px 14px; color:#94a3b8;">Transition the staged preview to Live</td></tr>
                     <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/live/black · /clear · /freeze · /emergency</code></td><td style="padding:10px 14px; color:#94a3b8;">Toggle the output safety controls</td></tr>
@@ -395,6 +399,14 @@ export class AdminView {
                   <small id="sa-bible-status">Checking the local Bible database…</small>
                 </div>
               </div>
+
+              <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 10px;">Technical Diagnostics Log</h4>
+              <p style="color:#94a3b8; font-size:12.5px; line-height:1.55;">The full technical detail behind the app's plain operator notices — provider names, paths taken and upstream messages — is recorded here and shown <strong>only in this Admin area</strong>. Newest first; the log keeps the most recent 200 entries on this machine.</p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
+                <button class="secondary-button small" id="sa-btn-refresh-diagnostics" type="button">↻ Refresh Log</button>
+                <button class="secondary-button small" id="sa-btn-clear-diagnostics" type="button">Clear Log</button>
+              </div>
+              <div id="sa-diagnostics-log" style="margin-top:12px;"><p style="color:#94a3b8; font-size:12.5px;">Loading…</p></div>
 
               <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 10px;">300ms SLA Acceptance Benchmark Suite</h4>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -501,7 +513,38 @@ export class AdminView {
         container.querySelectorAll('.sa-pane').forEach((p) => { p.style.display = 'none'; });
         const target = container.querySelector(`#sa-pane-${btn.dataset.tab}`);
         if (target) target.style.display = 'block';
+        if (btn.dataset.tab === 'diagnostics') renderDiagnosticsLog();
       });
+    });
+
+    // ---- Diagnostics log (Admin-only technical detail, E1/E8) ----
+    const renderDiagnosticsLog = () => {
+      const el = container.querySelector('#sa-diagnostics-log');
+      if (!el) return;
+      const entries = getDiagnostics();
+      if (!entries.length) {
+        el.innerHTML = '<p style="color:#94a3b8; font-size:12.5px;">No diagnostics recorded yet on this machine.</p>';
+        return;
+      }
+      const rows = entries.map((entry) => {
+        let when = entry.timestamp || '';
+        try { when = new Date(entry.timestamp).toLocaleString(); } catch (e) { /* keep raw */ }
+        return `
+        <tr style="border-bottom: 1px solid rgba(255, 255, 255, 0.05); vertical-align:top;">
+          <td style="padding: 8px 10px; color:#94a3b8; white-space:nowrap;">${esc(when)}</td>
+          <td style="padding: 8px 10px; color:#e2e8f0; white-space:nowrap;">${esc(entry.area)}</td>
+          <td style="padding: 8px 10px; color:#ffffff;">${esc(entry.summary)}</td>
+          <td style="padding: 8px 10px; color:#94a3b8; word-break:break-word;">${esc(entry.detail)}</td>
+        </tr>`;
+      }).join('');
+      el.innerHTML = `<div style="overflow-x:auto; max-height:420px; overflow-y:auto;"><table class="scrinus-table" style="width:100%; border-collapse:collapse; font-size:12.5px;"><thead><tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color:#e2e8f0; text-align:left;"><th style="padding:8px 10px;">Time</th><th style="padding:8px 10px;">Area</th><th style="padding:8px 10px;">Summary</th><th style="padding:8px 10px;">Detail</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    };
+    renderDiagnosticsLog();
+    container.querySelector('#sa-btn-refresh-diagnostics')?.addEventListener('click', () => renderDiagnosticsLog());
+    container.querySelector('#sa-btn-clear-diagnostics')?.addEventListener('click', () => {
+      clearDiagnostics();
+      renderDiagnosticsLog();
+      notify('info', 'Diagnostics Cleared', 'The technical diagnostics log on this machine is now empty.');
     });
 
     // ---- Gemini key: visibility, test & save, model save ----
@@ -514,16 +557,21 @@ export class AdminView {
     });
     container.querySelector('#sa-btn-test-gemini')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
+      // S2: the field is never pre-filled. An empty field tests the
+      // SAVED key (and a successful save keeps it); only a non-empty
+      // value replaces it.
       const key = geminiInput?.value?.trim();
-      if (!key) {
+      const savedKey = GeminiClient.getApiKey();
+      if (!key && !savedKey) {
         notify('warning', 'API Key Required', 'Please enter a Google Gemini API key to test.');
         return;
       }
       btn.textContent = 'Testing...';
-      const result = await GeminiClient.testConnection(key);
+      const result = await GeminiClient.testConnection(key || null);
       btn.textContent = 'Test & Save';
       if (result.ok) {
-        GeminiClient.setApiKey(key);
+        if (key) GeminiClient.setApiKey(key);
+        if (geminiInput) geminiInput.placeholder = 'Key saved \u2014 type a new one to replace it';
         if (geminiPill) {
           geminiPill.className = 'status-pill online';
           geminiPill.textContent = '● Live Cloud Connected';
@@ -536,9 +584,10 @@ export class AdminView {
     container.querySelector('#sa-btn-save-gemini-model')?.addEventListener('click', () => {
       const model = container.querySelector('#sa-gemini-model')?.value;
       if (model) GeminiClient.setModel(model);
-      const key = geminiInput?.value;
-      if (key !== undefined) GeminiClient.setApiKey(key);
-      notify('success', 'Gemini Settings Saved ✓', 'Model choice and API key stored in this browser.');
+      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
+      const key = geminiInput?.value?.trim();
+      if (key) GeminiClient.setApiKey(key);
+      notify('success', 'Gemini Settings Saved ✓', key ? 'Model choice and API key stored in this browser.' : 'Model choice saved. The saved API key was kept (the key field was left blank).');
     });
 
     // ---- Transcription provider + provider keys (Groq + AssemblyAI) ----
@@ -559,10 +608,11 @@ export class AdminView {
     container.querySelector('#sa-btn-save-groq')?.addEventListener('click', () => {
       const provider = container.querySelector('#sa-transcription-provider')?.value;
       if (provider) TranscriptionSettings.setProvider(provider);
+      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
       const key = groqInput?.value?.trim() || '';
-      TranscriptionSettings.setApiKey(key);
+      if (key) TranscriptionSettings.setApiKey(key);
       const assemblyAiKey = assemblyAiInput?.value?.trim() || '';
-      TranscriptionSettings.setAssemblyAiApiKey(assemblyAiKey);
+      if (assemblyAiKey) TranscriptionSettings.setAssemblyAiApiKey(assemblyAiKey);
       if (groqPill) {
         const saved = TranscriptionSettings.hasApiKey();
         groqPill.className = `status-pill ${saved ? 'online' : 'standby'}`;
@@ -573,9 +623,11 @@ export class AdminView {
         assemblyAiPill.className = `status-pill ${saved ? 'online' : 'standby'}`;
         assemblyAiPill.textContent = saved ? '● AssemblyAI Key Saved' : '○ No AssemblyAI Key';
       }
-      const anyKey = !!(key || assemblyAiKey);
-      notify(anyKey ? 'success' : 'info', anyKey ? 'Transcription Settings Saved ✓' : 'Provider Saved — Keys Cleared',
-        anyKey ? 'Transcription provider and keys stored in this browser.' : 'No provider key is saved. Cloud transcription will ask for a key before it can start.');
+      if (groqInput && TranscriptionSettings.hasApiKey()) groqInput.placeholder = 'Key saved \u2014 type a new one to replace it';
+      if (assemblyAiInput && TranscriptionSettings.hasAssemblyAiApiKey()) assemblyAiInput.placeholder = 'Key saved \u2014 type a new one to replace it';
+      const anyKey = TranscriptionSettings.hasApiKey() || TranscriptionSettings.hasAssemblyAiApiKey();
+      notify(anyKey ? 'success' : 'info', anyKey ? 'Transcription Settings Saved ✓' : 'Provider Saved \u2014 No Keys Saved',
+        anyKey ? 'Transcription provider saved in this browser. Blank key fields kept the keys already saved.' : 'No provider key is saved. Cloud transcription will ask for a key before it can start.');
     });
 
     // ---- OCR.Space fallback key (photo-to-text in the Intake) ----
@@ -587,15 +639,17 @@ export class AdminView {
       ocrSpaceVis.textContent = ocrSpaceInput.type === 'password' ? 'Show' : 'Hide';
     });
     container.querySelector('#sa-btn-save-ocrspace')?.addEventListener('click', () => {
+      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
       const key = ocrSpaceInput?.value?.trim() || '';
-      OcrSettings.setOcrSpaceKey(key);
+      if (key) OcrSettings.setOcrSpaceKey(key);
+      const saved = OcrSettings.hasOcrSpaceKey();
       if (ocrSpacePill) {
-        const saved = OcrSettings.hasOcrSpaceKey();
         ocrSpacePill.className = `status-pill ${saved ? 'online' : 'standby'}`;
         ocrSpacePill.textContent = saved ? '● OCR.Space Key Saved' : '○ No OCR.Space Key';
       }
-      notify(key ? 'success' : 'info', key ? 'OCR.Space Key Saved ✓' : 'OCR.Space Key Cleared',
-        key ? 'The Intake will use OCR.Space for photo-to-text when no Groq key is set.' : 'No OCR.Space key is saved. Photo-to-text will use the Groq key if one is set.');
+      if (ocrSpaceInput && saved) ocrSpaceInput.placeholder = 'Key saved \u2014 type a new one to replace it';
+      notify(saved ? 'success' : 'info', key ? 'OCR.Space Key Saved ✓' : (saved ? 'OCR.Space Key Kept' : 'No OCR.Space Key Saved'),
+        key ? 'The Intake will use OCR.Space for photo-to-text when no Groq key is set.' : (saved ? 'The key field was left blank, so the saved OCR.Space key was kept.' : 'No OCR.Space key is saved. Photo-to-text will use the Groq key if one is set.'));
     });
 
     // ---- Meeting network ----
@@ -611,7 +665,8 @@ export class AdminView {
       MeetingSettings.setTurn({
         url: container.querySelector('#sa-turn-url')?.value || '',
         username: container.querySelector('#sa-turn-username')?.value || '',
-        credential: turnCredInput?.value || ''
+        // S2: an empty credential field KEEPS the saved credential.
+        credential: turnCredInput?.value?.trim() || MeetingSettings.getTurn().credential || ''
       });
       const on = MeetingSettings.hasPublicUrl();
       if (meetingsPill) {
@@ -632,8 +687,11 @@ export class AdminView {
           const fb = container.querySelector('#sa-key-fb');
           const ndiName = container.querySelector('#sa-ndi-name');
           const ndiFormat = container.querySelector('#sa-ndi-format');
-          if (yt && cfg.youtubeKey) yt.value = cfg.youtubeKey;
-          if (fb && cfg.facebookKey) fb.value = cfg.facebookKey;
+          // S2: saved stream keys are never rendered back into the
+          // fields — the placeholder alone says a key is saved, and
+          // saving a blank field keeps it (see the save handler).
+          if (yt && cfg.youtubeKey) yt.placeholder = 'Key saved \u2014 type a new one to replace it';
+          if (fb && cfg.facebookKey) fb.placeholder = 'Key saved \u2014 type a new one to replace it';
           if (ndiName && cfg.ndiName) ndiName.value = cfg.ndiName;
           if (ndiFormat && cfg.ndiFormat) ndiFormat.value = cfg.ndiFormat;
           if (streamStatus) streamStatus.textContent = 'Saved configuration loaded.';
@@ -646,10 +704,12 @@ export class AdminView {
     })();
     container.querySelector('#sa-btn-save-stream-config')?.addEventListener('click', async () => {
       try {
+        // S2: a blank stream-key field KEEPS the saved key.
+        const existingCfg = await db.getById(TABLES.SETTINGS, STREAM_CONFIG_ID).catch(() => null);
         await db.set(TABLES.SETTINGS, {
           id: STREAM_CONFIG_ID,
-          youtubeKey: container.querySelector('#sa-key-yt')?.value || '',
-          facebookKey: container.querySelector('#sa-key-fb')?.value || '',
+          youtubeKey: container.querySelector('#sa-key-yt')?.value?.trim() || existingCfg?.youtubeKey || '',
+          facebookKey: container.querySelector('#sa-key-fb')?.value?.trim() || existingCfg?.facebookKey || '',
           ndiName: container.querySelector('#sa-ndi-name')?.value || '',
           ndiFormat: container.querySelector('#sa-ndi-format')?.value || '1080p60',
           updatedAt: new Date().toISOString()
@@ -671,7 +731,10 @@ export class AdminView {
       const out = container.querySelector('#sa-api-health-result');
       if (out) out.textContent = 'Checking…';
       try {
-        const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/health`, { signal: AbortSignal.timeout(4000) });
+        // E5: the detailed status lives behind /api/v1/admin/status and
+        // needs the control key; the public /api/v1/health now answers
+        // only { ok: true }.
+        const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/admin/status`, { headers: { ...controlKeyHeaders() }, signal: AbortSignal.timeout(4000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (out) out.textContent = `Reachable — service: ${data.service || 'scrinus'}, console connected: ${data.console_connected ? 'yes' : 'no'}, control key: ${data.control_auth === 'key' ? 'required by this server' : 'not required (LAN mode)'}.`;
@@ -681,9 +744,16 @@ export class AdminView {
     });
 
     container.querySelector('#sa-btn-save-control-key')?.addEventListener('click', () => {
-      const value = container.querySelector('#sa-control-key')?.value || '';
-      setControlKey(value);
-      notify('success', 'Control API Key Saved', value.trim() ? 'This console will present the key to the server. Reload the app to reconnect the console channel.' : 'Control API key cleared.');
+      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
+      const value = container.querySelector('#sa-control-key')?.value?.trim() || '';
+      if (value) {
+        setControlKey(value);
+        const input = container.querySelector('#sa-control-key');
+        if (input) input.placeholder = 'Key saved \u2014 type a new one to replace it';
+        notify('success', 'Control API Key Saved', 'This console will present the key to the server. Reload the app to reconnect the console channel.');
+      } else {
+        notify('info', getControlKey() ? 'Control API Key Kept' : 'No Control API Key Saved', getControlKey() ? 'The key field was left blank, so the saved key was kept.' : 'No control key is saved. Leave the server key unset too on a trusted church network.');
+      }
     });
 
     // ---- Data: backup export / import ----

@@ -11,6 +11,7 @@
 
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
+import { recordDiagnostic } from '../../core/diagnostics.js';
 
 const GEMINI_API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -90,10 +91,12 @@ export class GeminiClient {
         const errorData = await response.json().catch(() => ({}));
         const message = errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`;
         console.warn('[SCRINUS Gemini API Notice]:', message);
+        // Provider name + upstream text are ADMIN-ONLY detail (E8).
+        recordDiagnostic('ai-cloud', 'Live AI request failed', `Provider=Gemini; model=${model}; ${message}`);
         eventBus.emit('toast:notify', {
           type: 'warning',
-          title: 'Gemini Cloud Notice',
-          message: `Cloud AI error: ${message}. Using local engine.`
+          title: 'Live AI Notice',
+          message: 'The live AI service could not answer just now. Using the local engine instead.'
         });
         return null;
       }
@@ -108,6 +111,7 @@ export class GeminiClient {
       return text || null;
     } catch (err) {
       console.warn('[SCRINUS Gemini Network Error]:', err);
+      recordDiagnostic('ai-cloud', 'Live AI request failed (network)', `Provider=Gemini; model=${model}; ${(err && err.message) || err}`);
       return null;
     }
   }
@@ -133,13 +137,17 @@ export class GeminiClient {
       });
 
       if (response.ok) {
-        return { ok: true, message: 'Connected successfully to Google Gemini Live Cloud!' };
+        recordDiagnostic('ai-cloud', 'Live AI connection test succeeded', 'Provider=Gemini; model=gemini-2.5-flash; test call answered OK.');
+        return { ok: true, message: 'Connected to the live AI service.' };
       }
 
       const err = await response.json().catch(() => ({}));
-      return { ok: false, message: err.error?.message || `HTTP error ${response.status}` };
+      const detail = err.error?.message || `HTTP error ${response.status}`;
+      recordDiagnostic('ai-cloud', 'Live AI connection test failed', `Provider=Gemini; ${detail}`);
+      return { ok: false, message: 'The live AI service could not be reached \u2014 check the key and your connection.', diagnostic: `Gemini connection test: ${detail}` };
     } catch (e) {
-      return { ok: false, message: e.message || 'Network unreachable' };
+      recordDiagnostic('ai-cloud', 'Live AI connection test failed (network)', `Provider=Gemini; ${(e && e.message) || e}`);
+      return { ok: false, message: 'The live AI service could not be reached \u2014 check the key and your connection.', diagnostic: `Gemini connection test: ${(e && e.message) || 'Network unreachable'}` };
     }
   }
 }

@@ -4,7 +4,7 @@
   "description": "SCRINUS — Professional AI-Native Church Presentation & Ministry Operating System",
   "scripts": {
     "start": "node server.js",
-    "build:bundle": "node -e \"require('fs').rmSync('chunks', { recursive: true, force: true })\" && esbuild src/app.js --bundle --splitting --format=esm --outdir=. --entry-names=bundle --chunk-names=chunks/[name]-[hash]",
+    "build:bundle": "node -e \"require('fs').rmSync('chunks', { recursive: true, force: true })\" && esbuild src/app.js --bundle --splitting --format=esm --drop:console --outdir=. --entry-names=bundle --chunk-names=chunks/[name]-[hash]",
     "build": "npm run build:bundle && node scripts/build_standalone.js",
     "smoke": "node scripts/smoke.mjs"
   },

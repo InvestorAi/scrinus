@@ -52,6 +52,7 @@ import { PhoneCompanion } from '../remote/phoneCompanion.js';
 import { qrSvg } from '../../core/qrcode.js';
 import { loadAnnouncements, syncTickerText, announcementSlide } from '../announcements/announcementService.js';
 import { PlanService } from '../../core/plans.js';
+import { PermissionsEngine } from '../../core/permissions.js';
 
 export class StudioView {
 
@@ -6399,7 +6400,8 @@ export class StudioView {
             </div>
           </div>
 
-          <!-- Pipeline Architecture Table -->
+          <!-- Pipeline Architecture Table (Admin only — E3: hidden entirely for non-admins) -->
+          ${PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin') ? `
           <div style="background: #0d1612; border: 1px solid #1a2e22; border-radius: 8px; padding: 10px; margin-top: 10px;">
             <h4 style="margin: 0 0 6px; font-size: 10.5px; color: #8da698; text-transform: uppercase;">Pipeline Stage Breakdown (&le;300ms SLA Budget)</h4>
             <div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; font-size: 11px; text-align: center;">
@@ -6429,6 +6431,7 @@ export class StudioView {
               </div>
             </div>
           </div>
+          ` : ''}
         </div>
       `;
     }

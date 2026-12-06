@@ -355,7 +355,7 @@
   }
   function postEvent(event, data) {
     return api('/api/v1/meetings/event', { method: 'POST', body: JSON.stringify({ ...creds(), event, data }) })
-      .catch((err) => { log(`Could not send “${event}”: ${err.message}`); });
+      .catch((err) => { log(`Could not send “${event}” — try again.`); });
   }
   function hostAction(path, extra = {}) {
     return api(path, { method: 'POST', body: JSON.stringify({ ...creds(), ...extra }) });
@@ -909,7 +909,7 @@
             await hostAction('/api/v1/meetings/remove', { target_id: p.id });
             log(`You removed ${p.name} from the meeting.`);
           } catch (err) {
-            toast(`Could not remove ${p.name}: ${err.message}`);
+            toast("That didn't go through — try again");
           }
         });
         row.appendChild(btn);
@@ -986,7 +986,7 @@
       const data = await api('/api/v1/meetings/chat', { method: 'POST', body: JSON.stringify({ ...creds(), text }) });
       renderChat(data.message); // the SSE echo dedupes by message id
     } catch (err) {
-      toast(`Message not sent: ${err.message}`);
+      toast("That didn't go through — try again");
     }
   });
   $('chatFile').addEventListener('change', async (e) => {
@@ -1008,7 +1008,7 @@
       renderChat(data.message);
       log(`You shared ${file.name} in the chat.`);
     } catch (err) {
-      toast(`File not sent: ${err.message}`);
+      toast("That didn't go through — try again");
     }
   });
 
@@ -1042,7 +1042,7 @@
           renderPoll();
         } catch (err) {
           if (err.code === 'already_voted') { myVote = -1; renderPoll(); }
-          toast(`Vote not counted: ${err.message}`);
+          toast("That didn't go through — try again");
         }
       });
       card.appendChild(btn);
@@ -1063,7 +1063,7 @@
           const data = await hostAction('/api/v1/meetings/poll/close', {});
           currentPoll = data.poll;
           renderPoll();
-        } catch (err) { toast(`Could not close the poll: ${err.message}`); }
+        } catch (err) { toast("That didn't go through — try again"); }
       });
       card.appendChild(close);
     }
@@ -1405,7 +1405,7 @@
       admit.textContent = 'Admit';
       admit.addEventListener('click', async () => {
         try { await hostAction('/api/v1/meetings/admit', { target_id: p.peer_id }); }
-        catch (err) { toast(`Could not admit ${p.name}: ${err.message}`); }
+        catch (err) { toast("That didn't go through — try again"); }
       });
       const deny = document.createElement('button');
       deny.className = 'btn-danger mini-btn';
@@ -1413,7 +1413,7 @@
       deny.textContent = 'Deny';
       deny.addEventListener('click', async () => {
         try { await hostAction('/api/v1/meetings/deny', { target_id: p.peer_id }); }
-        catch (err) { toast(`Could not deny ${p.name}: ${err.message}`); }
+        catch (err) { toast("That didn't go through — try again"); }
       });
       actions.appendChild(admit);
       actions.appendChild(deny);
@@ -1428,13 +1428,13 @@
       roomLocked = data.locked;
       $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
       log(roomLocked ? 'You locked the meeting — no new participants can join.' : 'You unlocked the meeting.');
-    } catch (err) { toast(`Could not change the lock: ${err.message}`); }
+    } catch (err) { toast("That didn't go through — try again"); }
   });
   $('muteAllBtn').addEventListener('click', async () => {
     try {
       await hostAction('/api/v1/meetings/mute-all', {});
       toast('Everyone was asked to mute.');
-    } catch (err) { toast(`Mute request failed: ${err.message}`); }
+    } catch (err) { toast("That didn't go through — try again"); }
   });
   $('endBtn').addEventListener('click', async () => {
     try { await hostAction('/api/v1/meetings/end', {}); } catch (err) { /* the room also expires on its own */ }
@@ -1455,7 +1455,7 @@
       $('pollQuestion').value = '';
       $('pollOptions').value = '';
       log('You started a poll.');
-    } catch (err) { toast(`Poll not started: ${err.message}`); }
+    } catch (err) { toast("That didn't go through — try again"); }
   });
 
   // ------------------------------------------------------------------ signaling channel
@@ -1874,7 +1874,7 @@
         enterMeeting(data);
       }
     } catch (err) {
-      status.innerHTML = `<span class="err">${err.message}</span>`;
+      status.textContent = 'That didn\'t go through — try again';
     }
   });
 

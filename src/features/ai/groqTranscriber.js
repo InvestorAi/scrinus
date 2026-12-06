@@ -216,7 +216,7 @@ export class GroqTranscriber {
    * relay for the rest of its life.
    *
    * @param {object} [route] { relayUrl?: string, forceRelay?: boolean }
-   * @returns {Promise<{ok:true, text:string, via:string} | {ok:false, code:string, message:string, status?:number, via?:string}>}
+   * @returns {Promise<{ok:true, text:string, via:string} | {ok:false, code:string, message:string, diagnostic?:string, status?:number, via?:string}>} — on failure `message` is the stable internal code only; upstream detail lives in `diagnostic` (Admin diagnostics only, E1).
    * Never throws for expected failures and never fabricates text.
    */
   static async transcribeBlob(blob, apiKey, fetchImpl, route) {
@@ -225,16 +225,17 @@ export class GroqTranscriber {
       return {
         ok: false,
         code: 'NO_KEY',
-        message: 'No Groq API key is saved. Add your free Groq API key in Settings → AI & Intelligence to use Groq transcription.'
+        message: 'NO_KEY',
+        diagnostic: 'Groq transcription: no API key is saved, so no network call was made.'
       };
     }
     if (!blob || !blob.size) {
-      return { ok: false, code: 'EMPTY_CHUNK', message: 'Empty audio chunk.' };
+      return { ok: false, code: 'EMPTY_CHUNK', message: 'EMPTY_CHUNK', diagnostic: 'Groq transcription: empty audio chunk.' };
     }
 
     const doFetch = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
     if (!doFetch) {
-      return { ok: false, code: 'NO_FETCH', message: 'No network fetch implementation is available in this browser.' };
+      return { ok: false, code: 'NO_FETCH', message: 'NO_FETCH', diagnostic: 'Groq transcription: no network fetch implementation is available in this browser.' };
     }
 
     const relayUrl = route && route.relayUrl ? route.relayUrl : null;
@@ -245,15 +246,19 @@ export class GroqTranscriber {
       try { errData = await response.json(); } catch (e) { /* not JSON */ }
       const groqMessage = errData && errData.error && typeof errData.error === 'object' ? errData.error.message : null;
       if (groqMessage) {
-        // Groq's own error (e.g. a rejected key) — pass it through
-        // honestly, whichever path carried it.
-        return { ok: false, code: 'API_ERROR', status: response.status, via, message: `Groq transcription failed: ${groqMessage}` };
+        // The upstream provider's own error text (e.g. a rejected key)
+        // is ADMIN-ONLY detail (E1): it travels in `diagnostic`, never
+        // in the user-path `message`, which carries the stable code.
+        return { ok: false, code: 'API_ERROR', status: response.status, via, message: 'API_ERROR', diagnostic: `Groq upstream error via ${via} (HTTP ${response.status}): ${groqMessage}` };
       }
       if (via === 'relay') {
         const relayMessage = errData && typeof errData.message === 'string' ? errData.message : null;
-        return { ok: false, code: 'RELAY_ERROR', status: response.status, via, message: relayMessage || `The Scrinus relay answered HTTP ${response.status} without a Groq response.` };
+        const relayCode = errData && typeof errData.error === 'string' ? errData.error : null;
+        // The relay's renamed neutral codes (missing_transcription_key)
+        // are recognised here and kept in the diagnostic only.
+        return { ok: false, code: 'RELAY_ERROR', status: response.status, via, message: 'RELAY_ERROR', diagnostic: `Scrinus relay error (HTTP ${response.status})${relayCode ? ` [${relayCode}]` : ''}: ${relayMessage || 'relay answered without an upstream response.'}` };
       }
-      return { ok: false, code: 'API_ERROR', status: response.status, via, message: `Groq transcription failed: HTTP ${response.status}` };
+      return { ok: false, code: 'API_ERROR', status: response.status, via, message: 'API_ERROR', diagnostic: `Groq upstream error via ${via}: HTTP ${response.status} with no error message.` };
     };
 
     const attempt = async (url, via) => {
@@ -269,7 +274,7 @@ export class GroqTranscriber {
       try {
         data = await response.json();
       } catch (e) {
-        return { ok: false, code: 'BAD_RESPONSE', via, message: 'Groq returned an unreadable response.' };
+        return { ok: false, code: 'BAD_RESPONSE', via, message: 'BAD_RESPONSE', diagnostic: `Groq returned an unreadable response via ${via}.` };
       }
       return { ok: true, text: ((data && data.text) || '').trim(), via };
     };
@@ -277,7 +282,7 @@ export class GroqTranscriber {
     if (forceRelay) {
       const relayed = await attempt(relayUrl, 'relay');
       if (relayed.code === 'NETWORK_ERROR') {
-        return { ok: false, code: 'NETWORK_ERROR', via: 'relay', message: `Could not reach the transcription service through the Scrinus relay (${relayed.networkMessage}). Check the internet connection on this machine.` };
+        return { ok: false, code: 'NETWORK_ERROR', via: 'relay', message: 'NETWORK_ERROR', diagnostic: `Groq transcription: could not reach the service through the Scrinus relay (${relayed.networkMessage}).` };
       }
       return relayed;
     }
@@ -285,11 +290,11 @@ export class GroqTranscriber {
     const direct = await attempt(GROQ_TRANSCRIPTION_URL, 'direct');
     if (direct.code !== 'NETWORK_ERROR') return direct;
     if (!relayUrl) {
-      return { ok: false, code: 'NETWORK_ERROR', via: 'direct', message: `Could not reach Groq (${direct.networkMessage}). Check the internet connection on this machine.` };
+      return { ok: false, code: 'NETWORK_ERROR', via: 'direct', message: 'NETWORK_ERROR', diagnostic: `Groq transcription: could not reach Groq directly (${direct.networkMessage}) and no relay URL is configured.` };
     }
     const relayed = await attempt(relayUrl, 'relay');
     if (relayed.code === 'NETWORK_ERROR') {
-      return { ok: false, code: 'NETWORK_ERROR', via: 'relay', message: `Could not reach Groq directly or through the Scrinus relay (${relayed.networkMessage}). Check the internet connection on this machine.` };
+      return { ok: false, code: 'NETWORK_ERROR', via: 'relay', message: 'NETWORK_ERROR', diagnostic: `Groq transcription: could not reach Groq directly or through the Scrinus relay (${relayed.networkMessage}).` };
     }
     return relayed;
   }
@@ -305,12 +310,13 @@ export class GroqTranscriber {
       this.fail({
         ok: false,
         code: 'UNSUPPORTED',
-        message: 'This browser does not support MediaRecorder, which Groq transcription needs to capture audio.'
+        message: 'UNSUPPORTED',
+        diagnostic: 'Groq transcription: this browser does not support MediaRecorder, which audio capture needs.'
       });
       return false;
     }
     if (!stream) {
-      this.fail({ ok: false, code: 'NO_STREAM', message: 'No microphone stream is available for Groq transcription.' });
+      this.fail({ ok: false, code: 'NO_STREAM', message: 'NO_STREAM', diagnostic: 'Groq transcription: no microphone stream is available.' });
       return false;
     }
     this.stream = stream;
@@ -339,7 +345,7 @@ export class GroqTranscriber {
     try {
       recorder = mimeType ? new MediaRecorder(this.stream, { mimeType }) : new MediaRecorder(this.stream);
     } catch (err) {
-      this.fail({ ok: false, code: 'RECORDER_ERROR', message: `Could not start audio recording: ${(err && err.message) || err}` });
+      this.fail({ ok: false, code: 'RECORDER_ERROR', message: 'RECORDER_ERROR', diagnostic: `Groq transcription: could not start audio recording: ${(err && err.message) || err}` });
       return;
     }
     this.recorder = recorder;
@@ -374,7 +380,7 @@ export class GroqTranscriber {
     try {
       recorder.start();
     } catch (err) {
-      this.fail({ ok: false, code: 'RECORDER_ERROR', message: `Could not start audio recording: ${(err && err.message) || err}` });
+      this.fail({ ok: false, code: 'RECORDER_ERROR', message: 'RECORDER_ERROR', diagnostic: `Groq transcription: could not start audio recording: ${(err && err.message) || err}` });
       return;
     }
 

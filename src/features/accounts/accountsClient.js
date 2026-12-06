@@ -40,6 +40,27 @@ export const ACCOUNT_ROLE_TO_APP_ROLE = {
   viewer: 'role_volunteer'
 };
 
+/**
+ * S6: host of a custom accounts server, or null. Returns the host only
+ * (no scheme, path or credentials) when an explicit stored override
+ * (`scrinus.accounts.serverUrl`) is set AND differs from the built-in
+ * production default — the sign-in screen shows a persistent banner in
+ * that case so nobody is quietly talked into signing in elsewhere.
+ */
+export function getCustomAccountsServerHost() {
+  try {
+    const override = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
+    if (!override || override === PRODUCTION_ACCOUNTS_SERVER) return null;
+    try {
+      return new URL(override).host || null;
+    } catch (e) {
+      return override.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0] || null;
+    }
+  } catch (e) {
+    return null;
+  }
+}
+
 export function resolveAccountsBaseUrl() {
   try {
     const override = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');

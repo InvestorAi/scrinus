@@ -32,6 +32,7 @@ import { GeminiClient } from '../features/ai/geminiClient.js';
 import { Modal } from '../components/modal.js';
 import { eventBus } from '../core/eventBus.js';
 import { buildPreflightChecksHtml, buildPreflightLoadingHtml, buildPreflightErrorHtml } from './preflightHtml.js';
+import { PermissionsEngine } from '../core/permissions.js';
 
 let preflightRunning = false;
 
@@ -109,23 +110,34 @@ export class PreflightDiagnostics {
       checks.push({ name: 'Audio In / Speech Microphone', status: 'Could not be checked in this browser', ok: false });
     }
 
-    // AI speech pipeline — real provider configuration
+    // Transcription readiness — neutral for every role: no provider
+    // name, no key status (E2). The provider-and-key detail rows below
+    // render ONLY for admins (can_access_admin).
     const provider = TranscriptionSettings.getProvider();
+    const transcriptionReady = (provider !== 'groq' || TranscriptionSettings.hasApiKey()) &&
+      (provider !== 'assemblyai' || TranscriptionSettings.hasAssemblyAiApiKey());
     checks.push({
-      name: 'AI Speech & Scripture Detector',
-      status: provider === 'groq'
-        ? (TranscriptionSettings.hasApiKey() ? 'Groq Whisper selected, key saved' : 'Groq Whisper selected but NO key saved — add it in Admin')
-        : provider === 'assemblyai'
-          ? (TranscriptionSettings.hasAssemblyAiApiKey() ? 'AssemblyAI selected, key saved' : 'AssemblyAI selected but NO key saved — add it in Admin')
-          : 'Browser speech recognition selected (Chrome recommended)',
-      ok: (provider !== 'groq' || TranscriptionSettings.hasApiKey()) &&
-        (provider !== 'assemblyai' || TranscriptionSettings.hasAssemblyAiApiKey())
+      name: 'Transcription',
+      status: transcriptionReady ? 'ready' : 'needs attention',
+      ok: transcriptionReady
     });
-    checks.push({
-      name: 'Gemini Cloud AI (optional)',
-      status: GeminiClient.isAvailable() ? 'API key saved — cloud summaries available' : 'No key saved — SCRINUS runs on local intelligence only',
-      ok: true
-    });
+    const canAccessAdmin = PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin');
+    if (canAccessAdmin) {
+      checks.push({
+        name: 'AI Speech & Scripture Detector',
+        status: provider === 'groq'
+          ? (TranscriptionSettings.hasApiKey() ? 'Groq Whisper selected, key saved' : 'Groq Whisper selected but NO key saved — add it in Admin')
+          : provider === 'assemblyai'
+            ? (TranscriptionSettings.hasAssemblyAiApiKey() ? 'AssemblyAI selected, key saved' : 'AssemblyAI selected but NO key saved — add it in Admin')
+            : 'Browser speech recognition selected (Chrome recommended)',
+        ok: transcriptionReady
+      });
+      checks.push({
+        name: 'Gemini Cloud AI (optional)',
+        status: GeminiClient.isAvailable() ? 'API key saved — cloud summaries available' : 'No key saved — SCRINUS runs on local intelligence only',
+        ok: true
+      });
+    }
 
     // Network state — real
     checks.push({

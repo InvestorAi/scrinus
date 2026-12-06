@@ -16,7 +16,7 @@ export function buildPreflightLoadingHtml() {
     <div class="preflight-modal-content">
       <div class="preflight-status-banner">
         <div class="preflight-badge"><span>RUNNING CHECKS…</span></div>
-        <p>Testing the local database, library, microphone, AI keys and network on this workstation. Results appear here as soon as the checks finish.</p>
+        <p>Testing the local database, library, microphone, transcription and network on this workstation. Results appear here as soon as the checks finish.</p>
       </div>
       <div class="preflight-checklist">
         <div class="preflight-row">

@@ -14,6 +14,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { timerWidget } from '../tools/timerWidget.js';
 import { esc } from '../../core/html.js';
 import { PlanService } from '../../core/plans.js';
+import { recordDiagnostic } from '../../core/diagnostics.js';
 
 export class AICopilot {
   static open() {
@@ -246,8 +247,9 @@ export class AICopilot {
       }
       const translated = await TranslationEngine.translateAsync(sourceText, targetLang);
       if (!translated) {
+        recordDiagnostic('copilot', 'Live translation unavailable', `Target=${targetLang}; no offline dictionary entry and the live AI service is not configured/available (provider=Gemini key state checked by TranslationEngine). Slide unchanged.`);
         return {
-          message: `I don't have a ${targetLang} translation for that text in the offline dictionary, and no Gemini key is configured for live translation (Admin → AI Provider Keys). The slide itself was not changed.`,
+          message: `I don't have a ${targetLang} translation for that text in the offline dictionary, and live translation is off \u2014 your admin can turn it on in the AI settings. The slide itself was not changed.`,
           toolExecuted: 'TranslationEngine.translateAsync (no translation available)'
         };
       }
@@ -284,17 +286,19 @@ Keep your answer concise (2-4 paragraphs max), inspiring, practical, and formatt
         if (geminiAnswer) {
           return {
             message: geminiAnswer,
-            toolExecuted: `Google Gemini (${GeminiClient.getModel()})`
+            toolExecuted: 'Live AI service'
           };
         }
+        recordDiagnostic('copilot', 'Live AI returned no answer', `Provider=Gemini; model=${GeminiClient.getModel()}; the Copilot fell back to its local response.`);
       } catch (err) {
         console.warn('[SCRINUS Copilot Gemini Error]:', err);
+        recordDiagnostic('copilot', 'Live AI request threw', `Provider=Gemini; model=${GeminiClient.getModel()}; ${(err && err.message) || err}`);
       }
     }
 
     // Local Fallback response
     return {
-      message: `I understood "${command}". I searched the offline church database. For live presentation commands, try: "Show John 3:16", "Send it live", "Black screen", "Start 5-minute countdown", or connect your Google Gemini API key in Settings for deep theological reasoning.`,
+      message: `I understood "${command}". I searched the offline church database. For live presentation commands, try: "Show John 3:16", "Send it live", "Black screen", "Start 5-minute countdown" \u2014 or ask your admin to turn on the live AI service in the AI settings for deeper reasoning.`,
       toolExecuted: null
     };
   }

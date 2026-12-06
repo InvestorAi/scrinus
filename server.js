@@ -12,7 +12,7 @@ const crypto = require('crypto');
 // Hosted accounts (churches, team memberships, cloud sync, platform admin).
 // Optional infrastructure: fully inert when DATABASE_URL is not set. See
 // server/accounts.js for the design notes.
-const { initAccounts, handleAccountsApi, accountsStatus } = require('./server/accounts');
+const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest } = require('./server/accounts');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
@@ -131,15 +131,46 @@ function rateLimited(req, bucket, limit, windowMs = 60_000) {
 // SCRINUS_CONTROL_KEY on the server and the same value in the console
 // (Admin → HTTP Control API): console/control routes and pairing start
 // then refuse every caller that does not present the key. Unset = the
-// original LAN behaviour, and /api/v1/health reports which mode is live.
+// original LAN behaviour; /api/v1/admin/status reports which mode is live.
+//
+// Transport (audit S1, 2026-12-06): the master key travels ONLY in the
+// x-scrinus-control-key header — never in a URL, where it would land in
+// server/proxy logs and browser history. The two SSE streams cannot set
+// headers (EventSource), so they instead carry a short-lived,
+// single-purpose stream token minted by POST /api/v1/control/stream-token
+// (header-authenticated). A stream token grants nothing but opening
+// those streams, and it expires after ~10 minutes.
 const CONTROL_KEY = process.env.SCRINUS_CONTROL_KEY || '';
-function controlKeyOk(req, parsedUrl) {
+function controlKeyOk(req) {
   if (!CONTROL_KEY) return true;
-  const provided = req.headers['x-scrinus-control-key'] || (parsedUrl && parsedUrl.searchParams.get('key')) || '';
+  const provided = req.headers['x-scrinus-control-key'] || '';
   return safeEqual(provided, CONTROL_KEY);
 }
+const STREAM_TOKEN_TTL_MS = 10 * 60 * 1000;
+const streamTokens = new Map(); // token -> expiresAt (ms epoch)
+function mintStreamToken() {
+  const now = Date.now();
+  for (const [token, expiresAt] of streamTokens) if (expiresAt <= now) streamTokens.delete(token);
+  const token = crypto.randomBytes(32).toString('base64url');
+  streamTokens.set(token, now + STREAM_TOKEN_TTL_MS);
+  return { token, expiresInSeconds: STREAM_TOKEN_TTL_MS / 1000 };
+}
+function streamTokenOk(req, parsedUrl) {
+  if (!CONTROL_KEY) return true;
+  if (controlKeyOk(req)) return true; // header-capable stream clients may present the key directly
+  const provided = (parsedUrl && parsedUrl.searchParams.get('stream_token')) || '';
+  if (!provided) return false;
+  const expiresAt = streamTokens.get(provided);
+  if (!expiresAt) return false;
+  if (expiresAt <= Date.now()) { streamTokens.delete(provided); return false; }
+  return true;
+}
+// SSE routes gated by the control key: they accept a stream token (or the
+// header key), never the master key in the query string.
+const CONTROL_STREAM_ROUTES = ['/api/v1/console/stream', '/api/v1/events'];
 const CONTROL_GATED_PREFIXES = [
   '/api/v1/console/',
+  '/api/v1/control/',
   '/api/v1/events',
   '/api/v1/live/',
   '/api/v1/presentation/',
@@ -686,8 +717,31 @@ function meetingAuthHost(room, body) {
 
 async function handleApi(req, res, pathname, parsedUrl) {
   try {
+    // Public health (audit E5, 2026-12-06): unauthenticated callers get
+    // ONLY the minimal liveness shape — enough for uptime checks and the
+    // app's wake-up probe. Operational state (console connection, pending
+    // requests, control-auth mode, accounts status) is admin detail and
+    // lives behind /api/v1/admin/status below.
     if (req.method === 'GET' && pathname === '/api/v1/health') {
+      return apiJson(res, 200, { ok: true });
+    }
+
+    // Full status (audit E5): requires the control key (header) or a
+    // platform-admin session. In open mode (no control key set) it keeps
+    // the original trusted-LAN behaviour and answers without a key.
+    if (req.method === 'GET' && pathname === '/api/v1/admin/status') {
+      let authorized = controlKeyOk(req);
+      if (!authorized && typeof authenticateAccountRequest === 'function') {
+        try {
+          const user = await authenticateAccountRequest(req);
+          authorized = !!(user && user.is_platform_admin);
+        } catch (e) { authorized = false; }
+      }
+      if (!authorized) {
+        return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key (or a platform-admin session) for status detail.' });
+      }
       return apiJson(res, 200, {
+        ok: true,
         service: 'scrinus',
         api: 'v1',
         console_connected: apiConsoles.size > 0,
@@ -695,6 +749,17 @@ async function handleApi(req, res, pathname, parsedUrl) {
         control_auth: CONTROL_KEY ? 'key' : 'open',
         accounts: accountsStatus()
       });
+    }
+
+    // Stream-token mint (audit S1): header-authenticated exchange of the
+    // control key for a short-lived token the SSE streams may carry in
+    // their URL instead of the master key.
+    if (req.method === 'POST' && pathname === '/api/v1/control/stream-token') {
+      if (!controlKeyOk(req)) {
+        return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key in the x-scrinus-control-key header.' });
+      }
+      const minted = mintStreamToken();
+      return apiJson(res, 200, { ok: true, stream_token: minted.token, expires_in_seconds: minted.expiresInSeconds });
     }
 
     // Control-key enforcement (audit 2026-12-04): when the operator has
@@ -710,7 +775,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // Each route enforces its own requirements (key present, body
     // shape, size cap, rate limit).
     const controlGated = pathname !== '/api/v1/ai/transcribe' && pathname !== '/api/v1/ai/assemblyai/token' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
-    if (controlGated && !controlKeyOk(req, parsedUrl)) {
+    // SSE streams authenticate with a stream token (or the header key);
+    // every other gated route takes the header key ONLY — a ?key= query
+    // parameter is never accepted (audit S1).
+    const controlAuthorized = CONTROL_STREAM_ROUTES.includes(pathname)
+      ? streamTokenOk(req, parsedUrl)
+      : controlKeyOk(req);
+    if (controlGated && !controlAuthorized) {
       return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key for console and control routes. Set the same key in the console (Admin → HTTP Control API).' });
     }
     if (controlGated && rateLimited(req, 'control-relay', 300)) {
@@ -1518,7 +1589,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (rateLimited(req, 'ai-transcribe', 120)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many transcription chunks — wait a moment and try again.' });
       const auth = String(req.headers.authorization || '').trim();
       if (!/^Bearer\s+\S+/i.test(auth)) {
-        return apiJson(res, 400, { ok: false, error: 'missing_groq_key', message: 'Missing Groq API key: send it in the Authorization header as "Bearer <your Groq key>". The key is forwarded to Groq and never stored.' });
+        return apiJson(res, 400, { ok: false, error: 'missing_transcription_key', message: 'Missing API key in the Authorization header.' });
       }
       const contentType = String(req.headers['content-type'] || '');
       if (!contentType.toLowerCase().startsWith('multipart/form-data')) {
@@ -1567,7 +1638,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (rateLimited(req, 'ai-assemblyai-token', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many AssemblyAI token requests — wait a moment and try again.' });
       const apiKey = String(req.headers.authorization || '').trim().replace(/^Bearer\s+/i, '').trim();
       if (!apiKey) {
-        return apiJson(res, 400, { ok: false, error: 'missing_assemblyai_key', message: 'Missing AssemblyAI API key: send it in the Authorization header. The key is forwarded to AssemblyAI to mint a streaming token and never stored.' });
+        return apiJson(res, 400, { ok: false, error: 'missing_streaming_key', message: 'Missing API key in the Authorization header.' });
       }
       const body = await apiReadBody(req).catch(() => ({}));
       const requestedTtl = Number(body && body.expires_in_seconds);

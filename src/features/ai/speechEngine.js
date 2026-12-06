@@ -36,6 +36,7 @@ import { SermonIntelligence } from './sermonIntelligence.js';
 import { MicroNoteEngine } from './microNoteEngine.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
 import { eventBus } from '../../core/eventBus.js';
+import { recordDiagnostic } from '../../core/diagnostics.js';
 
 // Whisper filler hallucinations (2026-12-06): on silence, music or
 // room echo, the transcription engine classically invents short
@@ -498,9 +499,10 @@ class SpeechEngine {
     // Say so plainly rather than let the operator believe the video's
     // own audio is being transcribed on this provider.
     if (this._activeAudioSource === 'system') {
+      recordDiagnostic('transcription', 'Built-in engine cannot hear system sound', 'Provider=browser (built-in speech engine); the operator selected the system-sound source, which only the cloud transcription providers can consume. Listening fell back to the microphone.');
       aiStore.setSessionNotice({
         kind: 'warning',
-        text: 'The browser speech engine listens through the microphone itself, so it cannot hear this computer\u2019s sound. For system-sound transcription, choose Groq or AssemblyAI in Settings \u2192 AI & Intelligence.'
+        text: 'Listening is using the microphone for this session \u2014 the built-in engine cannot hear this computer\u2019s sound directly. Ask your admin to check the AI settings if you need system-sound transcription.'
       });
     }
 
@@ -522,20 +524,22 @@ class SpeechEngine {
   async startGroq() {
     const apiKey = TranscriptionSettings.getApiKey();
     if (!apiKey) {
+      recordDiagnostic('transcription', 'Cloud transcription selected but no key saved', 'Provider=Groq; code=NO_KEY. Listening fell back to the built-in engine for this session.');
       eventBus.emit('toast:notify', {
         type: 'warning',
-        title: 'Groq API Key Needed',
-        message: 'Groq transcription is selected, but no Groq API key is saved. Add your free Groq API key in Settings → AI & Intelligence. Listening with the browser speech engine for now.'
+        title: 'AI Listening Needs a Key',
+        message: 'AI listening needs a key \u2014 ask your admin to add it in the AI settings. Listening with the built-in engine for now.'
       });
       return false;
     }
 
     if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined' ||
         (this._selectedAudioSource() !== 'system' && !navigator.mediaDevices.getUserMedia)) {
+      recordDiagnostic('transcription', 'Cloud transcription unavailable in this browser', 'Provider=Groq; MediaRecorder/mediaDevices unavailable. Listening fell back to the built-in engine for this session.');
       eventBus.emit('toast:notify', {
         type: 'warning',
-        title: 'Groq Transcription Unavailable',
-        message: 'This browser cannot record audio for Groq transcription. Listening with the browser speech engine for now.'
+        title: 'Transcription Unavailable',
+        message: 'This browser cannot record audio for transcription. Listening with the built-in engine for now.'
       });
       return false;
     }
@@ -544,12 +548,13 @@ class SpeechEngine {
     try {
       stream = await this._getInputStream();
     } catch (e) {
+      recordDiagnostic('transcription', 'Audio capture failed before cloud transcription started', `Provider=Groq; source=${this._selectedAudioSource()}; ${(e && e.message) || e}`);
       eventBus.emit('toast:notify', {
         type: 'danger',
         title: 'Audio Access Denied',
         message: this._selectedAudioSource() === 'system'
-          ? 'Groq transcription could not capture this computer\u2019s sound or the microphone fallback. Check the sound output and microphone permission, then try again.'
-          : 'Groq transcription needs microphone permission. Allow microphone access and try again.'
+          ? 'Transcription could not capture this computer\u2019s sound or the microphone fallback. Check the sound output and microphone permission, then try again.'
+          : 'Transcription needs microphone permission. Allow microphone access and try again.'
       });
       return false;
     }
@@ -576,16 +581,17 @@ class SpeechEngine {
       // the rest of the session. Reaching Groq via the relay is a
       // SUCCESS state — the notice says so calmly, it is not a failure.
       relayBaseUrl: resolveAccountsBaseUrl(),
-      onRelayActive: () => {
+      onRelayActive: (result) => {
+        recordDiagnostic('transcription', 'Transcription path switched for this session', `Provider=Groq; path=relay (this browser could not reach the provider directly, so audio chunks are carried by the Scrinus server); via=${(result && result.via) || 'relay'}; code=${(result && result.code) || ''}`);
         if (!aiStore.isListening) return;
         aiStore.setSessionNotice({
           kind: 'info',
-          text: 'Groq is transcribing through the Scrinus relay: this browser could not reach Groq directly, so audio chunks are being relayed by the Scrinus server instead. Transcription is flowing normally.'
+          text: 'Listening is on \u2014 words are being written as they are spoken.'
         });
         eventBus.emit('toast:notify', {
           type: 'info',
-          title: 'Transcribing via the Scrinus Relay',
-          message: 'Direct access to Groq is blocked in this browser, so chunks are going through the Scrinus server. Transcription continues normally.'
+          title: 'Listening Is On',
+          message: 'Listening is on \u2014 words are being written as they are spoken.'
         });
       },
       onFinalText: (text) => {
@@ -602,12 +608,13 @@ class SpeechEngine {
     const started = this.groq.start(stream);
     this.usingGroq = started;
     if (started) {
+      recordDiagnostic('transcription', 'Cloud transcription session started', `Provider=Groq (Whisper); path=direct (relay fallback armed); source=${this._activeAudioSource || 'microphone'}`);
       eventBus.emit('toast:notify', {
         type: 'success',
-        title: 'Groq Whisper Listening',
+        title: 'Listening Is On',
         message: this._activeAudioSource === 'system'
-          ? 'This computer\u2019s sound is being transcribed by Groq Whisper in short chunks.'
-          : 'Sermon audio is being transcribed by Groq Whisper in short chunks.'
+          ? 'Listening is on \u2014 this computer\u2019s sound is being written as it is played.'
+          : 'Listening is on \u2014 words are being written as they are spoken.'
       });
     }
     return started;
@@ -619,25 +626,28 @@ class SpeechEngine {
    * so the service is never left without transcription in silence.
    */
   handleGroqError(result) {
-    const detail = (result && result.message) || 'Groq transcription stopped unexpectedly.';
+    // Full detail (provider, code, status, path, upstream text) is
+    // ADMIN-ONLY (E1): it goes to the diagnostics log, never to the
+    // operator notice/toast, which stay neutral.
+    recordDiagnostic('transcription', 'Cloud transcription stopped', `Provider=Groq; code=${(result && result.code) || ''}; status=${(result && result.status) || ''}; via=${(result && result.via) || ''}; diagnostic=${(result && (result.diagnostic || result.message)) || 'no detail'}`);
     this.groq = null;
     this.usingGroq = false;
 
     if (!aiStore.isListening) return; // operator already stopped; nothing to rescue
 
     if (this.recognition) {
-      // Fallback engaged: the session SURVIVES on the browser engine,
+      // Fallback engaged: the session SURVIVES on the built-in engine,
       // but the failure stays visible in the session state (a bad key,
       // e.g. HTTP 401, must never quietly reset the session —
-      // 2026-12-05). The notice names the provider error verbatim.
+      // 2026-12-05).
       aiStore.setSessionNotice({
         kind: 'warning',
-        text: `Groq transcription stopped (${detail}). The browser speech engine is transcribing instead — check the Groq key in Admin → AI Provider Keys.`
+        text: 'Transcription paused \u2014 check your connection, or ask your admin to check the AI settings. Listening switched to the built-in engine for this session.'
       });
       eventBus.emit('toast:notify', {
         type: 'danger',
-        title: 'Groq Transcription Stopped',
-        message: `${detail} Switching to the browser speech engine.`
+        title: 'Transcription Paused',
+        message: 'Listening switched to the built-in engine for this session.'
       });
       try {
         this.recognition.start();
@@ -648,13 +658,13 @@ class SpeechEngine {
       // nothing capturing, claiming a live session that did not exist.
       aiStore.setSessionNotice({
         kind: 'error',
-        text: `Groq transcription stopped (${detail}) and this browser has no built-in speech engine to fall back to, so listening stopped. Check the Groq key in Admin → AI Provider Keys.`
+        text: 'Transcription paused \u2014 check your connection, or ask your admin to check the AI settings. This browser has no built-in engine to fall back to, so listening stopped.'
       });
       aiStore.setListening(false);
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: 'Transcription Stopped',
-        message: 'Groq transcription failed and Web Speech is not available in this browser. Listening was turned off.'
+        message: 'Transcription stopped and no built-in engine is available in this browser. Listening was turned off.'
       });
     }
   }
@@ -671,20 +681,22 @@ class SpeechEngine {
   async startAssemblyAi() {
     const apiKey = TranscriptionSettings.getAssemblyAiApiKey();
     if (!apiKey) {
+      recordDiagnostic('transcription', 'Streaming transcription selected but no key saved', 'Provider=AssemblyAI; code=NO_KEY. Listening fell back to the built-in engine for this session.');
       eventBus.emit('toast:notify', {
         type: 'warning',
-        title: 'AssemblyAI API Key Needed',
-        message: 'AssemblyAI transcription is selected, but no AssemblyAI API key is saved. Add your AssemblyAI API key in Admin → AI Provider Keys. Listening with the browser speech engine for now.'
+        title: 'AI Listening Needs a Key',
+        message: 'AI listening needs a key \u2014 ask your admin to add it in the AI settings. Listening with the built-in engine for now.'
       });
       return false;
     }
 
     if (!navigator.mediaDevices || typeof WebSocket === 'undefined' ||
         (this._selectedAudioSource() !== 'system' && !navigator.mediaDevices.getUserMedia)) {
+      recordDiagnostic('transcription', 'Streaming transcription unavailable in this browser', 'Provider=AssemblyAI; WebSocket/mediaDevices unavailable. Listening fell back to the built-in engine for this session.');
       eventBus.emit('toast:notify', {
         type: 'warning',
-        title: 'AssemblyAI Transcription Unavailable',
-        message: 'This browser cannot stream audio for AssemblyAI transcription. Listening with the browser speech engine for now.'
+        title: 'Transcription Unavailable',
+        message: 'This browser cannot stream audio for transcription. Listening with the built-in engine for now.'
       });
       return false;
     }
@@ -693,12 +705,13 @@ class SpeechEngine {
     try {
       stream = await this._getInputStream();
     } catch (e) {
+      recordDiagnostic('transcription', 'Audio capture failed before streaming transcription started', `Provider=AssemblyAI; source=${this._selectedAudioSource()}; ${(e && e.message) || e}`);
       eventBus.emit('toast:notify', {
         type: 'danger',
         title: 'Audio Access Denied',
         message: this._selectedAudioSource() === 'system'
-          ? 'AssemblyAI transcription could not capture this computer\u2019s sound or the microphone fallback. Check the sound output and microphone permission, then try again.'
-          : 'AssemblyAI transcription needs microphone permission. Allow microphone access and try again.'
+          ? 'Transcription could not capture this computer\u2019s sound or the microphone fallback. Check the sound output and microphone permission, then try again.'
+          : 'Transcription needs microphone permission. Allow microphone access and try again.'
       });
       return false;
     }
@@ -734,16 +747,17 @@ class SpeechEngine {
     const started = await this.assemblyai.start(stream);
     this.usingAssemblyAi = started;
     if (started) {
+      recordDiagnostic('transcription', 'Streaming transcription session started', `Provider=AssemblyAI; streaming token minted via the Scrinus relay; source=${this._activeAudioSource || 'microphone'}`);
       aiStore.setSessionNotice({
         kind: 'info',
         text: this._activeAudioSource === 'system'
-          ? 'AssemblyAI is transcribing live: this computer\u2019s sound streams from this app to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally.'
-          : 'AssemblyAI is transcribing live: sermon audio streams from this browser to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally.'
+          ? 'Listening is on \u2014 this computer\u2019s sound is being written as it is played.'
+          : 'Listening is on \u2014 words are being written as they are spoken.'
       });
       eventBus.emit('toast:notify', {
         type: 'success',
-        title: 'AssemblyAI Listening',
-        message: 'Sermon audio is being transcribed live by AssemblyAI.'
+        title: 'Listening Is On',
+        message: 'Listening is on \u2014 words are being written as they are spoken.'
       });
     }
     return started;
@@ -755,7 +769,8 @@ class SpeechEngine {
    * browser speech engine — the same contract as a Groq failure.
    */
   handleAssemblyAiError(result) {
-    const detail = (result && result.message) || 'AssemblyAI transcription stopped unexpectedly.';
+    // Full detail is ADMIN-ONLY (E1) — diagnostics log, never the notice.
+    recordDiagnostic('transcription', 'Streaming transcription stopped', `Provider=AssemblyAI; code=${(result && result.code) || ''}; status=${(result && result.status) || ''}; diagnostic=${(result && (result.diagnostic || result.message)) || 'no detail'}`);
     this.assemblyai = null;
     this.usingAssemblyAi = false;
 
@@ -764,12 +779,12 @@ class SpeechEngine {
     if (this.recognition) {
       aiStore.setSessionNotice({
         kind: 'warning',
-        text: `AssemblyAI transcription stopped (${detail}). The browser speech engine is transcribing instead — check the AssemblyAI key in Admin → AI Provider Keys.`
+        text: 'Transcription paused \u2014 check your connection, or ask your admin to check the AI settings. Listening switched to the built-in engine for this session.'
       });
       eventBus.emit('toast:notify', {
         type: 'danger',
-        title: 'AssemblyAI Transcription Stopped',
-        message: `${detail} Switching to the browser speech engine.`
+        title: 'Transcription Paused',
+        message: 'Listening switched to the built-in engine for this session.'
       });
       try {
         this.recognition.start();
@@ -777,13 +792,13 @@ class SpeechEngine {
     } else {
       aiStore.setSessionNotice({
         kind: 'error',
-        text: `AssemblyAI transcription stopped (${detail}) and this browser has no built-in speech engine to fall back to, so listening stopped. Check the AssemblyAI key in Admin → AI Provider Keys.`
+        text: 'Transcription paused \u2014 check your connection, or ask your admin to check the AI settings. This browser has no built-in engine to fall back to, so listening stopped.'
       });
       aiStore.setListening(false);
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: 'Transcription Stopped',
-        message: 'AssemblyAI transcription failed and Web Speech is not available in this browser. Listening was turned off.'
+        message: 'Transcription stopped and no built-in engine is available in this browser. Listening was turned off.'
       });
     }
   }
@@ -894,6 +909,7 @@ eventBus.on('ai:listening_changed', (on) => {
       // A failed start must not leave the flag claiming a live session:
       // record the failure in the session state and turn listening off.
       console.warn('[SCRINUS Speech] start failed:', e);
+      recordDiagnostic('transcription', 'Listening start failed', (e && e.message) || String(e));
       aiStore.setSessionNotice({
         kind: 'error',
         text: 'Listening could not start. Check the microphone and connection, then try again.'

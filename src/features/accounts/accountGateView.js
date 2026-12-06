@@ -14,12 +14,14 @@
  * locked-out church owner contacts the platform owner.
  */
 
-import { AccountsClient } from './accountsClient.js';
+import { AccountsClient, getCustomAccountsServerHost } from './accountsClient.js';
+import { esc } from '../../core/html.js';
 import { AccountSync } from './syncEngine.js';
 import { eventBus } from '../../core/eventBus.js';
 
 export class AccountGateView {
   static render() {
+    const customServerHost = getCustomAccountsServerHost();
     return `
       <div class="onboarding-container account-gate">
         <aside class="onboarding-aside">
@@ -45,6 +47,7 @@ export class AccountGateView {
 
         <main class="onboarding-form">
           <div class="form-body">
+            ${customServerHost ? `<p class="account-gate-status is-warn account-gate-custom-server" role="note">This app is set to use a custom server: ${esc(customServerHost)}</p>` : ''}
             <div class="account-gate-tabs" role="tablist">
               <button type="button" class="account-gate-tab active" id="gate-tab-signin">Sign in</button>
               <button type="button" class="account-gate-tab" id="gate-tab-signup">Create free account</button>

@@ -245,6 +245,18 @@ try {
       offenders.length ? `${offenders.length} offending chunk(s)` : '');
   }
   check('bundle contains the church Admin area + its renamed RBAC permission/role', jsBody.includes('can_access_admin') && jsBody.includes('role_admin'));
+  // Security pass 2026-12-06 (E1/E8): operator-facing exposure strings must
+  // never ship — provider-named notices, relay explanations and upstream
+  // error text now live only in the Admin diagnostics log.
+  const exposureStrings = [
+    'transcribing through the Scrinus relay', 'Groq Whisper Listening',
+    'AssemblyAI Listening', 'Groq Transcription Stopped', 'Gemini Cloud Notice',
+    'OCR.Space could not read', 'Text read by', 'missing_groq_key', 'missing_assemblyai_key',
+  ];
+  for (const bad of exposureStrings) {
+    check(`shipped app contains no exposure string: "${bad}"`, !shipped.includes(bad));
+  }
+  check('Admin diagnostics log ships (E1 channel)', jsBody.includes('scrinus.diagnostics.log'));
   // Admin rename (owner direction, 2026-12-04): "Super Admin" names ONE
   // seat — the platform owner. The church tier is "Admin" now, so the
   // shipped app must carry no church-level "Super Admin" label and no
@@ -275,7 +287,7 @@ try {
   check('app ships audience alerts with blank-fill preset templates', jsBody.includes('On-Screen Alert Messages') && jsBody.includes('Nursery call') && jsBody.includes('parent or guardian of {name}') && jsBody.includes('activeAlert'));
   check('app ships the Studio Phone Camera input on the shared pairing', jsBody.includes('Add Phone Camera') && jsBody.includes('Show Pairing QR') && jsBody.includes('phone-camera') && jsBody.includes('phoneCompanion'));
   check('app ships CCLI song fields + the usage report with CSV export', jsBody.includes('CCLI Number') && jsBody.includes('song_usage') && jsBody.includes('Songs Taken Live') && jsBody.includes('scrinus-song-usage.csv'));
-  check('app ships the Groq relay fallback (direct network failure reroutes via the Scrinus server)', jsBody.includes('/api/v1/ai/transcribe') && jsBody.includes('transcribing through the Scrinus relay') && jsBody.includes('resolveAccountsBaseUrl'));
+  check('app ships the transcription relay fallback (direct network failure reroutes via the Scrinus server; detail goes to the Admin diagnostics log, E1)', jsBody.includes('/api/v1/ai/transcribe') && jsBody.includes('resolveAccountsBaseUrl') && jsBody.includes('scrinus.diagnostics.log'));
   check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', jsBody.includes('api.ocr.space') && jsBody.includes('llama-4-scout') && jsBody.includes('scrinus.ocrspace.apiKey'));
 
   // ---- Accounts phase (2026-12-04): the gate ships in the app, the
@@ -796,7 +808,9 @@ try {
   const appHeaders = await raw('GET', '/app.html');
   check('app is served with nosniff + frame protection', appHeaders.headers['x-content-type-options'] === 'nosniff' && appHeaders.headers['x-frame-options'] === 'SAMEORIGIN');
   const healthSec = JSON.parse((await get('/api/v1/health')).body);
-  check('health reports the control-key mode (open on this instance)', healthSec.control_auth === 'open');
+  check('public health is minimal: { ok: true } only, no operational state (E5)', healthSec.ok === true && !('control_auth' in healthSec) && !('console_connected' in healthSec) && !('accounts' in healthSec));
+  const adminStatusOpen = JSON.parse((await get('/api/v1/admin/status')).body);
+  check('admin status (open instance) carries the full state incl. control-key mode', adminStatusOpen.control_auth === 'open' && 'console_connected' in adminStatusOpen);
 
   // Uploaded files must never execute in the server origin, and meeting
   // chat files must not outlive their room.
@@ -964,7 +978,7 @@ try {
         const r = await kreq('GET', '/api/v1/health');
         if (r.status === 200) {
           kup = true;
-          check('keyed server reports control_auth: key', JSON.parse(r.body).control_auth === 'key');
+          check('keyed server public health stays minimal (no control_auth leak)', !('control_auth' in JSON.parse(r.body)));
         }
       } catch { /* not up yet */ }
       if (!kup) await new Promise((r) => setTimeout(r, 250));
@@ -977,6 +991,29 @@ try {
       check('keyed server accepts pairing start with the control key', withKey.status === 201, `got ${withKey.status}`);
       const relayNoKey = await kreq('POST', '/api/v1/live/black', { body: '{}' });
       check('keyed server refuses the control relay without the key', relayNoKey.status === 401, `got ${relayNoKey.status}`);
+      // --- Security pass 2026-12-06: E5 admin status + S1 key transport ---
+      const statusNoKey = await kreq('GET', '/api/v1/admin/status');
+      check('keyed server refuses admin status without the key (E5)', statusNoKey.status === 401, `got ${statusNoKey.status}`);
+      const statusQueryKey = await kreq('GET', '/api/v1/admin/status?key=smoke-control-key');
+      check('keyed server refuses admin status with the key in the URL (S1)', statusQueryKey.status === 401, `got ${statusQueryKey.status}`);
+      const statusWithKey = await kreq('GET', '/api/v1/admin/status', { headers: { 'x-scrinus-control-key': 'smoke-control-key' } });
+      check('keyed server serves admin status with the header key', statusWithKey.status === 200 && JSON.parse(statusWithKey.body).control_auth === 'key', `got ${statusWithKey.status}`);
+      const pairQueryKey = await kreq('POST', '/api/v1/pairing/start?key=smoke-control-key', { body: '{}' });
+      check('keyed server refuses pairing start with the key in the URL (S1)', pairQueryKey.status === 401, `got ${pairQueryKey.status}`);
+      const mint = await kreq('POST', '/api/v1/control/stream-token', { headers: { 'x-scrinus-control-key': 'smoke-control-key' }, body: '{}' });
+      const mintBody = mint.status === 200 ? JSON.parse(mint.body) : {};
+      check('keyed server mints a short-lived stream token for the header key (S1)', mint.status === 200 && typeof mintBody.stream_token === 'string' && mintBody.stream_token.length >= 16, `got ${mint.status}`);
+      const kstream = (pathname) => new Promise((resolve, reject) => {
+        const r = http.request({ host: '127.0.0.1', port: KEY_PORT, path: pathname, method: 'GET', setHost: true }, (res) => { const status = res.statusCode; res.destroy(); resolve({ status }); });
+        r.on('error', reject);
+        r.end();
+      });
+      if (mintBody.stream_token) {
+        const streamTok = await kstream(`/api/v1/console/stream?stream_token=${encodeURIComponent(mintBody.stream_token)}`);
+        check('console stream accepts the stream token (S1)', streamTok.status === 200, `got ${streamTok.status}`);
+      }
+      const streamUrlKey = await kstream('/api/v1/console/stream?key=smoke-control-key');
+      check('console stream refuses the master key in the URL (S1)', streamUrlKey.status === 401, `got ${streamUrlKey.status}`);
       const mtKeyed = await kreq('POST', '/api/v1/meetings/create', { body: JSON.stringify({ name: 'Keyed Meeting' }) });
       check('meetings keep their own token system (no control key needed)', mtKeyed.status === 201, `got ${mtKeyed.status}`);
       let saw429 = false;
@@ -1066,7 +1103,7 @@ try {
       const formBody = '------smoke\r\nContent-Disposition: form-data; name="file"; filename="chunk.webm"\r\nContent-Type: audio/webm\r\n\r\nFAKEAUDIO\r\n------smoke\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n------smoke\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n------smoke\r\nContent-Disposition: form-data; name="temperature"\r\n\r\n0\r\n------smoke\r\nContent-Disposition: form-data; name="language"\r\n\r\nen\r\n------smoke\r\nContent-Disposition: form-data; name="prompt"\r\n\r\nA church sermon. Psalm 114 verse 4\r\n------smoke--\r\n';
       const mpHeaders = { 'Content-Type': 'multipart/form-data; boundary=----smoke' };
       const noKeyRes = await treq('/api/v1/ai/transcribe', { headers: mpHeaders, body: formBody });
-      check('transcribe relay rejects a missing Groq key with a clear 400', noKeyRes.status === 400 && noKeyRes.body.includes('missing_groq_key'), `got ${noKeyRes.status}`);
+      check('transcribe relay rejects a missing key with a neutral 400 (E6)', noKeyRes.status === 400 && noKeyRes.body.includes('missing_transcription_key') && !noKeyRes.body.includes('missing_groq_key'), `got ${noKeyRes.status}`);
       const badKeyRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-bad-key-12345' }, body: formBody });
       check("transcribe relay passes Groq's 401 through verbatim", badKeyRes.status === 401 && badKeyRes.body.includes('Invalid API Key'), `got ${badKeyRes.status}`);
       check("transcribe relay forwarded the caller's key + multipart form to the upstream", stubHits.length >= 1 && stubHits[0].auth === 'Bearer smoke-bad-key-12345' && stubHits[0].contentType.includes('multipart/form-data') && stubHits[0].body.includes('whisper-large-v3-turbo') && stubHits[0].body.includes('FAKEAUDIO'), `hits=${stubHits.length}`);
@@ -1078,7 +1115,7 @@ try {
 
       // --- AssemblyAI token relay (2026-12-06) ---
       const aaiNoKey = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      check('AssemblyAI token relay rejects a missing key with a clear 400', aaiNoKey.status === 400 && aaiNoKey.body.includes('missing_assemblyai_key'), `got ${aaiNoKey.status}`);
+      check('streaming token relay rejects a missing key with a neutral 400 (E6)', aaiNoKey.status === 400 && aaiNoKey.body.includes('missing_streaming_key') && !aaiNoKey.body.includes('missing_assemblyai_key'), `got ${aaiNoKey.status}`);
       const aaiOk = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-aai-key-12345' }, body: JSON.stringify({ expires_in_seconds: 3600 }) });
       check('AssemblyAI token relay returns the minted token', aaiOk.status === 200 && aaiOk.body.includes('stub-aai-token-abc'), `got ${aaiOk.status}`);
       check("AssemblyAI token relay forwarded the caller's key RAW (no Bearer prefix) to the upstream, as a GET carrying expires_in_seconds",
@@ -1100,8 +1137,9 @@ try {
   const apiHealth = await get('/api/v1/health');
   let healthJson = {};
   try { healthJson = JSON.parse(apiHealth.body); } catch (e) { /* handled by the check below */ }
-  check('API health identifies SCRINUS v1', apiHealth.status === 200 && healthJson.service === 'scrinus' && healthJson.api === 'v1', `got ${apiHealth.status}`);
-  check('API reports no console connected', healthJson.console_connected === false);
+  check('API health answers the minimal ok shape (E5)', apiHealth.status === 200 && healthJson.ok === true && !('service' in healthJson) && !('console_connected' in healthJson), `got ${apiHealth.status}`);
+  const apiAdminStatus = JSON.parse((await get('/api/v1/admin/status')).body);
+  check('API admin status reports no console connected', apiAdminStatus.console_connected === false);
 
   const apiOffline = await post('/api/v1/live/black');
   check('live command without a console fails honestly (503)', apiOffline.status === 503, `got ${apiOffline.status}`);
