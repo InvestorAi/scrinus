@@ -1,15 +1,15 @@
 import {
   AccountSync
-} from "./chunks/chunk-KQLWOBTT.js";
+} from "./chunks/chunk-MMFHKBBG.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   AccountsClient
-} from "./chunks/chunk-AGX6D2HO.js";
+} from "./chunks/chunk-D5CDJLVZ.js";
 import {
   TranscriptionSettings
-} from "./chunks/chunk-CBGDI3V5.js";
+} from "./chunks/chunk-2V3QHDDH.js";
 import {
   CommandPalette
 } from "./chunks/chunk-JLZH56U2.js";
@@ -680,8 +680,8 @@ var PreflightDiagnostics = class {
     const provider = TranscriptionSettings.getProvider();
     checks.push({
       name: "AI Speech & Scripture Detector",
-      status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Admin" : "Browser speech recognition selected (Chrome recommended)",
-      ok: provider !== "groq" || TranscriptionSettings.hasApiKey()
+      status: provider === "groq" ? TranscriptionSettings.hasApiKey() ? "Groq Whisper selected, key saved" : "Groq Whisper selected but NO key saved \u2014 add it in Admin" : provider === "assemblyai" ? TranscriptionSettings.hasAssemblyAiApiKey() ? "AssemblyAI selected, key saved" : "AssemblyAI selected but NO key saved \u2014 add it in Admin" : "Browser speech recognition selected (Chrome recommended)",
+      ok: (provider !== "groq" || TranscriptionSettings.hasApiKey()) && (provider !== "assemblyai" || TranscriptionSettings.hasAssemblyAiApiKey())
     });
     checks.push({
       name: "Gemini Cloud AI (optional)",
@@ -1146,7 +1146,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-6IN43OYS.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-3P3SSF5L.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-RL552K2J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-6ZTKSJYH.js").then((m) => m.AnnouncementsView),
@@ -1156,12 +1156,12 @@ var VIEW_LOADERS = {
   Songs: () => import("./chunks/songsView-AOF7LYUZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-AUOBRQCU.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-6RKREDG3.js").then((m) => m.AICenterView),
+  "AI Center": () => import("./chunks/aiCenterView-4JFKNNFM.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-V6FI7AIU.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-T573VTRH.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-QZPOVWW4.js").then((m) => m.RemoteView),
+  Remote: () => import("./chunks/remoteView-6MDEZ66W.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-4SDGH7QU.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-37ZXKPCW.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-SSEI2RMW.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-JRY7MRRU.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-GO55GHC6.js").then((m) => m.SettingsView)
 };

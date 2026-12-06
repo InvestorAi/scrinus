@@ -3,11 +3,11 @@ import {
 } from "./chunk-IDQDQC5X.js";
 import {
   resolveAccountsBaseUrl
-} from "./chunk-AGX6D2HO.js";
+} from "./chunk-D5CDJLVZ.js";
 import {
   GroqTranscriber,
   TranscriptionSettings
-} from "./chunk-CBGDI3V5.js";
+} from "./chunk-2V3QHDDH.js";
 import {
   aiStore,
   latencyTelemetry
@@ -1627,6 +1627,437 @@ var MicroNoteEngine = class {
   }
 };
 
+// src/features/ai/assemblyAiTranscriber.js
+var ASSEMBLYAI_TOKEN_PATH = "/api/v1/ai/assemblyai/token";
+var ASSEMBLYAI_WS_BASE_URL = "wss://streaming.assemblyai.com/v3/ws";
+var ASSEMBLYAI_STREAMING_MODEL = "assemblyai-stt-3-7-realtime";
+var ASSEMBLYAI_SAMPLE_RATE = 16e3;
+var ASSEMBLYAI_TOKEN_TTL_SECONDS = 3600;
+var ASSEMBLYAI_KEYTERMS = [
+  "Genesis",
+  "Exodus",
+  "Leviticus",
+  "Numbers",
+  "Deuteronomy",
+  "Joshua",
+  "Judges",
+  "Ruth",
+  "Samuel",
+  "Kings",
+  "Chronicles",
+  "Ezra",
+  "Nehemiah",
+  "Esther",
+  "Job",
+  "Psalm",
+  "Psalms",
+  "Proverbs",
+  "Ecclesiastes",
+  "Isaiah",
+  "Jeremiah",
+  "Lamentations",
+  "Ezekiel",
+  "Daniel",
+  "Hosea",
+  "Joel",
+  "Amos",
+  "Obadiah",
+  "Jonah",
+  "Micah",
+  "Nahum",
+  "Habakkuk",
+  "Zephaniah",
+  "Haggai",
+  "Zechariah",
+  "Malachi",
+  "Matthew",
+  "Mark",
+  "Luke",
+  "John",
+  "Acts",
+  "Romans",
+  "Corinthians",
+  "Galatians",
+  "Ephesians",
+  "Philippians",
+  "Colossians",
+  "Thessalonians",
+  "Timothy",
+  "Titus",
+  "Philemon",
+  "Hebrews",
+  "James",
+  "Peter",
+  "Jude",
+  "Revelation",
+  "verse",
+  "chapter",
+  "scripture"
+];
+var AssemblyAITranscriber = class _AssemblyAITranscriber {
+  /**
+   * @param {object} options
+   * @param {string} options.apiKey operator's AssemblyAI API key
+   * @param {string} [options.relayBaseUrl] base URL of the Scrinus server ('' = same origin)
+   * @param {(text: string) => void} [options.onFinalText] called with each final transcript segment
+   * @param {(result: object) => void} [options.onError] called once when the session fails fatally
+   * @param {Function} [options.fetchImpl] fetch implementation (injectable for tests)
+   * @param {Function} [options.webSocketImpl] WebSocket constructor (injectable for tests)
+   * @param {Function} [options.audioContextImpl] AudioContext constructor (injectable for tests)
+   */
+  constructor(options = {}) {
+    this.apiKey = (options.apiKey || "").trim();
+    this.relayBaseUrl = (options.relayBaseUrl || "").replace(/\/+$/, "");
+    this.onFinalText = options.onFinalText || null;
+    this.onError = options.onError || null;
+    this.fetchImpl = options.fetchImpl || null;
+    this.webSocketImpl = options.webSocketImpl || null;
+    this.audioContextImpl = options.audioContextImpl || null;
+    this.active = false;
+    this.failed = false;
+    this.stopping = false;
+    this.stream = null;
+    this.socket = null;
+    this.audioContext = null;
+    this.audioSource = null;
+    this.audioProcessor = null;
+    this._reconnects = 0;
+    this._reconnectTimer = null;
+    this._openResolve = null;
+  }
+  /** Absolute URL of the Scrinus token relay for this session. */
+  tokenUrl() {
+    return `${this.relayBaseUrl}${ASSEMBLYAI_TOKEN_PATH}`;
+  }
+  /** Build the streaming WebSocket URL for a minted token. */
+  static buildSocketUrl(token) {
+    const params = new URLSearchParams({
+      token,
+      sample_rate: String(ASSEMBLYAI_SAMPLE_RATE),
+      speech_model: ASSEMBLYAI_STREAMING_MODEL,
+      encoding: "pcm_s16le",
+      keyterms_prompt: JSON.stringify(ASSEMBLYAI_KEYTERMS)
+    });
+    return `${ASSEMBLYAI_WS_BASE_URL}?${params.toString()}`;
+  }
+  /**
+   * Mint a short-lived streaming token through the Scrinus relay. The
+   * operator's key rides in the Authorization header of THIS request
+   * only (raw, exactly as AssemblyAI expects it upstream — the relay
+   * forwards it untouched); the response carries only the token.
+   * @returns {Promise<{ok:true, token:string} | {ok:false, code:string, message:string, status?:number}>}
+   */
+  async mintToken() {
+    const key = (this.apiKey || "").trim();
+    if (!key) {
+      return {
+        ok: false,
+        code: "NO_KEY",
+        message: "No AssemblyAI API key is saved. Add your AssemblyAI API key in Admin \u2192 AI Provider Keys to use AssemblyAI transcription."
+      };
+    }
+    const doFetch = this.fetchImpl || (typeof fetch !== "undefined" ? fetch : null);
+    if (!doFetch) {
+      return { ok: false, code: "NO_FETCH", message: "No network fetch implementation is available in this browser." };
+    }
+    let response;
+    try {
+      response = await doFetch(this.tokenUrl(), {
+        method: "POST",
+        headers: { Authorization: key, "Content-Type": "application/json" },
+        body: JSON.stringify({ expires_in_seconds: ASSEMBLYAI_TOKEN_TTL_SECONDS })
+      });
+    } catch (err) {
+      return { ok: false, code: "NETWORK_ERROR", message: `Could not reach the Scrinus server to start AssemblyAI (${err && err.message || "network error"}). Check the internet connection on this machine.` };
+    }
+    let data = null;
+    try {
+      data = await response.json();
+    } catch (e) {
+    }
+    if (!response.ok) {
+      const upstreamMessage = data && typeof data.error === "string" ? data.error : data && typeof data.message === "string" ? data.message : null;
+      return {
+        ok: false,
+        code: "TOKEN_ERROR",
+        status: response.status,
+        message: upstreamMessage ? `AssemblyAI token request failed: ${upstreamMessage}` : `AssemblyAI token request failed: HTTP ${response.status}`
+      };
+    }
+    const token = data && typeof data.token === "string" ? data.token.trim() : "";
+    if (!token) {
+      return { ok: false, code: "BAD_RESPONSE", message: "The Scrinus server answered the AssemblyAI token request without a token." };
+    }
+    return { ok: true, token };
+  }
+  _socketCtor() {
+    if (this.webSocketImpl) return this.webSocketImpl;
+    if (typeof WebSocket !== "undefined") return WebSocket;
+    if (typeof window !== "undefined" && window.WebSocket) return window.WebSocket;
+    return null;
+  }
+  _audioContextCtor() {
+    if (this.audioContextImpl) return this.audioContextImpl;
+    if (typeof AudioContext !== "undefined") return AudioContext;
+    if (typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext)) {
+      return window.AudioContext || window.webkitAudioContext;
+    }
+    return null;
+  }
+  /**
+   * Start streaming on an existing microphone stream.
+   * @param {MediaStream} stream
+   * @returns {Promise<boolean>} true if the stream is live
+   */
+  async start(stream) {
+    if (this.active) return true;
+    if (!stream) {
+      this.fail({ ok: false, code: "NO_STREAM", message: "No microphone stream is available for AssemblyAI transcription." });
+      return false;
+    }
+    if (!this._socketCtor()) {
+      this.fail({ ok: false, code: "UNSUPPORTED", message: "This browser does not support WebSocket, which AssemblyAI streaming needs." });
+      return false;
+    }
+    if (!this._audioContextCtor()) {
+      this.fail({ ok: false, code: "UNSUPPORTED", message: "This browser does not support WebAudio, which AssemblyAI streaming needs to prepare the microphone audio." });
+      return false;
+    }
+    this.stream = stream;
+    this.active = true;
+    this.failed = false;
+    this.stopping = false;
+    this._reconnects = 0;
+    const opened = await this._connect();
+    return opened;
+  }
+  /** Mint a token and open the streaming socket. Resolves true on open. */
+  async _connect() {
+    const minted = await this.mintToken();
+    if (!this.active) return false;
+    if (!minted.ok) {
+      this.fail(minted);
+      return false;
+    }
+    const SocketCtor = this._socketCtor();
+    let socket;
+    try {
+      socket = new SocketCtor(_AssemblyAITranscriber.buildSocketUrl(minted.token));
+    } catch (err) {
+      this.fail({ ok: false, code: "WS_ERROR", message: `Could not open the AssemblyAI stream: ${err && err.message || err}` });
+      return false;
+    }
+    this.socket = socket;
+    if ("binaryType" in socket) {
+      try {
+        socket.binaryType = "arraybuffer";
+      } catch (e) {
+      }
+    }
+    const opened = new Promise((resolve) => {
+      this._openResolve = resolve;
+    });
+    socket.onopen = () => {
+      this._reconnects = 0;
+      this._startAudioPump();
+      if (this._openResolve) {
+        const resolve = this._openResolve;
+        this._openResolve = null;
+        resolve(true);
+      }
+    };
+    socket.onmessage = (event) => this._handleMessage(event);
+    socket.onerror = () => {
+      if (!this.active || this.stopping) return;
+      if (this._openResolve) {
+        this.fail({ ok: false, code: "WS_ERROR", message: "The AssemblyAI stream reported an error before it opened. Check the connection and the AssemblyAI key." });
+      }
+    };
+    socket.onclose = () => {
+      if (this._openResolve) {
+        const resolve = this._openResolve;
+        this._openResolve = null;
+        resolve(false);
+      }
+      this._handleUnexpectedClose();
+    };
+    return opened;
+  }
+  _handleMessage(event) {
+    let data = null;
+    try {
+      data = JSON.parse(typeof event.data === "string" ? event.data : "");
+    } catch (e) {
+      return;
+    }
+    if (!data || typeof data !== "object") return;
+    let finalText = "";
+    if (data.type === "Turn" && data.end_of_turn === true) {
+      finalText = (data.transcript || "").trim();
+    } else if (data.message_type === "FinalTranscript") {
+      finalText = (data.text || "").trim();
+    } else if (data.type === "Termination") {
+      this._handleUnexpectedClose();
+      return;
+    }
+    if (finalText && this.onFinalText) {
+      try {
+        this.onFinalText(finalText);
+      } catch (e) {
+        console.warn("[SCRINUS AssemblyAI] Transcript handler error:", e);
+      }
+    }
+  }
+  _handleUnexpectedClose() {
+    if (!this.active || this.stopping || this.failed) return;
+    this._teardownAudioPump();
+    if (this._reconnects >= 3) {
+      this.fail({ ok: false, code: "STREAM_CLOSED", message: "The AssemblyAI stream closed and reconnecting failed. Check the internet connection on this machine." });
+      return;
+    }
+    this._reconnects += 1;
+    if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      if (!this.active || this.stopping || this.failed) return;
+      this._connect().then((opened) => {
+        if (!opened && this.active && !this.failed) this._handleUnexpectedClose();
+      });
+    }, 1e3);
+  }
+  /** Convert the mic stream to 16 kHz PCM frames and stream them. */
+  _startAudioPump() {
+    this._teardownAudioPump();
+    const AudioCtor = this._audioContextCtor();
+    if (!AudioCtor || !this.stream || !this.socket) return;
+    let ctx;
+    try {
+      ctx = new AudioCtor();
+    } catch (e) {
+      return;
+    }
+    this.audioContext = ctx;
+    if (typeof ctx.resume === "function") {
+      try {
+        ctx.resume();
+      } catch (e) {
+      }
+    }
+    try {
+      const source = ctx.createMediaStreamSource(this.stream);
+      const processor = ctx.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = (event) => {
+        if (!this.socket || this.socket.readyState !== 1) return;
+        try {
+          const input = event.inputBuffer.getChannelData(0);
+          const pcm = _AssemblyAITranscriber.floatTo16BitPCM(
+            _AssemblyAITranscriber.downsampleBuffer(input, ctx.sampleRate || 48e3, ASSEMBLYAI_SAMPLE_RATE)
+          );
+          this.socket.send(pcm.buffer);
+        } catch (e) {
+        }
+      };
+      source.connect(processor);
+      if (ctx.destination) processor.connect(ctx.destination);
+      this.audioSource = source;
+      this.audioProcessor = processor;
+    } catch (e) {
+      console.warn("[SCRINUS AssemblyAI] Audio pump notice:", e);
+    }
+  }
+  _teardownAudioPump() {
+    if (this.audioProcessor) {
+      try {
+        this.audioProcessor.disconnect();
+      } catch (e) {
+      }
+      this.audioProcessor.onaudioprocess = null;
+      this.audioProcessor = null;
+    }
+    if (this.audioSource) {
+      try {
+        this.audioSource.disconnect();
+      } catch (e) {
+      }
+      this.audioSource = null;
+    }
+    if (this.audioContext) {
+      try {
+        this.audioContext.close();
+      } catch (e) {
+      }
+      this.audioContext = null;
+    }
+  }
+  /** Downsample a Float32 channel buffer to the target sample rate. */
+  static downsampleBuffer(buffer, inputRate, outputRate) {
+    if (!buffer || !buffer.length) return new Float32Array(0);
+    if (inputRate === outputRate) return Float32Array.from(buffer);
+    if (inputRate < outputRate) return Float32Array.from(buffer);
+    const ratio = inputRate / outputRate;
+    const outLength = Math.round(buffer.length / ratio);
+    const out = new Float32Array(outLength);
+    for (let i = 0; i < outLength; i++) {
+      const start = Math.floor(i * ratio);
+      const end = Math.min(Math.floor((i + 1) * ratio), buffer.length);
+      let sum = 0;
+      for (let j = start; j < end; j++) sum += buffer[j];
+      out[i] = end > start ? sum / (end - start) : buffer[start] || 0;
+    }
+    return out;
+  }
+  /** Convert Float32 samples (-1..1) to 16-bit PCM samples. */
+  static floatTo16BitPCM(float32) {
+    const out = new Int16Array(float32.length);
+    for (let i = 0; i < float32.length; i++) {
+      const s = Math.max(-1, Math.min(1, float32[i] || 0));
+      out[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+    return out;
+  }
+  /** Fatal failure: stop the session and report exactly once. */
+  fail(result) {
+    if (this.failed) return;
+    this.failed = true;
+    this.stop();
+    if (this.onError) {
+      try {
+        this.onError(result);
+      } catch (e) {
+        console.warn("[SCRINUS AssemblyAI] Error handler error:", e);
+      }
+    }
+  }
+  /** Stop streaming. Sends the provider's terminate message first. */
+  stop() {
+    this.active = false;
+    this.stopping = true;
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+    }
+    if (this._openResolve) {
+      const resolve = this._openResolve;
+      this._openResolve = null;
+      resolve(false);
+    }
+    this._teardownAudioPump();
+    if (this.socket) {
+      const socket = this.socket;
+      this.socket = null;
+      try {
+        if (socket.readyState === 1) socket.send(JSON.stringify({ type: "Terminate" }));
+      } catch (e) {
+      }
+      try {
+        socket.close();
+      } catch (e) {
+      }
+    }
+    this.stream = null;
+  }
+};
+
 // src/features/ai/songDetector.js
 var SongDetector = class {
   /**
@@ -1767,8 +2198,10 @@ var SpeechEngine = class {
     this.vuLevel = 0;
     this.deepLaneDebounceTimer = null;
     this.groq = null;
+    this.assemblyai = null;
     this.micStream = null;
     this.usingGroq = false;
+    this.usingAssemblyAi = false;
     this.lastInterimProcessed = "";
     this._prevFinalText = "";
     this._fillerGuard = new FillerRunGuard();
@@ -2024,6 +2457,10 @@ var SpeechEngine = class {
       const groqStarted = await this.startGroq();
       if (groqStarted) return;
     }
+    if (TranscriptionSettings.getProvider() === "assemblyai") {
+      const assemblyAiStarted = await this.startAssemblyAi();
+      if (assemblyAiStarted) return;
+    }
     let hasNativeRecognition = false;
     if (this.recognition) {
       try {
@@ -2183,6 +2620,117 @@ var SpeechEngine = class {
       });
     }
   }
+  /**
+   * AssemblyAI provider path: stream the microphone to AssemblyAI's
+   * realtime endpoint. A short-lived streaming token is minted through
+   * the Scrinus server relay with the operator's own key (the key stays
+   * in this browser and is never stored server-side). End-of-turn final
+   * transcripts enter the exact same pipeline as browser-engine finals
+   * (handleFinalTranscript).
+   * @returns {Promise<boolean>} true if AssemblyAI streaming is running
+   */
+  async startAssemblyAi() {
+    const apiKey = TranscriptionSettings.getAssemblyAiApiKey();
+    if (!apiKey) {
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "AssemblyAI API Key Needed",
+        message: "AssemblyAI transcription is selected, but no AssemblyAI API key is saved. Add your AssemblyAI API key in Admin \u2192 AI Provider Keys. Listening with the browser speech engine for now."
+      });
+      return false;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof WebSocket === "undefined") {
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "AssemblyAI Transcription Unavailable",
+        message: "This browser cannot stream microphone audio for AssemblyAI transcription. Listening with the browser speech engine for now."
+      });
+      return false;
+    }
+    let stream;
+    try {
+      stream = await this._getMicStream();
+    } catch (e) {
+      eventBus.emit("toast:notify", {
+        type: "danger",
+        title: "Microphone Access Denied",
+        message: "AssemblyAI transcription needs microphone permission. Allow microphone access and try again."
+      });
+      return false;
+    }
+    this._releaseMicResources();
+    this.micStream = stream;
+    try {
+      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = this.audioContext.createMediaStreamSource(stream);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 64;
+      source.connect(this.analyser);
+      this.startVUPolling();
+    } catch (e) {
+      console.warn("[SCRINUS Speech] VU analyser notice:", e.message);
+    }
+    this.assemblyai = new AssemblyAITranscriber({
+      apiKey,
+      relayBaseUrl: resolveAccountsBaseUrl(),
+      onFinalText: (text) => {
+        if (!aiStore.isListening) return;
+        this.handleFinalTranscript(text, void 0, performance.now());
+      },
+      onError: (result) => this.handleAssemblyAiError(result)
+    });
+    const started = await this.assemblyai.start(stream);
+    this.usingAssemblyAi = started;
+    if (started) {
+      aiStore.setSessionNotice({
+        kind: "info",
+        text: "AssemblyAI is transcribing live: sermon audio streams from this browser to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally."
+      });
+      eventBus.emit("toast:notify", {
+        type: "success",
+        title: "AssemblyAI Listening",
+        message: "Sermon audio is being transcribed live by AssemblyAI."
+      });
+    }
+    return started;
+  }
+  /**
+   * An AssemblyAI session failed fatally (bad key, token refused,
+   * stream down). Tell the operator plainly and fall back to the
+   * browser speech engine — the same contract as a Groq failure.
+   */
+  handleAssemblyAiError(result) {
+    const detail = result && result.message || "AssemblyAI transcription stopped unexpectedly.";
+    this.assemblyai = null;
+    this.usingAssemblyAi = false;
+    if (!aiStore.isListening) return;
+    if (this.recognition) {
+      aiStore.setSessionNotice({
+        kind: "warning",
+        text: `AssemblyAI transcription stopped (${detail}). The browser speech engine is transcribing instead \u2014 check the AssemblyAI key in Admin \u2192 AI Provider Keys.`
+      });
+      eventBus.emit("toast:notify", {
+        type: "danger",
+        title: "AssemblyAI Transcription Stopped",
+        message: `${detail} Switching to the browser speech engine.`
+      });
+      try {
+        this.recognition.start();
+      } catch (e) {
+      }
+    } else {
+      aiStore.setSessionNotice({
+        kind: "error",
+        text: `AssemblyAI transcription stopped (${detail}) and this browser has no built-in speech engine to fall back to, so listening stopped. Check the AssemblyAI key in Admin \u2192 AI Provider Keys.`
+      });
+      aiStore.setListening(false);
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "Transcription Stopped",
+        message: "AssemblyAI transcription failed and Web Speech is not available in this browser. Listening was turned off."
+      });
+    }
+  }
   stop() {
     this._prevFinalText = "";
     this._fillerGuard.reset();
@@ -2194,6 +2742,14 @@ var SpeechEngine = class {
       this.groq = null;
     }
     this.usingGroq = false;
+    if (this.assemblyai) {
+      try {
+        this.assemblyai.stop();
+      } catch (e) {
+      }
+      this.assemblyai = null;
+    }
+    this.usingAssemblyAi = false;
     if (this.recognition) {
       try {
         this.recognition.stop();

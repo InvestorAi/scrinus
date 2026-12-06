@@ -35,17 +35,24 @@ const PROVIDER_KEY = 'scrinus.transcription.provider';
 const LEGACY_PROVIDER_KEY = 'keryx.transcription.provider';
 const API_KEY_KEY = 'scrinus.groq.apiKey';
 const LEGACY_API_KEY_KEY = 'keryx.groq.apiKey';
+const ASSEMBLYAI_API_KEY_KEY = 'scrinus.assemblyai.apiKey';
+const LEGACY_ASSEMBLYAI_API_KEY_KEY = 'keryx.assemblyai.apiKey';
+
+const KNOWN_PROVIDERS = ['browser', 'groq', 'assemblyai'];
 
 /**
- * Transcription provider + Groq key settings, persisted in localStorage
- * alongside the other AI settings (mirrors the GeminiClient key pattern:
- * `scrinus.gemini.apiKey` / `scrinus.gemini.model`).
+ * Transcription provider + provider key settings, persisted in
+ * localStorage alongside the other AI settings (mirrors the GeminiClient
+ * key pattern: `scrinus.gemini.apiKey` / `scrinus.gemini.model`). Each
+ * cloud provider's key lives under its own `scrinus.<provider>.apiKey`
+ * key, in this browser only — never on the Scrinus server.
  */
 export class TranscriptionSettings {
-  /** @returns {'browser'|'groq'} the selected provider ('browser' is the default) */
+  /** @returns {'browser'|'groq'|'assemblyai'} the selected provider ('browser' is the default) */
   static getProvider() {
     try {
-      return (localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY)) === 'groq' ? 'groq' : 'browser';
+      const stored = localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY);
+      return KNOWN_PROVIDERS.includes(stored) ? stored : 'browser';
     } catch (e) {
       return 'browser';
     }
@@ -53,7 +60,7 @@ export class TranscriptionSettings {
 
   static setProvider(provider) {
     try {
-      localStorage.setItem(PROVIDER_KEY, provider === 'groq' ? 'groq' : 'browser');
+      localStorage.setItem(PROVIDER_KEY, KNOWN_PROVIDERS.includes(provider) ? provider : 'browser');
     } catch (e) { /* storage unavailable: provider stays at the default */ }
   }
 
@@ -73,6 +80,24 @@ export class TranscriptionSettings {
 
   static hasApiKey() {
     return this.getApiKey().length > 10;
+  }
+
+  static getAssemblyAiApiKey() {
+    try {
+      return (localStorage.getItem(ASSEMBLYAI_API_KEY_KEY) || localStorage.getItem(LEGACY_ASSEMBLYAI_API_KEY_KEY) || '').trim();
+    } catch (e) {
+      return '';
+    }
+  }
+
+  static setAssemblyAiApiKey(key) {
+    try {
+      localStorage.setItem(ASSEMBLYAI_API_KEY_KEY, (key || '').trim());
+    } catch (e) { /* storage unavailable */ }
+  }
+
+  static hasAssemblyAiApiKey() {
+    return this.getAssemblyAiApiKey().length > 10;
   }
 }
 

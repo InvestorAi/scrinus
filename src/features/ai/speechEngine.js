@@ -7,6 +7,10 @@
  * - 'groq': GroqTranscriber records the microphone and sends rolling chunks
  *   to Groq Whisper with the operator's own key; its final transcripts enter
  *   through the same handleFinalTranscript pipeline as browser finals.
+ * - 'assemblyai': AssemblyAITranscriber streams microphone PCM to
+ *   AssemblyAI's realtime endpoint (token minted via the Scrinus relay
+ *   with the operator's own key); its end-of-turn finals enter through
+ *   the same handleFinalTranscript pipeline too.
  *
  * Ultra-low-latency dual-lane architecture:
  * Lane A (Fast Brain, <=300ms P95): Interim/partial streaming, incremental parsing,
@@ -17,6 +21,7 @@
 import { aiStore } from '../../stores/aiStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { GroqTranscriber, TranscriptionSettings } from './groqTranscriber.js';
+import { AssemblyAITranscriber } from './assemblyAiTranscriber.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { ScriptureDetector } from './scriptureDetector.js';
 import { SongDetector } from './songDetector.js';
@@ -85,8 +90,10 @@ class SpeechEngine {
     this.vuLevel = 0;
     this.deepLaneDebounceTimer = null;
     this.groq = null; // GroqTranscriber session while the Groq provider is live
-    this.micStream = null; // shared microphone stream (VU analyser + Groq capture)
+    this.assemblyai = null; // AssemblyAITranscriber session while AssemblyAI is live
+    this.micStream = null; // shared microphone stream (VU analyser + provider capture)
     this.usingGroq = false;
+    this.usingAssemblyAi = false;
     this.lastInterimProcessed = '';
     this._prevFinalText = ''; // previous final segment, for the rolling detection window
     this._fillerGuard = new FillerRunGuard(); // Whisper filler-hallucination run guard
@@ -383,12 +390,19 @@ class SpeechEngine {
 
   async _start() {
     // Operator-selectable transcription provider (Settings → AI & Intelligence).
-    // 'groq' captures via GroqTranscriber; anything else uses the browser path below.
+    // 'groq' captures via GroqTranscriber, 'assemblyai' via
+    // AssemblyAITranscriber; anything else uses the browser path below.
     if (TranscriptionSettings.getProvider() === 'groq') {
       const groqStarted = await this.startGroq();
       if (groqStarted) return;
       // startGroq already explained the problem to the operator; fall through
       // to the browser speech engine so listening still works this session.
+    }
+    if (TranscriptionSettings.getProvider() === 'assemblyai') {
+      const assemblyAiStarted = await this.startAssemblyAi();
+      if (assemblyAiStarted) return;
+      // startAssemblyAi already explained the problem; fall through to
+      // the browser speech engine so listening still works this session.
     }
 
     let hasNativeRecognition = false;
@@ -575,6 +589,130 @@ class SpeechEngine {
     }
   }
 
+  /**
+   * AssemblyAI provider path: stream the microphone to AssemblyAI's
+   * realtime endpoint. A short-lived streaming token is minted through
+   * the Scrinus server relay with the operator's own key (the key stays
+   * in this browser and is never stored server-side). End-of-turn final
+   * transcripts enter the exact same pipeline as browser-engine finals
+   * (handleFinalTranscript).
+   * @returns {Promise<boolean>} true if AssemblyAI streaming is running
+   */
+  async startAssemblyAi() {
+    const apiKey = TranscriptionSettings.getAssemblyAiApiKey();
+    if (!apiKey) {
+      eventBus.emit('toast:notify', {
+        type: 'warning',
+        title: 'AssemblyAI API Key Needed',
+        message: 'AssemblyAI transcription is selected, but no AssemblyAI API key is saved. Add your AssemblyAI API key in Admin → AI Provider Keys. Listening with the browser speech engine for now.'
+      });
+      return false;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof WebSocket === 'undefined') {
+      eventBus.emit('toast:notify', {
+        type: 'warning',
+        title: 'AssemblyAI Transcription Unavailable',
+        message: 'This browser cannot stream microphone audio for AssemblyAI transcription. Listening with the browser speech engine for now.'
+      });
+      return false;
+    }
+
+    let stream;
+    try {
+      stream = await this._getMicStream();
+    } catch (e) {
+      eventBus.emit('toast:notify', {
+        type: 'danger',
+        title: 'Microphone Access Denied',
+        message: 'AssemblyAI transcription needs microphone permission. Allow microphone access and try again.'
+      });
+      return false;
+    }
+    this._releaseMicResources();
+    this.micStream = stream;
+
+    // Live VU visualizer on the same stream (same as the other paths).
+    try {
+      this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const source = this.audioContext.createMediaStreamSource(stream);
+      this.analyser = this.audioContext.createAnalyser();
+      this.analyser.fftSize = 64;
+      source.connect(this.analyser);
+      this.startVUPolling();
+    } catch (e) {
+      console.warn('[SCRINUS Speech] VU analyser notice:', e.message);
+    }
+
+    this.assemblyai = new AssemblyAITranscriber({
+      apiKey,
+      relayBaseUrl: resolveAccountsBaseUrl(),
+      onFinalText: (text) => {
+        // A turn completed before the operator stopped can resolve
+        // after stop(); it must not land in the transcript once
+        // listening is off.
+        if (!aiStore.isListening) return;
+        // Same ingestion path as a browser-engine final result.
+        this.handleFinalTranscript(text, undefined, performance.now());
+      },
+      onError: (result) => this.handleAssemblyAiError(result)
+    });
+
+    const started = await this.assemblyai.start(stream);
+    this.usingAssemblyAi = started;
+    if (started) {
+      aiStore.setSessionNotice({
+        kind: 'info',
+        text: 'AssemblyAI is transcribing live: sermon audio streams from this browser to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally.'
+      });
+      eventBus.emit('toast:notify', {
+        type: 'success',
+        title: 'AssemblyAI Listening',
+        message: 'Sermon audio is being transcribed live by AssemblyAI.'
+      });
+    }
+    return started;
+  }
+
+  /**
+   * An AssemblyAI session failed fatally (bad key, token refused,
+   * stream down). Tell the operator plainly and fall back to the
+   * browser speech engine — the same contract as a Groq failure.
+   */
+  handleAssemblyAiError(result) {
+    const detail = (result && result.message) || 'AssemblyAI transcription stopped unexpectedly.';
+    this.assemblyai = null;
+    this.usingAssemblyAi = false;
+
+    if (!aiStore.isListening) return; // operator already stopped; nothing to rescue
+
+    if (this.recognition) {
+      aiStore.setSessionNotice({
+        kind: 'warning',
+        text: `AssemblyAI transcription stopped (${detail}). The browser speech engine is transcribing instead — check the AssemblyAI key in Admin → AI Provider Keys.`
+      });
+      eventBus.emit('toast:notify', {
+        type: 'danger',
+        title: 'AssemblyAI Transcription Stopped',
+        message: `${detail} Switching to the browser speech engine.`
+      });
+      try {
+        this.recognition.start();
+      } catch (e) { /* recognition may already be running */ }
+    } else {
+      aiStore.setSessionNotice({
+        kind: 'error',
+        text: `AssemblyAI transcription stopped (${detail}) and this browser has no built-in speech engine to fall back to, so listening stopped. Check the AssemblyAI key in Admin → AI Provider Keys.`
+      });
+      aiStore.setListening(false);
+      eventBus.emit('toast:notify', {
+        type: 'warning',
+        title: 'Transcription Stopped',
+        message: 'AssemblyAI transcription failed and Web Speech is not available in this browser. Listening was turned off.'
+      });
+    }
+  }
+
   stop() {
     this._prevFinalText = ''; // a new session must not window-join the old one
     this._fillerGuard.reset(); // nor inherit a filler run from the old one
@@ -585,6 +723,13 @@ class SpeechEngine {
       this.groq = null;
     }
     this.usingGroq = false;
+    if (this.assemblyai) {
+      try {
+        this.assemblyai.stop();
+      } catch (e) {}
+      this.assemblyai = null;
+    }
+    this.usingAssemblyAi = false;
     if (this.recognition) {
       try {
         this.recognition.stop();

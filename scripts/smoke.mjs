@@ -983,10 +983,30 @@ try {
     });
   });
   await new Promise((r) => stubServer.listen(STUB_PORT, '127.0.0.1', r));
+  // AssemblyAI token stub (2026-12-06): stands in for
+  // streaming.assemblyai.com/v3/token via SCRINUS_ASSEMBLYAI_TOKEN_UPSTREAM.
+  const AAI_STUB_PORT = 8938;
+  const aaiStubHits = [];
+  const aaiStubServer = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      aaiStubHits.push({ auth: req.headers.authorization || '', body });
+      if ((req.headers.authorization || '').includes('smoke-bad-key')) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid API key' }));
+      } else {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ token: 'stub-aai-token-abc' }));
+      }
+    });
+  });
+  await new Promise((r) => aaiStubServer.listen(AAI_STUB_PORT, '127.0.0.1', r));
   let relayLog = '';
   const relayServer = spawn(process.execPath, ['server.js'], {
     cwd: root,
-    env: { ...process.env, PORT: String(RELAY_PORT), SCRINUS_GROQ_UPSTREAM: `http://127.0.0.1:${STUB_PORT}/transcriptions` },
+    env: { ...process.env, PORT: String(RELAY_PORT), SCRINUS_GROQ_UPSTREAM: `http://127.0.0.1:${STUB_PORT}/transcriptions`, SCRINUS_ASSEMBLYAI_TOKEN_UPSTREAM: `http://127.0.0.1:${AAI_STUB_PORT}/v3/token` },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   relayServer.stdout.on('data', (d) => { relayLog += d; });
@@ -1024,10 +1044,25 @@ try {
       const okRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-good-key-67890' }, body: formBody });
       check("transcribe relay returns Groq's transcript response", okRes.status === 200 && okRes.body.includes('stub transcript text'), `got ${okRes.status}`);
       check("transcribe relay never logs the caller's key", !relayLog.includes('smoke-bad-key-12345') && !relayLog.includes('smoke-good-key-67890'));
+
+      // --- AssemblyAI token relay (2026-12-06) ---
+      const aaiNoKey = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      check('AssemblyAI token relay rejects a missing key with a clear 400', aaiNoKey.status === 400 && aaiNoKey.body.includes('missing_assemblyai_key'), `got ${aaiNoKey.status}`);
+      const aaiOk = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-aai-key-12345' }, body: JSON.stringify({ expires_in_seconds: 3600 }) });
+      check('AssemblyAI token relay returns the minted token', aaiOk.status === 200 && aaiOk.body.includes('stub-aai-token-abc'), `got ${aaiOk.status}`);
+      check("AssemblyAI token relay forwarded the caller's key RAW (no Bearer prefix) to the upstream",
+        aaiStubHits.length >= 1 && aaiStubHits[0].auth === 'smoke-aai-key-12345' && aaiStubHits[0].body.includes('"expires_in_seconds":3600'), `hits=${aaiStubHits.length}`);
+      const aaiBearer = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer smoke-aai-key-67890' }, body: '{}' });
+      check('AssemblyAI token relay strips a Bearer prefix before forwarding (upstream always gets the raw key)',
+        aaiBearer.status === 200 && aaiStubHits.length >= 2 && aaiStubHits[1].auth === 'smoke-aai-key-67890', `got ${aaiBearer.status}`);
+      const aaiBad = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-bad-key-aai' }, body: '{}' });
+      check("AssemblyAI token relay passes AssemblyAI's 401 through verbatim", aaiBad.status === 401 && aaiBad.body.includes('Invalid API key'), `got ${aaiBad.status}`);
+      check("AssemblyAI token relay never logs the caller's key", !relayLog.includes('smoke-aai-key-12345') && !relayLog.includes('smoke-aai-key-67890') && !relayLog.includes('smoke-bad-key-aai'));
     }
   } finally {
     relayServer.kill();
     stubServer.close();
+    aaiStubServer.close();
   }
 
   // --- Control API (v1) ---
@@ -1992,6 +2027,167 @@ try {
   check('whisper request: temperature 0, language "en" and the sermon/Bible priming prompt ride the form',
     whisperForm.get('temperature') === '0' && whisperForm.get('language') === 'en' &&
     whisperForm.get('prompt') === GROQ_WHISPER_PROMPT && GROQ_WHISPER_PROMPT.includes('Psalm 114 verse 4'));
+
+  // --- AssemblyAI provider (2026-12-06): settings persistence, the
+  // transcriber against stubbed token/WS/audio, and full engine routing
+  // (a stubbed final "Psalm 114 verse 4" must land in the store and
+  // detect as Psalms 114:4 — the same ingestion as Groq finals). ---
+  TranscriptionSettings.setAssemblyAiApiKey('smoke-aai-key-12345');
+  TranscriptionSettings.setProvider('assemblyai');
+  check('AssemblyAI settings persist under their own scrinus.* keys (provider + key)',
+    globalThis.localStorage.getItem('scrinus.assemblyai.apiKey') === 'smoke-aai-key-12345' &&
+    globalThis.localStorage.getItem('scrinus.transcription.provider') === 'assemblyai' &&
+    TranscriptionSettings.getProvider() === 'assemblyai' &&
+    TranscriptionSettings.getAssemblyAiApiKey() === 'smoke-aai-key-12345' &&
+    TranscriptionSettings.hasAssemblyAiApiKey() === true);
+  TranscriptionSettings.setProvider('browser');
+
+  const { AssemblyAITranscriber, ASSEMBLYAI_KEYTERMS } = await import(new URL('features/ai/assemblyAiTranscriber.js', srcRoot));
+  const pcm = AssemblyAITranscriber.floatTo16BitPCM(new Float32Array([0, 0.5, -0.5, 1, -1]));
+  check('AssemblyAI PCM conversion: float samples map to 16-bit PCM without clipping drift',
+    pcm[0] === 0 && pcm[1] === 16384 && pcm[2] === -16384 && pcm[3] === 32767 && pcm[4] === -32768);
+  const downsampled = AssemblyAITranscriber.downsampleBuffer(new Float32Array(480).fill(0.25), 48000, 16000);
+  check('AssemblyAI downsample: 48 kHz mic audio becomes 16 kHz for the stream',
+    downsampled.length === 160 && Math.abs(downsampled[0] - 0.25) < 0.001);
+  const aaiSocketUrl = AssemblyAITranscriber.buildSocketUrl('tok123');
+  check('AssemblyAI socket URL carries the token, 16 kHz PCM, the realtime model and the Bible keyterms',
+    aaiSocketUrl.startsWith('wss://streaming.assemblyai.com/v3/ws?') &&
+    aaiSocketUrl.includes('token=tok123') && aaiSocketUrl.includes('sample_rate=16000') &&
+    aaiSocketUrl.includes('speech_model=assemblyai-stt-3-7-realtime') &&
+    decodeURIComponent(aaiSocketUrl).includes('"Psalms"') && ASSEMBLYAI_KEYTERMS.includes('Psalms'));
+
+  class FakeWebSocket {
+    static instances = [];
+    constructor(url) {
+      this.url = url;
+      this.readyState = 0;
+      this.sent = [];
+      FakeWebSocket.instances.push(this);
+    }
+    send(data) { this.sent.push(data); }
+    close() { this.readyState = 3; if (this.onclose) this.onclose(); }
+    simulateOpen() { this.readyState = 1; if (this.onopen) this.onopen(); }
+    simulateMessage(obj) { if (this.onmessage) this.onmessage({ data: JSON.stringify(obj) }); }
+  }
+  class FakeAudioContext {
+    constructor() { this.sampleRate = 48000; this.destination = {}; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createScriptProcessor() { return { connect() {}, disconnect() {}, onaudioprocess: null }; }
+    createAnalyser() { return { fftSize: 0, frequencyBinCount: 1, getByteFrequencyData() {} }; }
+    resume() {}
+    close() {}
+  }
+  const fakeMicStream = { getTracks: () => [{ stop() {} }] };
+
+  // Transcriber unit: no key -> honest refusal, zero network calls.
+  let aaiFetchCalls = 0;
+  const aaiNoKey = new AssemblyAITranscriber({
+    apiKey: '',
+    fetchImpl: async () => { aaiFetchCalls += 1; throw new Error('must not be called'); },
+    webSocketImpl: FakeWebSocket,
+    audioContextImpl: FakeAudioContext,
+    onError: () => {}
+  });
+  check('AssemblyAI transcriber refuses without a key (NO_KEY, no network call)',
+    (await aaiNoKey.start(fakeMicStream)) === false && aaiNoKey.failed === true && aaiFetchCalls === 0);
+
+  // Transcriber unit: mint -> open -> partial turns stay internal,
+  // the end-of-turn final is emitted verbatim.
+  FakeWebSocket.instances = [];
+  const aaiFinals = [];
+  let aaiMintAuth = '';
+  const aaiTranscriber = new AssemblyAITranscriber({
+    apiKey: 'unit-aai-key-999',
+    relayBaseUrl: 'http://relay.test',
+    fetchImpl: async (url, options) => {
+      aaiMintAuth = options.headers.Authorization;
+      return { ok: true, status: 200, json: async () => ({ token: 'unit-token-1' }) };
+    },
+    webSocketImpl: FakeWebSocket,
+    audioContextImpl: FakeAudioContext,
+    onFinalText: (text) => aaiFinals.push(text),
+    onError: () => {}
+  });
+  const aaiStartPromise = aaiTranscriber.start(fakeMicStream);
+  for (let i = 0; i < 40 && !FakeWebSocket.instances.length; i++) await new Promise((r) => setTimeout(r, 25));
+  const aaiSocket = FakeWebSocket.instances[0];
+  check('AssemblyAI transcriber mints via the relay with the RAW key and opens the streaming socket',
+    aaiMintAuth === 'unit-aai-key-999' && !!aaiSocket && aaiSocket.url.includes('token=unit-token-1'));
+  aaiSocket.simulateOpen();
+  check('AssemblyAI transcriber start resolves once the stream is open', (await aaiStartPromise) === true && aaiTranscriber.active === true);
+  aaiSocket.simulateMessage({ type: 'Turn', transcript: 'Psalm one hundred', end_of_turn: false });
+  aaiSocket.simulateMessage({ type: 'Turn', transcript: 'Psalm 114 verse 4', end_of_turn: true });
+  check('AssemblyAI transcriber emits ONLY end-of-turn finals (partials stay internal)',
+    aaiFinals.length === 1 && aaiFinals[0] === 'Psalm 114 verse 4');
+  aaiTranscriber.stop();
+  check('AssemblyAI transcriber stop terminates the stream politely',
+    aaiSocket.sent.some((s) => String(s).includes('"Terminate"')) && aaiTranscriber.active === false);
+
+  // Engine routing: provider=assemblyai must build the AssemblyAI
+  // transcriber and route its finals through handleFinalTranscript.
+  const realFetchForAai = globalThis.fetch;
+  const realWebSocket = globalThis.WebSocket;
+  const realAudioContext = globalThis.AudioContext;
+  const realNavigator = globalThis.navigator;
+  const realRaf = globalThis.requestAnimationFrame;
+  FakeWebSocket.instances = [];
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/api/v1/ai/assemblyai/token')) {
+      return { ok: true, status: 200, json: async () => ({ token: 'engine-token-1' }) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  globalThis.WebSocket = FakeWebSocket;
+  globalThis.AudioContext = FakeAudioContext;
+  globalThis.window = { AudioContext: FakeAudioContext };
+  globalThis.requestAnimationFrame = () => 0;
+  Object.defineProperty(globalThis, 'navigator', {
+    value: { mediaDevices: { getUserMedia: async () => fakeMicStream } },
+    configurable: true, writable: true
+  });
+  TranscriptionSettings.setProvider('assemblyai');
+  aiStore.clearTranscript();
+  aiStore.clearDetections();
+  resetDetection();
+  aiStore.setListening(true); // emits ai:listening_changed -> engine start
+  let engineSocket = null;
+  for (let i = 0; i < 60 && !engineSocket; i++) {
+    engineSocket = FakeWebSocket.instances[0] || null;
+    if (!engineSocket) await new Promise((r) => setTimeout(r, 50));
+  }
+  check('engine routing: provider=assemblyai builds the AssemblyAI transcriber (socket opened with the minted token)',
+    !!engineSocket && engineSocket.url.includes('token=engine-token-1'),
+    engineSocket ? engineSocket.url : 'no socket');
+  if (engineSocket) {
+    engineSocket.simulateOpen();
+    for (let i = 0; i < 40 && !speechEngine.usingAssemblyAi; i++) await new Promise((r) => setTimeout(r, 50));
+    engineSocket.simulateMessage({ type: 'Turn', transcript: 'Psalm 114 verse 4', end_of_turn: true });
+    for (let i = 0; i < 40 && !aiStore.detectedScriptures.length; i++) await new Promise((r) => setTimeout(r, 50));
+  }
+  check('engine routing: speechEngine reports the AssemblyAI session live once the stream opens',
+    speechEngine.usingAssemblyAi === true);
+  check('engine routing: the AssemblyAI final lands in the transcript store',
+    aiStore.transcriptSegments.some((s) => s.text === 'Psalm 114 verse 4'),
+    `segments=${aiStore.transcriptSegments.map((s) => s.text).join(' | ')}`);
+  check('engine routing: the AssemblyAI final detects as Psalms 114:4 (same ingestion as Groq)',
+    aiStore.detectedScriptures.some((d) => d.reference === 'Psalms 114:4'),
+    `detections=${aiStore.detectedScriptures.map((d) => d.reference).join(' | ')}`);
+  aiStore.setListening(false);
+  TranscriptionSettings.setProvider('browser');
+  globalThis.fetch = realFetchForAai;
+  globalThis.WebSocket = realWebSocket;
+  globalThis.AudioContext = realAudioContext;
+  globalThis.requestAnimationFrame = realRaf;
+  delete globalThis.window;
+  if (realNavigator !== undefined) {
+    Object.defineProperty(globalThis, 'navigator', { value: realNavigator, configurable: true, writable: true });
+  }
+
+  // Admin carries the AssemblyAI key field + provider option (source guard).
+  const adminSrcAai = readFileSync(path.join(root, 'src/features/admin/adminView.js'), 'utf8');
+  check('Admin → AI Provider Keys carries the AssemblyAI option, key field and save wiring',
+    adminSrcAai.includes('value="assemblyai"') && adminSrcAai.includes('sa-assemblyai-api-key') &&
+    adminSrcAai.includes('setAssemblyAiApiKey') && adminSrcAai.includes('sa-assemblyai-pill'));
 
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));

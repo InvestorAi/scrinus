@@ -8,18 +8,22 @@ var PROVIDER_KEY = "scrinus.transcription.provider";
 var LEGACY_PROVIDER_KEY = "keryx.transcription.provider";
 var API_KEY_KEY = "scrinus.groq.apiKey";
 var LEGACY_API_KEY_KEY = "keryx.groq.apiKey";
+var ASSEMBLYAI_API_KEY_KEY = "scrinus.assemblyai.apiKey";
+var LEGACY_ASSEMBLYAI_API_KEY_KEY = "keryx.assemblyai.apiKey";
+var KNOWN_PROVIDERS = ["browser", "groq", "assemblyai"];
 var TranscriptionSettings = class {
-  /** @returns {'browser'|'groq'} the selected provider ('browser' is the default) */
+  /** @returns {'browser'|'groq'|'assemblyai'} the selected provider ('browser' is the default) */
   static getProvider() {
     try {
-      return (localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY)) === "groq" ? "groq" : "browser";
+      const stored = localStorage.getItem(PROVIDER_KEY) || localStorage.getItem(LEGACY_PROVIDER_KEY);
+      return KNOWN_PROVIDERS.includes(stored) ? stored : "browser";
     } catch (e) {
       return "browser";
     }
   }
   static setProvider(provider) {
     try {
-      localStorage.setItem(PROVIDER_KEY, provider === "groq" ? "groq" : "browser");
+      localStorage.setItem(PROVIDER_KEY, KNOWN_PROVIDERS.includes(provider) ? provider : "browser");
     } catch (e) {
     }
   }
@@ -38,6 +42,22 @@ var TranscriptionSettings = class {
   }
   static hasApiKey() {
     return this.getApiKey().length > 10;
+  }
+  static getAssemblyAiApiKey() {
+    try {
+      return (localStorage.getItem(ASSEMBLYAI_API_KEY_KEY) || localStorage.getItem(LEGACY_ASSEMBLYAI_API_KEY_KEY) || "").trim();
+    } catch (e) {
+      return "";
+    }
+  }
+  static setAssemblyAiApiKey(key) {
+    try {
+      localStorage.setItem(ASSEMBLYAI_API_KEY_KEY, (key || "").trim());
+    } catch (e) {
+    }
+  }
+  static hasAssemblyAiApiKey() {
+    return this.getAssemblyAiApiKey().length > 10;
   }
 };
 function filenameForBlob(blob) {

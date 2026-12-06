@@ -252,6 +252,11 @@ function apiReadBodyRaw(req, maxBytes) {
 const GROQ_TRANSCRIPTION_UPSTREAM = process.env.SCRINUS_GROQ_UPSTREAM || 'https://api.groq.com/openai/v1/audio/transcriptions';
 const TRANSCRIBE_MAX_BYTES = 10 * 1024 * 1024;
 
+// AssemblyAI streaming-token upstream. Overridable by environment so
+// the token relay can be verified against a stub in tests without
+// touching real AssemblyAI.
+const ASSEMBLYAI_TOKEN_UPSTREAM = process.env.SCRINUS_ASSEMBLYAI_TOKEN_UPSTREAM || 'https://streaming.assemblyai.com/v3/token';
+
 async function apiRelayRoute(res, action, params) {
   try {
     const reply = await apiRelay(action, params);
@@ -698,11 +703,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // require it. Meetings and phone routes keep their own tokens and
     // are not affected.
     // Exemption: POST /api/v1/ai/transcribe (the Groq relay, 2026-12-05)
-    // authenticates with the caller's own Groq key in its Authorization
-    // header — the control key is a different credential and the browser
-    // app does not hold it in this flow. The route enforces its own
-    // requirements (key present, multipart body, size cap, rate limit).
-    const controlGated = pathname !== '/api/v1/ai/transcribe' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
+    // and POST /api/v1/ai/assemblyai/token (the AssemblyAI token relay,
+    // 2026-12-06) authenticate with the caller's own provider key in
+    // their Authorization header — the control key is a different
+    // credential and the browser app does not hold it in these flows.
+    // Each route enforces its own requirements (key present, body
+    // shape, size cap, rate limit).
+    const controlGated = pathname !== '/api/v1/ai/transcribe' && pathname !== '/api/v1/ai/assemblyai/token' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
     if (controlGated && !controlKeyOk(req, parsedUrl)) {
       return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key for console and control routes. Set the same key in the console (Admin → HTTP Control API).' });
     }
@@ -1538,6 +1545,45 @@ async function handleApi(req, res, pathname, parsedUrl) {
         });
       } catch (err) {
         return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach Groq. Try again in a moment.' });
+      }
+      const upstreamBody = await upstream.text().catch(() => '');
+      res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
+      return res.end(upstreamBody);
+    }
+    // AssemblyAI streaming-token relay (2026-12-06): AssemblyAI's
+    // streaming WebSocket must be opened with a short-lived token, and
+    // minting one takes the account's API key — which must never be
+    // exposed beyond the account holder's own calls. The console
+    // browser therefore sends the operator's key to THIS relay (raw in
+    // the Authorization header, or with a "Bearer " prefix, which is
+    // stripped); the relay forwards the RAW key to AssemblyAI's token
+    // endpoint — AssemblyAI expects no "Bearer" prefix — and returns
+    // AssemblyAI's response (the minted token) verbatim, status
+    // included, so a rejected key reaches the app as AssemblyAI's own
+    // error. The key is NEVER logged or stored; no audio passes
+    // through this route at all (audio streams browser → AssemblyAI
+    // directly over the token-authed WebSocket).
+    if (req.method === 'POST' && pathname === '/api/v1/ai/assemblyai/token') {
+      if (rateLimited(req, 'ai-assemblyai-token', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many AssemblyAI token requests — wait a moment and try again.' });
+      const apiKey = String(req.headers.authorization || '').trim().replace(/^Bearer\s+/i, '').trim();
+      if (!apiKey) {
+        return apiJson(res, 400, { ok: false, error: 'missing_assemblyai_key', message: 'Missing AssemblyAI API key: send it in the Authorization header. The key is forwarded to AssemblyAI to mint a streaming token and never stored.' });
+      }
+      const body = await apiReadBody(req).catch(() => ({}));
+      const requestedTtl = Number(body && body.expires_in_seconds);
+      const expiresInSeconds = Number.isFinite(requestedTtl) ? Math.min(3600, Math.max(60, Math.round(requestedTtl))) : 600;
+      if (typeof fetch !== 'function') {
+        return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the AssemblyAI token relay.' });
+      }
+      let upstream;
+      try {
+        upstream = await fetch(ASSEMBLYAI_TOKEN_UPSTREAM, {
+          method: 'POST',
+          headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ expires_in_seconds: expiresInSeconds })
+        });
+      } catch (err) {
+        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach AssemblyAI. Try again in a moment.' });
       }
       const upstreamBody = await upstream.text().catch(() => '');
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });

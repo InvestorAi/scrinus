@@ -1,12 +1,12 @@
 import {
   OcrSettings
-} from "./chunk-ZXXU6PFD.js";
+} from "./chunk-4ULQSLI4.js";
 import {
   MicroNoteEngine,
   ScriptureDetector,
   localBibleIndex,
   realtimeContextResolver
-} from "./chunk-5HJ4DSUX.js";
+} from "./chunk-75BAEQDQ.js";
 import {
   getControlKey,
   setControlKey
@@ -16,15 +16,15 @@ import {
 } from "./chunk-IDQDQC5X.js";
 import {
   AccountSync
-} from "./chunk-KQLWOBTT.js";
+} from "./chunk-MMFHKBBG.js";
 import {
   AccountsClient,
   resolveAccountsBaseUrl
-} from "./chunk-AGX6D2HO.js";
+} from "./chunk-D5CDJLVZ.js";
 import {
   MeetingSettings,
   TranscriptionSettings
-} from "./chunk-CBGDI3V5.js";
+} from "./chunk-2V3QHDDH.js";
 import {
   latencyTelemetry
 } from "./chunk-PNVBVL7W.js";
@@ -436,27 +436,38 @@ var AdminView = class _AdminView {
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                   <div>
                     <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>\u{1F399}</span> Speech Transcription Provider</strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">Choose how sermon audio becomes text. Groq Whisper uses your own free Groq key and works in any browser; the browser built-in option uses the Web Speech API.</small>
+                    <small style="color:#a0b0b8; display:block; margin-top:4px;">Choose how sermon audio becomes text. Groq Whisper uses your own free Groq key and works in any browser; AssemblyAI streams the audio live with your own AssemblyAI key; the browser built-in option uses the Web Speech API.</small>
                   </div>
-                  <span id="sa-groq-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? "online" : "standby"}">${TranscriptionSettings.hasApiKey() ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key"}</span>
+                  <span style="display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+                    <span id="sa-groq-pill" class="status-pill ${TranscriptionSettings.hasApiKey() ? "online" : "standby"}">${TranscriptionSettings.hasApiKey() ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key"}</span>
+                    <span id="sa-assemblyai-pill" class="status-pill ${TranscriptionSettings.hasAssemblyAiApiKey() ? "online" : "standby"}">${TranscriptionSettings.hasAssemblyAiApiKey() ? "\u25CF AssemblyAI Key Saved" : "\u25CB No AssemblyAI Key"}</span>
+                  </span>
                 </div>
                 <div class="settings-form-grid" style="margin-top:16px;">
                   <label>Transcription Provider
                     <select id="sa-transcription-provider">
                       <option value="browser" ${transcriptionProvider === "browser" ? "selected" : ""}>Browser built-in (Web Speech API)</option>
                       <option value="groq" ${transcriptionProvider === "groq" ? "selected" : ""}>Groq Whisper (cloud \u2014 your own free Groq key)</option>
+                      <option value="assemblyai" ${transcriptionProvider === "assemblyai" ? "selected" : ""}>AssemblyAI (cloud \u2014 live streaming, your own AssemblyAI key)</option>
                     </select>
                   </label>
                   <label style="grid-column: span 2;">Groq API Key
                     <div style="display:flex; gap:10px; margin-top:6px;">
                       <input type="password" id="sa-groq-api-key" value="${esc(TranscriptionSettings.getApiKey())}" placeholder="Enter Groq API key (gsk_...)" style="flex:1;" />
                       <button class="secondary-button" id="sa-btn-toggle-groq-vis" type="button">Show</button>
-                      <button class="primary-button" id="sa-btn-save-groq" type="button">Save Provider &amp; Key</button>
                     </div>
                     <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://console.groq.com/" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">Groq Console</a>. Saved in this browser only.</small>
                   </label>
+                  <label style="grid-column: span 2;">AssemblyAI API Key
+                    <div style="display:flex; gap:10px; margin-top:6px;">
+                      <input type="password" id="sa-assemblyai-api-key" value="${esc(TranscriptionSettings.getAssemblyAiApiKey())}" placeholder="Enter AssemblyAI API key" style="flex:1;" />
+                      <button class="secondary-button" id="sa-btn-toggle-assemblyai-vis" type="button">Show</button>
+                      <button class="primary-button" id="sa-btn-save-groq" type="button">Save Provider &amp; Keys</button>
+                    </div>
+                    <small style="color:#889598; display:block; margin-top:6px;">Get an API key at <a href="https://www.assemblyai.com/" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">AssemblyAI</a>. Saved in this browser only \u2014 the Scrinus server only ever forwards it to mint a short-lived streaming token; it is never stored there.</small>
+                  </label>
                 </div>
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">With Groq selected, sermon audio is sent to Groq for transcription. With Browser selected, Chrome sends audio to Google's speech service.</p>
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">With Groq selected, sermon audio is sent to Groq for transcription. With AssemblyAI selected, sermon audio streams live to AssemblyAI. With Browser selected, Chrome sends audio to Google's speech service.</p>
               </div>
 
               <div class="settings-ocr-card" style="background:rgba(139,92,246,0.07); border:1px solid rgba(139,92,246,0.3); border-radius:12px; padding:20px; margin-top:24px;">
@@ -810,20 +821,35 @@ var AdminView = class _AdminView {
       groqInput.type = groqInput.type === "password" ? "text" : "password";
       groqVis.textContent = groqInput.type === "password" ? "Show" : "Hide";
     });
+    const assemblyAiInput = container.querySelector("#sa-assemblyai-api-key");
+    const assemblyAiVis = container.querySelector("#sa-btn-toggle-assemblyai-vis");
+    const assemblyAiPill = container.querySelector("#sa-assemblyai-pill");
+    assemblyAiVis?.addEventListener("click", () => {
+      assemblyAiInput.type = assemblyAiInput.type === "password" ? "text" : "password";
+      assemblyAiVis.textContent = assemblyAiInput.type === "password" ? "Show" : "Hide";
+    });
     container.querySelector("#sa-btn-save-groq")?.addEventListener("click", () => {
       const provider = container.querySelector("#sa-transcription-provider")?.value;
       if (provider) TranscriptionSettings.setProvider(provider);
       const key = groqInput?.value?.trim() || "";
       TranscriptionSettings.setApiKey(key);
+      const assemblyAiKey = assemblyAiInput?.value?.trim() || "";
+      TranscriptionSettings.setAssemblyAiApiKey(assemblyAiKey);
       if (groqPill) {
         const saved = TranscriptionSettings.hasApiKey();
         groqPill.className = `status-pill ${saved ? "online" : "standby"}`;
         groqPill.textContent = saved ? "\u25CF Groq Key Saved" : "\u25CB No Groq Key";
       }
+      if (assemblyAiPill) {
+        const saved = TranscriptionSettings.hasAssemblyAiApiKey();
+        assemblyAiPill.className = `status-pill ${saved ? "online" : "standby"}`;
+        assemblyAiPill.textContent = saved ? "\u25CF AssemblyAI Key Saved" : "\u25CB No AssemblyAI Key";
+      }
+      const anyKey = !!(key || assemblyAiKey);
       notify(
-        key ? "success" : "info",
-        key ? "Transcription Settings Saved \u2713" : "Provider Saved \u2014 Groq Key Cleared",
-        key ? "Transcription provider and Groq key stored in this browser." : "No Groq key is saved. Groq transcription will ask for a key before it can start."
+        anyKey ? "success" : "info",
+        anyKey ? "Transcription Settings Saved \u2713" : "Provider Saved \u2014 Keys Cleared",
+        anyKey ? "Transcription provider and keys stored in this browser." : "No provider key is saved. Cloud transcription will ask for a key before it can start."
       );
     });
     const ocrSpaceInput = container.querySelector("#sa-ocrspace-api-key");

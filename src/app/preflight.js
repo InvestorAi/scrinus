@@ -115,8 +115,11 @@ export class PreflightDiagnostics {
       name: 'AI Speech & Scripture Detector',
       status: provider === 'groq'
         ? (TranscriptionSettings.hasApiKey() ? 'Groq Whisper selected, key saved' : 'Groq Whisper selected but NO key saved — add it in Admin')
-        : 'Browser speech recognition selected (Chrome recommended)',
-      ok: provider !== 'groq' || TranscriptionSettings.hasApiKey()
+        : provider === 'assemblyai'
+          ? (TranscriptionSettings.hasAssemblyAiApiKey() ? 'AssemblyAI selected, key saved' : 'AssemblyAI selected but NO key saved — add it in Admin')
+          : 'Browser speech recognition selected (Chrome recommended)',
+      ok: (provider !== 'groq' || TranscriptionSettings.hasApiKey()) &&
+        (provider !== 'assemblyai' || TranscriptionSettings.hasAssemblyAiApiKey())
     });
     checks.push({
       name: 'Gemini Cloud AI (optional)',

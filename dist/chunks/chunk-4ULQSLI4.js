@@ -1,6 +1,6 @@
 import {
   TranscriptionSettings
-} from "./chunk-CBGDI3V5.js";
+} from "./chunk-2V3QHDDH.js";
 
 // src/features/ai/ocrEngine.js
 var GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions";
