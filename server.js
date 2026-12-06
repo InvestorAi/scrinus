@@ -1575,12 +1575,15 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (typeof fetch !== 'function') {
         return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the AssemblyAI token relay.' });
       }
+      // AssemblyAI's token mint is a GET with expires_in_seconds as a
+      // query parameter (verified live 2026-12-06: POST is 405 there;
+      // GET without the parameter is a 422 naming it). The key rides
+      // the Authorization header, raw.
       let upstream;
       try {
-        upstream = await fetch(ASSEMBLYAI_TOKEN_UPSTREAM, {
-          method: 'POST',
-          headers: { Authorization: apiKey, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ expires_in_seconds: expiresInSeconds })
+        upstream = await fetch(`${ASSEMBLYAI_TOKEN_UPSTREAM}?expires_in_seconds=${expiresInSeconds}`, {
+          method: 'GET',
+          headers: { Authorization: apiKey }
         });
       } catch (err) {
         return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach AssemblyAI. Try again in a moment.' });

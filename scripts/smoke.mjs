@@ -992,7 +992,7 @@ try {
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
-      aaiStubHits.push({ auth: req.headers.authorization || '', body });
+      aaiStubHits.push({ auth: req.headers.authorization || '', body, method: req.method, url: req.url });
       if ((req.headers.authorization || '').includes('smoke-bad-key')) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'Invalid API key' }));
@@ -1050,8 +1050,8 @@ try {
       check('AssemblyAI token relay rejects a missing key with a clear 400', aaiNoKey.status === 400 && aaiNoKey.body.includes('missing_assemblyai_key'), `got ${aaiNoKey.status}`);
       const aaiOk = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-aai-key-12345' }, body: JSON.stringify({ expires_in_seconds: 3600 }) });
       check('AssemblyAI token relay returns the minted token', aaiOk.status === 200 && aaiOk.body.includes('stub-aai-token-abc'), `got ${aaiOk.status}`);
-      check("AssemblyAI token relay forwarded the caller's key RAW (no Bearer prefix) to the upstream",
-        aaiStubHits.length >= 1 && aaiStubHits[0].auth === 'smoke-aai-key-12345' && aaiStubHits[0].body.includes('"expires_in_seconds":3600'), `hits=${aaiStubHits.length}`);
+      check("AssemblyAI token relay forwarded the caller's key RAW (no Bearer prefix) to the upstream, as a GET carrying expires_in_seconds",
+        aaiStubHits.length >= 1 && aaiStubHits[0].auth === 'smoke-aai-key-12345' && aaiStubHits[0].method === 'GET' && aaiStubHits[0].url.includes('expires_in_seconds=3600'), `hits=${aaiStubHits.length}`);
       const aaiBearer = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'Bearer smoke-aai-key-67890' }, body: '{}' });
       check('AssemblyAI token relay strips a Bearer prefix before forwarding (upstream always gets the raw key)',
         aaiBearer.status === 200 && aaiStubHits.length >= 2 && aaiStubHits[1].auth === 'smoke-aai-key-67890', `got ${aaiBearer.status}`);
