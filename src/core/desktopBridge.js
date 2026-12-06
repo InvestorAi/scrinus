@@ -60,6 +60,21 @@ export const DesktopBridge = {
     }
   },
 
+  /**
+   * Accounts server base URL provided by the shell itself, if it
+   * exposes one as a synchronous preload property (`accountsBaseUrl`).
+   * The Phase 1 shell does not — this returns null there, and the
+   * accounts resolver falls back to its bridge-presence rule
+   * (bridge present ⇒ production accounts server). A future shell
+   * can steer accounts by setting the property, no app change needed.
+   */
+  getAccountsBaseUrl() {
+    const s = shell();
+    if (!s || !s.isDesktopApp) return null;
+    const v = typeof s.accountsBaseUrl === 'string' ? s.accountsBaseUrl.trim().replace(/\/+$/, '') : '';
+    return v || null;
+  },
+
   /** Tell the shell the first-run welcome has been shown (once). */
   async markWelcomed() {
     const s = shell();

@@ -2429,7 +2429,7 @@ try {
     ['PREVIEW', 'LIVE ON-AIR', 'GO LIVE', 'bar-btn-golive', 'bar-btn-prev', 'bar-btn-next', 'bar-btn-black', 'bar-btn-clear', 'bar-btn-freeze', 'bar-btn-logo', 'bar-btn-emergency', 'bar-btn-aisuite'].every((marker) => barHtml.includes(marker)));
 
   // ---- Accounts phase: gate logic + identity application (app side) ----
-  const { AccountsClient, ACCOUNT_ROLE_TO_APP_ROLE } = await import(new URL('features/accounts/accountsClient.js', srcRoot));
+  const { AccountsClient, ACCOUNT_ROLE_TO_APP_ROLE, resolveAccountsBaseUrl } = await import(new URL('features/accounts/accountsClient.js', srcRoot));
   const { AccountSync } = await import(new URL('features/accounts/syncEngine.js', srcRoot));
   check('account gate: no session and no device choice means the gate shows', AccountsClient.needsGate() === true);
   AccountsClient.setMode('device');
@@ -2451,6 +2451,31 @@ try {
     return state.church?.id === 'acc_smoke' && state.church?.name === 'Smoke Church' && state.currentUser?.role === 'role_owner';
   })());
   localStorage.removeItem('scrinus.accounts.session');
+
+  // ---- Accounts base resolution: the desktop-shell rule (2026-12-06) ----
+  // The installed app is served from 127.0.0.1; origin rules alone made
+  // it conclude accounts were switched off. Detection is by the desktop
+  // BRIDGE, never the hostname — a localhost/LAN server without the
+  // bridge must keep resolving same-origin.
+  localStorage.removeItem('scrinus.accounts.serverUrl');
+  localStorage.removeItem('scrinus.meetings.publicUrl');
+  globalThis.window = { location: { hostname: '127.0.0.1' }, scrinusDesktop: { isDesktopApp: true } };
+  check('accounts base: desktop bridge present on localhost resolves the production server',
+    resolveAccountsBaseUrl() === 'https://scrinus.onrender.com');
+  globalThis.window = { location: { hostname: '127.0.0.1' }, scrinusDesktop: { isDesktopApp: true, accountsBaseUrl: 'https://accounts.example.org/' } };
+  check('accounts base: a shell-provided accounts base wins inside the desktop app',
+    resolveAccountsBaseUrl() === 'https://accounts.example.org');
+  localStorage.setItem('scrinus.accounts.serverUrl', 'https://church-lan.example:9000/');
+  check('accounts base: the operator override still outranks the desktop rule',
+    resolveAccountsBaseUrl() === 'https://church-lan.example:9000');
+  localStorage.removeItem('scrinus.accounts.serverUrl');
+  globalThis.window = { location: { hostname: '127.0.0.1' } };
+  check('accounts base: localhost WITHOUT the bridge stays same-origin (self-hosted servers unchanged)',
+    resolveAccountsBaseUrl() === '');
+  globalThis.window = { location: { hostname: 'scrinus.vercel.app' } };
+  check('accounts base: the public website still resolves the production server',
+    resolveAccountsBaseUrl() === 'https://scrinus.onrender.com');
+  delete globalThis.window;
 
   // ---- Full-codebase audit 2026-12-04: client regressions ----
   const { SEED_BIBLES, LEGACY_SEED_VERSE_IDS } = await import(new URL('database/seedData.js', srcRoot));

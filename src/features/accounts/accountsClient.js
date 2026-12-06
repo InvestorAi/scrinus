@@ -8,11 +8,18 @@
  *
  * Base URL resolution order:
  *   1. `scrinus.accounts.serverUrl` — an explicit operator override.
- *   2. On the public website (scrinus.vercel.app / any *.vercel.app
+ *   2. Inside the installed Windows app (the desktop bridge is
+ *      present): the production accounts server — or the base the
+ *      shell itself provides, if it ever exposes one. The shell
+ *      serves the app from 127.0.0.1, so no origin rule can see the
+ *      public deployment; detection is by the BRIDGE, never the
+ *      hostname, so a church running the SCRINUS server on
+ *      localhost/LAN (no bridge) keeps the same-origin rule below.
+ *   3. On the public website (scrinus.vercel.app / any *.vercel.app
  *      preview) the production accounts server is scrinus.onrender.com.
- *   3. The meetings public URL the operator configured (Admin →
+ *   4. The meetings public URL the operator configured (Admin →
  *      Meeting Network) — a self-hosted SCRINUS server runs both.
- *   4. Same origin (the app served by the SCRINUS server itself, e.g. on
+ *   5. Same origin (the app served by the SCRINUS server itself, e.g. on
  *      the church LAN or a single-host deployment).
  *
  * Session shape in `scrinus.accounts.session`:
@@ -26,6 +33,7 @@
  */
 
 import { MeetingSettings } from '../remote/meetingSettings.js';
+import { DesktopBridge } from '../../core/desktopBridge.js';
 
 const SESSION_KEY = 'scrinus.accounts.session';
 const MODE_KEY = 'scrinus.accounts.mode';
@@ -66,6 +74,15 @@ export function resolveAccountsBaseUrl() {
     const override = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
     if (override) return override;
   } catch (e) { /* storage unavailable */ }
+  // Installed Windows app: the shell serves this app from 127.0.0.1,
+  // where the hostname rules below can only conclude "same origin" —
+  // whose static server has no accounts API, so sign-in wrongly
+  // reported itself switched off. The desktop bridge exists ONLY
+  // inside the shell, so bridge presence (never the hostname) selects
+  // the production accounts server, or the base the shell provides.
+  if (DesktopBridge.isDesktop()) {
+    return DesktopBridge.getAccountsBaseUrl() || PRODUCTION_ACCOUNTS_SERVER;
+  }
   try {
     const host = window.location.hostname || '';
     if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app')) {
