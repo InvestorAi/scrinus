@@ -10,6 +10,125 @@ import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 import { VERSE_STAGE_CSS, verseStageHTML, resolveVerseTheme } from '../bible/verseStage.js';
 import { PlanService } from '../../core/plans.js';
+import { ProgramVideoBridge } from '../../core/programVideoBridge.js';
+
+/**
+ * Verse-stage renderer shared by the output documents (as JS source
+ * interpolated into their inline scripts): rebuilds the designed
+ * verse stage into `host` from a LIVE_STATE payload, mirroring
+ * verseStageHTML in the app. DOM API + textContent only.
+ */
+const VERSE_STAGE_RENDER_JS = `
+          function verseLenClass(text) {
+            var len = (text || '').length;
+            if (len <= 90) return 'vs-len-s';
+            if (len <= 190) return 'vs-len-m';
+            return 'vs-len-l';
+          }
+          function renderVerseStageInto(host, s) {
+            if (!host) return;
+            host.innerHTML = '';
+            var cl = (s && s.currentLive) || {};
+            if (cl.type !== 'scripture') return;
+            var t = cl.verseTheme || {};
+            var stage = document.createElement('div');
+            stage.className = 'verse-stage ' + verseLenClass(cl.text || '');
+            stage.setAttribute('data-layout', cl.verseLayout === 'lower-third' ? 'lower-third' : 'hero');
+            stage.setAttribute('data-refpos', cl.verseRefPos === 'bottom' ? 'bottom' : 'top');
+            stage.style.background = t.bg || 'radial-gradient(120% 120% at 50% 0%, #14386b 0%, #0a1f3d 48%, #050b1a 100%)';
+            stage.style.setProperty('--vs-ink', t.ink || '#f7f4ea');
+            stage.style.setProperty('--vs-accent', t.accent || '#d9a441');
+            stage.style.setProperty('--vs-soft', t.soft || 'rgba(247, 244, 234, 0.68)');
+            var ref = cl.title || '';
+            var ver = cl.version || '';
+            var m = ref.match(/^(.*?)\\s*\\(([A-Za-z]{2,5})\\)\\s*$/);
+            if (m) { ref = m[1].trim(); if (!ver) ver = m[2].toUpperCase(); }
+            var inner = document.createElement('div');
+            inner.className = 'verse-stage-inner';
+            var refRow = document.createElement('div');
+            refRow.className = 'verse-stage-ref';
+            var rule1 = document.createElement('span'); rule1.className = 'verse-stage-rule';
+            var refText = document.createElement('span'); refText.className = 'verse-stage-ref-text'; refText.textContent = ref;
+            var rule2 = document.createElement('span'); rule2.className = 'verse-stage-rule';
+            refRow.appendChild(rule1); refRow.appendChild(refText); refRow.appendChild(rule2);
+            var p = document.createElement('p');
+            p.className = 'verse-stage-text';
+            p.textContent = cl.text || '';
+            inner.appendChild(refRow);
+            inner.appendChild(p);
+            var labels = { WEB: 'World English Bible', KJV: 'King James Version' };
+            var verLabel = labels[ver] || ver;
+            if (verLabel) {
+              var v = document.createElement('div');
+              v.className = 'verse-stage-version';
+              v.textContent = verLabel;
+              inner.appendChild(v);
+            }
+            stage.appendChild(inner);
+            host.appendChild(stage);
+          }
+`;
+
+/**
+ * Program-video receiver shared by the output documents (JS source).
+ * When a camera or media input holds Program, the main window's
+ * ProgramVideoBridge announces a PROGRAM_SOURCE over the display bus
+ * and pumps the live picture here: ImageBitmap frames for local
+ * sources, a direct element feed for phone/remote sources. Slides
+ * never use this layer. The host document arbitrates its other
+ * layers through window.__pvBlackout / window.__pvOnApply and by
+ * calling pvApply() after LIVE_STATE updates. Inert when the
+ * document has no opener (the recorder's capture surface), so a
+ * recording can never be hijacked by the live video path.
+ */
+const PROGRAM_VIDEO_JS = `
+          var pvMode = null;
+          function pvIsActive() {
+            if (!pvMode) return false;
+            if (window.__pvBlackout && window.__pvBlackout()) return false;
+            return true;
+          }
+          function pvApply() {
+            var active = pvIsActive();
+            var c = document.getElementById('pv-canvas');
+            var im = document.getElementById('pv-img');
+            var vd = document.getElementById('pv-video');
+            if (c) c.style.display = active && pvMode.kind === 'frames' ? 'block' : 'none';
+            if (im) im.style.display = active && pvMode.kind === 'url' && pvMode.media === 'img' ? 'block' : 'none';
+            if (vd) vd.style.display = active && pvMode.kind === 'url' && pvMode.media === 'video' ? 'block' : 'none';
+            if (active && pvMode.kind === 'url') {
+              if (pvMode.media === 'img' && im && im.getAttribute('src') !== pvMode.url) im.src = pvMode.url;
+              if (pvMode.media === 'video' && vd) {
+                if (vd.getAttribute('src') !== pvMode.url) vd.src = pvMode.url;
+                if (vd.paused) { var pr = vd.play(); if (pr && pr.catch) pr.catch(function () {}); }
+              }
+            } else if (vd && !vd.paused) {
+              try { vd.pause(); } catch (e) {}
+            }
+            var f = active && pvMode.filter ? pvMode.filter : '';
+            [c, im, vd].forEach(function (el) { if (el) el.style.filter = f; });
+            if (window.__pvOnApply) window.__pvOnApply(active);
+          }
+          if (window.opener) {
+            var pvBc = new BroadcastChannel('scrinus_display_bus');
+            pvBc.onmessage = function (e) {
+              if (e.data && e.data.type === 'PROGRAM_SOURCE') { pvMode = e.data.payload || null; pvApply(); }
+            };
+            try { pvBc.postMessage({ type: 'PROGRAM_SOURCE_REQUEST' }); } catch (e) {}
+            window.addEventListener('message', function (e) {
+              var d = e.data;
+              if (!d || d.type !== 'SCRINUS_PROGRAM_FRAME' || !d.bitmap) return;
+              var c = document.getElementById('pv-canvas');
+              if (!c) return;
+              var bmp = d.bitmap;
+              try {
+                if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height; }
+                c.getContext('2d').drawImage(bmp, 0, 0);
+              } catch (err) {}
+              try { bmp.close(); } catch (err) {}
+            });
+          }
+`;
 
 /**
  * The audience output document — the ONE composition the congregation
@@ -57,6 +176,10 @@ export function buildOutputDocumentHTML(state) {
           ${VERSE_STAGE_CSS}
           #screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
           body.announcement-mode #screen-eyebrow { display:block; }
+          /* Program video layer: the live Program picture (camera /
+             media) pumped from the Studio — beneath the ticker and
+             alert overlays, above the slide surface. */
+          #pv-canvas, #pv-img, #pv-video { display:none; position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:4; }
           /* Footer ticker: scrolling crawl fed only by church-entered
              announcements flagged for the ticker (liveStore.activeTicker). */
           #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
@@ -77,6 +200,9 @@ export function buildOutputDocumentHTML(state) {
           <p id="screen-text">${esc(liveText)}</p>
           <div id="screen-stage">${initialStageHTML}</div>
         </div>
+        <canvas id="pv-canvas"></canvas>
+        <img id="pv-img" alt="" />
+        <video id="pv-video" autoplay muted playsinline loop></video>
         <div id="alert-overlay"><span class="alert-badge">PLEASE NOTE</span><span id="alert-text"></span></div>
         <div id="ticker-bar"><div id="ticker-track"></div></div>
         <script>
@@ -118,59 +244,17 @@ export function buildOutputDocumentHTML(state) {
               alertEl.style.display = 'none';
             }
           }
-          // Verse stage rebuild (DOM API + textContent only): mirrors
-          // verseStageHTML in the app so a LIVE_STATE update re-renders
-          // the identical designed stage from the payload's theme
-          // snapshot, layout and reference position.
-          function verseLenClass(text) {
-            var len = (text || '').length;
-            if (len <= 90) return 'vs-len-s';
-            if (len <= 190) return 'vs-len-m';
-            return 'vs-len-l';
-          }
-          function renderStage(s) {
-            var host = document.getElementById('screen-stage');
-            if (!host) return;
-            host.innerHTML = '';
-            var cl = (s && s.currentLive) || {};
-            if (cl.type !== 'scripture') return;
-            var t = cl.verseTheme || {};
-            var stage = document.createElement('div');
-            stage.className = 'verse-stage ' + verseLenClass(cl.text || '');
-            stage.setAttribute('data-layout', cl.verseLayout === 'lower-third' ? 'lower-third' : 'hero');
-            stage.setAttribute('data-refpos', cl.verseRefPos === 'bottom' ? 'bottom' : 'top');
-            stage.style.background = t.bg || 'radial-gradient(120% 120% at 50% 0%, #14386b 0%, #0a1f3d 48%, #050b1a 100%)';
-            stage.style.setProperty('--vs-ink', t.ink || '#f7f4ea');
-            stage.style.setProperty('--vs-accent', t.accent || '#d9a441');
-            stage.style.setProperty('--vs-soft', t.soft || 'rgba(247, 244, 234, 0.68)');
-            var ref = cl.title || '';
-            var ver = cl.version || '';
-            var m = ref.match(/^(.*?)\\s*\\(([A-Za-z]{2,5})\\)\\s*$/);
-            if (m) { ref = m[1].trim(); if (!ver) ver = m[2].toUpperCase(); }
-            var inner = document.createElement('div');
-            inner.className = 'verse-stage-inner';
-            var refRow = document.createElement('div');
-            refRow.className = 'verse-stage-ref';
-            var rule1 = document.createElement('span'); rule1.className = 'verse-stage-rule';
-            var refText = document.createElement('span'); refText.className = 'verse-stage-ref-text'; refText.textContent = ref;
-            var rule2 = document.createElement('span'); rule2.className = 'verse-stage-rule';
-            refRow.appendChild(rule1); refRow.appendChild(refText); refRow.appendChild(rule2);
-            var p = document.createElement('p');
-            p.className = 'verse-stage-text';
-            p.textContent = cl.text || '';
-            inner.appendChild(refRow);
-            inner.appendChild(p);
-            var labels = { WEB: 'World English Bible', KJV: 'King James Version' };
-            var verLabel = labels[ver] || ver;
-            if (verLabel) {
-              var v = document.createElement('div');
-              v.className = 'verse-stage-version';
-              v.textContent = verLabel;
-              inner.appendChild(v);
-            }
-            stage.appendChild(inner);
-            host.appendChild(stage);
-          }
+          // Verse stage rebuild: the shared renderer (mirrors
+          // verseStageHTML in the app) re-renders the identical
+          // designed stage from the payload's theme snapshot.
+          ${VERSE_STAGE_RENDER_JS}
+          function renderStage(s) { renderVerseStageInto(document.getElementById('screen-stage'), s); }
+          window.__pvBlackout = function () { return !!(lastState && lastState.isBlackout); };
+          window.__pvOnApply = function (active) {
+            var box = document.getElementById('slide-box');
+            if (box) box.style.visibility = active ? 'hidden' : '';
+          };
+          ${PROGRAM_VIDEO_JS}
           renderStage(lastState);
           renderOverlays(lastState);
           // Local expiry sweep: a timed alert disappears on time even if a
@@ -195,6 +279,7 @@ export function buildOutputDocumentHTML(state) {
               }
               renderStage(s);
               renderOverlays(s);
+              pvApply();
             }
           };
         </script>
@@ -528,7 +613,14 @@ export class OutputsView {
           .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding-bottom:12px; }
           .clock { font-size:42px; font-weight:bold; color:#df654e; font-family:monospace; }
           .live-badge { display:inline-block; background:#df654e; color:#fff; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:4px; margin-bottom:4px; }
-          .notes { flex:1; margin:24px 0; font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; }
+          .stage-main { flex:1; position:relative; margin:24px 0; min-height:0; }
+          .notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }
+          /* Program layers in the main area: the live Program picture
+             (camera/media) or the verse stage, above the notes. The
+             clock header and next-in-queue footer never move. */
+          #pv-canvas, #pv-img, #pv-video { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:3; }
+          #stage-verse { display:none; position:absolute; inset:0; z-index:2; }
+          ${VERSE_STAGE_CSS}
           .bottom { border-top:2px solid #222e33; padding-top:12px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
         </style>
       </head>
@@ -540,7 +632,13 @@ export class OutputsView {
           </div>
           <div class="clock" id="clock">--:--:--</div>
         </div>
-        <div class="notes" id="notes">${esc(notes)}</div>
+        <div class="stage-main">
+          <canvas id="pv-canvas"></canvas>
+          <img id="pv-img" alt="" />
+          <video id="pv-video" autoplay muted playsinline loop></video>
+          <div id="stage-verse"></div>
+          <div class="notes" id="notes">${esc(notes)}</div>
+        </div>
         <div class="bottom">
           <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${esc(state.currentPreview.title)}` : ''}</span>
           <span style="color:#3d8a6b;">● Hardware Sync Active</span>
@@ -550,17 +648,41 @@ export class OutputsView {
           setInterval(updateClock, 1000);
           updateClock();
 
+          // Main-area arbitration: the live Program picture (video
+          // layer) wins, then the verse stage for scripture, then the
+          // presenter notes — the clock header and next-in-queue
+          // footer are untouched either way.
+          var stageLast = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
+          window.__pvBlackout = function () { return !!(stageLast && stageLast.isBlackout); };
+          window.__pvOnApply = function () { applyStageLayers(); };
+          function applyStageLayers() {
+            var pv = pvIsActive();
+            var s = stageLast;
+            var isScripture = !!(s && s.currentLive && s.currentLive.type === 'scripture' && !s.isBlackout);
+            var verseHost = document.getElementById('stage-verse');
+            var notesEl = document.getElementById('notes');
+            if (verseHost) verseHost.style.display = (!pv && isScripture) ? 'block' : 'none';
+            if (notesEl) notesEl.style.display = (!pv && !isScripture) ? '' : 'none';
+            if (!pv && isScripture) renderVerseStageInto(verseHost, s);
+          }
+          ${VERSE_STAGE_RENDER_JS}
+          ${PROGRAM_VIDEO_JS}
+          applyStageLayers();
+
           // Real-time synchronization bus
           const bc = new BroadcastChannel('scrinus_display_bus');
           bc.onmessage = (e) => {
             if (e.data && e.data.type === 'LIVE_STATE') {
               const s = e.data.payload;
+              stageLast = s;
               const titleEl = document.getElementById('stage-title');
               const notesEl = document.getElementById('notes');
               const nextEl = document.getElementById('stage-next');
               if (titleEl) titleEl.textContent = s.currentLive?.title || '';
               if (notesEl) notesEl.textContent = s.currentLive?.type === 'standby' ? '' : (s.currentLive?.speakerNotes || s.currentLive?.text || '');
               if (nextEl) nextEl.textContent = s.currentPreview?.title ? 'Next in queue: ' + s.currentPreview.title : '';
+              pvApply();
+              applyStageLayers();
             }
           };
         </script>
@@ -568,6 +690,7 @@ export class OutputsView {
       </html>
     `);
     stageWindow.document.close();
+    ProgramVideoBridge.registerOutputWindow(stageWindow, 'stage');
     return stageWindow;
   }
 
@@ -581,6 +704,7 @@ export class OutputsView {
     const state = liveStore.getState();
     mainWindow.document.write(buildOutputDocumentHTML(state));
     mainWindow.document.close();
+    ProgramVideoBridge.registerOutputWindow(mainWindow, 'main');
     return mainWindow;
   }
 }

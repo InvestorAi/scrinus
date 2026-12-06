@@ -110,6 +110,17 @@ async function bootstrap() {
     console.warn('[SCRINUS API] Control API console unavailable:', err);
   }
 
+  // 3c. Program video bridge: carries the Studio Program picture
+  // (camera / media inputs) to the Output Window and Stage Display,
+  // which otherwise only ever receive slides over the display bus.
+  // Inert until an output window opens; must never block the boot.
+  try {
+    const { ProgramVideoBridge } = await import('../core/programVideoBridge.js');
+    ProgramVideoBridge.start();
+  } catch (err) {
+    console.warn('[SCRINUS Outputs] Program video bridge unavailable:', err);
+  }
+
   // 3b. Desktop first-run welcome (Windows app only, PRD v1 §5.5):
   // on the installed app's first launch, offer the .scrinus backup
   // import / sign-in / start-fresh choice exactly once. The bridge
