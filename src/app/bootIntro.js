@@ -15,13 +15,19 @@
  * and whole-element transform (fade / rise / settle), plus a shine
  * streak that sweeps OVER the lockup without touching it.
  *
- *   0.00–0.75s  the S mark (whole artwork) rises and fades in over
- *               a brand-gradient glow
- *   0.85–1.30s  the mark crossfades out as the FULL lockup (whole
- *               artwork, one image) fades in and settles
- *   1.55–2.15s  a light-shine streak sweeps across the lockup
- *   2.15–2.90s  hold — the complete lockup, crisp and still
+ *   0.00–1.05s  the S mark (whole artwork) rises, fades in, holds
+ *               and fades COMPLETELY out — one single animation arc
+ *   1.15–1.80s  only then does the FULL lockup (whole artwork, one
+ *               image) fade in and settle, alone on the stage
+ *   1.95–2.55s  a light-shine streak sweeps across the lockup
+ *   2.55–2.90s  hold — the complete lockup, crisp and still
  *   2.90–3.32s  crossfade out into the app
+ *
+ * The two artworks are NEVER visible at the same time (owner,
+ * 2026-12-06: "The logo is double here" — the old crossfade kept
+ * the centred, oversized mark on stage while the lockup faded in
+ * beneath it, so the mark's silhouette echoed around the lockup
+ * as a second, offset logo).
  *
  * Safety rails: click / tap / any key skips instantly; a hard cap
  * removes the overlay at 4s no matter what; if the logo artwork

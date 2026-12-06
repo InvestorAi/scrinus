@@ -69,7 +69,7 @@ ${css}
   <body>
     <div id="app">
       <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#080710;color:#f1f0fb;font-family:'Plus Jakarta Sans',system-ui,sans-serif;">
-        <img src="/assets/scrinus-lockup-white.png" alt="SCRINUS logo" style="width:min(300px,72vw);height:auto;margin-bottom:18px;filter:drop-shadow(0 10px 30px rgba(56,130,246,0.35));" />
+        <img src="/assets/scrinus-lockup-white.png" alt="SCRINUS logo" style="width:min(300px,72vw);height:auto;margin-bottom:18px;" />
         <p style="margin:0;color:#9490b8;font-size:13px;">Initializing Ministry Presentation Engine...</p>
       </div>
     </div>
