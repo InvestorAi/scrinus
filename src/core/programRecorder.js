@@ -34,6 +34,21 @@
  * the browser for audio with the capture, as it always has — what
  * it receives depends on what the operator shares.
  *
+ * SEGMENTS (endurance fix, 2026-12-06): a recording does NOT buffer
+ * the whole service in memory any more. Every SEGMENT_MS (30 min) —
+ * or sooner if the buffered segment passes SEGMENT_MAX_BYTES — the
+ * running recorder is rolled over: the finished segment is delivered
+ * as its own complete file (…-part01, …-part02, …) and a fresh
+ * recorder continues on the same stream with no state-off blip, so
+ * the REC readout never flickers. A crash or a flat battery can now
+ * cost at most the current segment, never the whole service, and the
+ * memory a recording holds is bounded by one segment. A recording
+ * that never reaches a rollover keeps the original single-file name.
+ * On the web each part is an ordinary silent download; in the
+ * Windows app each part goes through the same save route as a
+ * finished recording (the native dialog, pre-pointed at the Scrinus
+ * Recordings folder) while the next segment is already recording.
+ *
  * The finished file downloads to this device when stopped. Nothing
  * is uploaded anywhere. In the Windows desktop app the full-screen
  * source is picked in-app (the shell has no browser picker) and the
@@ -52,6 +67,9 @@ import { PlanService } from './plans.js';
 
 export const RECORDING_WIDTH = 1280;
 export const RECORDING_HEIGHT = 720;
+/** Segment rollover for long recordings — see the header note. */
+export const RECORDING_SEGMENT_MS = 30 * 60 * 1000;
+export const RECORDING_SEGMENT_MAX_BYTES = 512 * 1024 * 1024;
 /** Paint cadence for the live-screen capture surface (its
  *  captureStream runs at 30fps and holds the last painted frame). */
 const PAINT_INTERVAL_MS = 33;
@@ -71,6 +89,15 @@ export class ProgramRecorder {
   /** Which capture is running: 'live' (Program feed) | 'screen'
    *  (full screen) | null. The views show it in the REC readout. */
   static mode = null;
+  /** Segment state: completed segments delivered so far, the bytes
+   *  buffered in the current segment, the rollover timer, the
+   *  in-flight rollover guard, and the session's file-name stamp
+   *  (taken at start so every part of one service shares it). */
+  static _segmentIndex = 0;
+  static _segmentBytes = 0;
+  static _segmentTimer = null;
+  static _rollingOver = false;
+  static _fileStamp = null;
   /** The live-screen path carries no audio track — see header. */
   static audioIncluded = false;
 
@@ -124,7 +151,7 @@ export class ProgramRecorder {
         <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD WHAT?</div>
         <button type="button" data-rec-mode="live" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">● Record live screen</span>
-          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">The Program output — exactly what the congregation sees. No picker. Video only (no program audio mix yet).</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">The Program output — exactly what the congregation sees. No picker. Video only (no program audio mix yet). Long recordings save in 30-minute parts.</span>
         </button>
         <button type="button" data-rec-mode="screen" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">Record full screen</span>
@@ -442,10 +469,12 @@ export class ProgramRecorder {
       this.stream = this._canvas.captureStream(30);
     }
     this.chunks = [];
-    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
-      .find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
+    this._segmentIndex = 0;
+    this._segmentBytes = 0;
+    this._rollingOver = false;
+    this._fileStamp = new Date().toISOString().replace(/[:.]/g, '-');
     try {
-      this.recorder = new MediaRecorder(this.stream, mime ? { mimeType: mime } : undefined);
+      this._startRecorderOnStream();
     } catch (e) {
       this.stream.getTracks().forEach((t) => { try { t.stop(); } catch (err) {} });
       this.stream = null;
@@ -453,13 +482,91 @@ export class ProgramRecorder {
       this.mode = null;
       throw e;
     }
-    this.recorder.ondataavailable = (e) => { if (e.data && e.data.size) this.chunks.push(e.data); };
-    this.recorder.onstop = () => this._finish();
     this.startedAt = Date.now();
     this._finished = false;
-    this.recorder.start(1000);
+    this._armSegmentTimer();
     this._emitState(true);
     return true;
+  }
+
+  /** Create + start the MediaRecorder on the already-live stream.
+   *  Used by start() and again at every segment rollover. */
+  static _startRecorderOnStream() {
+    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+      .find((m) => { try { return MediaRecorder.isTypeSupported(m); } catch (e) { return false; } }) || '';
+    this.recorder = new MediaRecorder(this.stream, mime ? { mimeType: mime } : undefined);
+    this.recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size) {
+        this.chunks.push(e.data);
+        this._segmentBytes += e.data.size;
+        if (this._segmentBytes >= RECORDING_SEGMENT_MAX_BYTES) this._rolloverSegment();
+      }
+    };
+    this.recorder.onstop = () => this._finish();
+    this.recorder.start(1000);
+  }
+
+  static _armSegmentTimer() {
+    this._clearSegmentTimer();
+    this._segmentTimer = setTimeout(() => this._rolloverSegment(), RECORDING_SEGMENT_MS);
+  }
+
+  static _clearSegmentTimer() {
+    if (this._segmentTimer) { clearTimeout(this._segmentTimer); this._segmentTimer = null; }
+  }
+
+  /**
+   * Roll the running recorder over into its next segment: the
+   * finished segment is delivered as its own complete file and a
+   * fresh recorder continues on the same stream — the capture
+   * surface/stream are untouched and recording state never emits
+   * off, so the operator's only sign is another file arriving. If a
+   * real stop wins the race it owns the chunks (via _finish) and
+   * the rollover aborts without saving or restarting anything.
+   */
+  static _rolloverSegment() {
+    if (!this.isRecording || this._rollingOver || this._finished) return;
+    this._rollingOver = true;
+    this._clearSegmentTimer();
+    const rec = this.recorder;
+    rec.onstop = () => {
+      this._rollingOver = false;
+      if (this._finished) return;
+      const segmentChunks = this.chunks;
+      const segmentType = rec.mimeType || 'video/webm';
+      this.chunks = [];
+      this._segmentBytes = 0;
+      this._segmentIndex++;
+      try {
+        this._startRecorderOnStream();
+        this._armSegmentTimer();
+      } catch (e) {
+        // The stream died under us: fall back to a full finish so
+        // everything captured is still delivered as the last file.
+        this.chunks = segmentChunks;
+        this._finish();
+        return;
+      }
+      this._deliver(segmentChunks, segmentType, this._segmentIndex);
+    };
+    try { rec.stop(); } catch (e) { this._rollingOver = false; this._armSegmentTimer(); }
+  }
+
+  /** Deliver chunks as one file — named …-partNN when it is one
+   *  segment of a longer recording (partNumber 0 = single file,
+   *  the original name). Desktop saves through the native dialog;
+   *  the web downloads silently. */
+  static _deliver(chunks, type, partNumber) {
+    if (!chunks.length) return;
+    const ext = type.includes('mp4') ? 'mp4' : 'webm';
+    const part = partNumber ? `-part${String(partNumber).padStart(2, '0')}` : '';
+    const blob = new Blob(chunks, { type });
+    const fileName = `scrinus-recording-${this._fileStamp}${part}.${ext}`;
+    if (DesktopBridge.isDesktop()) {
+      this._saveToDisk(blob, fileName);
+    } else {
+      this._downloadBlob(blob, fileName);
+    }
   }
 
   static stop() {
@@ -476,6 +583,7 @@ export class ProgramRecorder {
     // (audit 2026-12-04).
     if (this._finished) return;
     this._finished = true;
+    this._clearSegmentTimer();
     const wasRecording = !!this.recorder;
     if (this.stream) {
       this.stream.getTracks().forEach((t) => t.stop());
@@ -483,22 +591,19 @@ export class ProgramRecorder {
     }
     this._teardownSurface();
     if (wasRecording && this.chunks.length) {
+      // The final segment: numbered like the earlier parts when a
+      // rollover already delivered some, otherwise the original
+      // single-file name. Desktop delivery goes through the native
+      // save dialog (PRD v1 §5.3) with the browser download as the
+      // cancel fallback — both handled inside _deliver.
       const type = this.recorder.mimeType || 'video/webm';
-      const ext = type.includes('mp4') ? 'mp4' : 'webm';
-      const blob = new Blob(this.chunks, { type });
-      const fileName = `scrinus-recording-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
-      if (DesktopBridge.isDesktop()) {
-        // Windows app: the file goes through the native save dialog
-        // to a real folder on disk (PRD v1 §5.3). If the operator
-        // cancels the dialog, fall back to the browser download so
-        // the recording is never lost.
-        this._saveToDisk(blob, fileName);
-      } else {
-        this._downloadBlob(blob, fileName);
-      }
+      this._deliver(this.chunks, type, this._segmentIndex > 0 ? this._segmentIndex + 1 : 0);
     }
     this.recorder = null;
     this.chunks = [];
+    this._segmentBytes = 0;
+    this._segmentIndex = 0;
+    this._fileStamp = null;
     this.mode = null;
     this._emitState(false);
   }

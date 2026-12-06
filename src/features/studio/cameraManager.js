@@ -11,9 +11,18 @@
  * and its format line comes from the track's real settings.
  */
 
+/** Segment rollover for ISO recordings — the same endurance rule as
+ *  the Program recorder: no camera buffers a whole service in
+ *  memory. Every SEGMENT_MS (30 min), or sooner past
+ *  SEGMENT_MAX_BYTES, the finished segment downloads as its own
+ *  file (…-part01, …-part02, …) and a fresh recorder continues on
+ *  the same stream. */
+export const MULTICORDER_SEGMENT_MS = 30 * 60 * 1000;
+export const MULTICORDER_SEGMENT_MAX_BYTES = 512 * 1024 * 1024;
+
 export class CameraManager {
   static streams = new Map(); // inputId -> MediaStream
-  static recorders = new Map(); // inputId -> { recorder, chunks, label }
+  static recorders = new Map(); // inputId -> { recorder, chunks, label, segmentIndex, bytes, timer, rollingOver, stopRequested, downloadWanted, stamp }
 
   static available() {
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
@@ -102,26 +111,115 @@ export class CameraManager {
     } catch (e) {
       return false;
     }
-    const entry = { recorder, chunks: [], label: label || inputId };
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) entry.chunks.push(e.data);
-    };
-    recorder.onstop = () => {
-      const blob = new Blob(entry.chunks, { type: recorder.mimeType || 'video/webm' });
-      const ext = (recorder.mimeType || '').includes('mp4') ? 'mp4' : 'webm';
-      const safeLabel = String(entry.label).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'camera';
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `scrinus-multicorder-${safeLabel}-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    const entry = {
+      recorder, chunks: [], label: label || inputId,
+      segmentIndex: 0, bytes: 0, timer: null,
+      rollingOver: false, stopRequested: false, downloadWanted: true,
+      stamp: new Date().toISOString().replace(/[:.]/g, '-')
     };
     this.recorders.set(inputId, entry);
+    this._wireRecorder(inputId, entry);
     recorder.start(1000);
+    this._armEntryTimer(inputId, entry);
     return true;
+  }
+
+  /** Chunk + final-stop wiring for one entry's current recorder.
+   *  The final-stop handler delivers the current segment — numbered
+   *  when earlier segments already went out, the original single
+   *  file name otherwise. */
+  static _wireRecorder(inputId, entry) {
+    const rec = entry.recorder;
+    rec.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        entry.chunks.push(e.data);
+        entry.bytes += e.data.size;
+        if (entry.bytes >= MULTICORDER_SEGMENT_MAX_BYTES) this._rolloverRecording(inputId);
+      }
+    };
+    rec.onstop = () => {
+      if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+      if (entry.stopRequested && !entry.downloadWanted) return;
+      if (!entry.chunks.length) return;
+      const type = rec.mimeType || 'video/webm';
+      this._downloadChunks(entry, entry.chunks, type, entry.segmentIndex > 0 ? entry.segmentIndex + 1 : 0);
+      entry.chunks = [];
+    };
+  }
+
+  static _armEntryTimer(inputId, entry) {
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => this._rolloverRecording(inputId), MULTICORDER_SEGMENT_MS);
+  }
+
+  /** Deliver chunks as one ISO file — …-partNN for a segment of a
+   *  longer recording (partNumber 0 = the original single-file
+   *  name). */
+  static _downloadChunks(entry, chunks, type, partNumber) {
+    if (!chunks.length) return;
+    const blob = new Blob(chunks, { type });
+    const ext = type.includes('mp4') ? 'mp4' : 'webm';
+    const safeLabel = String(entry.label).replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'camera';
+    const part = partNumber ? `-part${String(partNumber).padStart(2, '0')}` : '';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `scrinus-multicorder-${safeLabel}-${entry.stamp}${part}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /**
+   * Roll one camera's ISO recording into its next segment: the
+   * finished segment downloads and a fresh recorder continues on
+   * the same stream. If the operator's stop (or the input's
+   * deletion) races the rollover, the stop owns the segment — it is
+   * delivered as the final file (or discarded, for a deletion) and
+   * no new recorder is started.
+   */
+  static _rolloverRecording(inputId) {
+    const entry = this.recorders.get(inputId);
+    if (!entry || entry.rollingOver || entry.stopRequested) return;
+    const rec = entry.recorder;
+    if (!rec || rec.state === 'inactive') return;
+    entry.rollingOver = true;
+    if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
+    rec.onstop = () => {
+      entry.rollingOver = false;
+      const segmentChunks = entry.chunks;
+      const segmentType = rec.mimeType || 'video/webm';
+      entry.chunks = [];
+      entry.bytes = 0;
+      if (entry.stopRequested) {
+        if (entry.downloadWanted) {
+          this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex > 0 ? entry.segmentIndex + 1 : 0);
+        }
+        return;
+      }
+      entry.segmentIndex++;
+      const stream = this.streams.get(inputId);
+      if (!stream) {
+        this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex);
+        this.recorders.delete(inputId);
+        return;
+      }
+      let next;
+      try {
+        next = new MediaRecorder(stream);
+      } catch (e) {
+        this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex);
+        this.recorders.delete(inputId);
+        return;
+      }
+      entry.recorder = next;
+      this._wireRecorder(inputId, entry);
+      next.start(1000);
+      this._armEntryTimer(inputId, entry);
+      this._downloadChunks(entry, segmentChunks, segmentType, entry.segmentIndex);
+    };
+    try { rec.stop(); } catch (e) { entry.rollingOver = false; this._armEntryTimer(inputId, entry); }
   }
 
   /** Returns how many recordings were actually running. */
@@ -137,9 +235,17 @@ export class CameraManager {
     const entry = this.recorders.get(inputId);
     if (!entry) return;
     this.recorders.delete(inputId);
+    entry.stopRequested = true;
+    entry.downloadWanted = !!download;
+    if (entry.timer) { clearTimeout(entry.timer); entry.timer = null; }
     try {
-      if (!download) entry.recorder.onstop = null;
-      if (entry.recorder.state !== 'inactive') entry.recorder.stop();
+      // Mid-rollover, the segment is already stopping: the
+      // rollover's own onstop delivers (or discards) it per the
+      // flags above, and must not be replaced here.
+      if (!entry.rollingOver) {
+        if (!download) entry.recorder.onstop = null;
+        if (entry.recorder.state !== 'inactive') entry.recorder.stop();
+      }
     } catch (e) { /* recorder already gone */ }
   }
 
