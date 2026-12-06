@@ -1359,6 +1359,12 @@ export class StudioView {
         if (toOl1 || toOl3) this.syncOverlayButtons(root);
       }
 
+      // A charge that routes this card — or re-charges a card already
+      // routed (e.g. the Bible data landing and healing a live verse
+      // card's text) — must reach the congregation output too.
+      if (existing.isLive) this.syncInputToLiveStore(existing, true);
+      else if (existing.isPreview) this.syncInputToLiveStore(existing, false);
+
       return existing;
     } else {
       // Create fresh card (exactly 1 for this input channel)
@@ -1417,6 +1423,9 @@ export class StudioView {
         this.updateMonitors(root);
         if (toOl1 || toOl3) this.syncOverlayButtons(root);
       }
+
+      if (newInput.isLive) this.syncInputToLiveStore(newInput, true);
+      else if (newInput.isPreview) this.syncInputToLiveStore(newInput, false);
 
       return newInput;
     }
@@ -1490,6 +1499,20 @@ export class StudioView {
         const nextLive = this.inputsList.find(i => !i.isPreview) || this.inputsList[0];
         this.inputsList.forEach(i => { i.isLive = (i === nextLive); });
       }
+    }
+
+    // Keep the congregation output in step with the reassignment:
+    // whatever inherited Preview/Program is what the output windows
+    // must show; with no inputs left, both routes clear to standby.
+    if (wasLive) {
+      const routedLive = this.inputsList.find(i => i.isLive);
+      if (routedLive) this.syncInputToLiveStore(routedLive, true);
+      else liveStore.goLive({ type: 'standby', title: '', subtitle: '', text: '', speakerNotes: '' }, 'Studio');
+    }
+    if (wasPreview) {
+      const routedPreview = this.inputsList.find(i => i.isPreview);
+      if (routedPreview) this.syncInputToLiveStore(routedPreview, false);
+      else liveStore.setPreview({ type: 'standby', title: 'Nothing staged yet', text: '', speakerNotes: '', subtitle: 'Preview is empty — stage a scripture, song or slide' }, 'Studio');
     }
 
     // Re-render grid
@@ -2653,6 +2676,7 @@ export class StudioView {
     // Preview Clear (Standby)
     root.querySelector('#btn-preview-clear')?.addEventListener('click', () => {
       this.inputsList.forEach(i => { i.isPreview = false; });
+      liveStore.setPreview({ type: 'standby', title: 'Nothing staged yet', text: '', speakerNotes: '', subtitle: 'Preview is empty — stage a scripture, song or slide' }, 'Studio');
       this.updateMonitors(root);
       toastManager.show('Preview cleared to Standby');
     });
@@ -2666,12 +2690,18 @@ export class StudioView {
         prev.isLive = true;
         live.isPreview = true;
         live.isLive = false;
+        this.syncInputToLiveStore(prev, true);
+        this.syncInputToLiveStore(live, false);
       } else if (prev) {
         prev.isPreview = false;
         prev.isLive = true;
+        this.syncInputToLiveStore(prev, true);
+        liveStore.setPreview({ type: 'standby', title: 'Nothing staged yet', text: '', speakerNotes: '', subtitle: 'Preview is empty — stage a scripture, song or slide' }, 'Studio');
       } else if (live) {
         live.isLive = false;
         live.isPreview = true;
+        this.syncInputToLiveStore(live, false);
+        liveStore.goLive({ type: 'standby', title: '', subtitle: '', text: '', speakerNotes: '' }, 'Studio');
       }
       this.updateMonitors(root);
       toastManager.show('Swapped Preview and Live');
@@ -3569,24 +3599,88 @@ export class StudioView {
   }
 
   /**
-   * Mirror an announcement card into liveStore when it is staged or
-   * cut through the generic card controls, so the congregation
-   * output carries the same announcement slide (type "announcement")
-   * the Announcements view's own buttons send. Other card types keep
-   * their existing behaviour — this syncs announcement cards only.
+   * Build the liveStore slide for a Studio input card, or null when
+   * the input carries no slide (cameras and other capture/media
+   * feeds — the congregation output is a slide screen; compositions
+   * live on the Studio Program monitor and the stream/record path).
+   * Scripture uses the Bible view's exact payload (same fields, same
+   * verse-stage snapshot) so the output renders the identical stage
+   * no matter which surface sent the verse.
    */
+  static slideForInput(input) {
+    if (!input) return null;
+    if (input.type === 'announcement') {
+      return announcementSlide({ title: input.title, body: input.text });
+    }
+    if (input.type === 'scripture') {
+      return {
+        type: 'scripture',
+        title: input.title || '',
+        reference: input.title || '',
+        text: input.text || '',
+        subtitle: input.sub || '',
+        speakerNotes: `Scrinus Bible Active: ${input.title || ''}`,
+        ...BibleView.stagePayloadFields()
+      };
+    }
+    if (input.type === 'worship' || input.type === 'song' || input.type === 'lyrics') {
+      return {
+        type: 'lyrics',
+        title: input.title || '',
+        subtitle: input.sub || '',
+        text: input.text || '',
+        speakerNotes: input.title || ''
+      };
+    }
+    if (input.type === 'slides' || input.type === 'titles' || input.type === 'ai' || input.type === 'generic' || input.type === 'text') {
+      return {
+        type: input.type,
+        title: input.title || '',
+        subtitle: input.sub || '',
+        text: input.text || '',
+        speakerNotes: ''
+      };
+    }
+    return null;
+  }
+
+  /**
+   * Mirror a Studio input into liveStore when it is staged to
+   * Preview or cut to Program, so the congregation output window and
+   * the stage display — which feed exclusively on liveStore state
+   * broadcast over the display bus — carry the same content the
+   * Studio monitors show. (2026-12-06 fault: this sync existed for
+   * announcement cards only, so scripture/songs/slides charged from
+   * the Studio never reached liveStore at all and the output windows
+   * sat on their standby defaults forever.)
+   *
+   * A capture/media input carries no slide: when one takes Program,
+   * the live slide clears back to standby so the output follows
+   * Program instead of holding a stale verse. Previewing a capture
+   * input leaves the slide queue untouched.
+   */
+  static syncInputToLiveStore(input, toLive) {
+    const slide = this.slideForInput(input);
+    if (slide) {
+      if (toLive) liveStore.goLive(slide, 'Studio');
+      else liveStore.setPreview(slide, 'Studio');
+      return;
+    }
+    if (toLive && input) {
+      liveStore.goLive({ type: 'standby', title: '', subtitle: '', text: '', speakerNotes: '' }, 'Studio');
+    }
+  }
+
+  /** Back-compat alias: announcements sync through the general path. */
   static syncAnnouncementInput(input, toLive) {
-    if (!input || input.type !== 'announcement') return;
-    const slide = announcementSlide({ title: input.title, body: input.text });
-    if (toLive) liveStore.goLive(slide, 'Studio');
-    else liveStore.setPreview(slide, 'Studio');
+    this.syncInputToLiveStore(input, toLive);
   }
 
   static stageInputToPreview(inputId, root) {
     this.inputsList.forEach(i => {
       i.isPreview = (i.id === inputId);
     });
-    this.syncAnnouncementInput(this.inputsList.find(i => i.id === inputId), false);
+    this.syncInputToLiveStore(this.inputsList.find(i => i.id === inputId), false);
     this.updateMonitors(root);
     toastManager.show('Staged to Preview Screen');
   }
@@ -3598,7 +3692,7 @@ export class StudioView {
     this.inputsList.forEach(i => {
       i.isLive = (i.id === inputId);
     });
-    this.syncAnnouncementInput(this.inputsList.find(i => i.id === inputId), true);
+    this.syncInputToLiveStore(this.inputsList.find(i => i.id === inputId), true);
     this.updateMonitors(root);
     toastManager.show('Pushed Live to Program Screen');
   }
@@ -3629,7 +3723,8 @@ export class StudioView {
         previewInput.isLive = true;
         previewInput.isPreview = false;
 
-        this.syncAnnouncementInput(previewInput, true);
+        this.syncInputToLiveStore(previewInput, true);
+        if (prevLive && prevLive.id !== previewInput.id) this.syncInputToLiveStore(prevLive, false);
         this.updateMonitors(root);
         progContent.style.opacity = '1';
         toastManager.show(`Transition [${type.toUpperCase()} ${dur}ms] executed`);
@@ -3643,7 +3738,8 @@ export class StudioView {
       previewInput.isLive = true;
       previewInput.isPreview = false;
 
-      this.syncAnnouncementInput(previewInput, true);
+      this.syncInputToLiveStore(previewInput, true);
+      if (prevLive && prevLive.id !== previewInput.id) this.syncInputToLiveStore(prevLive, false);
       this.updateMonitors(root);
       toastManager.show(`Transition [CUT] executed`);
     }
