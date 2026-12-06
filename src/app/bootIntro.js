@@ -4,17 +4,24 @@
  * when a user is visiting the frontend they should see a show of
  * the animated logo, in seconds, before the frontend.")
  *
- * A ~3-second animated logo show that plays ONCE per app load while
- * the app boots underneath:
- *   0.00–0.75s  the S mark assembles in over a brand-gradient glow
- *   0.62–1.30s  the full lockup wipes in (wordmark sweep)
- *   1.35–1.63s  ONE motion-glitch pass (clip-path slice offsets on
- *               layered copies — the artwork itself is never
- *               redrawn, recoloured or distorted)
- *   1.62–2.17s  a light-shine streak sweeps across the lockup
- *   1.88–2.38s  the tagline region fades up
- *   2.38–2.90s  hold
- *   2.90–3.35s  crossfade/scale out into the app
+ * REDO (owner, 2026-12-06: the first cut "is not animating properly"
+ * and was "losing some details" — its lockup was split into
+ * clip-path layers at hand-measured bands and given a glitch pass,
+ * so slices of the artwork could be cut or displaced mid-show).
+ * The standing rule governs this version: the logo artwork is
+ * NEVER distorted, redrawn, sliced or degraded — only clean motion
+ * AROUND the intact artwork. Both images are presented whole, as
+ * single <img> elements; the only animated properties are opacity
+ * and whole-element transform (fade / rise / settle), plus a shine
+ * streak that sweeps OVER the lockup without touching it.
+ *
+ *   0.00–0.75s  the S mark (whole artwork) rises and fades in over
+ *               a brand-gradient glow
+ *   0.85–1.30s  the mark crossfades out as the FULL lockup (whole
+ *               artwork, one image) fades in and settles
+ *   1.55–2.15s  a light-shine streak sweeps across the lockup
+ *   2.15–2.90s  hold — the complete lockup, crisp and still
+ *   2.90–3.32s  crossfade out into the app
  *
  * Safety rails: click / tap / any key skips instantly; a hard cap
  * removes the overlay at 4s no matter what; if the logo artwork
@@ -23,15 +30,15 @@
  * never blocked — bootstrap runs concurrently underneath.
  * Artwork: the existing files, used as-is —
  * assets/scrinus-mark-transparent.png and
- * assets/scrinus-lockup-transparent.png. The lockup is presented in
- * three clip-path layers of the SAME image (mark column / wordmark
- * / tagline, split at the artwork's own empty bands: mark < 28.9%
- * width, wordmark/tagline > 31.3% width, tagline below 76% height)
- * so each part can take its beat without touching a pixel.
+ * assets/scrinus-lockup-white.png (the brand's own white lockup
+ * variant, same 1529×448 artwork: the navy lockup is illegible on
+ * the intro's near-black stage — frame captures of the first redo
+ * showed the wordmark as a dark silhouette — while nothing about
+ * the artwork itself changes).
  */
 
 const MARK_SRC = '/assets/scrinus-mark-transparent.png';
-const LOCKUP_SRC = '/assets/scrinus-lockup-transparent.png';
+const LOCKUP_SRC = '/assets/scrinus-lockup-white.png';
 const EXIT_AT_MS = 2900;   // choreography ends, exit transition begins
 const REMOVE_AFTER_EXIT_MS = 420;
 const HARD_CAP_MS = 4000;  // the overlay can never trap the user
@@ -54,11 +61,7 @@ export function startBootIntro() {
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">
-          <img class="boot-layer boot-layer-mark" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-layer-word" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-layer-tag" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-glitch boot-glitch-a" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-glitch boot-glitch-b" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-lockup-img" src="${LOCKUP_SRC}" alt="" draggable="false" />
           <div class="boot-shine"></div>
         </div>
       </div>`;

@@ -15251,20 +15251,16 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   aspect-ratio: 1529 / 448;
   overflow: hidden;
 }
-.boot-layer {
-  position: absolute;
-  inset: 0;
+/* The lockup is ONE intact image (2026-12-06 redo): no clip-path
+   layers, no glitch copies — the artwork is never sliced, so no
+   frame of the show can lose a detail of it. */
+.boot-lockup-img {
+  display: block;
   width: 100%;
   height: 100%;
   pointer-events: none;
   user-select: none;
 }
-.boot-layer-mark { clip-path: inset(0 71.1% 0 0); }
-.boot-layer-word { clip-path: inset(0 0 24% 31.3%); }
-.boot-layer-tag { clip-path: inset(76% 0 0 31.3%); }
-.boot-glitch { opacity: 0; }
-.boot-glitch-a { clip-path: inset(10% 0 66% 0); }
-.boot-glitch-b { clip-path: inset(56% 0 20% 0); }
 .boot-shine {
   position: absolute;
   top: -12%;
@@ -15275,19 +15271,16 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   transform: translateX(-170%) skewX(-14deg);
   pointer-events: none;
 }
-/* The show itself — animations exist only while .boot-play. */
+/* The show itself — animations exist only while .boot-play.
+   Clean motion only: opacity and whole-element transforms on the
+   two intact artworks, plus the shine overlay. */
 .boot-play .boot-intro-glow { animation: boot-glow 1.5s ease-out both; }
 .boot-play .boot-intro-mark {
   animation: boot-mark-in 0.75s cubic-bezier(0.2, 0.9, 0.25, 1.15) both,
-             boot-mark-out 0.5s ease-in 0.62s both;
+             boot-mark-out 0.45s ease-in 0.85s both;
 }
-.boot-play .boot-intro-lockup { animation: boot-jitter 0.28s steps(1, end) 1.35s both; }
-.boot-play .boot-layer-mark { animation: boot-fade-in 0.45s ease 0.62s both; }
-.boot-play .boot-layer-word { animation: boot-wipe 0.68s cubic-bezier(0.22, 0.8, 0.24, 1) 0.62s both; }
-.boot-play .boot-layer-tag { animation: boot-tag-in 0.5s ease 1.88s both; }
-.boot-play .boot-glitch-a { animation: boot-glitch-a 0.28s steps(1, end) 1.35s both; }
-.boot-play .boot-glitch-b { animation: boot-glitch-b 0.28s steps(1, end) 1.38s both; }
-.boot-play .boot-shine { animation: boot-shine 0.55s ease-in-out 1.62s both; }
+.boot-play .boot-lockup-img { animation: boot-lockup-in 0.7s cubic-bezier(0.22, 0.8, 0.24, 1) 0.8s both; }
+.boot-play .boot-shine { animation: boot-shine 0.6s ease-in-out 1.55s both; }
 @keyframes boot-glow {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
   100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.08); }
@@ -15300,41 +15293,9 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -53%) scale(0.9); }
 }
-@keyframes boot-fade-in {
-  0% { opacity: 0; }
-  100% { opacity: 1; }
-}
-@keyframes boot-wipe {
-  0% { clip-path: inset(0 100% 24% 31.3%); }
-  100% { clip-path: inset(0 0% 24% 31.3%); }
-}
-@keyframes boot-tag-in {
-  0% { opacity: 0; transform: translateY(10px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-@keyframes boot-jitter {
-  0% { transform: translateX(0); }
-  20% { transform: translateX(-3px); }
-  40% { transform: translateX(3px); }
-  60% { transform: translateX(-2px); }
-  80% { transform: translateX(1px); }
-  100% { transform: translateX(0); }
-}
-@keyframes boot-glitch-a {
-  0% { opacity: 0; transform: translateX(0); }
-  18% { opacity: 0.9; transform: translateX(-8px); }
-  38% { opacity: 0.9; transform: translateX(5px); }
-  55% { opacity: 0; transform: translateX(-4px); }
-  72% { opacity: 0.85; transform: translateX(7px); }
-  100% { opacity: 0; transform: translateX(0); }
-}
-@keyframes boot-glitch-b {
-  0% { opacity: 0; transform: translateX(0); }
-  18% { opacity: 0.9; transform: translateX(7px); }
-  38% { opacity: 0.85; transform: translateX(-6px); }
-  55% { opacity: 0; transform: translateX(3px); }
-  72% { opacity: 0.9; transform: translateX(-7px); }
-  100% { opacity: 0; transform: translateX(0); }
+@keyframes boot-lockup-in {
+  0% { opacity: 0; transform: translateY(8px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes boot-shine {
   0% { transform: translateX(-170%) skewX(-14deg); }
@@ -15342,7 +15303,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 /* Reduced motion: no show — the lockup simply appears and fades. */
 .boot-intro.boot-reduced .boot-intro-mark { display: none; }
-.boot-intro.boot-reduced .boot-layer,
+.boot-intro.boot-reduced .boot-lockup-img,
 .boot-intro.boot-reduced .boot-intro-lockup,
 .boot-intro.boot-reduced .boot-intro-glow,
 .boot-intro.boot-reduced .boot-shine { animation: none !important; }
@@ -16598,3 +16559,351 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .presentation-page .inspector-form { gap: 10px; margin-top: 8px; }
 .presentation-page .inspector-form label { font-size: 11px; }
 .presentation-page .canvas-header { font-size: 11px; }
+
+/* ==========================================================================
+   FULL-APP PROPORTION SWEEP (owner, 2026-12-06: "the cards and bars are
+   too large and it's squeezed and tight, even the buttons are big" —
+   walked view by view: Remote, Songs, then every page). The page views
+   still ran the old glass/neon furniture: 34px titles, 20–24px panel
+   padding, glow shadows, 40px+ buttons. This block brings EVERY page
+   view to the settled system proven on Announcements / Bible / Studio:
+   flat charcoal panels (#252529, 1px #3a3a40, radius 8, no shadow),
+   20px page titles, panels padded 14px 16px and sized by their
+   content, buttons at the Studio standard, form fields 34px.
+   Presentation-only — no layout structure or function changes.
+   Scoped to the page views; the Studio console, the Bible console and
+   the Presentation deck keep their own settled systems.
+   ========================================================================== */
+.page.songs-page, .page.service-page, .page.media-page,
+.page.outputs-page, .page.analytics-page, .page.ai-center-page,
+.page.remote-page, .page.settings-page, .page.sermons-page,
+.page.custom-scripture-page, .page.stream-page, .page.church-page {
+  padding: 18px 22px 28px;
+}
+.page.songs-page .page-heading, .page.service-page .page-heading,
+.page.media-page .page-heading, .page.outputs-page .page-heading,
+.page.analytics-page .page-heading, .page.ai-center-page .page-heading,
+.page.remote-page .page-heading, .page.settings-page .page-heading,
+.page.sermons-page .page-heading, .page.custom-scripture-page .page-heading,
+.page.stream-page .page-heading, .page.church-page .page-heading {
+  margin-bottom: 14px; gap: 14px;
+}
+.page.songs-page h1, .page.service-page h1, .page.media-page h1,
+.page.outputs-page h1, .page.analytics-page h1, .page.ai-center-page h1,
+.page.remote-page h1, .page.settings-page h1, .page.sermons-page h1,
+.page.custom-scripture-page h1, .page.stream-page h1, .page.church-page h1 {
+  font-size: 20px; margin-top: 3px; letter-spacing: -0.02em;
+}
+.page.songs-page .eyebrow, .page.service-page .eyebrow,
+.page.media-page .eyebrow, .page.outputs-page .eyebrow,
+.page.analytics-page .eyebrow, .page.ai-center-page .eyebrow,
+.page.remote-page .eyebrow, .page.settings-page .eyebrow,
+.page.sermons-page .eyebrow, .page.custom-scripture-page .eyebrow,
+.page.stream-page .eyebrow, .page.church-page .eyebrow { font-size: 10px; }
+.page.songs-page .subheading, .page.service-page .subheading,
+.page.media-page .subheading, .page.outputs-page .subheading,
+.page.analytics-page .subheading, .page.ai-center-page .subheading,
+.page.remote-page .subheading, .page.settings-page .subheading,
+.page.sermons-page .subheading, .page.custom-scripture-page .subheading,
+.page.stream-page .subheading, .page.church-page .subheading {
+  font-size: 12.5px; margin-top: 3px; max-width: 640px; line-height: 1.45;
+}
+.page.songs-page .panel, .page.service-page .panel,
+.page.media-page .panel, .page.outputs-page .panel,
+.page.analytics-page .panel, .page.ai-center-page .panel,
+.page.remote-page .panel, .page.settings-page .panel,
+.page.sermons-page .panel, .page.custom-scripture-page .panel,
+.page.stream-page .panel, .page.church-page .panel {
+  background: #252529; border: 1px solid #3a3a40; border-radius: 8px;
+  box-shadow: none; padding: 14px 16px;
+}
+.page.songs-page .panel-header, .page.service-page .panel-header,
+.page.media-page .panel-header, .page.outputs-page .panel-header,
+.page.analytics-page .panel-header, .page.ai-center-page .panel-header,
+.page.remote-page .panel-header, .page.settings-page .panel-header,
+.page.sermons-page .panel-header, .page.custom-scripture-page .panel-header,
+.page.stream-page .panel-header, .page.church-page .panel-header {
+  margin-bottom: 10px;
+}
+.page.songs-page .panel-header h3, .page.service-page .panel-header h3,
+.page.media-page .panel-header h3, .page.outputs-page .panel-header h3,
+.page.analytics-page .panel-header h3, .page.ai-center-page .panel-header h3,
+.page.remote-page .panel-header h3, .page.settings-page .panel-header h3,
+.page.sermons-page .panel-header h3, .page.custom-scripture-page .panel-header h3,
+.page.stream-page .panel-header h3, .page.church-page .panel-header h3 {
+  font-size: 13.5px;
+}
+/* Buttons at the Studio standard; the neon glow goes flat. */
+.page.songs-page .primary-button, .page.service-page .primary-button,
+.page.media-page .primary-button, .page.outputs-page .primary-button,
+.page.analytics-page .primary-button, .page.ai-center-page .primary-button,
+.page.remote-page .primary-button, .page.settings-page .primary-button,
+.page.sermons-page .primary-button, .page.custom-scripture-page .primary-button,
+.page.stream-page .primary-button, .page.church-page .primary-button,
+.page.songs-page .secondary-button, .page.service-page .secondary-button,
+.page.media-page .secondary-button, .page.outputs-page .secondary-button,
+.page.analytics-page .secondary-button, .page.ai-center-page .secondary-button,
+.page.remote-page .secondary-button, .page.settings-page .secondary-button,
+.page.sermons-page .secondary-button, .page.custom-scripture-page .secondary-button,
+.page.stream-page .secondary-button, .page.church-page .secondary-button,
+.page.songs-page .outline-button, .page.service-page .outline-button,
+.page.media-page .outline-button, .page.outputs-page .outline-button,
+.page.analytics-page .outline-button, .page.ai-center-page .outline-button,
+.page.remote-page .outline-button, .page.settings-page .outline-button,
+.page.sermons-page .outline-button, .page.custom-scripture-page .outline-button,
+.page.stream-page .outline-button, .page.church-page .outline-button {
+  padding: 7px 12px; font-size: 11.5px; border-radius: 6px; box-shadow: none;
+}
+.page.songs-page .primary-button, .page.service-page .primary-button,
+.page.media-page .primary-button, .page.outputs-page .primary-button,
+.page.analytics-page .primary-button, .page.ai-center-page .primary-button,
+.page.remote-page .primary-button, .page.settings-page .primary-button,
+.page.sermons-page .primary-button, .page.custom-scripture-page .primary-button,
+.page.stream-page .primary-button, .page.church-page .primary-button {
+  background: #2f7cf6; border-color: #2f7cf6;
+}
+.page.songs-page .primary-button:hover, .page.service-page .primary-button:hover,
+.page.media-page .primary-button:hover, .page.outputs-page .primary-button:hover,
+.page.analytics-page .primary-button:hover, .page.ai-center-page .primary-button:hover,
+.page.remote-page .primary-button:hover, .page.settings-page .primary-button:hover,
+.page.sermons-page .primary-button:hover, .page.custom-scripture-page .primary-button:hover,
+.page.stream-page .primary-button:hover, .page.church-page .primary-button:hover {
+  background: #2f7cf6; filter: brightness(1.1); box-shadow: none;
+}
+.page.songs-page .secondary-button, .page.service-page .secondary-button,
+.page.media-page .secondary-button, .page.outputs-page .secondary-button,
+.page.analytics-page .secondary-button, .page.ai-center-page .secondary-button,
+.page.remote-page .secondary-button, .page.settings-page .secondary-button,
+.page.sermons-page .secondary-button, .page.custom-scripture-page .secondary-button,
+.page.stream-page .secondary-button, .page.church-page .secondary-button {
+  background: #2a2a2f; border-color: #3a3a40; color: var(--ink);
+}
+.page.songs-page .primary-button.small, .page.service-page .primary-button.small,
+.page.media-page .primary-button.small, .page.outputs-page .primary-button.small,
+.page.analytics-page .primary-button.small, .page.ai-center-page .primary-button.small,
+.page.remote-page .primary-button.small, .page.settings-page .primary-button.small,
+.page.sermons-page .primary-button.small, .page.custom-scripture-page .primary-button.small,
+.page.stream-page .primary-button.small, .page.church-page .primary-button.small,
+.page.songs-page .secondary-button.small, .page.service-page .secondary-button.small,
+.page.media-page .secondary-button.small, .page.outputs-page .secondary-button.small,
+.page.analytics-page .secondary-button.small, .page.ai-center-page .secondary-button.small,
+.page.remote-page .secondary-button.small, .page.settings-page .secondary-button.small,
+.page.sermons-page .secondary-button.small, .page.custom-scripture-page .secondary-button.small,
+.page.stream-page .secondary-button.small, .page.church-page .secondary-button.small {
+  padding: 5px 9px; font-size: 11px;
+}
+/* Form fields at the app scale (34px), flat charcoal. */
+.page.songs-page input[type="text"], .page.service-page input[type="text"],
+.page.media-page input[type="text"], .page.outputs-page input[type="text"],
+.page.analytics-page input[type="text"], .page.ai-center-page input[type="text"],
+.page.remote-page input[type="text"], .page.settings-page input[type="text"],
+.page.sermons-page input[type="text"], .page.custom-scripture-page input[type="text"],
+.page.stream-page input[type="text"], .page.church-page input[type="text"],
+.page.songs-page input[type="email"], .page.service-page input[type="email"],
+.page.media-page input[type="email"], .page.outputs-page input[type="email"],
+.page.analytics-page input[type="email"], .page.ai-center-page input[type="email"],
+.page.remote-page input[type="email"], .page.settings-page input[type="email"],
+.page.sermons-page input[type="email"], .page.custom-scripture-page input[type="email"],
+.page.stream-page input[type="email"], .page.church-page input[type="email"],
+.page.songs-page input[type="tel"], .page.service-page input[type="tel"],
+.page.media-page input[type="tel"], .page.outputs-page input[type="tel"],
+.page.analytics-page input[type="tel"], .page.ai-center-page input[type="tel"],
+.page.remote-page input[type="tel"], .page.settings-page input[type="tel"],
+.page.sermons-page input[type="tel"], .page.custom-scripture-page input[type="tel"],
+.page.stream-page input[type="tel"], .page.church-page input[type="tel"],
+.page.songs-page input[type="password"], .page.service-page input[type="password"],
+.page.media-page input[type="password"], .page.outputs-page input[type="password"],
+.page.analytics-page input[type="password"], .page.ai-center-page input[type="password"],
+.page.remote-page input[type="password"], .page.settings-page input[type="password"],
+.page.sermons-page input[type="password"], .page.custom-scripture-page input[type="password"],
+.page.stream-page input[type="password"], .page.church-page input[type="password"],
+.page.songs-page input[type="search"], .page.service-page input[type="search"],
+.page.media-page input[type="search"], .page.outputs-page input[type="search"],
+.page.analytics-page input[type="search"], .page.ai-center-page input[type="search"],
+.page.remote-page input[type="search"], .page.settings-page input[type="search"],
+.page.sermons-page input[type="search"], .page.custom-scripture-page input[type="search"],
+.page.stream-page input[type="search"], .page.church-page input[type="search"],
+.page.songs-page input[type="number"], .page.service-page input[type="number"],
+.page.media-page input[type="number"], .page.outputs-page input[type="number"],
+.page.analytics-page input[type="number"], .page.ai-center-page input[type="number"],
+.page.remote-page input[type="number"], .page.settings-page input[type="number"],
+.page.sermons-page input[type="number"], .page.custom-scripture-page input[type="number"],
+.page.stream-page input[type="number"], .page.church-page input[type="number"],
+.page.songs-page select, .page.service-page select,
+.page.media-page select, .page.outputs-page select,
+.page.analytics-page select, .page.ai-center-page select,
+.page.remote-page select, .page.settings-page select,
+.page.sermons-page select, .page.custom-scripture-page select,
+.page.stream-page select, .page.church-page select,
+.page.songs-page textarea, .page.service-page textarea,
+.page.media-page textarea, .page.outputs-page textarea,
+.page.analytics-page textarea, .page.ai-center-page textarea,
+.page.remote-page textarea, .page.settings-page textarea,
+.page.sermons-page textarea, .page.custom-scripture-page textarea,
+.page.stream-page textarea, .page.church-page textarea {
+  padding: 7px 10px; font-size: 12.5px; border-radius: 6px;
+  background: #1e1e22; border: 1px solid #3a3a40; color: var(--ink);
+  box-shadow: none;
+}
+/* Tables and empty states at the same scale. */
+.page.songs-page .scrinus-table th, .page.service-page .scrinus-table th,
+.page.media-page .scrinus-table th, .page.outputs-page .scrinus-table th,
+.page.analytics-page .scrinus-table th, .page.ai-center-page .scrinus-table th,
+.page.remote-page .scrinus-table th, .page.settings-page .scrinus-table th,
+.page.sermons-page .scrinus-table th, .page.custom-scripture-page .scrinus-table th,
+.page.stream-page .scrinus-table th, .page.church-page .scrinus-table th,
+.page.songs-page .scrinus-table td, .page.service-page .scrinus-table td,
+.page.media-page .scrinus-table td, .page.outputs-page .scrinus-table td,
+.page.analytics-page .scrinus-table td, .page.ai-center-page .scrinus-table td,
+.page.remote-page .scrinus-table td, .page.settings-page .scrinus-table td,
+.page.sermons-page .scrinus-table td, .page.custom-scripture-page .scrinus-table td,
+.page.stream-page .scrinus-table td, .page.church-page .scrinus-table td {
+  padding: 7px 10px; font-size: 12.5px;
+}
+.page.songs-page .empty-state-notice, .page.service-page .empty-state-notice,
+.page.media-page .empty-state-notice, .page.outputs-page .empty-state-notice,
+.page.analytics-page .empty-state-notice, .page.ai-center-page .empty-state-notice,
+.page.remote-page .empty-state-notice, .page.settings-page .empty-state-notice,
+.page.sermons-page .empty-state-notice, .page.custom-scripture-page .empty-state-notice,
+.page.stream-page .empty-state-notice, .page.church-page .empty-state-notice {
+  padding: 14px 16px; font-size: 12.5px;
+}
+.heading-actions { gap: 8px; }
+
+/* --- Dashboard: the glass hero system compacts to the same scale --- */
+.glass-dashboard-page { padding: 20px 24px 28px; }
+.glass-dash-grid { gap: 16px; }
+.chatgpt-hero-title { font-size: 22px; }
+.chatgpt-hero-subtitle { font-size: 12.5px; margin-top: 4px; }
+.chatgpt-pills-row { gap: 8px; margin: 14px 0; }
+.chatgpt-pill-btn { padding: 6px 12px; font-size: 12px; box-shadow: none; }
+.chatgpt-pill-btn:hover { transform: none; box-shadow: none; }
+.chatgpt-prompt-box { border-radius: 10px; padding: 6px 8px; margin-bottom: 16px; box-shadow: none; }
+.prompt-icon-btn, .prompt-mic-btn { width: 30px; height: 30px; }
+.chatgpt-four-cards-grid { gap: 12px; }
+.chatgpt-feature-card { border-radius: 8px; padding: 12px 14px; box-shadow: none; min-height: 0; }
+.chatgpt-feature-card:hover { transform: none; box-shadow: none; }
+.feature-card-bottom-icon { font-size: 15px; margin-top: 6px; }
+.chatgpt-table-card { border-radius: 8px; padding: 14px 16px; box-shadow: none; }
+.chatgpt-card-header-row { margin-bottom: 10px; }
+.chatgpt-side-card { border-radius: 8px; padding: 14px 16px; box-shadow: none; }
+.chatgpt-side-card:hover { box-shadow: none; }
+.crystal-3d-graphic { height: 74px; margin: 10px 0; }
+.layer-back { width: 84px; height: 52px; }
+.layer-mid { width: 74px; height: 46px; }
+.crystal-orb { width: 18px; height: 18px; }
+.readiness-status-tag { padding: 4px 12px; }
+.chatgpt-data-table th, .chatgpt-data-table td { padding: 7px 10px; font-size: 12.5px; }
+
+/* --- Remote / ScrinusMeet: the phone frame and its controls --- */
+.remote-layout-grid { grid-template-columns: 344px 1fr; gap: 16px; }
+.remote-page .phone-frame-container {
+  max-width: 344px; border: 1px solid #3a3a40; border-radius: 20px;
+  background: #1e1e22; padding: 12px 10px; gap: 8px;
+  box-shadow: none;
+}
+.phone-status-strip { font-size: 10.5px; }
+.phone-live-box { border-radius: 8px; padding: 10px 12px; }
+.phone-live-title { font-size: 13.5px; margin-top: 2px; }
+.phone-preview-box { border-radius: 8px; padding: 8px 12px; }
+.phone-prev-title { font-size: 12.5px; }
+.phone-timer-bar { padding: 6px 10px; font-size: 10.5px; }
+.phone-timer-bar strong { font-size: 13px; }
+.phone-keypad-grid { gap: 6px; margin-top: 4px; }
+.remote-btn { border-radius: 8px; }
+.primary-cut-btn {
+  background: #d94f3d; padding: 8px 12px; font-size: 13px; box-shadow: none;
+}
+.nav-btn { padding: 8px 10px; font-size: 12.5px; }
+.toggle-btn {
+  flex-direction: row; gap: 6px; padding: 7px 4px; font-size: 11px;
+}
+.toggle-btn span { font-size: 12.5px; }
+.remote-info-panel { gap: 12px; }
+.qr-connection-mock { gap: 12px; padding: 10px 12px; border-radius: 8px; }
+.qr-box { padding: 8px; }
+.pc-intake, .intake-editor { font-size: 12.5px; }
+
+/* --- Songs: panels hug content, rows at app scale --- */
+.songs-workspace-grid { gap: 16px; }
+.songs-list-panel, .song-stager-panel { padding: 14px 16px; }
+.song-item-row { padding: 8px 10px; border-radius: 6px; }
+.song-sections-flow { gap: 8px; }
+.lyric-section-card { padding: 10px 12px; border-radius: 8px; }
+
+/* --- Service / Media / Outputs / Stream specifics --- */
+.service-meta-strip { padding: 10px 14px; }
+.timeline-card { padding: 10px 12px; }
+.media-tabs-bar { padding: 8px 10px; }
+.media-asset-card { padding: 10px; border-radius: 8px; }
+.lt-card { padding: 12px 14px; }
+.stream-telemetry-bar { padding: 10px 14px; }
+
+/* --- AI Center specifics --- */
+.ai-audio-status-bar { padding: 10px 14px; }
+
+/* --- Settings / Admin specifics --- */
+.settings-category-nav .settings-nav-btn,
+.settings-nav-btn { padding: 8px 10px; font-size: 12px; border-radius: 6px; }
+.settings-content-area { padding: 16px 18px; }
+.settings-gemini-cloud-card, .settings-groq-card,
+.settings-ocr-card, .settings-meetings-card {
+  padding: 14px 16px !important; border-radius: 8px !important;
+}
+.settings-provider-head h3 { font-size: 14.5px !important; }
+
+/* ==========================================================================
+   BIBLESHOW CONSOLE — proportions + scroll model (owner, 2026-12-06:
+   "reduce the cards and details… currently oversized yet squeezed.
+   The console's FOOTER details are not visible: give the console
+   the Studio scroll model so the whole console, footer included,
+   is reachable by scrolling… Nothing may be clipped.")
+   Diagnosis (measured 2026-12-06): the console root was
+   overflow:hidden at a fixed height, the workspace grid flexed to
+   whatever space remained, and panel bodies clipped their stacks —
+   on the standalone Bible page the section's fixed
+   calc(100vh - 65px) height pushed the footer ~160px below the
+   fold with no way to reach it. Now: the console root is the
+   scroller (overflow-y auto, exactly like the Studio page scrolls
+   to its footer), the workspace grid takes a defined working
+   height instead of being flex-squeezed, the footer always follows
+   the grid in normal flow, and the bars/cards drop to the settled
+   content-sized proportions. Panel bodies keep their internal
+   scroll for long lists (books, verses) — that behaviour is the
+   console's working design and is unchanged.
+   ========================================================================== */
+.bibleshow-app-root { overflow-y: auto; overflow-x: hidden; }
+.bible-page .bibleshow-app-root { height: auto; min-height: 0; }
+.bshow-workspace-grid {
+  flex: 0 0 auto;
+  height: clamp(450px, 58vh, 600px);
+  gap: 6px;
+  padding: 6px 8px;
+}
+.bshow-titlebar { height: 38px; padding: 0 10px; }
+.bshow-ribbon-btn { padding: 3px 8px; font-size: 11px; }
+.bshow-quickjump-bar { height: 42px; padding: 0 10px; gap: 8px; }
+.bshow-qj-btn { height: 28px; padding: 0 10px; font-size: 11px; }
+.bshow-panel-header { height: 26px; padding: 0 8px; font-size: 10.5px; }
+.bshow-panel-body { padding: 7px; gap: 6px; }
+.bshow-verse-row { padding: 7px 10px; margin-bottom: 5px; line-height: 1.5; }
+.bshow-ctrl-btn { padding: 5px 8px; }
+.bshow-themes-gallery-box { padding: 6px; gap: 6px; }
+.bshow-theme-card { border-width: 1px; border-radius: 6px; }
+.bshow-theme-card:hover { transform: none; }
+.bshow-theme-thumb { height: 38px; }
+.bshow-theme-name { padding: 3px 5px; font-size: 9px; }
+.bshow-footer-bar { height: 28px; padding: 0 10px; font-size: 10.5px; }
+.bshow-footer { padding: 4px 10px; font-size: 10.5px; }
+/* Nav response flash (owner, 2026-12-06: the console nav "is not
+   working" — the handlers fired scrollIntoView at panels that were
+   already on screen, so a click produced no visible change. Every
+   nav item now also flashes its target panel so the response is
+   unmistakable, and with the console scroll model the scroll
+   itself lands whenever the target sits below the fold. */
+.bshow-nav-flash { animation: bshow-nav-flash 0.95s ease-out both; }
+@keyframes bshow-nav-flash {
+  0% { box-shadow: inset 0 0 0 2px #2f7cf6, 0 0 0 1px #2f7cf6; }
+  70% { box-shadow: inset 0 0 0 2px rgba(47, 124, 246, 0.55), 0 0 0 1px rgba(47, 124, 246, 0.4); }
+  100% { box-shadow: inset 0 0 0 0 rgba(47, 124, 246, 0), 0 0 0 0 rgba(47, 124, 246, 0); }
+}

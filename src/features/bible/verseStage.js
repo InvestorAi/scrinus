@@ -9,9 +9,11 @@
  * theme entirely and hardcoded its own gradient pill. Now every
  * surface renders THIS component with THIS theme family:
  *
- * - One theme family: nine deep, calm grounds in the Scrinus identity,
- *   each carrying ink / accent / soft tokens. Same composition, same
- *   typography, different temperature — a family, not one-offs.
+ * - One theme family: nine deep grounds in ONE hue family — the
+ *   Scrinus blues — each carrying ink / accent / soft tokens from a
+ *   single sky-accent scale. Same typography; the themes differ by
+ *   composition (light position, direction, depth), never by hue —
+ *   a family, not one-offs.
  * - One composition: reference set as a letterspaced plate between two
  *   hairline rules, verse text in a serif reading face sized by
  *   container width (cqw), translation named quietly beneath. Two
@@ -29,61 +31,70 @@
 import { esc } from '../../core/html.js';
 
 export const VERSE_THEME_DEFAULTS = {
-  ink: '#f7f4ea',
-  accent: '#d9a441',
-  soft: 'rgba(247, 244, 234, 0.68)'
+  ink: '#f6f8fb',
+  accent: '#7cc4ff',
+  soft: 'rgba(246, 248, 251, 0.67)'
 };
 
 /**
  * The theme family. Ids are stable (they are persisted as the
  * operator's active-theme choice and inside saved custom themes), so
  * the redesign keeps every existing id and re-grounds its design.
+ *
+ * Palette logic (owner, 2026-12-06: the old family "clashed —
+ * blue/teal/red/purple/orange tiles"): ONE hue family — the Scrinus
+ * blues. Every ground is built from the blue spectrum (deep navy to
+ * indigo to slate-blue, hue ~205–232°), every accent from the single
+ * sky family (ice to azure), and the ink is one constant cool white.
+ * The nine themes differ by COMPOSITION — gradient direction, light
+ * position, depth — never by clashing hues, so the gallery reads as
+ * one family and any theme sits calmly next to any other on air.
  */
 export const VERSE_THEMES = [
   {
     id: 'ScrinusNavy01', name: 'Scrinus Navy', motif: 'House theme',
-    bg: 'radial-gradient(120% 120% at 50% 0%, #14386b 0%, #0a1f3d 48%, #050b1a 100%)',
-    ink: '#f7f4ea', accent: '#d9a441', soft: 'rgba(247, 244, 234, 0.68)'
+    bg: 'radial-gradient(120% 120% at 50% 0%, #16407c 0%, #0a1f3d 48%, #050b1a 100%)',
+    ink: '#f6f8fb', accent: '#7cc4ff', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'FlowerArtMotif05_01', name: 'Midnight Garden', motif: 'Deep violet',
-    bg: 'radial-gradient(120% 120% at 50% 0%, #33255e 0%, #1b1440 52%, #0b0716 100%)',
-    ink: '#f5f1ea', accent: '#b39ddb', soft: 'rgba(245, 241, 234, 0.66)'
+    id: 'FlowerArtMotif05_01', name: 'Midnight Deep', motif: 'Indigo depth',
+    bg: 'radial-gradient(120% 120% at 50% 0%, #232a5e 0%, #131a3d 52%, #070a1c 100%)',
+    ink: '#f6f8fb', accent: '#9db8ff', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'CrossSky01_01', name: 'Ember Dusk', motif: 'Warm dusk',
-    bg: 'linear-gradient(160deg, #3d1d10 0%, #1c1033 55%, #070510 100%)',
-    ink: '#f8f2e7', accent: '#e0a458', soft: 'rgba(248, 242, 231, 0.66)'
+    id: 'CrossSky01_01', name: 'Dusk Horizon', motif: 'Twilight band',
+    bg: 'linear-gradient(165deg, #1d3a5f 0%, #122544 55%, #060d1d 100%)',
+    ink: '#f6f8fb', accent: '#8fc9f2', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'CrossSky02_01', name: 'Morning Sky', motif: 'Cool blue',
-    bg: 'linear-gradient(180deg, #1d4e79 0%, #123a5f 46%, #081c33 100%)',
-    ink: '#f4f7f2', accent: '#f2c979', soft: 'rgba(244, 247, 242, 0.68)'
+    id: 'CrossSky02_01', name: 'Morning Sky', motif: 'Clear morning',
+    bg: 'linear-gradient(180deg, #2a6db0 0%, #17497c 46%, #0a2444 100%)',
+    ink: '#f6f8fb', accent: '#bfe0ff', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'CrossSky03_01', name: 'Royal Purple', motif: 'Regal violet',
-    bg: 'linear-gradient(150deg, #3b1470 0%, #241047 55%, #0e0724 100%)',
-    ink: '#f6f2ea', accent: '#c4a7e8', soft: 'rgba(246, 242, 234, 0.66)'
+    id: 'CrossSky03_01', name: 'Royal Sapphire', motif: 'Deep sapphire',
+    bg: 'linear-gradient(150deg, #1c2f6e 0%, #14224e 55%, #080f2a 100%)',
+    ink: '#f6f8fb', accent: '#a9c6ff', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'CrossNecklace', name: 'Antique Gold', motif: 'Aged bronze',
-    bg: 'linear-gradient(150deg, #4a2c0d 0%, #2a1807 55%, #120a03 100%)',
-    ink: '#faf3e3', accent: '#e6c177', soft: 'rgba(250, 243, 227, 0.66)'
+    id: 'CrossNecklace', name: 'Slate Azure', motif: 'Slate blue',
+    bg: 'linear-gradient(150deg, #2c4258 0%, #1b2c3e 55%, #0a141f 100%)',
+    ink: '#f6f8fb', accent: '#9fc6e8', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'OceanPraise01', name: 'Deep Ocean', motif: 'Teal depth',
-    bg: 'linear-gradient(180deg, #0b4a63 0%, #07304a 50%, #041824 100%)',
-    ink: '#f2f6ef', accent: '#7fd1c0', soft: 'rgba(242, 246, 239, 0.66)'
+    id: 'OceanPraise01', name: 'Deep Ocean', motif: 'Ocean depth',
+    bg: 'linear-gradient(180deg, #0d4d7a 0%, #093a5f 50%, #051f36 100%)',
+    ink: '#f6f8fb', accent: '#6fc3ff', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'GoldenSunrise', name: 'First Light', motif: 'Early amber',
-    bg: 'linear-gradient(150deg, #6e3410 0%, #3d1e0c 52%, #170b04 100%)',
-    ink: '#faf1e2', accent: '#f0b269', soft: 'rgba(250, 241, 226, 0.66)'
+    id: 'GoldenSunrise', name: 'First Light', motif: 'Dawn glow',
+    bg: 'radial-gradient(120% 120% at 50% 0%, #33629c 0%, #173a63 52%, #081a30 100%)',
+    ink: '#f6f8fb', accent: '#d3e9ff', soft: 'rgba(246, 248, 251, 0.67)'
   },
   {
-    id: 'PurpleWorship', name: 'Majesty', motif: 'Deep majesty',
-    bg: 'linear-gradient(150deg, #4a1578 0%, #2a0a4a 55%, #10041f 100%)',
-    ink: '#f6f1ea', accent: '#d0a9e8', soft: 'rgba(246, 241, 234, 0.66)'
+    id: 'PurpleWorship', name: 'Majesty', motif: 'Royal navy',
+    bg: 'radial-gradient(130% 130% at 50% 42%, #1a2c5c 0%, #0d1838 55%, #05081a 100%)',
+    ink: '#f6f8fb', accent: '#8fb4f5', soft: 'rgba(246, 248, 251, 0.67)'
   }
 ];
 

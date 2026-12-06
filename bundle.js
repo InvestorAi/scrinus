@@ -1,6 +1,6 @@
 import {
   AccountSync
-} from "./chunks/chunk-V2GHBJOD.js";
+} from "./chunks/chunk-5CMW4473.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
@@ -9,8 +9,7 @@ import {
 } from "./chunks/chunk-R535TOEY.js";
 import {
   AccountsClient
-} from "./chunks/chunk-RIXMJLDM.js";
-import "./chunks/chunk-7FMVIUOA.js";
+} from "./chunks/chunk-2UZVXMTD.js";
 import {
   CommandPalette
 } from "./chunks/chunk-JLZH56U2.js";
@@ -341,11 +340,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-T573VTRH.js");
+      const { OutputsView } = await import("./chunks/outputsView-XC7CPBLB.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-T573VTRH.js");
+      const { OutputsView } = await import("./chunks/outputsView-XC7CPBLB.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1147,22 +1146,22 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-O3LSQ3TW.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-PSWEU7K6.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-RL552K2J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-6ZTKSJYH.js").then((m) => m.AnnouncementsView),
   Present: () => import("./chunks/presentationView-ILPKVUXF.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-JFE7YY5P.js").then((m) => m.BibleView),
+  Bible: () => import("./chunks/bibleView-LO6JHM2Z.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-QQRZ5E3P.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-AOF7LYUZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-AUOBRQCU.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-NKUW27QX.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-V6FI7AIU.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-T573VTRH.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-XJ6UEV74.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-4SDGH7QU.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-OYFAAVWT.js").then((m) => m.AdminView),
+  "AI Center": () => import("./chunks/aiCenterView-2UQQ3WKJ.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-Q2I7PTOW.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-XC7CPBLB.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-JKVKQJEX.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-BTWLR3BS.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-WIXJLACS.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-JRY7MRRU.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-GO55GHC6.js").then((m) => m.SettingsView)
 };
@@ -1712,7 +1711,7 @@ var SafeBoundary = class {
 
 // src/app/bootIntro.js
 var MARK_SRC = "/assets/scrinus-mark-transparent.png";
-var LOCKUP_SRC = "/assets/scrinus-lockup-transparent.png";
+var LOCKUP_SRC = "/assets/scrinus-lockup-white.png";
 var EXIT_AT_MS = 2900;
 var REMOVE_AFTER_EXIT_MS = 420;
 var HARD_CAP_MS = 4e3;
@@ -1739,11 +1738,7 @@ function startBootIntro() {
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">
-          <img class="boot-layer boot-layer-mark" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-layer-word" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-layer-tag" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-glitch boot-glitch-a" src="${LOCKUP_SRC}" alt="" draggable="false" />
-          <img class="boot-layer boot-glitch boot-glitch-b" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-lockup-img" src="${LOCKUP_SRC}" alt="" draggable="false" />
           <div class="boot-shine"></div>
         </div>
       </div>`;
@@ -1851,7 +1846,7 @@ async function bootstrap() {
     console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-WM6OYULW.js");
+    const { initControlClient } = await import("./chunks/controlClient-OGPL3TRF.js");
     await initControlClient();
   } catch (err) {
     console.warn("[SCRINUS API] Control API console unavailable:", err);

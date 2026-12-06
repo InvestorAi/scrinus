@@ -649,17 +649,22 @@ export class AdminView {
       }
     });
 
-    // ---- Control API health check (honest: the API lives on the local server) ----
+    // ---- Control API health check: probes the RESOLVED Scrinus
+    // server (resolveAccountsBaseUrl — the same base the Control API
+    // client itself uses since the 2026-12-06 fix). The previous
+    // RELATIVE fetch hit the static site's own origin on the public
+    // website and reported the API unreachable there even though the
+    // console channel connects to the cloud server. ----
     container.querySelector('#sa-btn-check-api')?.addEventListener('click', async () => {
       const out = container.querySelector('#sa-api-health-result');
       if (out) out.textContent = 'Checking…';
       try {
-        const res = await fetch('/api/v1/health', { signal: AbortSignal.timeout(4000) });
+        const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/health`, { signal: AbortSignal.timeout(4000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (out) out.textContent = `Reachable — service: ${data.service || 'scrinus'}, console connected: ${data.console_connected ? 'yes' : 'no'}, control key: ${data.control_auth === 'key' ? 'required by this server' : 'not required (LAN mode)'}.`;
       } catch (err) {
-        if (out) out.textContent = 'Not reachable from here. The Control API runs on the SCRINUS server on your church network / local install — it is not exposed on the public website.';
+        if (out) out.textContent = 'Not reachable from here. The check targets the Scrinus server this console is connected to — if that server is asleep or offline, the Control API cannot be reached until it answers.';
       }
     });
 

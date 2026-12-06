@@ -18,11 +18,11 @@
   .brand-mark { width:38px; height:38px; flex:none; border-radius:10px; display:block; }
   h1 { font-size:20px; letter-spacing:.02em; }
   .sub { color:var(--muted); font-size:13.5px; line-height:1.5; margin:6px 0 18px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
   .code-chip { display:inline-block; background:#1c1832; border:1px dashed #453a75; color:#cdbffa; border-radius:8px; padding:3px 10px; font-family:ui-monospace,monospace; letter-spacing:.14em; }
   label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
-  input[type="text"], textarea { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; font-family:inherit; }
-  button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; }
+  input[type="text"], textarea { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:10px 12px; font-size:16px; font-family:inherit; }
+  button { appearance:none; border:0; border-radius:10px; padding:11px 14px; font-size:14px; font-weight:700; cursor:pointer; }
   .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
   /* Full-width primaries belong to the join form only — elsewhere a
      primary button is a normal button (audit F7). */
@@ -40,7 +40,7 @@
   body.speaker .grid .tile { flex:0 0 200px; }
   #stageArea { margin:0 auto 12px; max-width:920px; }
   #stageArea .tile { aspect-ratio:16/9; max-height:72vh; margin:0 auto; }
-  .tile { position:relative; background:#000; border:1px solid var(--line); border-radius:14px; overflow:hidden; aspect-ratio:4/3; }
+  .tile { position:relative; background:#000; border:1px solid var(--line); border-radius:10px; overflow:hidden; aspect-ratio:4/3; }
   .tile.pinned { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent); }
   .tile.speaking { border-color:var(--ok); }
   .tile video { width:100%; height:100%; object-fit:cover; display:block; }
@@ -55,7 +55,7 @@
   .tile .pin-btn { position:absolute; top:8px; right:8px; background:rgba(0,0,0,.55); color:#fff; border-radius:10px; padding:4px 8px; font-size:13px; }
   .tile .reaction-float { position:absolute; right:14px; bottom:44px; font-size:34px; pointer-events:none; animation:floatUp 2.6s ease-out forwards; }
   @keyframes floatUp { 0% { transform:translateY(6px); opacity:0; } 15% { opacity:1; } 100% { transform:translateY(-72px); opacity:0; } }
-  .controls { display:flex; gap:10px; flex-wrap:wrap; }
+  .controls { display:flex; gap:8px; flex-wrap:wrap; }
   .controls button { flex:0 1 auto; }
   .viewbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .viewbar button { padding:10px 14px; font-size:14px; position:relative; }
@@ -106,7 +106,7 @@
      primary buttons, visible keyboard focus. */
   input[type="text"], textarea { transition:border-color .15s ease, box-shadow .15s ease; }
   input[type="text"]:focus, textarea:focus { outline:none; border-color:#38bdf8; box-shadow:0 0 0 1px rgba(56,189,248,.7), 0 0 0 4px rgba(139,92,246,.22), 0 0 18px rgba(99,102,241,.4); }
-  .btn-primary { box-shadow:0 8px 26px -8px rgba(139,92,246,.85), 0 0 18px -2px rgba(99,102,241,.5); }
+  .btn-primary { box-shadow:none; }
   .btn-primary:hover { filter:brightness(1.1); }
   .btn-ghost:hover { border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(99,102,241,.3); }
   button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }

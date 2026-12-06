@@ -15,6 +15,7 @@
 
 import { eventBus } from '../../core/eventBus.js';
 import { controlKeyHeaders } from '../../core/controlKey.js';
+import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 
 let session = null; // { code, token, pair_path, expires_in_seconds }
 let connected = null; // { phoneName, code } once a phone has claimed the code
@@ -54,13 +55,22 @@ export const PhoneCompanion = {
   },
 
   /**
-   * Start a fresh pairing on the local broadcast server. Throws
-   * 'server_unavailable' when no SCRINUS server answers (e.g. the
-   * public website) — callers must say so plainly.
+   * Start a fresh pairing on the Scrinus server this console is
+   * connected to. The base is resolved with the SAME logic as the
+   * transcription relays and the Control API client
+   * (resolveAccountsBaseUrl: operator override → scrinus.onrender.com
+   * on the public site → meetings URL → same origin). Pairing is
+   * server-mediated, so it works from the public website exactly as
+   * it does on a local install — the previous RELATIVE fetch hit
+   * the static site's own origin on the public site, 404'd, and the
+   * UI wrongly concluded pairing "does not run on the public
+   * website" (owner's live report, 2026-12-06). Throws
+   * 'server_unavailable' only when the resolved server genuinely
+   * does not answer — callers must say so plainly.
    */
   async startSession() {
     ensureTracking();
-    const res = await fetch('/api/v1/pairing/start', {
+    const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/pairing/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() },
       body: '{}'
@@ -73,10 +83,15 @@ export const PhoneCompanion = {
   },
 
   pairUrl() {
-    return session ? `${location.origin}${session.pair_path}` : '';
+    if (!session) return '';
+    // The phone opens the pair page ON THE SERVER (that is where
+    // /pair/<code> is served), so the URL carries the server base —
+    // on the public site that is the cloud server, not the static
+    // site's origin.
+    return `${resolveAccountsBaseUrl() || location.origin}${session.pair_path}`;
   },
 
   feedUrl() {
-    return session ? `/api/v1/phone/feed.mjpeg?code=${session.code}&token=${session.token}` : '';
+    return session ? `${resolveAccountsBaseUrl()}/api/v1/phone/feed.mjpeg?code=${session.code}&token=${session.token}` : '';
   }
 };

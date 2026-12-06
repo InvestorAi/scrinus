@@ -50,7 +50,7 @@ import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 import { PhoneCompanion } from '../remote/phoneCompanion.js';
 import { qrSvg } from '../../core/qrcode.js';
-import { syncTickerText } from '../announcements/announcementService.js';
+import { loadAnnouncements, syncTickerText, announcementSlide } from '../announcements/announcementService.js';
 
 export class StudioView {
 
@@ -68,7 +68,7 @@ export class StudioView {
     this._busUnsubs = [];
   }
   static activeCategory = 'all'; // 'all' | 'cameras' | 'scriptures' | 'worship' | 'slides' | 'media' | 'titles' | 'ai'
-  static activeDrawerTab = 'bible'; // 'bible' | 'worship' | 'slides' | 'media' | 'cameras' | 'titles' | 'custom' | 'ai'
+  static activeDrawerTab = 'bible'; // 'bible' | 'worship' | 'slides' | 'media' | 'cameras' | 'announcements' | 'titles' | 'custom' | 'ai'
   static isAddInputModalOpen = false;
   static isStreaming = false;
   static isRecording = false;
@@ -124,6 +124,7 @@ export class StudioView {
   // Real device cameras (CameraManager): the drawer's camera list is the
   // browser's actual device list, refreshed when the Cameras tab renders.
   static cameraDevices = null;
+  static drawerAnnouncements = null; // announcements library cache for the drawer pane (same table the Announcements view manages)
   static _cameraRefreshInFlight = false;
 
   // Overlays State (1: Lower Third, 2: PIP / Watermark, 3: Scripture Pill, 4: Clock)
@@ -1556,7 +1557,10 @@ export class StudioView {
                 <span>🖼🎬</span> Images & Video Media
               </button>
               <button class="vmod-nav-btn ${this.activeDrawerTab === 'cameras' ? 'active' : ''}" data-drawer-tab="cameras">
-                <span>📹</span> NDI / Video Cameras
+                <span>📹</span> Cameras &amp; Devices
+              </button>
+              <button class="vmod-nav-btn ${this.activeDrawerTab === 'announcements' ? 'active' : ''}" data-drawer-tab="announcements">
+                <span>📢</span> Announcements
               </button>
               <button class="vmod-nav-btn ${this.activeDrawerTab === 'titles' ? 'active' : ''}" data-drawer-tab="titles">
                 <span>🏷</span> Lower Third Titles
@@ -1901,14 +1905,74 @@ export class StudioView {
                   <button class="btn-add-camera" data-device-id="" data-camera-mode="live">Enable &amp; Go Live ↵</button>
                 </div>
               </div>
-              <p class="dverse-text">Enable the camera connected to this computer — SCRINUS will ask for permission, and its real name and format appear once it starts. External NDI/HDMI switchers are not reachable from a browser; for those, capture this program output in your switcher software instead.</p>
+              <p class="dverse-text">Enable the camera connected to this computer — SCRINUS will ask for permission, and its real name and format appear once it starts. HDMI/SDI cameras appear here when they come through a USB capture card; NDI cameras come through a capture card or bridge, because a web browser cannot take NDI in directly.</p>
             </div>`;
       return `
         <div class="vtab-pane-generic">
-          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Real cameras connected to this computer. Each enabled camera becomes a live input you can preview, take to program, overlay, and ISO-record with the MultiCorder.</p>
+          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">How cameras get into SCRINUS. Cameras this computer can see — USB webcams, and HDMI or SDI cameras connected through a USB capture card — appear in the list below; enable one and it becomes a live input you can preview, take to program, overlay, and ISO-record with the MultiCorder. Your phone can also join as a wireless camera — pair it with the Phone Camera card below. One honest limit: NDI cameras reach SCRINUS through a capture card or bridge, because NDI cannot run natively inside a web browser.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${deviceCards}
             ${this.renderPhoneCameraCard()}
+          </div>
+        </div>
+      `;
+    }
+
+    // 5b. Announcements (owner, 2026-12-06: standing in the Studio
+    // with the drawer open, there was NO path to announcements or
+    // the ticker — "where can someone add announcement and
+    // tickers?"). This pane reads and writes the SAME library the
+    // Announcements view manages (announcementService →
+    // TABLE_NAMES.ANNOUNCEMENTS — one data path, no copy), stages
+    // with the SAME slide payload that view uses, and re-syncs the
+    // ticker text through the same syncTickerText. The ticker's
+    // on/off + speed control stays in the Program footer where it
+    // belongs — this pane only flags items for the ticker, exactly
+    // like the Announcements view's own form does.
+    if (this.activeDrawerTab === 'announcements') {
+      const items = this.drawerAnnouncements;
+      const cards = items === null
+        ? `<div class="drawer-verse-card"><p class="dverse-text">Loading your announcements…</p></div>`
+        : items.length
+          ? items.map((a) => `
+            <div class="drawer-verse-card">
+              <div class="dverse-head">
+                <span class="dverse-badge">${esc(a.title)}</span>
+                <div class="dverse-btns">
+                  <button class="btn-ann-preview" data-ann-id="${esc(a.id)}">To Preview</button>
+                  <button class="btn-ann-live" data-ann-id="${esc(a.id)}">Show on Screen</button>
+                  <button class="btn-ann-ticker" data-ann-id="${esc(a.id)}">${a.inTicker ? '✓ In Ticker' : 'Add to Ticker'}</button>
+                </div>
+              </div>
+              ${a.body ? `<p class="dverse-text">${esc(a.body)}</p>` : ''}
+              <p class="dverse-text" style="opacity:.75;">${a.inTicker ? 'In the footer ticker.' : 'Not in the footer ticker.'}</p>
+            </div>`).join('')
+          : `<div class="drawer-verse-card"><p class="dverse-text">No announcements yet — add the first one below. Nothing appears here until you write it.</p></div>`;
+      return `
+        <div class="vtab-pane-generic">
+          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Your church's announcements — the same library as the Announcements view, which stays the full manager. Show one on screen now, or flag it for the footer ticker. The ticker itself is switched on and timed from the Program footer's Ticker control.</p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${cards}
+            <div class="drawer-verse-card">
+              <div class="dverse-head">
+                <span class="dverse-badge">New Announcement</span>
+              </div>
+              <div class="vmodal-field-group">
+                <label>Title</label>
+                <input type="text" class="vmodal-input" id="drawer-ann-title" placeholder="e.g. Youth meeting this Friday" />
+              </div>
+              <div class="vmodal-field-group">
+                <label>Message</label>
+                <textarea class="vmodal-textarea" id="drawer-ann-body" rows="2" placeholder="The full notice, exactly as the congregation should read it..."></textarea>
+              </div>
+              <label style="display:flex; gap:8px; align-items:center; cursor:pointer; font-size:12px; color:#c5d6cc;">
+                <input type="checkbox" id="drawer-ann-ticker" />
+                <span>Include in footer ticker (scrolls on the congregation output)</span>
+              </label>
+              <div style="display:flex;gap:8px;margin-top:10px;">
+                <button class="aeux-pill-btn-emerald" id="btn-drawer-ann-add">+ Add Announcement</button>
+              </div>
+            </div>
           </div>
         </div>
       `;
@@ -3708,6 +3772,7 @@ export class StudioView {
       // every drawer open — removed 2026-12-04.)
       this.attachDrawerInnerEvents(root);
       if (this.activeDrawerTab === 'cameras') this.refreshCameraDevices(root);
+      if (this.activeDrawerTab === 'announcements') this.refreshDrawerAnnouncements(root);
       CameraManager.bind(root);
     }
   }
@@ -3727,6 +3792,23 @@ export class StudioView {
       })
       .catch(() => { this.cameraDevices = this.cameraDevices || []; })
       .finally(() => { this._cameraRefreshInFlight = false; });
+  }
+
+  /** Refresh the announcements library behind the drawer's Announcements pane. */
+  static refreshDrawerAnnouncements(root) {
+    if (this._annRefreshInFlight) return;
+    this._annRefreshInFlight = true;
+    loadAnnouncements()
+      .then((list) => {
+        const signature = (arr) => (arr || []).map((a) => `${a.id}|${a.title}|${a.inTicker ? 1 : 0}`).join(';');
+        const changed = signature(list) !== signature(this.drawerAnnouncements);
+        this.drawerAnnouncements = list;
+        if (changed && this.activeDrawerTab === 'announcements' && root.querySelector('.vmodal-content-area')) {
+          this.updateModalContent(root);
+        }
+      })
+      .catch(() => { this.drawerAnnouncements = this.drawerAnnouncements || []; })
+      .finally(() => { this._annRefreshInFlight = false; });
   }
 
   /**
@@ -3908,20 +3990,76 @@ export class StudioView {
     });
 
     // Phone Camera (Cameras drawer tab): start the shared pairing, or
-    // add the paired phone as an input. Pairing failure (no local
-    // server) is reported plainly, matching the Remote panel's wording.
+    // add the paired phone as an input. Pairing is server-mediated
+    // through the resolved Scrinus server (see phoneCompanion.js), so
+    // it works from the public website; a failure means the server
+    // genuinely did not answer and is reported plainly, matching the
+    // Remote panel's wording.
     root.querySelector('#btn-phone-pair-start')?.addEventListener('click', async () => {
       try {
         await PhoneCompanion.startSession();
         this.updateModalContent(root);
       } catch (e) {
-        toastManager.show({ type: 'danger', title: 'Pairing Unavailable', message: 'Phone pairing needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website.' });
+        toastManager.show({ type: 'danger', title: 'Pairing Unavailable', message: 'Could not reach the Scrinus server to start pairing. Pairing runs through the server this console is connected to — check the connection and try again.' });
       }
     });
     root.querySelectorAll('.btn-add-phone-camera').forEach(btn => {
       btn.addEventListener('click', () => {
         this.addPhoneCameraInput(root, btn.dataset.phoneMode || 'add');
       });
+    });
+
+    // Announcements pane (drawer): the SAME actions the Announcements
+    // view offers — Preview / Show on Screen with the shared slide
+    // payload, the ticker flag written through the same table, and
+    // creation through the same record shape — then the ticker text
+    // re-syncs through syncTickerText.
+    const drawerAnnItem = (btn) => (this.drawerAnnouncements || []).find(a => a.id === btn.dataset.annId);
+    root.querySelectorAll('.btn-ann-preview').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = drawerAnnItem(btn);
+        if (!item) return;
+        liveStore.setPreview(announcementSlide(item), 'Announcements');
+        toastManager.show(`Announcements [PREVIEW]: Staged "${item.title}"`);
+      });
+    });
+    root.querySelectorAll('.btn-ann-live').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = drawerAnnItem(btn);
+        if (!item) return;
+        liveStore.goLive(announcementSlide(item), 'Announcements');
+        toastManager.show(`Announcements [LIVE]: "${item.title}" is on screen`);
+      });
+    });
+    root.querySelectorAll('.btn-ann-ticker').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const item = drawerAnnItem(btn);
+        if (!item) return;
+        const { db } = await import('../../database/db.js');
+        const { TABLE_NAMES } = await import('../../database/schema.js');
+        await db.set(TABLE_NAMES.ANNOUNCEMENTS, { ...item, inTicker: !item.inTicker, updatedAt: new Date().toISOString() });
+        this.drawerAnnouncements = await loadAnnouncements();
+        await syncTickerText();
+        this.updateModalContent(root);
+        toastManager.show(item.inTicker ? `Removed "${item.title}" from the footer ticker` : `Added "${item.title}" to the footer ticker`);
+      });
+    });
+    root.querySelector('#btn-drawer-ann-add')?.addEventListener('click', async () => {
+      const title = root.querySelector('#drawer-ann-title')?.value?.trim();
+      const body = root.querySelector('#drawer-ann-body')?.value?.trim() || '';
+      const inTicker = !!root.querySelector('#drawer-ann-ticker')?.checked;
+      if (!title) {
+        toastManager.show('Give the announcement a title first.');
+        return;
+      }
+      const { db } = await import('../../database/db.js');
+      const { TABLE_NAMES } = await import('../../database/schema.js');
+      const now = new Date().toISOString();
+      await db.set(TABLE_NAMES.ANNOUNCEMENTS, { id: 'ann_' + Date.now(), title, body, inTicker, createdAt: now, updatedAt: now });
+      this.drawerAnnouncements = await loadAnnouncements();
+      await syncTickerText();
+      this.updateModalContent(root);
+      toastManager.show(`Announcement Added: "${title}" is saved in your library.`);
     });
 
     // Custom Input Form Handlers
@@ -4873,13 +5011,47 @@ export class StudioView {
           const sInput = root.querySelector('#sb-search-text');
           if (sInput) { sInput.focus(); sInput.select(); }
         } else if (menu === 'History') {
-          toastManager.show(`Active Scripture: ${BibleView.activeReference}`);
+          // The modal has no history panel (the Bible page keeps
+          // the full list) — answer with the REAL recent-history
+          // entries from the shared BibleView state, so the item
+          // responds with data, not a dead click or a placeholder.
+          const recent = (BibleView.historyList || []).slice(0, 4).map((h) => h.ref);
+          toastManager.show(recent.length
+            ? `Recent scriptures: ${recent.join(' · ')}`
+            : 'No scripture history yet — stage a verse and it will be listed here.');
         } else if (menu === 'AutoPlay') {
           BibleView.toggleAutoPlay(root);
           const apBtn = root.querySelector('#sb-btn-autoplay');
           if (apBtn) apBtn.textContent = BibleView.isAutoPlaying ? '⏹ Stop AutoPlay' : '▶ Play AutoPlay';
         } else if (menu === 'Help') {
           toastManager.show("Scripture Quick Jump: Type 'jn 3 16', 'mat 5 1', '1co 13 4', 'ps 23 1' & press Enter to stage.");
+        }
+
+        // Visible response (owner, 2026-12-06: the console nav "is
+        // not working" — the handlers fired, but scrollIntoView at
+        // an already-visible panel changed nothing on screen, so
+        // every click looked dead). Flash the target panel on each
+        // click so the response is unmistakable; with the console
+        // scroll model the scroll also lands when the target sits
+        // below the fold.
+        const SB_NAV_TARGETS = {
+          Reference: '#sb-books-list', Browser: '#sb-verses-browser',
+          Control: '#sb-panel-control', Monitor: '#sb-monitor-screen',
+          Options: '#sb-themes-gallery', Program: '#sb-program-list',
+          Search: '#sb-search-text', History: '#sb-history-list',
+          AutoPlay: '#sb-panel-autoplay'
+        };
+        const sbNavEl = SB_NAV_TARGETS[menu] ? root.querySelector(SB_NAV_TARGETS[menu]) : null;
+        const sbNavPanel = sbNavEl?.closest('.bshow-panel') || sbNavEl;
+        if (sbNavPanel) {
+          // Timer kept on the element: rapid clicks on items that
+          // share a panel must not let an earlier click's timer
+          // strip the newer flash.
+          if (sbNavPanel._navFlashTimer) clearTimeout(sbNavPanel._navFlashTimer);
+          sbNavPanel.classList.remove('bshow-nav-flash');
+          void sbNavPanel.offsetWidth;
+          sbNavPanel.classList.add('bshow-nav-flash');
+          sbNavPanel._navFlashTimer = setTimeout(() => sbNavPanel.classList.remove('bshow-nav-flash'), 1000);
         }
       });
     });

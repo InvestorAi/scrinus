@@ -19,6 +19,7 @@ import { OcrEngine } from '../ai/ocrEngine.js';
 import { IntakeFiler, suggestIntakeTitle } from './intakeFiler.js';
 import { IntakeStore } from './intakeStore.js';
 import { PhoneCompanion } from './phoneCompanion.js';
+import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 
 export class RemoteView {
 
@@ -504,11 +505,11 @@ export class RemoteView {
     const startPcSession = async () => {
       if (pcStatus) pcStatus.textContent = 'Generating a fresh pairing code…';
       try {
-        const res = await fetch('/api/v1/pairing/start', { method: 'POST', headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() }, body: '{}' });
+        const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/pairing/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() }, body: '{}' });
         if (!res.ok) throw new Error('server_unavailable');
         pcSession = await res.json();
         PhoneCompanion.setSession(pcSession);
-        const pairUrl = `${location.origin}${pcSession.pair_path}`;
+        const pairUrl = `${resolveAccountsBaseUrl() || location.origin}${pcSession.pair_path}`;
         if (pcQrBox) {
           pcQrBox.innerHTML = qrSvg(pairUrl, { moduleSize: 5 });
           pcQrBox.style.background = '#fff';
@@ -523,12 +524,12 @@ export class RemoteView {
         if (line) line.style.display = 'block';
         if (pcStatus) pcStatus.textContent = 'Scan the code with the phone camera. The code expires in 10 minutes if unused. Waiting for the phone…';
         // Restore anything this pairing already received (e.g. after a view switch).
-        const list = await fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
+        const list = await fetch(`${resolveAccountsBaseUrl()}/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`).then((r) => r.json()).catch(() => null);
         if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard);
         return pcSession;
       } catch (err) {
         pcSession = null;
-        if (pcStatus) pcStatus.textContent = 'Phone Companion needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — pairing does not run on the public website.';
+        if (pcStatus) pcStatus.textContent = 'Could not reach the Scrinus server to start pairing. Pairing runs through the server this console is connected to — check the connection and try again.';
         return null;
       }
     };
@@ -539,7 +540,7 @@ export class RemoteView {
     // Phone Camera card): repaint this panel from the shared session so
     // both places show the same code and the same phone.
     if (pcSession) {
-      const pairUrl = `${location.origin}${pcSession.pair_path}`;
+      const pairUrl = `${resolveAccountsBaseUrl() || location.origin}${pcSession.pair_path}`;
       if (pcQrBox) {
         pcQrBox.innerHTML = qrSvg(pairUrl, { moduleSize: 5 });
         pcQrBox.style.background = '#fff';
@@ -560,9 +561,9 @@ export class RemoteView {
         const wrap = container.querySelector('#pc-feed-wrap');
         const feed = container.querySelector('#pc-feed');
         if (wrap) wrap.style.display = 'block';
-        if (feed) feed.src = `/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`;
+        if (feed) feed.src = `${resolveAccountsBaseUrl()}/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`;
       }
-      fetch(`/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`)
+      fetch(`${resolveAccountsBaseUrl()}/api/v1/phone/media-list?code=${pcSession.code}&token=${pcSession.token}`)
         .then((r) => r.json())
         .then((list) => { if (list && Array.isArray(list.media)) list.media.forEach(addPhoneMediaCard); })
         .catch(() => {});
@@ -581,7 +582,7 @@ export class RemoteView {
       if (!files.length) return;
       if (!pcSession) await startPcSession();
       if (!pcSession) {
-        eventBus.emit('toast:notify', { type: 'danger', title: 'Upload Unavailable', message: 'Adding files needs the SCRINUS local server running on this computer.' });
+        eventBus.emit('toast:notify', { type: 'danger', title: 'Upload Unavailable', message: 'Adding files uploads through the Scrinus server this console is connected to — it did not answer, so no pairing session could be started.' });
         return;
       }
       let added = 0;
@@ -594,7 +595,7 @@ export class RemoteView {
             reader.readAsDataURL(file);
           });
           const kind = file.type.startsWith('image/') ? 'photo' : file.type.startsWith('video/') ? 'video' : 'file';
-          const res = await fetch('/api/v1/phone/media', {
+          const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/phone/media`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Phone-Token': pcSession.token },
             body: JSON.stringify({ kind, data_url: dataUrl, name: file.name, from_console: true })
@@ -633,7 +634,7 @@ export class RemoteView {
         type: 'media',
         title: 'Phone Camera — Live',
         subtitle: 'Phone Companion · Live Feed',
-        text: `/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`,
+        text: `${resolveAccountsBaseUrl()}/api/v1/phone/feed.mjpeg?code=${pcSession.code}&token=${pcSession.token}`,
         bgColor: '#8b5cf6'
       }, 'Phone Companion');
       eventBus.emit('toast:notify', { type: 'success', title: 'Phone Feed Live', message: 'The phone camera feed is on the live output.' });
@@ -642,7 +643,7 @@ export class RemoteView {
     container.querySelector('#pc-frame-live')?.addEventListener('click', async () => {
       if (!pcSession) return;
       try {
-        const res = await fetch('/api/v1/phone/frame-live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pcSession.code, token: pcSession.token }) });
+        const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/phone/frame-live`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: pcSession.code, token: pcSession.token }) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.message || 'No frame yet');
         addPhoneMediaCard(data.media);
@@ -671,7 +672,7 @@ export class RemoteView {
     let mtSession = null;
     let mtLocked = false;
     let mtPoll = null;
-    let mtBase = '';          // '' = the server serving this console; otherwise the public base URL
+    let mtBase = resolveAccountsBaseUrl(); // the Scrinus server this console is connected to ('' = its own origin); internet mode replaces it with the public meetings URL
     let mtHostStream = null;  // EventSource for internet-mode room events
 
     const mtApi = (path) => `${mtBase}${path}`;
@@ -685,7 +686,7 @@ export class RemoteView {
 
     const openMeetingHostStream = () => {
       closeMeetingHostStream();
-      if (!mtSession || !mtBase) return; // local mode hears events via the console channel
+      if (!mtSession || !mtBase) return; // same-origin local mode (empty base) hears events via the console channel
       const stream = new EventSource(mtApi(`/api/v1/meetings/host-stream?code=${encodeURIComponent(mtSession.code)}&host_token=${encodeURIComponent(mtSession.host_token)}`));
       mtHostStream = stream;
       stream.addEventListener('meeting', (event) => {
@@ -859,7 +860,7 @@ export class RemoteView {
     const resetMeetingPanel = (statusText) => {
       closeMeetingHostStream();
       mtSession = null;
-      mtBase = '';
+      mtBase = resolveAccountsBaseUrl();
       mtLocked = false;
       mtPoll = null;
       const endBtn = container.querySelector('#mt-end');
@@ -898,7 +899,7 @@ export class RemoteView {
 
     container.querySelector('#mt-create')?.addEventListener('click', async () => {
       const internet = !!container.querySelector('#mt-loc-internet')?.checked;
-      mtBase = internet ? MeetingSettings.getPublicUrl() : '';
+      mtBase = internet ? MeetingSettings.getPublicUrl() : resolveAccountsBaseUrl();
       if (internet && !mtBase) {
         if (mtStatus) mtStatus.textContent = 'Internet ScrinusMeet needs a public ScrinusMeet server — set one in Settings → Streaming → ScrinusMeet over the Internet first.';
         return;
@@ -957,8 +958,8 @@ export class RemoteView {
       } catch (err) {
         if (mtStatus) mtStatus.textContent = internet
           ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
-          : 'ScrinusMeet needs the SCRINUS local server. Start SCRINUS with start-server.bat on the media computer and open it from that address — meetings do not run on the public website.';
-        mtBase = '';
+          : 'Could not reach the Scrinus server to create the meeting. Meetings run through the server this console is connected to — check the connection and try again.';
+        mtBase = resolveAccountsBaseUrl();
       }
     });
 

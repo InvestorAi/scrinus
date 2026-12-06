@@ -559,27 +559,35 @@ try {
     stylesSrc.includes('.scrinus-studio-workspace .vmix-aisuite-panel'));
 
   // ---- Boot intro (owner, 2026-12-05): the animated logo show —
-  // mark assembles, lockup wipes in, one glitch pass, shine streak,
-  // tagline fades up, crossfade into the app. Plays once per app
-  // load from the boot path only (main.js), skippable, hard-capped,
-  // artwork used as-is via clip-path layers of the existing files;
-  // asset failure removes the overlay (previous static behaviour).
+  // REDO (owner, 2026-12-06): the first cut sliced the lockup into
+  // clip-path layers and ran a glitch pass — frames could lose
+  // detail. Now: both artworks are single intact <img> elements,
+  // motion is opacity/whole-element transform only, plus a shine
+  // streak over the lockup. Plays once per app load from the boot
+  // path only (main.js), skippable, hard-capped, reduced-motion
+  // honoured; asset failure removes the overlay (previous static
+  // behaviour).
   // ----
   const bootIntroSrc = readFileSync(new URL('../src/app/bootIntro.js', import.meta.url), 'utf8');
   const mainSrcBoot = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
   check('boot intro ships: animated logo show in the boot path, skippable and hard-capped, existing artwork as-is',
     mainSrcBoot.includes('startBootIntro()') &&
     bootIntroSrc.includes('scrinus-mark-transparent.png') &&
-    bootIntroSrc.includes('scrinus-lockup-transparent.png') &&
+    bootIntroSrc.includes('scrinus-lockup-white.png') &&
     bootIntroSrc.includes('HARD_CAP_MS = 4000') &&
     bootIntroSrc.includes("addEventListener('pointerdown', skip, true)") &&
     bootIntroSrc.includes("addEventListener('keydown', skip, true)") &&
     bootIntroSrc.includes('prefers-reduced-motion') &&
     stylesSrc.includes('BOOT INTRO 2026-12-05') &&
-    stylesSrc.includes('@keyframes boot-glitch-a') &&
-    stylesSrc.includes('@keyframes boot-shine') &&
-    stylesSrc.includes('@keyframes boot-wipe') &&
-    stylesSrc.includes('.boot-layer-tag { clip-path: inset(76% 0 0 31.3%); }'));
+    stylesSrc.includes('@keyframes boot-shine'));
+  check('boot intro redo: artwork pixel-faithful — one intact lockup image, no clip layers, no glitch',
+    bootIntroSrc.includes('boot-lockup-img') &&
+    !bootIntroSrc.includes('boot-layer') &&
+    !bootIntroSrc.includes('boot-glitch') &&
+    !stylesSrc.includes('boot-glitch') &&
+    !stylesSrc.includes('.boot-layer') &&
+    stylesSrc.includes('@keyframes boot-lockup-in') &&
+    stylesSrc.includes('.bshow-nav-flash'));
 
   // ---- Scrinus Bible redesign (owner, 2026-12-05): the Bible view
   // gets the Studio treatment — flat charcoal tokens on the console
@@ -629,7 +637,30 @@ try {
     verseStage.VERSE_THEMES.length >= 8 &&
     verseStage.VERSE_THEMES.every((t) => t.id && t.bg && t.ink && t.accent && t.soft));
   check('verse stage: resolver fills house defaults for a bg-only custom theme',
-    (() => { const r = verseStage.resolveVerseTheme({ bg: 'rgb(1,2,3)' }); return r.bg === 'rgb(1,2,3)' && r.ink === '#f7f4ea' && !!r.accent && !!r.soft; })());
+    (() => { const r = verseStage.resolveVerseTheme({ bg: 'rgb(1,2,3)' }); return r.bg === 'rgb(1,2,3)' && r.ink === '#f6f8fb' && !!r.accent && !!r.soft; })());
+  // One-hue-family guard (owner, 2026-12-06: the old theme family
+  // clashed — violet/ember/bronze/teal/amber tiles). Every saturated
+  // colour in every theme's ground and accent must sit in the
+  // Scrinus blue spectrum (hue 195–245°); near-white ink/soft tokens
+  // are exempt by their low saturation.
+  check('verse stage: all nine themes live in the one Scrinus blue family (no clashing hues)',
+    (() => {
+      const hexHue = (hex) => {
+        const n = parseInt(hex.slice(1), 16);
+        const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+        if (d === 0) return { hue: 0, sat: 0 };
+        let h;
+        if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+        h *= 60; if (h < 0) h += 360;
+        return { hue: h, sat: mx === 0 ? 0 : d / mx };
+      };
+      const inFamily = (hex) => { const { hue, sat } = hexHue(hex); return sat < 0.12 || (hue >= 195 && hue <= 245); };
+      return verseStage.VERSE_THEMES.length === 9 && verseStage.VERSE_THEMES.every((t) => {
+        const hexes = [...(t.bg.match(/#[0-9a-fA-F]{6}/g) || []), t.accent];
+        return hexes.length >= 3 && hexes.every(inFamily);
+      });
+    })());
   check('verse stage: splitReference separates reference and version',
     (() => { const s = verseStage.splitReference('Psalm 114:4 (WEB)'); return s.ref === 'Psalm 114:4' && s.version === 'WEB'; })());
   check('verse stage: stage HTML carries reference, text, full version name and layout',
@@ -2212,6 +2243,41 @@ try {
   check('control client probes the RESOLVED server base, not the page origin (and stays inert for a non-Scrinus answer)',
     ccProbeUrls.length === 1 && ccProbeUrls[0] === 'http://control.test:9999/api/v1/health',
     ccProbeUrls.join(',') || 'no probe made');
+
+  // --- Pairing base fix (owner, 2026-12-06): the Studio Phone Camera
+  // card and the Remote Phone Companion both posted to a RELATIVE
+  // /api/v1/pairing/start, which 404s on the public website and
+  // produced the false "Pairing Unavailable — does not run on the
+  // public website" end state. Pairing is server-mediated: every
+  // pairing/intake/meeting call now resolves the Scrinus server base
+  // like the relays do, and the false local-server-only claims are
+  // gone from the copy. ---
+  const phoneCompanionSrc = readFileSync(path.join(root, 'src/features/remote/phoneCompanion.js'), 'utf8');
+  const remoteSrcPair = readFileSync(path.join(root, 'src/features/remote/remoteView.js'), 'utf8');
+  const studioSrcPair = readFileSync(path.join(root, 'src/features/studio/studioView.js'), 'utf8');
+  check('phone pairing resolves the Scrinus server base (no relative pairing/intake calls, pair URL points at the server)',
+    phoneCompanionSrc.includes('resolveAccountsBaseUrl') &&
+    !phoneCompanionSrc.includes("fetch('/api/v1/pairing/start'") &&
+    phoneCompanionSrc.includes('resolveAccountsBaseUrl() || location.origin') &&
+    !remoteSrcPair.includes("fetch('/api/v1/") &&
+    !remoteSrcPair.includes('fetch(`/api/v1/') &&
+    remoteSrcPair.includes('resolveAccountsBaseUrl'));
+  check('no surface claims pairing or meetings "do not run on the public website" anymore',
+    !remoteSrcPair.includes('does not run on the public website') &&
+    !studioSrcPair.includes('does not run on the public website') &&
+    !studioSrcPair.includes('pairing does not run'));
+  check('Add Input cameras category is honestly named, with plain-words device + NDI guidance (no fake NDI feature)',
+    studioSrcPair.includes('Cameras &amp; Devices') &&
+    !studioSrcPair.includes('NDI / Video Cameras') &&
+    studioSrcPair.includes('through a USB capture card') &&
+    studioSrcPair.includes('NDI cannot run natively inside a web browser'));
+  check('Add Input drawer has an Announcements section on the SAME data path (service load/slide/sync, no second ticker control)',
+    studioSrcPair.includes('data-drawer-tab="announcements"') &&
+    studioSrcPair.includes("this.activeDrawerTab === 'announcements'") &&
+    studioSrcPair.includes('loadAnnouncements, syncTickerText, announcementSlide') &&
+    studioSrcPair.includes('btn-drawer-ann-add') &&
+    studioSrcPair.includes('btn-ann-live') && studioSrcPair.includes('btn-ann-ticker') &&
+    studioSrcPair.includes('TABLE_NAMES.ANNOUNCEMENTS'));
 
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));

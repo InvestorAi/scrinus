@@ -51,7 +51,7 @@ export class AnalyticsView {
         </div>
 
         ${!hasActivity ? `
-        <div class="panel" style="padding: 28px;">
+        <div class="panel" style="padding: 14px 16px;">
           <div class="empty-state-notice">
             <strong>No activity measured yet.</strong><br/>
             Analytics appear here as your team works: run the AI listener during a service and this page will show the scriptures detected, the transcript captured, and the detector's real measured latency. Nothing here is estimated or pre-filled.

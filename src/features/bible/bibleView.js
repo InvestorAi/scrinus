@@ -237,7 +237,7 @@ export class BibleView {
     const activeThemeObj = this.themes.find(t => t.id === this.activeTheme) || this.themes[0];
 
     return `
-      <section class="page bible-page" style="padding: 6px; height: calc(100vh - 65px); display: flex; flex-direction: column;">
+      <section class="page bible-page" style="padding: 6px; display: flex; flex-direction: column;">
         <!-- Authentic Scrinus Bible Window Shell -->
         <div class="bibleshow-app-root" id="bibleshow-software-root">
           
@@ -707,6 +707,30 @@ export class BibleView {
           root.querySelector('#bshow-panel-autoplay')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } else if (menu === 'Help') {
           toastManager.show("Scripture Syntax: 'jn 3 16' (John 3:16), 'mat 5 1', '1co 13 4', 'ps 23 1', 'john 3 vs 16'. Press Enter to Preview.");
+        }
+
+        // Visible response (owner, 2026-12-06: the nav "is not
+        // working" — scrollIntoView alone is invisible when the
+        // target panel is already on screen, so a click looked
+        // dead). Flash the target panel on every nav click so the
+        // response is unmistakable; with the console scroll model
+        // the scroll itself also lands when the target is below
+        // the fold.
+        const NAV_TARGETS = {
+          Reference: '#bshow-books-list', Browser: '#bshow-verses-browser',
+          Control: '#bshow-panel-control', Monitor: '#bshow-monitor-screen',
+          Options: '#bshow-themes-gallery', Program: '#bshow-program-list',
+          Search: '#bshow-search-text', History: '#bshow-history-list',
+          AutoPlay: '#bshow-panel-autoplay'
+        };
+        const navEl = NAV_TARGETS[menu] ? root.querySelector(NAV_TARGETS[menu]) : null;
+        const navPanel = navEl?.closest('.bshow-panel') || navEl;
+        if (navPanel) {
+          if (navPanel._navFlashTimer) clearTimeout(navPanel._navFlashTimer);
+          navPanel.classList.remove('bshow-nav-flash');
+          void navPanel.offsetWidth;
+          navPanel.classList.add('bshow-nav-flash');
+          navPanel._navFlashTimer = setTimeout(() => navPanel.classList.remove('bshow-nav-flash'), 1000);
         }
       });
     });

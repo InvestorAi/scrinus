@@ -13,16 +13,16 @@
   .brand-mark { width:38px; height:38px; flex:none; border-radius:10px; display:block; }
   h1 { font-size:20px; letter-spacing:.02em; }
   .sub { color:var(--muted); font-size:13.5px; line-height:1.5; margin:6px 0 18px; }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; margin-bottom:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
   .code-chip { display:inline-block; background:#1c1832; border:1px dashed #453a75; color:#cdbffa; border-radius:8px; padding:3px 10px; font-family:ui-monospace,monospace; letter-spacing:.14em; }
   label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
-  input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:12px; font-size:16px; }
-  button { appearance:none; border:0; border-radius:12px; padding:13px 16px; font-size:15px; font-weight:700; cursor:pointer; width:100%; }
+  input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:10px 12px; font-size:16px; }
+  button { appearance:none; border:0; border-radius:10px; padding:11px 14px; font-size:14px; font-weight:700; cursor:pointer; width:100%; }
   .btn-primary { background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; }
   .btn-ghost { background:#1c1832; color:var(--text); border:1px solid var(--line); }
   .btn-danger { background:#3a1420; color:#ffb4b4; border:1px solid #66202f; }
   button:disabled { opacity:.45; }
-  .row { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   video { width:100%; border-radius:12px; background:#000; aspect-ratio:4/3; object-fit:cover; }
   .status { font-size:13.5px; line-height:1.55; color:var(--muted); }
   .status .ok { color:var(--ok); } .status .err { color:var(--err); }
@@ -33,9 +33,9 @@
   /* glow-form-system (2026-12-04) — same design language as the console. */
   input[type="text"] { transition:border-color .15s ease, box-shadow .15s ease; }
   input[type="text"]:focus { outline:none; border-color:#38bdf8; box-shadow:0 0 0 1px rgba(56,189,248,.7), 0 0 0 4px rgba(139,92,246,.22), 0 0 18px rgba(99,102,241,.4); }
-  .btn-primary { box-shadow:0 8px 26px -8px rgba(139,92,246,.85), 0 0 18px -2px rgba(99,102,241,.5); }
+  .btn-primary { box-shadow:none; }
   .btn-primary:hover { filter:brightness(1.1); }
-  .btn-ghost:hover { border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(99,102,241,.3); }
+  .btn-ghost:hover { border-color:rgba(56,189,248,.55); }
   button:focus-visible, input:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
 </style>
 </head>
