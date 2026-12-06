@@ -53,20 +53,20 @@ var AnnouncementsView = class {
           </div>
         </div>
 
-        <div class="panel" style="margin-top:16px;">
+        <div class="panel" style="margin-top:12px;">
           <div class="panel-header">
             <div>
               <span class="eyebrow">FOOTER TICKER</span>
               <h3>How the scrolling ticker works</h3>
             </div>
           </div>
-          <p style="margin:0; color:#94a3b8; font-size:13px; line-height:1.6;">
+          <p style="margin:0; color:#94a3b8; font-size:12.5px; line-height:1.55;">
             The ticker scrolls along the footer of the congregation output window. It is switched on and off \u2014
             and its speed is set \u2014 in the <strong style="color:#e2e8f0;">Studio</strong>, in the Program
             monitor's footer (<strong style="color:#e2e8f0;">Ticker</strong> button). It only ever shows the
             announcements you ticked <em>\u201CInclude in footer ticker\u201D</em> below \u2014 nothing is added automatically.
           </p>
-          <p id="announcements-ticker-preview" style="margin:10px 0 0; font-size:13px; color:#e2e8f0;"></p>
+          <p id="announcements-ticker-preview" style="margin:8px 0 0; font-size:12.5px; color:#e2e8f0;"></p>
         </div>
       </section>
     `;

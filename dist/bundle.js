@@ -340,11 +340,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-O5WXAVIH.js");
+      const { OutputsView } = await import("./chunks/outputsView-T573VTRH.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-O5WXAVIH.js");
+      const { OutputsView } = await import("./chunks/outputsView-T573VTRH.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1146,10 +1146,10 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-JSNXELOM.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-6IN43OYS.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-RL552K2J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
-  Announcements: () => import("./chunks/announcementsView-64ORRGP5.js").then((m) => m.AnnouncementsView),
+  Announcements: () => import("./chunks/announcementsView-6ZTKSJYH.js").then((m) => m.AnnouncementsView),
   Present: () => import("./chunks/presentationView-ILPKVUXF.js").then((m) => m.PresentationView),
   Bible: () => import("./chunks/bibleView-JFE7YY5P.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-QQRZ5E3P.js").then((m) => m.CustomScriptureView),
@@ -1157,8 +1157,8 @@ var VIEW_LOADERS = {
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-AUOBRQCU.js").then((m) => m.SermonsView),
   "AI Center": () => import("./chunks/aiCenterView-6RKREDG3.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-X7BV26FA.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-O5WXAVIH.js").then((m) => m.OutputsView),
+  Stream: () => import("./chunks/streamView-V6FI7AIU.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-T573VTRH.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-QZPOVWW4.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-4SDGH7QU.js").then((m) => m.AnalyticsView),
   Admin: () => import("./chunks/adminView-37ZXKPCW.js").then((m) => m.AdminView),

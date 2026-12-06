@@ -674,6 +674,62 @@ try {
     routerSrcDP.includes('Reload SCRINUS') &&
     routerSrcDP.includes('_viewErrors'));
 
+  // ---- Program recorder (owner, 2026-12-06): clicking Record asks
+  // in-app — "Record live screen" (the PROGRAM FEED: the audience
+  // output document on a hidden capture surface, painted to a
+  // canvas; NO browser picker on that path) or "Record full screen"
+  // (the display-capture picker, chosen knowingly). The output
+  // document builder is shared by the real output window and the
+  // recorder, so the live-screen recording cannot drift from what
+  // is on air. The REC readout names the running mode. Audio on
+  // the live path: video-only, stated in the menu and the toasts
+  // (the app has no WebAudio program mix to tap). ----
+  const recorderSrc = readFileSync(new URL('../src/core/programRecorder.js', import.meta.url), 'utf8');
+  check('program recorder ships: in-app mode choice, Program-feed live path, full-screen path kept',
+    recorderSrc.includes('captureStream') &&
+    recorderSrc.includes('buildOutputDocumentHTML') &&
+    recorderSrc.includes('audioIncluded = false') &&
+    recorderSrc.includes('promptMode') &&
+    recorderSrc.includes('Record live screen') &&
+    recorderSrc.includes('Record full screen') &&
+    recorderSrc.includes('getDisplayMedia') &&
+    recorderSrc.includes('modeLabel()') &&
+    outputsViewSrc.includes('export function buildOutputDocumentHTML') &&
+    outputsViewSrc.includes('mainWindow.document.write(buildOutputDocumentHTML(state))') &&
+    studioSrcDP.includes('ProgramRecorder.promptMode') &&
+    studioSrcDP.includes('ProgramRecorder.modeLabel()') &&
+    !studioSrcDP.includes('capturing the screen you picked') &&
+    !studioSrcDP.includes('recording the screen you picked'));
+
+  // ---- Add Input drawer design pass (owner, 2026-12-06): the
+  // asset modal takes the settled Studio standard — flat charcoal,
+  // one button discipline, roomier dialog. Presentation only:
+  // every drawer control keeps its wiring. ----
+  check('add-input drawer design ships: flat Studio block present in styles',
+    stylesSrc.includes('ADD INPUT DRAWER FLAT PASS 2026-12-06') &&
+    stylesSrc.includes('.vmedia-btn-live') &&
+    stylesSrc.includes('width: min(1060px, 94vw)'));
+
+  // ---- Announcements compaction (owner, 2026-12-06): the view
+  // takes the app's settled proportions — scoped CSS only. ----
+  check('announcements compaction ships: scoped compact block present in styles',
+    stylesSrc.includes('ANNOUNCEMENTS COMPACT PASS 2026-12-06') &&
+    stylesSrc.includes('.announcements-page .page-heading h1'));
+
+  // ---- Presentation deck compaction (owner, 2026-12-06): the
+  // toolbar wraps instead of overlapping; rail/inspector at the
+  // settled proportions. CSS only. ----
+  check('presentation compaction ships: wrapping toolbar + compact grid in styles',
+    stylesSrc.includes('PRESENTATION DECK COMPACT PASS 2026-12-06') &&
+    stylesSrc.includes('.presentation-page .presentation-toolbar'));
+
+  // ---- Global proportion rule (owner, 2026-12-06): cards are
+  // content-sized across the pass's surfaces — no fixed oversized
+  // cards; a card grows only as its content requires. ----
+  check('proportion rule ships: content-sized cards block present in styles',
+    stylesSrc.includes('CONTENT-SIZED CARDS') &&
+    stylesSrc.includes('height: auto;'));
+
   // ---- AI Captures tidy (owner, 2026-12-05): the 'ai' input
   // category is renamed "AI Captures" everywhere it is NAMED (strip
   // chip, input-settings dropdown, drawer pane, grid empty state) —

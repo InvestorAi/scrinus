@@ -1,6 +1,6 @@
 import {
   ProgramRecorder
-} from "./chunk-5L6AEGYN.js";
+} from "./chunk-7WBT5JBX.js";
 import {
   PhoneCompanion,
   qrSvg
@@ -26,7 +26,7 @@ import {
 } from "./chunk-PNVBVL7W.js";
 import {
   OutputsView
-} from "./chunk-6FAWFHE6.js";
+} from "./chunk-MYGWSSHP.js";
 import {
   TranslationEngine
 } from "./chunk-VG2UTYAQ.js";
@@ -2788,11 +2788,13 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       const recText = root.querySelector("#btn-bottom-rec-text");
       if (on) {
         this.recordSeconds = 0;
+        const recText0 = root.querySelector("#btn-bottom-rec-text");
+        if (recText0) recText0.textContent = `Record ${ProgramRecorder.modeLabel()} 0:00`;
         clearInterval(this.recordTimerInterval);
         this.recordTimerInterval = setInterval(() => {
           this.recordSeconds++;
           const t = root.querySelector("#btn-bottom-rec-text");
-          if (t) t.textContent = `Record ${this.formatDuration(this.recordSeconds)}`;
+          if (t) t.textContent = `Record ${ProgramRecorder.modeLabel()} ${this.formatDuration(this.recordSeconds)}`;
         }, 1e3);
       } else {
         clearInterval(this.recordTimerInterval);
@@ -2809,12 +2811,14 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         toastManager.show("Recording stopped \u2014 the file is downloading to this device.");
         return;
       }
+      const mode = await ProgramRecorder.promptMode(recBtn?.getBoundingClientRect());
+      if (!mode) return;
       try {
-        await ProgramRecorder.start();
+        await ProgramRecorder.start(mode);
         setRecUi(true);
-        toastManager.show("Recording started \u2014 capturing the screen you picked.");
+        toastManager.show(mode === "screen" ? "Recording started \u2014 capturing your full screen." : "Recording started \u2014 capturing the Program output, exactly what the congregation sees. Video only: Scrinus has no program audio mix yet.");
       } catch (err) {
-        toastManager.show(`Recording not started: ${err.message || "screen selection cancelled"}`);
+        toastManager.show(`Recording not started: ${err.message || "the capture could not start"}`);
       }
     });
     const streamBtn = root.querySelector("#btn-bottom-stream");
@@ -2829,8 +2833,8 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       if (this.isStreaming) {
         try {
           if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
-            await ProgramRecorder.start();
-            toastManager.show("Auto-record on: recording the screen you picked. Stop recording from the Record button.");
+            await ProgramRecorder.start("live");
+            toastManager.show("Auto-record on: recording the Program output (video only). Stop recording from the Record button.");
           }
         } catch (err) {
         }

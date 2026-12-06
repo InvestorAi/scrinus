@@ -16242,3 +16242,359 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   flex-shrink: 0;
 }
 .bshow-load-error-retry:disabled { opacity: 0.6; cursor: wait; }
+
+/* ============================================================
+   ADD INPUT DRAWER FLAT PASS 2026-12-06
+   The Add Input / Browse Assets modal gets the settled Studio
+   standard (owner: "Redesign and rearrange this side according
+   to our way"): flat charcoal panels (#1e1e22/#252529, 1px
+   #3a3a40), no neon, no glow, content-sized with breathing room
+   (the dialog grows from 820x540 to a calmer 1060x648), one
+   alignment axis, and ONE button discipline — blue primary
+   (Add), flat secondary (To Preview), solid Program red
+   (Go Live). The emerald/orange/green clash in the upload area
+   and the green/cyan mode toggle are gone. Every control keeps
+   its existing wiring; this block is presentation only.
+   ============================================================ */
+.scrinus-studio-workspace .vmix-asset-dialog {
+  width: min(1060px, 94vw);
+  height: min(648px, 92vh);
+  border-radius: 8px;
+}
+.scrinus-studio-workspace .vmix-modal-header {
+  height: 52px;
+  padding: 0 18px;
+}
+.scrinus-studio-workspace .modal-title-group h3 { font-size: 14.5px; }
+.scrinus-studio-workspace .modal-close-btn { border-radius: 6px; }
+
+/* Sidebar: one alignment axis, calm rows, blue active bar. */
+.scrinus-studio-workspace .vmodal-sidebar {
+  width: 212px;
+  padding: 12px 10px;
+  gap: 4px;
+}
+.scrinus-studio-workspace .vmod-nav-btn {
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  gap: 10px;
+}
+.scrinus-studio-workspace .vmod-nav-btn > span:first-child {
+  width: 20px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.scrinus-studio-workspace .vmod-nav-btn.active {
+  background: #2a2a2f;
+  border: 1px solid #3a3a40;
+  color: #ffffff;
+  box-shadow: inset 3px 0 0 #2b7de1;
+}
+
+/* Content: breathing room. */
+.scrinus-studio-workspace .vmodal-content-area { padding: 18px; }
+
+/* Pane inputs share the console input discipline. */
+.scrinus-studio-workspace .vpane-select,
+.scrinus-studio-workspace .vpane-search,
+.scrinus-studio-workspace .vmedia-input,
+.scrinus-studio-workspace .vmedia-search-input {
+  background: #101012;
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  color: #f2f4f7;
+  font-size: 13px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vpane-select,
+.scrinus-studio-workspace .vpane-search { height: 34px; padding: 0 10px; }
+.scrinus-studio-workspace .vpane-select:focus,
+.scrinus-studio-workspace .vpane-search:focus,
+.scrinus-studio-workspace .vmedia-input:focus,
+.scrinus-studio-workspace .vmedia-search-input:focus {
+  border-color: #2b7de1;
+  box-shadow: 0 0 0 1px #2b7de1;
+  outline: none;
+}
+
+/* Media add panel: flat card, calm head. */
+.scrinus-studio-workspace .vmedia-add-panel {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 8px;
+  padding: 16px 18px;
+  gap: 14px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmedia-panel-head {
+  border-bottom: 1px solid #3a3a40;
+  padding-bottom: 12px;
+}
+.scrinus-studio-workspace .vmedia-panel-badge {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  color: #c9ced4;
+  border-radius: 4px;
+}
+.scrinus-studio-workspace .vmedia-panel-title h4 { font-size: 13.5px; }
+
+/* Mode toggle: one segmented control, blue when active — the
+   green/cyan split is gone. */
+.scrinus-studio-workspace .vmedia-mode-toggle {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 3px;
+}
+.scrinus-studio-workspace .vmedia-mode-btn {
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: #a1a1aa;
+}
+.scrinus-studio-workspace .vmedia-mode-btn.active,
+.scrinus-studio-workspace .vmedia-mode-btn.video-mode.active {
+  background: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* Workspace grid: room to breathe, nothing squeezed. */
+.scrinus-studio-workspace .vmedia-workspace-grid {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.scrinus-studio-workspace .vmedia-form-fields { gap: 12px; }
+
+/* Dropzone: quiet dashed well, blue when hot — no teal glow. */
+.scrinus-studio-workspace .vmedia-dropzone {
+  border: 1px dashed #4a4a52;
+  border-radius: 8px;
+  background: #1e1e22;
+  padding: 20px 14px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmedia-dropzone:hover,
+.scrinus-studio-workspace .vmedia-dropzone.dragover {
+  border-color: #2b7de1;
+  background: #222228;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmedia-dropzone strong { color: #f2f4f7; font-size: 12.5px; }
+.scrinus-studio-workspace .vmedia-dropzone small { color: #8a8f98; font-size: 10.5px; }
+
+/* Field labels + checkboxes. */
+.scrinus-studio-workspace .vmedia-field-wrap label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #a1a1aa;
+}
+.scrinus-studio-workspace .vmedia-input { height: 36px; padding: 0 11px; }
+.scrinus-studio-workspace .vmedia-chk-label input[type="checkbox"] { accent-color: #2b7de1; }
+
+/* Action buttons: ONE discipline — blue primary, flat
+   secondary, solid Program red for Go Live. Same size, same
+   shape, no glow anywhere. */
+.scrinus-studio-workspace .vmedia-actions-bar { gap: 8px; }
+.scrinus-studio-workspace .vmedia-btn-add,
+.scrinus-studio-workspace .vmedia-btn-preview,
+.scrinus-studio-workspace .vmedia-btn-live {
+  height: 36px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 0 14px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmedia-btn-add {
+  background: #2b7de1;
+  border: 1px solid #2b7de1;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vmedia-btn-add:hover { background: #3a86e5; box-shadow: none; }
+.scrinus-studio-workspace .vmedia-btn-preview {
+  background: #2a2a2f;
+  border: 1px solid #3a3a40;
+  color: #e8e8ea;
+}
+.scrinus-studio-workspace .vmedia-btn-preview:hover { background: #333338; box-shadow: none; }
+.scrinus-studio-workspace .vmedia-btn-live {
+  background: #ef4444;
+  border: 1px solid #ef4444;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vmedia-btn-live:hover { background: #f05252; box-shadow: none; }
+
+/* Preview slate: flat dark well. */
+.scrinus-studio-workspace .vmedia-preview-box {
+  background: #141416;
+  border: 1px solid #3a3a40;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmedia-preview-badge {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  color: #c9ced4;
+}
+
+/* Gallery: flat chips + cards. */
+.scrinus-studio-workspace .vmedia-filter-chip {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  color: #c9ced4;
+  border-radius: 9999px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .vmedia-filter-chip:hover { background: #2a2a2f; color: #ffffff; }
+.scrinus-studio-workspace .vmedia-filter-chip.active {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+}
+.scrinus-studio-workspace .vmedia-search-input { height: 34px; padding: 0 11px; }
+.scrinus-studio-workspace .drawer-media-card {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.scrinus-studio-workspace .drawer-media-card:hover {
+  border-color: #55555e;
+  box-shadow: none;
+}
+
+/* ============================================================
+   ANNOUNCEMENTS COMPACT PASS 2026-12-06
+   Owner: the Announcements view was "too big and large" — the
+   generic page furniture (36px page title, full-width stretched
+   panels, cavernous empty states) dwarfed the app's settled
+   proportions. Scoped compaction to the Studio/Bible scale:
+   compact header, content-sized panels, compact rows and empty
+   states. Presentation only — CRUD, ticker flag, Preview /
+   Show on Screen and the ticker explainer are untouched.
+   ============================================================ */
+.announcements-page {
+  padding: 18px 22px 26px;
+  max-width: 1120px;
+}
+.announcements-page .page-heading {
+  margin-bottom: 14px;
+  align-items: flex-start;
+  gap: 16px;
+}
+.announcements-page .page-heading h1 {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  margin-top: 3px;
+}
+.announcements-page .eyebrow { font-size: 10px; }
+.announcements-page .subheading {
+  font-size: 12.5px;
+  line-height: 1.5;
+  max-width: 620px;
+  margin-top: 4px;
+}
+.announcements-page .heading-actions .primary-button { padding: 8px 12px; }
+.announcements-page .panel {
+  padding: 14px 16px;
+  border-radius: 8px;
+}
+.announcements-page .panel-header { margin-bottom: 6px; }
+.announcements-page .panel-header h3 { font-size: 13.5px; }
+.announcements-page .announcement-row {
+  padding: 10px 2px;
+  gap: 12px;
+}
+.announcements-page .announcement-main strong { font-size: 13.5px; }
+.announcements-page .announcement-main p { font-size: 12.5px; line-height: 1.5; }
+.announcements-page .announcement-main small { font-size: 11px; }
+.announcements-page .announcement-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.announcements-page .announcement-actions .small { padding: 6px 10px; font-size: 11px; }
+.announcements-page .empty-state-notice {
+  padding: 14px 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.announcements-page .loading-state {
+  padding: 12px 4px;
+  font-size: 12.5px;
+}
+
+/* ============================================================
+   CONTENT-SIZED CARDS — GLOBAL PROPORTION RULE 2026-12-06
+   Owner's design-system rule for this pass: reduce card sizes
+   and text; every card expands according to the content in it.
+   A card with little content is small; a card grows only as
+   its content requires. Applied across the pass's surfaces:
+   - The asset dialog no longer forces a fixed 648px height —
+     it hugs its content (short tabs get a short dialog) and
+     only caps at 92vh, where the content area scrolls.
+   - Gallery cards align to their content instead of stretching
+     to the tallest card in the row.
+   (Console workspaces — Studio, Bible console — keep their
+   settled full-height grid model; their internal cards, rows
+   and list items are all content-sized already. Page panels
+   like Announcements hug their content per the compact pass.)
+   ============================================================ */
+.scrinus-studio-workspace .vmix-asset-dialog {
+  height: auto;
+  max-height: 92vh;
+}
+.scrinus-studio-workspace .vmix-modal-body { min-height: 0; }
+.scrinus-studio-workspace .vmodal-content-area { min-height: 0; }
+.scrinus-studio-workspace .vmedia-cards-grid { align-items: start; }
+.scrinus-studio-workspace .drawer-media-card { height: auto; }
+
+/* ============================================================
+   PRESENTATION DECK COMPACT PASS 2026-12-06
+   Owner: the deck editor's toolbar buttons overlapped and
+   squeezed at 1366px, and its cards/panels were oversized.
+   Global proportion rule applied: the toolbar WRAPS (groups
+   flow to a second line) instead of ever squashing — every
+   button keeps its natural size, white-space nowrap, flex
+   none, so overlap is structurally impossible and every
+   action stays reachable. Rail and inspector narrowed to the
+   settled proportions; cards content-sized. Presentation
+   only — deck controls, staging and properties editing are
+   untouched.
+   ============================================================ */
+.presentation-page .presentation-toolbar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+  column-gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.presentation-page .toolbar-left,
+.presentation-page .toolbar-controls,
+.presentation-page .toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.presentation-page .presentation-toolbar button,
+.presentation-page .presentation-toolbar select {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.presentation-page .deck-title-wrap h2 { font-size: 14px; }
+.presentation-page .deck-title-wrap .eyebrow { font-size: 9.5px; }
+.presentation-page .tool-btn { padding: 5px 9px; font-size: 11px; }
+.presentation-page .pres-override-btn { padding: 5px 8px; font-size: 10.5px; }
+.presentation-page .presentation-workspace-grid {
+  grid-template-columns: 196px minmax(0, 1fr) 252px;
+  gap: 10px;
+}
+.presentation-page .slides-deck-sidebar,
+.presentation-page .slide-inspector-panel { padding: 12px; }
+.presentation-page .inspector-form { gap: 10px; margin-top: 8px; }
+.presentation-page .inspector-form label { font-size: 11px; }
+.presentation-page .canvas-header { font-size: 11px; }
