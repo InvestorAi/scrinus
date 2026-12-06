@@ -2891,6 +2891,113 @@ if (process.env.SMOKE_DATABASE_URL) {
     desktopPkg.build?.win?.target === 'nsis' && desktopPkg.build?.nsis?.perMachine === false);
 }
 
+// Pricing plans (2026-12-06): the owner-approved tiers live in ONE config
+// (src/core/plans.js) that the gates and the Plans & Pricing surface both
+// read. Soft gates: features stay visible with badges; gates bind to the
+// church ACCOUNT's plan; device-only mode and the platform admin are
+// never gated. Server: the plan CHECK accepts the new ids, the admin
+// PATCH validates through normaliseAssignedPlan ('premium' → 'pro'),
+// and bank-transfer details are platform-admin configured only.
+// ---------------------------------------------------------------------------
+{
+  const plansSrcRoot = new URL('../src/', import.meta.url);
+  const plansSrc = readFileSync(new URL('../src/core/plans.js', import.meta.url), 'utf8');
+  const plansJsBody = readFileSync(path.join(root, 'bundle.js'), 'utf8') + '\n' +
+    (await import('node:fs')).readdirSync(path.join(root, 'chunks'))
+      .map((name) => readFileSync(path.join(root, 'chunks', name), 'utf8')).join('\n');
+  const plansAiStoreSrc = readFileSync(new URL('../src/stores/aiStore.js', import.meta.url), 'utf8');
+  const plansRecorderSrc = readFileSync(new URL('../src/core/programRecorder.js', import.meta.url), 'utf8');
+  const plansOutputsSrc = readFileSync(new URL('../src/features/outputs/outputsView.js', import.meta.url), 'utf8');
+  const plansPhoneSrc = readFileSync(new URL('../src/features/remote/phoneCompanion.js', import.meta.url), 'utf8');
+  const plansRemoteSrc = readFileSync(new URL('../src/features/remote/remoteView.js', import.meta.url), 'utf8');
+  check('plans: single config carries the approved prices (NGN + USD mirror + lifetime)',
+    plansSrc.includes('monthly: 10000') && plansSrc.includes('yearly: 100000') &&
+    plansSrc.includes('monthly: 25000') && plansSrc.includes('yearly: 250000') &&
+    plansSrc.includes('oneTime: 500000') && plansSrc.includes('yearly: 120') && plansSrc.includes('yearly: 300'));
+  check('plans: the Free meeting cap lives in ONE config place (45 minutes)',
+    plansSrc.includes('FREE_MEETING_CAP_MINUTES = 45') && plansSrc.includes('FREE_STUDIO_INPUT_LIMIT = 1'));
+  check('plans surface ships: four tiers, current plan, honest manual activation, no checkout',
+    plansJsBody.includes('Plans & Pricing') && plansJsBody.includes('Founding Lifetime') && plansJsBody.includes('LAUNCH OFFER') &&
+    plansJsBody.includes('YOUR CURRENT PLAN') && plansJsBody.includes('Activation is personal for now') &&
+    plansJsBody.includes('Pay by bank transfer') && plansJsBody.includes('church name') &&
+    !plansJsBody.includes('plan-checkout') && !plansJsBody.toLowerCase().includes('paystack') && !plansJsBody.toLowerCase().includes('flutterwave'));
+  check('plans: transfer details are fetched from the platform (never hard-coded in the app)',
+    plansJsBody.includes('/api/v1/accounts/payment-details') && plansJsBody.includes('Transfer details are available on request'));
+  check('plans: soft gates wired at the action choke points (listening, record, stage, alerts, pairing, CCLI, overlays, multi-input)',
+    plansAiStoreSrc.includes("requireFeature('ai_listening'") &&
+    plansRecorderSrc.includes("hasFeature('studio_record')") &&
+    plansOutputsSrc.includes("requireFeature('stage_display'") && plansOutputsSrc.includes("requireFeature('studio_alerts'") &&
+    plansPhoneSrc.includes("requireFeature('phone_companion'") &&
+    plansJsBody.includes('requireFeature("ccli_export"') && plansJsBody.includes('requireFeature("studio_multi_input"') &&
+    plansJsBody.includes('requireFeature("studio_overlays"'));
+  check('plans: Free meeting cap is enforced in the Remote console (warn + end at the cap)',
+    plansRemoteSrc.includes('meetingCapMinutes()') && plansRemoteSrc.includes('mtCapTimers') &&
+    plansRemoteSrc.includes('meeting limit of ${capMinutes} minutes'));
+  check('plans: gated controls stay VISIBLE with plan badges',
+    plansJsBody.includes('plan-feature-badge') && plansJsBody.includes('badgeHtml("studio_record")') &&
+    plansJsBody.includes('badgeHtml("ai_listening")') && plansJsBody.includes('badgeHtml("ccli_export")'));
+
+  const accountsSrc = readFileSync(new URL('../server/accounts.js', import.meta.url), 'utf8');
+  check('plans: server CHECK accepts the new plan ids and keeps legacy premium',
+    accountsSrc.includes("'free','standard','pro','pro_lifetime','premium'") &&
+    accountsSrc.includes('DROP CONSTRAINT IF EXISTS accounts_plan_check'));
+  check('plans: payment details are platform-admin configured (routes + sanitiser, no seeded numbers)',
+    accountsSrc.includes('/api/v1/admin/payment-details') && accountsSrc.includes('PAYMENT_METHOD_FIELDS') &&
+    accountsSrc.includes("opay: ['accountNumber', 'accountName']") &&
+    accountsSrc.includes('platform_settings'));
+
+  const { normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured } = await import(new URL('../server/accounts.js', import.meta.url));
+  check('plans: admin plan assignment validation (new ids pass, premium→pro, junk refused)',
+    normaliseAssignedPlan('standard') === 'standard' && normaliseAssignedPlan('pro_lifetime') === 'pro_lifetime' &&
+    normaliseAssignedPlan('premium') === 'pro' && normaliseAssignedPlan('gold') === null && normaliseAssignedPlan('') === null);
+  const sanitised = sanitisePaymentDetails({ opay: { accountNumber: '  123  ', accountName: ' Brandavox ' }, bank: { bankName: 'X', accountNumber: '', accountName: 'Y' }, evil: { accountNumber: '1' } });
+  check('plans: payment details sanitiser keeps only the known methods/fields, trimmed',
+    sanitised.opay.accountNumber === '123' && sanitised.opay.accountName === 'Brandavox' &&
+    !('evil' in sanitised) && paymentMethodConfigured(sanitised, 'opay') === true &&
+    paymentMethodConfigured(sanitised, 'bank') === false && paymentMethodConfigured(sanitised, 'moniepoint') === false);
+
+  // PlanService behaviour in Node (localStorage shim from the functional
+  // section): device mode ungated; account plans gate by rank; the
+  // platform admin is never gated; legacy 'premium' reads as Pro.
+  const { PlanService, normalisePlanId } = await import(new URL('core/plans.js', plansSrcRoot));
+  const savedSessionRaw = globalThis.localStorage.getItem('scrinus.accounts.session');
+  const setPlanSession = (plan, isPlatformAdmin = false) => {
+    globalThis.localStorage.setItem('scrinus.accounts.session', JSON.stringify({
+      token: 'smoke-token',
+      expiresAt: Date.now() + 60 * 60 * 1000,
+      user: { id: 'u1', email: 'a@b.c', name: 'A', isPlatformAdmin },
+      memberships: [{ role: 'owner', account: { id: 'acc1', name: 'Smoke Church', plan, status: 'active' } }],
+      activeAccountId: 'acc1'
+    }));
+  };
+  globalThis.localStorage.removeItem('scrinus.accounts.session');
+  check('plans: device-only mode (no account) is never gated',
+    PlanService.hasFeature('ai_listening') === true && PlanService.meetingCapMinutes() === null && PlanService.studioInputLimit() === Infinity);
+  setPlanSession('free');
+  check('plans: a Free church is gated from Pro/Standard actions but never from Free features',
+    PlanService.hasFeature('ai_listening') === false && PlanService.hasFeature('studio_record') === false &&
+    PlanService.hasFeature('stage_display') === false && PlanService.meetingCapMinutes() === 45 &&
+    PlanService.studioInputLimit() === 1 && PlanService.currentPlanId() === 'free');
+  setPlanSession('standard');
+  check('plans: a Standard church gets Studio actions but not the AI suite',
+    PlanService.hasFeature('studio_record') === true && PlanService.hasFeature('ccli_export') === true &&
+    PlanService.hasFeature('ai_listening') === false && PlanService.meetingCapMinutes() === null);
+  setPlanSession('premium');
+  check('plans: a legacy premium account reads as Pro (nothing it paid for is taken away)',
+    PlanService.currentPlanId() === 'pro' && PlanService.hasFeature('ai_listening') === true && normalisePlanId('premium') === 'pro');
+  setPlanSession('free', true);
+  check('plans: the platform admin is never gated, whatever the account plan says',
+    PlanService.isPlatformAdmin() === true && PlanService.hasFeature('ai_listening') === true && PlanService.meetingCapMinutes() === null);
+  if (savedSessionRaw) globalThis.localStorage.setItem('scrinus.accounts.session', savedSessionRaw);
+  else globalThis.localStorage.removeItem('scrinus.accounts.session');
+
+  const adminConsole = readFileSync(new URL('../web/admin.html', import.meta.url), 'utf8');
+  check('plans: Super Admin console assigns the four plans and configures transfer details',
+    adminConsole.includes('pro_lifetime') && adminConsole.includes('data-plan-select') &&
+    adminConsole.includes('/api/v1/admin/payment-details') && adminConsole.includes('pay-opay-number') &&
+    adminConsole.includes('Bank transfer details'));
+}
+
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} smoke checks passed`);
 process.exit(failed.length ? 1 : 0);

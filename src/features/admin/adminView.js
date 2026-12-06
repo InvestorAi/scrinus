@@ -43,6 +43,7 @@ import { MeetingSettings } from '../remote/meetingSettings.js';
 import { getControlKey, setControlKey } from '../../core/controlKey.js';
 import { exportDataBackup, parseDataBackup, importDataBackup } from '../../core/dataBackup.js';
 import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { PlanService } from '../../core/plans.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
@@ -445,8 +446,9 @@ export class AdminView {
           <small>Signed in as ${esc(session.user.name || '')} (${esc(session.user.email || '')}) · your role: ${esc(membershipRoleLabel(membership.role))} · accounts server: ${esc(resolveAccountsBaseUrl() || 'this server')}</small>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <span class="sa-plan-pill ${account.plan === 'premium' ? 'premium' : 'free'}">${account.plan === 'premium' ? 'PREMIUM' : 'FREE'}</span>
+          <span class="sa-plan-pill ${PlanService.currentPlanId() === 'free' ? 'free' : 'premium'}">${esc(PlanService.currentPlan()?.name?.toUpperCase() || 'FREE')}</span>
           ${account.status === 'suspended' ? '<span class="sa-plan-pill suspended">SUSPENDED</span>' : ''}
+          <button class="secondary-button small" id="sa-btn-view-plans" type="button">Plans &amp; Pricing</button>
           <button class="secondary-button small" id="sa-btn-sign-out" type="button">Sign out</button>
         </div>
       </div>
@@ -888,6 +890,10 @@ export class AdminView {
       await AccountsClient.logout();
       notify('info', 'Signed out', 'This device is signed out of the church account. Local data on this device is unchanged.');
       eventBus.emit('view:refresh');
+    });
+
+    container.querySelector('#sa-btn-view-plans')?.addEventListener('click', () => {
+      appStore.setActiveView('Plans');
     });
 
     container.querySelector('#sa-btn-goto-signin')?.addEventListener('click', () => {

@@ -48,6 +48,7 @@ import { liveStore } from '../stores/liveStore.js';
 import { buildOutputDocumentHTML } from '../features/outputs/outputsView.js';
 import { DesktopBridge } from './desktopBridge.js';
 import { eventBus } from './eventBus.js';
+import { PlanService } from './plans.js';
 
 export const RECORDING_WIDTH = 1280;
 export const RECORDING_HEIGHT = 720;
@@ -399,6 +400,13 @@ export class ProgramRecorder {
    */
   static async start(mode = 'live') {
     if (this.isRecording) return true;
+    // PLAN GATE (2026-12-06): recording is a Standard action. Throwing
+    // the upgrade message lets every caller surface it through its own
+    // existing error toast ("Recording not started: …"). Stopping a
+    // recording in progress is never gated.
+    if (!PlanService.hasFeature('studio_record')) {
+      throw new Error(PlanService.upgradeMessage('studio_record'));
+    }
     if (typeof MediaRecorder === 'undefined') {
       throw new Error('This browser cannot record (no MediaRecorder support).');
     }

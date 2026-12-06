@@ -13,9 +13,13 @@ import { GeminiClient } from './geminiClient.js';
 import { eventBus } from '../../core/eventBus.js';
 import { timerWidget } from '../tools/timerWidget.js';
 import { esc } from '../../core/html.js';
+import { PlanService } from '../../core/plans.js';
 
 export class AICopilot {
   static open() {
+    // PLAN GATE (2026-12-06): the Copilot is part of the AI suite — a
+    // Pro action. (Its deck-building tool rides this same surface.)
+    if (!PlanService.requireFeature('ai_suite', 'open the AI Copilot')) return;
     const existing = document.getElementById('scrinus-copilot-backdrop');
     if (existing) {
       existing.remove();

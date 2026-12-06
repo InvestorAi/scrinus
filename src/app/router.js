@@ -49,6 +49,7 @@ const VIEW_LOADERS = {
   Remote: () => import('../features/remote/remoteView.js').then((m) => m.RemoteView),
   Analytics: () => import('../features/analytics/analyticsView.js').then((m) => m.AnalyticsView),
   Admin: () => import('../features/admin/adminView.js').then((m) => m.AdminView),
+  Plans: () => import('../features/plans/plansView.js').then((m) => m.PlansView),
   Church: () => import('../features/church/churchView.js').then((m) => m.ChurchView),
   Settings: () => import('../features/settings/settingsView.js').then((m) => m.SettingsView)
 };
@@ -179,6 +180,9 @@ export class AppRouter {
       'analytics': 'Analytics',
       'superadmin': 'Admin',
       'admin': 'Admin',
+      'plans': 'Plans',
+      'pricing': 'Plans',
+      'planspricing': 'Plans',
       'church': 'Church',
       'settings': 'Settings'
     };
@@ -270,6 +274,7 @@ export class AppRouter {
         ]},
         { title: 'SYSTEM', items: [
           { id: 'Settings', icon: '⚙', label: 'Settings' },
+          { id: 'Plans', icon: '◆', label: 'Plans & Pricing', sub: true },
           { id: 'Church', icon: '⌂', label: 'Church Profile', sub: true },
           ...(canAdmin ? [{ id: 'Admin', icon: '🛡', label: 'Admin' }] : []),
         ]},

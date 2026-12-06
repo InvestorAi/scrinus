@@ -16,6 +16,7 @@ import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { esc } from '../../core/html.js';
 import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
+import { PlanService } from '../../core/plans.js';
 
 export class AnalyticsView {
   static render() {
@@ -128,7 +129,7 @@ export class AnalyticsView {
               <span class="eyebrow">SONG USAGE · CCLI REPORTING</span>
               <h3>Songs Taken Live</h3>
             </div>
-            <button class="secondary-button small" id="btn-song-usage-csv">Export CSV</button>
+            <button class="secondary-button small" id="btn-song-usage-csv">Export CSV ${PlanService.badgeHtml('ccli_export')}</button>
           </div>
           <p style="margin:0 0 12px; color:#94a3b8; font-size:13px; line-height:1.6;">
             Every time a song from your Songs library is taken live, it is logged here with its CCLI number
@@ -181,6 +182,10 @@ export class AnalyticsView {
     }
 
     container.querySelector('#btn-song-usage-csv')?.addEventListener('click', () => {
+      // PLAN GATE (2026-12-06): exporting the CCLI usage report is a
+      // Standard action. The report itself stays fully visible on Free —
+      // only the export is gated; no data is hidden or locked.
+      if (!PlanService.requireFeature('ccli_export', 'export the CCLI usage report')) return;
       const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [
         ['Date', 'Time', 'Song', 'CCLI', 'Section Taken Live', 'Context'].map(cell).join(','),

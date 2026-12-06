@@ -8,6 +8,7 @@ import { eventBus } from '../core/eventBus.js';
 import { liveStore } from './liveStore.js';
 import { AuditLogger } from '../core/auditLogger.js';
 import { requirePermission } from '../core/permissions.js';
+import { PlanService } from '../core/plans.js';
 import { latencyTelemetry } from '../features/ai/latencyTelemetry.js';
 
 class AIStore {
@@ -119,6 +120,17 @@ class AIStore {
   setListening(val) {
     const newState = !!val;
     if (this.isListening === newState) return;
+    // PLAN GATE (2026-12-06): AI listening is a Pro action. Every toggle
+    // in the app flips this one flag, so the gate lives here — a church
+    // below Pro gets the upgrade notice (toast + a session notice the AI
+    // surfaces render) and listening never starts. Turning OFF is never
+    // gated. Device-only mode and the platform admin are never gated
+    // (see PlanService).
+    if (newState && !PlanService.requireFeature('ai_listening', 'start AI listening')) {
+      this.sessionNotice = { kind: 'info', text: PlanService.upgradeMessage('ai_listening') };
+      this.notify();
+      return;
+    }
     this.isListening = newState;
     if (this.isListening) {
       // A new session starts clean: stamp it and clear any notice a
