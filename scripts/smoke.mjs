@@ -1193,6 +1193,9 @@ try {
   const apiStatus = await get('/api/v1/live/status');
   check('live status without a console is 503', apiStatus.status === 503, `got ${apiStatus.status}`);
 
+  const oversizedBody = await post('/api/v1/console/state', JSON.stringify({ pad: 'x'.repeat(1_100_000) }));
+  check('P6: oversized JSON body is a clean 413 body_too_large, not a dropped connection', oversizedBody.status === 413 && oversizedBody.body.includes('body_too_large'), `got ${oversizedBody.status}`);
+
   const apiUnknown = await get('/api/v1/does-not-exist');
   check('unknown API route is a JSON 404', apiUnknown.status === 404, `got ${apiUnknown.status}`);
 

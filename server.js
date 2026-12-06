@@ -72,21 +72,38 @@ function apiJson(res, status, obj) {
 function apiReadBody(req) {
   return new Promise((resolve, reject) => {
     let data = '';
+    let settled = false;
     req.on('data', (chunk) => {
+      if (settled) return;
       data += chunk;
       if (data.length > 1_000_000) {
+        settled = true;
+        // Do NOT destroy the socket (the old behaviour): the caller
+        // needs it alive to answer 413. Drain and discard the rest of
+        // the upload instead — the same fix apiReadBodyLarge got in
+        // the 2026-12-04 audit. Destroying the socket made oversized
+        // bodies (e.g. to /accounts/login) surface as an empty proxy
+        // 502 with the server's 413 never sent (pentest P6, 2026-12-06).
+        req.removeAllListeners('data');
+        req.resume();
         reject(new Error('body_too_large'));
-        req.destroy();
       }
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       try {
         resolve(data ? JSON.parse(data) : {});
       } catch (e) {
         reject(new Error('invalid_json'));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
   });
 }
 
