@@ -15311,24 +15311,32 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 /* The show itself — animations exist only while .boot-play.
    Clean motion only: opacity and whole-element transforms on the
-   two intact artworks, plus the shine overlay. */
+   two intact artworks, plus the shine overlay.
+   NO-OVERLAP RULE (owner, 2026-12-06: "The logo is double here"):
+   the mark and the lockup are NEVER on stage at the same time.
+   The first cut crossfaded them (mark out 0.85–1.30s while the
+   lockup faded in from 0.8s), and because the mark is centred on
+   the stage and taller than the lockup (118%), its silhouette
+   showed around and behind the lockup as a second, offset logo.
+   The mark now completes its whole arc — in, hold, fully out —
+   inside ONE animation (a single arc also removes the old
+   two-animation fill conflict, whose backwards fill silently
+   pinned the mark over its own entrance), and only then does
+   the lockup fade in, alone. */
 .boot-play .boot-intro-glow { animation: boot-glow 1.5s ease-out both; }
 .boot-play .boot-intro-mark {
-  animation: boot-mark-in 0.75s cubic-bezier(0.2, 0.9, 0.25, 1.15) both,
-             boot-mark-out 0.45s ease-in 0.85s both;
+  animation: boot-mark-arc 1.05s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
-.boot-play .boot-lockup-img { animation: boot-lockup-in 0.7s cubic-bezier(0.22, 0.8, 0.24, 1) 0.8s both; }
-.boot-play .boot-shine { animation: boot-shine 0.6s ease-in-out 1.55s both; }
+.boot-play .boot-lockup-img { animation: boot-lockup-in 0.65s cubic-bezier(0.22, 0.8, 0.24, 1) 1.15s both; }
+.boot-play .boot-shine { animation: boot-shine 0.6s ease-in-out 1.95s both; }
 @keyframes boot-glow {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
   100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.08); }
 }
-@keyframes boot-mark-in {
+@keyframes boot-mark-arc {
   0% { opacity: 0; transform: translate(-50%, -44%) scale(0.82); }
-  100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-}
-@keyframes boot-mark-out {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  57% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  67% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -53%) scale(0.9); }
 }
 @keyframes boot-lockup-in {
