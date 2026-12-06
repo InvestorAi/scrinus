@@ -181,14 +181,14 @@ export class SettingsView {
                 </label>
                 <label>Scripture Slide Layout Mode
                   <select id="set-bible-layout">
-                    <option value="hero" ${settings.bibleLayout === 'hero' ? 'selected' : ''}>Hero Verse with Reference Pill (Centered High-Impact)</option>
-                    <option value="lower-third" ${settings.bibleLayout === 'lower-third' ? 'selected' : ''}>Broadcast Lower-Third Scripture Banner (Livestream Ready)</option>
+                    <option value="hero" ${settings.bibleLayout === 'hero' ? 'selected' : ''}>Full-Screen Verse Stage (Centred, Designed Theme)</option>
+                    <option value="lower-third" ${settings.bibleLayout === 'lower-third' ? 'selected' : ''}>Lower-Third Verse Stage (Bottom Band over Video)</option>
                   </select>
                 </label>
                 <label>Reference Tag Position
                   <select id="set-bible-ref-pos">
-                    <option value="top-right" ${settings.bibleRefPos === 'top-right' ? 'selected' : ''}>Top-Right Gradient Pill</option>
-                    <option value="bottom" ${settings.bibleRefPos === 'bottom' ? 'selected' : ''}>Bottom Subtitle Bar</option>
+                    <option value="top-right" ${settings.bibleRefPos === 'top-right' ? 'selected' : ''}>Reference Plate Above the Verse</option>
+                    <option value="bottom" ${settings.bibleRefPos === 'bottom' ? 'selected' : ''}>Reference Plate Below the Verse</option>
                   </select>
                 </label>
               </div>

@@ -15799,3 +15799,446 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .alerts-form select,
 .alerts-form input,
 .alerts-form textarea { width: 100%; margin-top: 5px; }
+
+/* ============================================================
+   BIBLE DESIGN PASS 2026-12-06
+   One design pass over the whole Bible experience (owner order).
+   - The verse stage below is the ONE presentation design for a
+     verse; these rules are identical to VERSE_STAGE_CSS in
+     src/features/bible/verseStage.js (the output window, a
+     standalone document, receives them by injection — smoke
+     guards the pair against drift).
+   - The console surfaces (Bible view + Studio BibleShow) follow
+     the settled Studio standard: flat charcoal chrome
+     (#1e1e22/#252529, 1px #3a3a40 borders), NO neon, NO glow,
+     natural sizing, ONE-LINE header (Scrinus lockup + nav on the
+     same line — the old broadcast masthead is gone).
+   ============================================================ */
+
+/* ---- Verse stage (identical to VERSE_STAGE_CSS) ---- */
+.verse-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  display: flex;
+  color: var(--vs-ink);
+  overflow: hidden;
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  box-sizing: border-box;
+}
+.verse-stage-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6cqw 9cqw;
+  gap: 2.4cqw;
+  box-sizing: border-box;
+}
+.verse-stage-ref {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  color: var(--vs-accent);
+  max-width: 100%;
+}
+.verse-stage-rule {
+  display: block;
+  width: 8cqw;
+  height: 1px;
+  background: var(--vs-accent);
+  opacity: 0.55;
+  flex-shrink: 1;
+}
+.verse-stage-ref-text {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-size: 16px;
+  font-size: 3cqw;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.verse-stage-text {
+  margin: 0;
+  max-width: 94%;
+  font-size: 30px;
+  font-size: 5.9cqw;
+  line-height: 1.42;
+  font-weight: 500;
+  text-wrap: balance;
+}
+.verse-stage.vs-len-m .verse-stage-text { font-size: 24px; font-size: 4.9cqw; }
+.verse-stage.vs-len-l .verse-stage-text { font-size: 19px; font-size: 4cqw; line-height: 1.5; }
+.verse-stage-version {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-size: 10px;
+  font-size: 1.85cqw;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-transform: uppercase;
+  color: var(--vs-soft);
+}
+.verse-stage[data-refpos="bottom"] .verse-stage-ref { order: 2; }
+.verse-stage[data-refpos="bottom"] .verse-stage-text { order: 1; }
+.verse-stage[data-refpos="bottom"] .verse-stage-version { order: 3; }
+.verse-stage[data-layout="lower-third"] .verse-stage-inner {
+  justify-content: flex-end;
+  align-items: stretch;
+  text-align: left;
+  padding: 0;
+  gap: 0;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-ref,
+.verse-stage[data-layout="lower-third"] .verse-stage-text,
+.verse-stage[data-layout="lower-third"] .verse-stage-version {
+  margin-left: 7cqw;
+  margin-right: 7cqw;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-ref {
+  margin-bottom: 1.6cqw;
+  padding-top: 3.4cqw;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 -1px 0 0 rgba(0, 0, 0, 0.12);
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-rule { display: none; }
+.verse-stage[data-layout="lower-third"] .verse-stage-ref-text { text-indent: 0; }
+.verse-stage[data-layout="lower-third"] .verse-stage-text {
+  border-left: 0.55cqw solid var(--vs-accent);
+  padding-left: 3.2cqw;
+  font-size: 22px;
+  font-size: 4.3cqw;
+  max-width: 88%;
+}
+.verse-stage[data-layout="lower-third"].vs-len-m .verse-stage-text { font-size: 19px; font-size: 3.8cqw; }
+.verse-stage[data-layout="lower-third"].vs-len-l .verse-stage-text { font-size: 16px; font-size: 3.3cqw; }
+.verse-stage[data-layout="lower-third"] .verse-stage-version {
+  margin-top: 1.6cqw;
+  padding-bottom: 4.6cqw;
+  text-indent: 0;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-inner {
+  background: linear-gradient(180deg, transparent 34%, rgba(0, 0, 0, 0.34) 62%, rgba(0, 0, 0, 0.52) 100%);
+}
+
+/* ---- Scripture tokens: the rainbow gradient is retired ----
+   Every consumer of --scripture-gradient now gets the solid
+   console accent; gradient-text and glow treatments are off. */
+:root { --scripture-gradient: #2b7de1; }
+.thumb-scripture-view .thumb-ref {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: #d9a441;
+}
+.monitor-screen-preview.is-scripture { border: 1px solid #3a3a40; }
+.monitor-screen-preview.is-scripture .screen-title {
+  background: none;
+  -webkit-background-clip: initial;
+  background-clip: initial;
+  color: #d9a441;
+}
+.vmix-program-lower-third.is-scripture {
+  border-left: 4px solid #2b7de1;
+  border-image: none;
+  box-shadow: 0 10px 30px rgba(3, 8, 20, 0.6);
+}
+.vmix-text-screen-view.is-scripture .screen-reference-tag {
+  background: #2b7de1;
+  box-shadow: none;
+}
+
+/* ---- One-line header: Scrinus lockup + nav on ONE line ---- */
+.bshow-titlebar {
+  height: 46px;
+  background: #1e1e22;
+  border-bottom: 1px solid #3a3a40;
+  box-shadow: none;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow: hidden;
+}
+.bshow-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: #f2f4f7;
+}
+.bshow-brand-lockup .brand-mark-mini,
+.bshow-brand-lockup img.bshow-logo-mark {
+  height: 24px;
+  width: auto;
+  display: block;
+}
+.bshow-brand-lockup strong {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f2f4f7;
+}
+.bshow-header-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.bshow-header-nav .bshow-ribbon-btn {
+  font-size: 11px;
+  padding: 5px 8px;
+  white-space: nowrap;
+  border-radius: 5px;
+}
+.bshow-active-verse-banner {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: #252529;
+  border: 1px solid #3a3a40;
+  color: #e8e8ea;
+  box-shadow: none;
+  font-size: 12px;
+  padding: 4px 12px;
+}
+.bshow-active-verse-banner::before {
+  background: #2b7de1;
+  box-shadow: none;
+  flex-shrink: 0;
+}
+.bshow-active-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2b7de1;
+  flex-shrink: 0;
+}
+.bshow-titlebar-tools { flex-shrink: 0; }
+.bshow-sunburst-icon { animation: none; filter: none; }
+
+/* ---- Flat console chrome for both Bible surfaces ---- */
+.bible-page .bshow-panel,
+.vmix-bibleshow-modal-fullscreen .bshow-panel {
+  background: #252529;
+  border: 1px solid #3a3a40;
+  box-shadow: none;
+}
+.vmix-bibleshow-modal-fullscreen {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+.bshow-ribbon-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #c9ced4;
+  box-shadow: none;
+}
+.bshow-ribbon-btn:hover { background: #2a2a2f; color: #ffffff; }
+.bshow-ribbon-btn.active {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* Quick Jump: the operator's front door — give it presence. */
+.bshow-quickjump-bar {
+  background: #252529;
+  border-bottom: 1px solid #3a3a40;
+  box-shadow: none;
+}
+.bshow-qj-input {
+  height: 40px;
+  font-size: 14.5px;
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 7px;
+  color: #f2f4f7;
+  box-shadow: none;
+}
+.bshow-qj-input:focus {
+  border-color: #2b7de1;
+  box-shadow: 0 0 0 1px #2b7de1;
+  outline: none;
+}
+
+/* Version pills: flat, one accent, no glow. */
+.bshow-version-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.bshow-version-item input[type="checkbox"] { accent-color: #2b7de1; }
+.bshow-version-item input[type="checkbox"] + span {
+  padding: 3px 10px;
+  border: 1px solid #3a3a40;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #c9ced4;
+  background: #1e1e22;
+}
+.bshow-version-item input[type="checkbox"]:checked + span {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+}
+.bshow-version-pill.active {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* Reader rows: serif reading type, calm measure. */
+.bshow-verse-text {
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+  line-height: 1.68;
+  color: #e6e2d6;
+}
+.bshow-verse-row { background: #1e1e22; border: 1px solid #2c2c31; box-shadow: none; }
+.bshow-verse-row:hover { background: #232327; border-color: #3a3a40; transform: none; }
+.bshow-verse-row.active {
+  background: #252529 !important;
+  border: 1px solid #2b7de1 !important;
+  box-shadow: none !important;
+  animation: none;
+  color: #ffffff !important;
+}
+.bshow-vnum-badge {
+  background: #2a2a2f;
+  border: 1px solid #3a3a40;
+  color: #9ec2f2;
+  box-shadow: none;
+}
+
+/* Chapter pills + book rows: flat, blue when active. */
+.bshow-chap-btn {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  color: #c9ced4;
+  box-shadow: none;
+}
+.bshow-chap-btn:hover { background: #2a2a2f; color: #ffffff; }
+.bshow-chap-btn.active {
+  background: #2b7de1;
+  border-color: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+.bshow-book-row.active {
+  background: #2b7de1;
+  color: #ffffff;
+  box-shadow: none;
+}
+.bshow-ref-summary-box {
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  color: #f2f4f7;
+  box-shadow: none;
+}
+
+/* Monitor: the stage fills the frame; frame itself stays flat. */
+.bshow-monitor-wrapper {
+  border: 1px solid #3a3a40;
+  box-shadow: none;
+  background: #141416;
+}
+.bshow-monitor-watermark {
+  color: rgba(255, 255, 255, 0.4);
+  text-shadow: none;
+}
+.bshow-monitor-screen {
+  padding: 0;
+  animation: none;
+}
+.bshow-monitor-screen .verse-stage { flex: 1; min-height: 0; }
+
+/* Theme gallery cards: flat, blue ring when active. */
+.bshow-theme-card {
+  border: 1px solid #3a3a40;
+  box-shadow: none;
+  background: #1e1e22;
+}
+.bshow-theme-card:hover { border-color: #55555e; box-shadow: none; }
+.bshow-theme-card.active {
+  border-color: #2b7de1;
+  box-shadow: 0 0 0 1px #2b7de1;
+}
+
+/* Narrow-column squeezes in the BibleShow console (seen in the
+   1366px verification screenshots): panel headers and the chapter
+   header must never wrap their tools over the title text. */
+.vmix-bibleshow-modal-fullscreen .bshow-panel-header {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.vmix-bibleshow-modal-fullscreen .bshow-panel-header > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bshow-reader-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.bshow-chapter-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+.bshow-chapter-header .bshow-header-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 10.5px;
+  padding: 2px 8px;
+}
+.bshow-chapter-header .bshow-field-label { white-space: nowrap; }
+
+/* Bible-load failure affordance (2026-12-06 hardening): a failed
+   Bible load is VISIBLE, with a working Retry — never silent. */
+.bshow-load-error {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 10px 14px 0;
+  padding: 10px 14px;
+  background: #252529;
+  border: 1px solid #3a3a40;
+  border-left: 4px solid #d9a441;
+  border-radius: 8px;
+  color: #f3e9d2;
+  font-size: 13px;
+  position: relative;
+  z-index: 5;
+}
+.bshow-load-error-text { flex: 1; line-height: 1.45; }
+.bshow-load-error-retry {
+  background: #2b7de1;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 18px;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.bshow-load-error-retry:disabled { opacity: 0.6; cursor: wait; }

@@ -616,6 +616,64 @@ try {
     bibleViewSrc.includes('bshow-logo-mark') &&
     bibleViewSrc.includes('File to Service'));
 
+  // ---- Bible design pass (owner, 2026-12-06): ONE design pass over
+  // the whole Bible experience. The verse stage (verseStage.js) is
+  // the single presentation design: the Bible view monitor, the
+  // Studio BibleShow monitor, the Studio Preview/Program monitors
+  // and the audience output window all render it with the same
+  // theme tokens. The header is ONE line — Scrinus lockup + nav —
+  // and the "2026 BROADCAST" masthead is gone. The output window's
+  // hardcoded rainbow pill is retired. ----
+  const verseStage = await import('../src/features/bible/verseStage.js');
+  check('verse stage: theme family is complete (8+ themes, every token present)',
+    verseStage.VERSE_THEMES.length >= 8 &&
+    verseStage.VERSE_THEMES.every((t) => t.id && t.bg && t.ink && t.accent && t.soft));
+  check('verse stage: resolver fills house defaults for a bg-only custom theme',
+    (() => { const r = verseStage.resolveVerseTheme({ bg: 'rgb(1,2,3)' }); return r.bg === 'rgb(1,2,3)' && r.ink === '#f7f4ea' && !!r.accent && !!r.soft; })());
+  check('verse stage: splitReference separates reference and version',
+    (() => { const s = verseStage.splitReference('Psalm 114:4 (WEB)'); return s.ref === 'Psalm 114:4' && s.version === 'WEB'; })());
+  check('verse stage: stage HTML carries reference, text, full version name and layout',
+    (() => {
+      const h = verseStage.verseStageHTML({ reference: 'Psalm 114:4 (WEB)', text: 'The mountains skipped like rams', theme: verseStage.VERSE_THEMES[0] });
+      return h.includes('Psalm 114:4') && h.includes('The mountains skipped like rams') && h.includes('World English Bible') && h.includes('data-layout="hero"') && h.includes('class="verse-stage');
+    })());
+  check('verse stage: length classes step with verse length',
+    verseStage.verseLengthClass('short') === 'vs-len-s' &&
+    verseStage.verseLengthClass('x'.repeat(120)) === 'vs-len-m' &&
+    verseStage.verseLengthClass('x'.repeat(300)) === 'vs-len-l');
+
+  const outputsViewSrc = readFileSync(new URL('../src/features/outputs/outputsView.js', import.meta.url), 'utf8');
+  const studioSrcDP = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  check('bible design pass ships: shared stage on every surface, one-line header, rainbow retired',
+    bibleViewSrc.includes('verseStage.js') &&
+    bibleViewSrc.includes('stagePayloadFields') &&
+    bibleViewSrc.includes('bshow-header-nav') &&
+    !bibleViewSrc.includes('2026 BROADCAST') &&
+    studioSrcDP.includes("BibleView.stageHTML('sb')") &&
+    studioSrcDP.includes('verseStageHTML') &&
+    !studioSrcDP.includes('2026 BROADCAST') &&
+    outputsViewSrc.includes('VERSE_STAGE_CSS') &&
+    outputsViewSrc.includes('renderStage') &&
+    !outputsViewSrc.includes('7c3aed') &&
+    stylesSrc.includes('BIBLE DESIGN PASS 2026-12-06') &&
+    stylesSrc.includes('.verse-stage-ref-text') &&
+    stylesSrc.includes('letter-spacing: 0.32em'));
+
+  // ---- Bible hardening (2026-12-06): a failed Bible load is never
+  // silent (visible Retry affordance), a poisoned cache entry can't
+  // pin the broken state (no force-cache on the Bible assets), and
+  // a view-chunk failure after a redeploy offers a hard reload
+  // instead of an inert view. ----
+  const bibleDataSrc = readFileSync(new URL('../src/features/bible/bibleData.js', import.meta.url), 'utf8');
+  const routerSrcDP = readFileSync(new URL('../src/app/router.js', import.meta.url), 'utf8');
+  check('bible hardening ships: visible load-failure retry, no force-cache, router hard-reload offer',
+    bibleViewSrc.includes('showBibleLoadFailure') &&
+    bibleViewSrc.includes('bshow-bible-load-retry') &&
+    bibleViewSrc.includes("Bible data couldn't load") &&
+    !bibleDataSrc.includes("cache: 'force-cache'") &&
+    routerSrcDP.includes('Reload SCRINUS') &&
+    routerSrcDP.includes('_viewErrors'));
+
   // ---- AI Captures tidy (owner, 2026-12-05): the 'ai' input
   // category is renamed "AI Captures" everywhere it is NAMED (strip
   // chip, input-settings dropdown, drawer pane, grid empty state) —

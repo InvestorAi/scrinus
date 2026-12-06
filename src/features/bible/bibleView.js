@@ -21,6 +21,7 @@ import { toastManager } from '../../components/toast.js';
 import { Modal } from '../../components/modal.js';
 import { ScriptureEngine, BIBLE_BOOKS } from './scriptureEngine.js';
 import { BibleData, BUNDLED_TRANSLATIONS } from './bibleData.js';
+import { VERSE_THEMES, resolveVerseTheme, verseThemeSnapshot, verseStageHTML } from './verseStage.js';
 import { IntakeFiler } from '../remote/intakeFiler.js';
 import { esc, escHighlight } from '../../core/html.js';
 
@@ -72,19 +73,58 @@ export class BibleView {
   static verseFontSize = 13;
 
   static themes = [
-    { id: 'ScrinusNavy01', name: 'ScrinusNavy01', bg: 'radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%)', motif: '✦ Scrinus Navy (Logo Colours)' },
-    { id: 'FlowerArtMotif05_01', name: 'FlowerArtMotif05_01', bg: 'radial-gradient(circle at center, #1e3a8a 0%, #0f172a 70%, #020617 100%)', motif: '🌸 Blue Floral' },
-    { id: 'CrossSky01_01', name: 'CrossSky01_01', bg: 'linear-gradient(135deg, #7c2d12 0%, #1e1b4b 60%, #020617 100%)', motif: '✝ Sunset Cross' },
-    { id: 'CrossSky02_01', name: 'CrossSky02_01', bg: 'linear-gradient(180deg, #1e3a8a 0%, #0369a1 40%, #075985 100%)', motif: '☁ Blue Sky' },
-    { id: 'CrossSky03_01', name: 'CrossSky03_01', bg: 'linear-gradient(135deg, #4c1d95 0%, #581c87 50%, #1e1b4b 100%)', motif: '✝ Purple Sky' },
-    { id: 'CrossNecklace', name: 'CrossNecklace_01', bg: 'linear-gradient(135deg, #78350f 0%, #451a03 50%, #1c1917 100%)', motif: '✨ Gold Cross' },
-    { id: 'OceanPraise01', name: 'OceanPraise01', bg: 'linear-gradient(180deg, #0284c7 0%, #0369a1 50%, #0c4a6e 100%)', motif: '🌊 Ocean Wave' },
-    { id: 'GoldenSunrise', name: 'GoldenSunrise', bg: 'linear-gradient(135deg, #b45309 0%, #78350f 50%, #451a03 100%)', motif: '🌅 Dawn Gold' },
-    { id: 'PurpleWorship', name: 'PurpleWorship02', bg: 'linear-gradient(135deg, #6b21a8 0%, #3b0764 60%, #09090b 100%)', motif: '👑 Majesty' },
+    // The designed theme family (verseStage.js, 2026-12-06): one
+    // composition and type system, nine calm grounds in the Scrinus
+    // identity, each with ink/accent/soft tokens. Ids unchanged from
+    // the original gallery so saved active-theme choices still land.
+    ...VERSE_THEMES,
     // The church's own saved themes (Save as… / Configure) — persisted on
     // this device and merged into the gallery on every load.
     ...loadCustomThemes()
   ];
+
+  /** The active theme, resolved to the full verse-stage token set. */
+  static activeThemeObj() {
+    return resolveVerseTheme(this.themes.find(t => t.id === this.activeTheme) || this.themes[0]);
+  }
+
+  /** The token snapshot a live/preview payload carries to the output. */
+  static liveVerseTheme() {
+    return verseThemeSnapshot(this.activeThemeObj());
+  }
+
+  /**
+   * The design fields a scripture payload carries so the audience
+   * output window renders the verse stage exactly as the consoles do:
+   * the active theme's tokens plus the operator's layout choices
+   * (Settings → Bible). Spread into setPreview/goLive payloads.
+   */
+  static stagePayloadFields() {
+    const st = appStore.getState().settings || {};
+    return {
+      verseTheme: this.liveVerseTheme(),
+      verseLayout: st.bibleLayout || 'hero',
+      verseRefPos: st.bibleRefPos || 'top-right'
+    };
+  }
+
+  /**
+   * The designed verse stage for the current reference — the same
+   * component the Studio monitors and the audience output render.
+   * `prefix` is 'bshow' on this page and 'sb' in the Studio console;
+   * the ref/text element ids follow the prefix so the existing update
+   * paths keep finding them.
+   */
+  static stageHTML(prefix = 'bshow') {
+    return verseStageHTML({
+      reference: this.activeReference,
+      text: this.activeVerseText,
+      theme: this.activeThemeObj(),
+      layout: 'hero',
+      refId: `${prefix}-monitor-ref`,
+      textId: `${prefix}-monitor-text`
+    });
+  }
 
   static persistThemeState() {
     try {
@@ -201,12 +241,28 @@ export class BibleView {
         <!-- Authentic Scrinus Bible Window Shell -->
         <div class="bibleshow-app-root" id="bibleshow-software-root">
           
-          <!-- 1. Title Bar -->
+          <!-- 1. Header — ONE line (owner, 2026-12-06): the Scrinus
+               brand lockup — the same logo + name the Studio bar
+               carries — the section nav, the staged reference and the
+               tools all share this single bar. There is no second nav
+               row beneath it; room is made by spacing, not rows. -->
           <div class="bshow-titlebar">
-            <div class="bshow-logo-title">
-              <img class="bshow-logo-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
-              <span class="bshow-logo-text">Scrinus Bible</span>
+            <div class="brand-badge-mini bshow-brand-lockup">
+              <img class="brand-mark-mini bshow-logo-mark" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
+              <strong>SCRINUS</strong>
             </div>
+            <nav class="bshow-header-nav">
+              <button class="bshow-ribbon-btn active" data-bshow-menu="Reference">Reference</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Browser">Browser</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Control">Control</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Monitor">Monitor</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Options">Options</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Program">Program</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Search">Search</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="History">History</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="AutoPlay">AutoPlay</button>
+              <button class="bshow-ribbon-btn" data-bshow-menu="Help">Help</button>
+            </nav>
             <div class="bshow-active-verse-banner" id="bshow-titlebar-banner">
               ${this.activeReference}
             </div>
@@ -216,20 +272,6 @@ export class BibleView {
               <button class="bshow-tool-btn" id="bshow-tool-fs" title="Fullscreen">⛶</button>
             </div>
           </div>
-
-          <!-- 2. Ribbon Menu Bar -->
-          <nav class="bshow-ribbon-bar">
-            <button class="bshow-ribbon-btn active" data-bshow-menu="Reference">Reference</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Browser">Browser</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Control">Control</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Monitor">Monitor</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Options">Options</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Program">Program</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Search">Search</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="History">History</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="AutoPlay">AutoPlay</button>
-            <button class="bshow-ribbon-btn" data-bshow-menu="Help">Help</button>
-          </nav>
 
           <!-- 3. Scrinus Bible Instant Manual Scripture Input / Quick Jump Bar -->
           <div class="bshow-quickjump-bar" id="bshow-quickjump-bar">
@@ -368,13 +410,8 @@ export class BibleView {
               <div class="bshow-panel-body">
                 <!-- Monitor Screen Frame -->
                 <div class="bshow-monitor-wrapper" id="bshow-monitor-wrapper">
-                  <div class="bshow-monitor-screen" id="bshow-monitor-screen" style="background: ${activeThemeObj.bg};">
-                    <div class="bshow-monitor-ref" id="bshow-monitor-ref">
-                      ${this.activeReference}
-                    </div>
-                    <div class="bshow-monitor-text" id="bshow-monitor-text">
-                      ${this.activeVerseText}
-                    </div>
+                  <div class="bshow-monitor-screen" id="bshow-monitor-screen">
+                    ${this.stageHTML('bshow')}
                   </div>
                 </div>
 
@@ -555,6 +592,40 @@ export class BibleView {
   }
 
   /**
+   * Visible Bible-load failure affordance (2026-12-06). Shown when
+   * BibleData.ensureLoaded() resolves false; Retry re-runs the load and,
+   * on success, reloads the current reference and refreshes the view.
+   * The failure must never again be silent.
+   */
+  static showBibleLoadFailure(root) {
+    if (!root || root.querySelector('#bshow-bible-load-error')) return;
+    const bar = document.createElement('div');
+    bar.id = 'bshow-bible-load-error';
+    bar.className = 'bshow-load-error';
+    bar.setAttribute('role', 'alert');
+    bar.innerHTML = `
+      <span class="bshow-load-error-text"><strong>Bible data couldn't load.</strong> The bundled Bible text didn't arrive — check the connection, then try again.</span>
+      <button type="button" class="bshow-load-error-retry" id="bshow-bible-load-retry">Retry</button>
+    `;
+    const host = root.querySelector('.bible-page') || root;
+    host.prepend(bar);
+    bar.querySelector('#bshow-bible-load-retry')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = 'Retrying…';
+      const ok = await BibleData.ensureLoaded();
+      if (ok) {
+        bar.remove();
+        this.loadReference(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
+        eventBus.emit('view:refresh');
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Retry';
+      }
+    });
+  }
+
+  /**
    * Attach All Scrinus Bible Events — Standalone Page
    */
   static async attachEvents(container) {
@@ -562,12 +633,16 @@ export class BibleView {
 
     // Full-Bible data loads on demand: when it lands, reload the current
     // reference so the real chapter text replaces the loading state.
+    // A FAILED load is never silent (2026-12-06): the operator gets a
+    // visible Retry affordance instead of a dead view.
     if (!BibleData.isLoaded()) {
       BibleData.onReady(() => {
+        root.querySelector('#bshow-bible-load-error')?.remove();
         this.loadReference(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
         eventBus.emit('view:refresh');
       });
-      BibleData.ensureLoaded();
+      const ok = await BibleData.ensureLoaded();
+      if (!ok) this.showBibleLoadFailure(root);
     } else if (this.chapterVerses.length === 0) {
       this.loadReference(this.activeBook, this.activeChapter, this.activeVerse, this.activeVersion);
     }
@@ -590,7 +665,7 @@ export class BibleView {
       this.persistThemeState();
       root.querySelectorAll('#bshow-themes-gallery .bshow-theme-card').forEach(c => c.classList.toggle('active', c.dataset.themeId === next.id));
       const monitorScreen = root.querySelector('#bshow-monitor-screen');
-      if (monitorScreen) monitorScreen.style.background = next.bg;
+      if (monitorScreen) monitorScreen.innerHTML = this.stageHTML('bshow');
       const tag = root.querySelector('#bshow-current-theme-tag');
       if (tag) tag.textContent = `Current: ${this.activeTheme}`;
       toastManager.show(`Scrinus Bible Theme: "${next.name}"`);
@@ -679,7 +754,8 @@ export class BibleView {
           reference: this.activeReference,
           text: this.activeVerseText,
           subtitle: `${this.activeVersion} • Scrinus Bible`,
-          speakerNotes: `Scrinus Bible Preview: ${this.activeReference}`
+          speakerNotes: `Scrinus Bible Preview: ${this.activeReference}`,
+          ...this.stagePayloadFields()
         }, 'Scrinus Bible');
 
         toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${this.activeReference}`);
@@ -691,7 +767,8 @@ export class BibleView {
           reference: this.activeReference,
           text: this.activeVerseText,
           subtitle: `${this.activeVersion} • Scrinus Bible`,
-          speakerNotes: `Scrinus Bible Preview: ${this.activeReference}`
+          speakerNotes: `Scrinus Bible Preview: ${this.activeReference}`,
+          ...this.stagePayloadFields()
         }, 'Scrinus Bible');
         toastManager.show(`Scrinus Bible [PREVIEW]: Staged ${this.activeReference}`);
       }
@@ -711,7 +788,8 @@ export class BibleView {
         reference: this.activeReference,
         text: this.activeVerseText,
         subtitle: `${this.activeVersion} • Scrinus Bible`,
-        speakerNotes: `Scrinus Bible Active: ${this.activeReference}`
+        speakerNotes: `Scrinus Bible Active: ${this.activeReference}`,
+        ...this.stagePayloadFields()
       }, 'Scrinus Bible');
       toastManager.show(`Scrinus Bible [LIVE]: Projected ${this.activeReference}`);
     };
@@ -879,9 +957,7 @@ export class BibleView {
         root.querySelectorAll('#bshow-themes-gallery .bshow-theme-card').forEach(c => c.classList.toggle('active', c === card));
         const themeObj = this.themes.find(t => t.id === this.activeTheme);
         const monitorScreen = root.querySelector('#bshow-monitor-screen');
-        if (monitorScreen && themeObj) {
-          monitorScreen.style.background = themeObj.bg;
-        }
+        if (monitorScreen) monitorScreen.innerHTML = this.stageHTML('bshow');
         const tag = root.querySelector('#bshow-current-theme-tag');
         if (tag) tag.textContent = `Current: ${this.activeTheme}`;
         toastManager.show(`Scrinus Bible Theme: "${themeObj ? themeObj.name : this.activeTheme}"`);
@@ -949,7 +1025,7 @@ export class BibleView {
             toastManager.show('Give the theme a name first');
             return;
           }
-          const theme = { id: 'custom_' + Date.now(), name, bg: active.bg, motif: active.motif, custom: true };
+          const theme = { id: 'custom_' + Date.now(), name, bg: active.bg, ink: active.ink, accent: active.accent, soft: active.soft, motif: active.motif, custom: true };
           this.themes.push(theme);
           this.activeTheme = theme.id;
           this.persistThemeState();
@@ -998,7 +1074,7 @@ export class BibleView {
     // something real.)
     root.querySelector('#bshow-theme-btn-dl')?.addEventListener('click', () => {
       const active = this.themes.find(t => t.id === this.activeTheme) || this.themes[0];
-      const payload = JSON.stringify({ app: 'SCRINUS Scrinus Bible Theme', id: active.id, name: active.name, bg: active.bg, motif: active.motif }, null, 2);
+      const payload = JSON.stringify({ app: 'SCRINUS Scrinus Bible Theme', id: active.id, name: active.name, bg: active.bg, ink: active.ink, accent: active.accent, soft: active.soft, motif: active.motif }, null, 2);
       const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
@@ -1236,7 +1312,8 @@ export class BibleView {
           reference: this.activeReference,
           text: this.activeVerseText,
           subtitle: `${this.activeVersion} • Scrinus Bible`,
-          speakerNotes: `Scrinus Bible Active: ${this.activeReference}`
+          speakerNotes: `Scrinus Bible Active: ${this.activeReference}`,
+          ...this.stagePayloadFields()
         }, 'Scrinus Bible');
         toastManager.show(`Scrinus Bible [LIVE]: Projected ${this.activeReference}`);
       });
@@ -1363,11 +1440,11 @@ export class BibleView {
     const browserHeader = root.querySelector('#bshow-browser-header-ref');
     if (browserHeader) browserHeader.textContent = `Browser — ${this.activeReference}`;
 
-    const monitorRef = root.querySelector('#bshow-monitor-ref');
-    if (monitorRef) monitorRef.textContent = this.activeReference;
-
-    const monitorText = root.querySelector('#bshow-monitor-text');
-    if (monitorText) monitorText.textContent = this.activeVerseText;
+    // Monitor: re-render the designed verse stage — its ref/text
+    // elements carry the bshow-monitor-* ids inside the stage markup,
+    // and the stage always paints the active theme.
+    const monitorScreen = root.querySelector('#bshow-monitor-screen');
+    if (monitorScreen) monitorScreen.innerHTML = this.stageHTML('bshow');
 
     const ctrlStatus = root.querySelector('#bshow-ctrl-status');
     if (ctrlStatus) ctrlStatus.textContent = `Show: ${this.activeReference}`;
@@ -1466,7 +1543,8 @@ export class BibleView {
           reference: item.ref,
           text: item.text,
           subtitle: `${this.activeVersion} • AutoPlay`,
-          speakerNotes: 'Scrinus Bible AutoPlay'
+          speakerNotes: 'Scrinus Bible AutoPlay',
+          ...this.stagePayloadFields()
         }, 'Scrinus Bible AutoPlay');
       }, this.autoPlayDuration * 1000);
     } else {

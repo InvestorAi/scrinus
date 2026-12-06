@@ -39,6 +39,7 @@ import { CameraManager } from './cameraManager.js';
 import { pendingStudioInputs } from '../../core/pendingStudioInputs.js';
 import { OutputsView } from '../outputs/outputsView.js';
 import { BibleView, BIBLE_LOADING_PLACEHOLDER } from '../bible/bibleView.js';
+import { resolveVerseTheme, verseStageHTML } from '../bible/verseStage.js';
 import { probeMediaMetadata } from '../media/mediaView.js';
 import { ScriptureEngine, BIBLE_BOOKS, getBookChapterCount, BOOK_CHAPTER_COUNTS } from '../bible/scriptureEngine.js';
 import { BibleData, BUNDLED_TRANSLATIONS } from '../bible/bibleData.js';
@@ -1215,8 +1216,24 @@ export class StudioView {
     const layout = isScripture ? (st.bibleLayout || 'hero') : 'hero';
     const refPos = isScripture ? (st.bibleRefPos || 'top-right') : 'top-right';
 
+    // Scripture renders through the shared verse stage (2026-12-06
+    // design pass): the Studio Preview/Program monitors show the same
+    // designed verse presentation the output window shows — theme
+    // snapshot carried on the card, layout/ref position from settings.
+    if (isScripture) {
+      const version = String(sub || input.sub || '').split('•')[0].trim();
+      return verseStageHTML({
+        reference: input.title || '',
+        text: text || '',
+        version,
+        theme: resolveVerseTheme(input.verseTheme || BibleView.activeThemeObj()),
+        layout: layout === 'lower-third' ? 'lower-third' : 'hero',
+        refPos: refPos === 'bottom' ? 'bottom' : 'top'
+      });
+    }
+
     return `
-      <div class="vmix-text-screen-view${isScripture ? ' is-scripture' : ''}" data-layout="${layout}" data-refpos="${refPos}">
+      <div class="vmix-text-screen-view" data-layout="${layout}" data-refpos="${refPos}">
         <blockquote class="screen-main-verse">
           "${formattedText}"
         </blockquote>
@@ -4487,12 +4504,30 @@ export class StudioView {
           <!-- Authentic Modern BibleShow Studio Console Shell -->
           <div class="bibleshow-app-root">
             
-            <!-- 1. Title Bar -->
+            <!-- 1. Header — ONE line (owner, 2026-12-06): the Scrinus
+                 brand lockup — the same logo + name the Studio bar
+                 carries — the section nav, the staged reference and
+                 the tools share this single bar. The old broadcast
+                 masthead and the second nav row are gone (the
+                 ribbon's Exit was a duplicate of the close button
+                 on this same line). -->
             <div class="bshow-titlebar">
-              <div class="bshow-logo-title">
-                <span class="bshow-sunburst-icon">☀️</span>
-                <span class="bshow-logo-text">SCRINUS BIBLE 2026 BROADCAST</span>
+              <div class="brand-badge-mini bshow-brand-lockup">
+                <img class="brand-mark-mini" src="/assets/scrinus-mark-transparent.png" alt="SCRINUS logo" />
+                <strong>SCRINUS</strong>
               </div>
+              <nav class="bshow-header-nav">
+                <button class="bshow-ribbon-btn active" data-sb-menu="Reference">Reference</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Browser">Browser</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Control">Control</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Monitor">Monitor</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Options">Options</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Program">Program</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Search">Search</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="History">History</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="AutoPlay">AutoPlay</button>
+                <button class="bshow-ribbon-btn" data-sb-menu="Help">Help</button>
+              </nav>
               <div class="bshow-active-verse-banner" id="studio-bshow-titlebar-banner">
                 <span class="bshow-active-pulse-dot"></span>
                 <span>${BibleView.activeReference}</span>
@@ -4504,21 +4539,6 @@ export class StudioView {
                 <button class="bshow-tool-btn bshow-close-btn" id="studio-bshow-btn-close" title="Close Scrinus Bible">✕</button>
               </div>
             </div>
-
-            <!-- 2. Ribbon Menu Bar -->
-            <nav class="bshow-ribbon-bar">
-              <button class="bshow-ribbon-btn active" data-sb-menu="Reference">Reference</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Browser">Browser</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Control">Control</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Monitor">Monitor</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Options">Options</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Program">Program</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Search">Search</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="History">History</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="AutoPlay">AutoPlay</button>
-              <button class="bshow-ribbon-btn" data-sb-menu="Help">Help</button>
-              <button class="bshow-ribbon-btn" id="studio-bshow-ribbon-exit" style="color: #ef4444; font-weight: bold; margin-left: auto;">Exit</button>
-            </nav>
 
             <!-- Quick Jump: Instant Manual Scripture Parser & Jump Bar -->
             <div class="bshow-quickjump-bar" id="sb-quickjump-bar">
@@ -4656,14 +4676,7 @@ export class StudioView {
                   <!-- 16:9 Widescreen Stage Output Frame -->
                   <div class="bshow-monitor-wrapper">
                     <div class="bshow-monitor-watermark">16:9 UHD STAGE OUTPUT</div>
-                    <div class="bshow-monitor-screen" id="sb-monitor-screen" style="background: ${activeThemeObj.bg};">
-                      <div class="bshow-monitor-ref" id="sb-monitor-ref">
-                        ${BibleView.activeReference}
-                      </div>
-                      <div class="bshow-monitor-text" id="sb-monitor-text">
-                        ${BibleView.activeVerseText}
-                      </div>
-                    </div>
+                    <div class="bshow-monitor-screen" id="sb-monitor-screen">${BibleView.stageHTML('sb')}</div>
                   </div>
 
                   <!-- Monitor Live Tally Bar -->
@@ -4923,7 +4936,8 @@ export class StudioView {
         type: 'scripture',
         category: 'scriptures',
         audio: false,
-        text: BibleView.activeVerseText
+        text: BibleView.activeVerseText,
+        verseTheme: BibleView.liveVerseTheme()
       }, chargeRoot, options);
       return { ref, card };
     };
@@ -5111,9 +5125,8 @@ export class StudioView {
         root.querySelectorAll('#sb-themes-gallery .bshow-theme-card').forEach(c => c.classList.toggle('active', c === card));
         const themeObj = BibleView.themes.find(t => t.id === BibleView.activeTheme);
         const screen = root.querySelector('#sb-monitor-screen');
-        if (screen && themeObj) {
-          screen.style.background = themeObj.bg;
-        }
+        if (screen) screen.innerHTML = BibleView.stageHTML('sb');
+        BibleView.persistThemeState();
         toastManager.show(`Scrinus Bible Theme: "${themeObj ? themeObj.name : BibleView.activeTheme}"`);
       });
     });
@@ -5505,18 +5518,12 @@ export class StudioView {
       browserHeader.textContent = `Scripture Stream — ${BibleView.activeReference}`;
     }
 
-    // Monitor screen
-    const monitorRef = root.querySelector('#sb-monitor-ref');
-    if (monitorRef) monitorRef.textContent = BibleView.activeReference;
-
-    const monitorText = root.querySelector('#sb-monitor-text');
-    if (monitorText) monitorText.textContent = BibleView.activeVerseText;
-
-    const activeThemeObj = BibleView.themes.find(t => t.id === BibleView.activeTheme);
+    // Monitor screen — re-render the shared verse stage so the Studio
+    // monitor shows EXACTLY what the output window will show (same
+    // component, same theme tokens). #sb-monitor-ref / #sb-monitor-text
+    // live inside the stage markup.
     const monitorScreen = root.querySelector('#sb-monitor-screen');
-    if (monitorScreen && activeThemeObj) {
-      monitorScreen.style.background = activeThemeObj.bg;
-    }
+    if (monitorScreen) monitorScreen.innerHTML = BibleView.stageHTML('sb');
 
     // Footer
     const footer = root.querySelector('#sb-footer-status');
@@ -5585,6 +5592,7 @@ export class StudioView {
       activeScripCard.title = BibleView.activeReference;
       activeScripCard.text = BibleView.activeVerseText;
       activeScripCard.sub = `${BibleView.activeVersion} • Scripture`;
+      activeScripCard.verseTheme = BibleView.liveVerseTheme();
       const grid = root.querySelector('#vmix-inputs-grid');
       if (grid) {
         grid.innerHTML = this.renderInputCards();

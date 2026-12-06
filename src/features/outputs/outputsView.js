@@ -8,6 +8,7 @@ import { TABLE_NAMES } from '../../database/schema.js';
 import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
+import { VERSE_STAGE_CSS, verseStageHTML, resolveVerseTheme } from '../bible/verseStage.js';
 
 export class OutputsView {
   static render() {
@@ -379,6 +380,21 @@ export class OutputsView {
     const state = liveStore.getState();
     const liveText = state.isBlackout ? '' : state.currentLive.text || state.currentLive.title || '';
 
+    // Scripture renders the shared verse stage (2026-12-06 design
+    // pass): the theme snapshot + layout ride the live payload, so the
+    // auditorium window shows exactly the design the operator picked
+    // in the console — no separate hardcoded output styling.
+    const initialStageHTML = state.currentLive.type === 'scripture'
+      ? verseStageHTML({
+          reference: state.currentLive.title || '',
+          text: liveText,
+          version: state.currentLive.version || '',
+          theme: resolveVerseTheme(state.currentLive.verseTheme),
+          layout: state.currentLive.verseLayout || 'hero',
+          refPos: state.currentLive.verseRefPos === 'bottom' ? 'bottom' : 'top'
+        })
+      : '';
+
     mainWindow.document.write(`
       <!DOCTYPE html>
       <html>
@@ -390,9 +406,13 @@ export class OutputsView {
           h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
           p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
           .blackout { opacity:0 !important; }
-          body.scripture-mode { background: radial-gradient(120% 120% at 50% 0%, #10325e 0%, #0a1f3d 45%, #050b1a 100%); }
-          body.scripture-mode h1 { display:inline-block; font-size:2.2vw; padding: 10px 26px; border-radius: 9999px; background: linear-gradient(90deg, #38bdf8, #2563eb, #7c3aed); color:#fff; letter-spacing: 0.04em; }
-          body.scripture-mode p { color:#f7f4ea; font-weight:600; }
+          /* Scripture mode: the shared verse stage fills the window
+             (VERSE_STAGE_CSS injected below); the plain title/text
+             elements step aside. */
+          #screen-stage { display:none; position:fixed; inset:0; z-index:5; }
+          body.scripture-mode #screen-stage { display:block; }
+          body.scripture-mode #screen-title, body.scripture-mode #screen-text { display:none; }
+          ${VERSE_STAGE_CSS}
           #screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
           body.announcement-mode #screen-eyebrow { display:block; }
           /* Footer ticker: scrolling crawl fed only by church-entered
@@ -413,6 +433,7 @@ export class OutputsView {
           <div id="screen-eyebrow">ANNOUNCEMENT</div>
           <h1 id="screen-title">${state.isBlackout ? '' : esc(state.currentLive.title || '')}</h1>
           <p id="screen-text">${esc(liveText)}</p>
+          <div id="screen-stage">${initialStageHTML}</div>
         </div>
         <div id="alert-overlay"><span class="alert-badge">PLEASE NOTE</span><span id="alert-text"></span></div>
         <div id="ticker-bar"><div id="ticker-track"></div></div>
@@ -455,6 +476,60 @@ export class OutputsView {
               alertEl.style.display = 'none';
             }
           }
+          // Verse stage rebuild (DOM API + textContent only): mirrors
+          // verseStageHTML in the app so a LIVE_STATE update re-renders
+          // the identical designed stage from the payload's theme
+          // snapshot, layout and reference position.
+          function verseLenClass(text) {
+            var len = (text || '').length;
+            if (len <= 90) return 'vs-len-s';
+            if (len <= 190) return 'vs-len-m';
+            return 'vs-len-l';
+          }
+          function renderStage(s) {
+            var host = document.getElementById('screen-stage');
+            if (!host) return;
+            host.innerHTML = '';
+            var cl = (s && s.currentLive) || {};
+            if (cl.type !== 'scripture') return;
+            var t = cl.verseTheme || {};
+            var stage = document.createElement('div');
+            stage.className = 'verse-stage ' + verseLenClass(cl.text || '');
+            stage.setAttribute('data-layout', cl.verseLayout === 'lower-third' ? 'lower-third' : 'hero');
+            stage.setAttribute('data-refpos', cl.verseRefPos === 'bottom' ? 'bottom' : 'top');
+            stage.style.background = t.bg || 'radial-gradient(120% 120% at 50% 0%, #14386b 0%, #0a1f3d 48%, #050b1a 100%)';
+            stage.style.setProperty('--vs-ink', t.ink || '#f7f4ea');
+            stage.style.setProperty('--vs-accent', t.accent || '#d9a441');
+            stage.style.setProperty('--vs-soft', t.soft || 'rgba(247, 244, 234, 0.68)');
+            var ref = cl.title || '';
+            var ver = cl.version || '';
+            var m = ref.match(/^(.*?)\\s*\\(([A-Za-z]{2,5})\\)\\s*$/);
+            if (m) { ref = m[1].trim(); if (!ver) ver = m[2].toUpperCase(); }
+            var inner = document.createElement('div');
+            inner.className = 'verse-stage-inner';
+            var refRow = document.createElement('div');
+            refRow.className = 'verse-stage-ref';
+            var rule1 = document.createElement('span'); rule1.className = 'verse-stage-rule';
+            var refText = document.createElement('span'); refText.className = 'verse-stage-ref-text'; refText.textContent = ref;
+            var rule2 = document.createElement('span'); rule2.className = 'verse-stage-rule';
+            refRow.appendChild(rule1); refRow.appendChild(refText); refRow.appendChild(rule2);
+            var p = document.createElement('p');
+            p.className = 'verse-stage-text';
+            p.textContent = cl.text || '';
+            inner.appendChild(refRow);
+            inner.appendChild(p);
+            var labels = { WEB: 'World English Bible', KJV: 'King James Version' };
+            var verLabel = labels[ver] || ver;
+            if (verLabel) {
+              var v = document.createElement('div');
+              v.className = 'verse-stage-version';
+              v.textContent = verLabel;
+              inner.appendChild(v);
+            }
+            stage.appendChild(inner);
+            host.appendChild(stage);
+          }
+          renderStage(lastState);
           renderOverlays(lastState);
           // Local expiry sweep: a timed alert disappears on time even if a
           // state message is missed (the store also clears + broadcasts it).
@@ -476,6 +551,7 @@ export class OutputsView {
                 if (titleEl) titleEl.textContent = s.currentLive?.title || '';
                 if (textEl) textEl.textContent = s.currentLive?.text || '';
               }
+              renderStage(s);
               renderOverlays(s);
             }
           };

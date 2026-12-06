@@ -62,7 +62,10 @@ class BibleDataStore {
     this.loadPromise = (async () => {
       try {
         for (const t of BUNDLED_TRANSLATIONS) {
-          const res = await fetch(`/assets/bible/${t.toLowerCase()}.json`, { cache: 'force-cache' });
+          // No force-cache (2026-12-06): a poisoned cache entry must not
+          // pin a broken Bible state across redeploys — the browser's
+          // normal revalidation is enough for these static assets.
+          const res = await fetch(`/assets/bible/${t.toLowerCase()}.json`);
           if (!res.ok) throw new Error(`Bible asset ${t} HTTP ${res.status}`);
           const json = await res.json();
           const books = json.books.map((b) => ({ name: b.b, chapters: b.c }));

@@ -12,7 +12,7 @@ import {
 } from "./chunks/chunk-CBGDI3V5.js";
 import {
   CommandPalette
-} from "./chunks/chunk-YCJV2FOY.js";
+} from "./chunks/chunk-JLZH56U2.js";
 import {
   aiStore
 } from "./chunks/chunk-PNVBVL7W.js";
@@ -23,12 +23,12 @@ import {
   GeminiClient
 } from "./chunks/chunk-NW3YVX5S.js";
 import "./chunks/chunk-AV5Y2B6B.js";
-import "./chunks/chunk-UG5MTFUI.js";
-import "./chunks/chunk-JN3AZ6M5.js";
+import "./chunks/chunk-7LQO5T5Z.js";
+import "./chunks/chunk-KKBHEQJE.js";
 import {
   Modal
 } from "./chunks/chunk-67VYTNQM.js";
-import "./chunks/chunk-3D4O74YC.js";
+import "./chunks/chunk-G6FHKNE6.js";
 import {
   esc
 } from "./chunks/chunk-BNP2EWNS.js";
@@ -340,11 +340,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-DX6GCBXT.js");
+      const { OutputsView } = await import("./chunks/outputsView-O5WXAVIH.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-DX6GCBXT.js");
+      const { OutputsView } = await import("./chunks/outputsView-O5WXAVIH.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1146,24 +1146,24 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-AEYHDNOM.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-GU6PPP3J.js").then((m) => m.DashboardView),
+  Studio: () => import("./chunks/studioView-JSNXELOM.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-RL552K2J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-64ORRGP5.js").then((m) => m.AnnouncementsView),
   Present: () => import("./chunks/presentationView-ILPKVUXF.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-6ISSUBJ7.js").then((m) => m.BibleView),
-  CustomScripture: () => import("./chunks/customScriptureView-B2N44RUC.js").then((m) => m.CustomScriptureView),
+  Bible: () => import("./chunks/bibleView-JFE7YY5P.js").then((m) => m.BibleView),
+  CustomScripture: () => import("./chunks/customScriptureView-QQRZ5E3P.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-AOF7LYUZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-AUOBRQCU.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-P755CHZM.js").then((m) => m.AICenterView),
+  "AI Center": () => import("./chunks/aiCenterView-6RKREDG3.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-X7BV26FA.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-DX6GCBXT.js").then((m) => m.OutputsView),
+  Outputs: () => import("./chunks/outputsView-O5WXAVIH.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-QZPOVWW4.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-4SDGH7QU.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-ZNVTMCWG.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-37ZXKPCW.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-JRY7MRRU.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-DFHB7TXY.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-GO55GHC6.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1529,8 +1529,10 @@ var AppRouter = class _AppRouter {
         return `
           <div style="padding:40px; text-align:center; color:#df654e;">
             <h3>Failed to load view: ${esc(name)}</h3>
-            <p>${esc(this._viewErrors[name].message || "The view chunk could not be loaded.")}</p>
-            <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:8px 16px; margin-top:12px; cursor:pointer; background:#df654e; color:white; border:none; border-radius:6px;">Return to Dashboard</button>
+            <p style="color:var(--text-secondary, #9aa3ab); max-width:520px; margin:8px auto 0;">SCRINUS was updated while this tab was open, so this screen's saved copy is out of date. Reload to pick up the fresh copy \u2014 your work is stored and will still be here.</p>
+            <p style="font-size:12px; opacity:0.75;">${esc(this._viewErrors[name].message || "The view chunk could not be loaded.")}</p>
+            <button onclick="location.reload();" style="padding:10px 22px; margin-top:14px; cursor:pointer; background:#2b7de1; color:white; border:none; border-radius:6px; font-weight:600;">Reload SCRINUS</button>
+            <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:10px 18px; margin-top:14px; margin-left:8px; cursor:pointer; background:transparent; color:var(--text-secondary, #9aa3ab); border:1px solid var(--border, #3a3a40); border-radius:6px;">Return to Dashboard</button>
           </div>
         `;
       }
@@ -1583,7 +1585,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-2CQK3LNV.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-4PQLQPQV.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1837,7 +1839,7 @@ async function bootstrap() {
       console.warn("[SCRINUS] Demo seed purge failed (will retry next boot):", purgeErr);
     }
     await presentationStore.loadPersistedDeck();
-    import("./chunks/bibleData-GVGCARQH.js").then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {
+    import("./chunks/bibleData-3GAX2FA2.js").then(({ BibleData }) => BibleData.ensureLoaded()).catch(() => {
     });
   } catch (err) {
     console.warn("[SCRINUS DB] Storage initialized with warnings:", err);
@@ -1848,7 +1850,7 @@ async function bootstrap() {
     console.warn("[SCRINUS Accounts] Sync unavailable at boot:", err);
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-3NEFJ6RK.js");
+    const { initControlClient } = await import("./chunks/controlClient-L2G7N7YG.js");
     await initControlClient();
   } catch (err) {
     console.warn("[SCRINUS API] Control API console unavailable:", err);

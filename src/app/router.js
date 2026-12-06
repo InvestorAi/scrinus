@@ -470,11 +470,17 @@ export class AppRouter {
     const ViewClass = this._viewCache[name];
     if (!ViewClass) {
       if (this._viewErrors[name]) {
+        // Chunk-load failure (2026-12-06): after a redeploy, a long-lived
+        // tab can hold chunk URLs that no longer exist. Never leave an
+        // inert view — explain plainly and offer a hard reload in place,
+        // which fetches the fresh index and chunks.
         return `
           <div style="padding:40px; text-align:center; color:#df654e;">
             <h3>Failed to load view: ${esc(name)}</h3>
-            <p>${esc(this._viewErrors[name].message || 'The view chunk could not be loaded.')}</p>
-            <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:8px 16px; margin-top:12px; cursor:pointer; background:#df654e; color:white; border:none; border-radius:6px;">Return to Dashboard</button>
+            <p style="color:var(--text-secondary, #9aa3ab); max-width:520px; margin:8px auto 0;">SCRINUS was updated while this tab was open, so this screen's saved copy is out of date. Reload to pick up the fresh copy — your work is stored and will still be here.</p>
+            <p style="font-size:12px; opacity:0.75;">${esc(this._viewErrors[name].message || 'The view chunk could not be loaded.')}</p>
+            <button onclick="location.reload();" style="padding:10px 22px; margin-top:14px; cursor:pointer; background:#2b7de1; color:white; border:none; border-radius:6px; font-weight:600;">Reload SCRINUS</button>
+            <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:10px 18px; margin-top:14px; margin-left:8px; cursor:pointer; background:transparent; color:var(--text-secondary, #9aa3ab); border:1px solid var(--border, #3a3a40); border-radius:6px;">Return to Dashboard</button>
           </div>
         `;
       }
