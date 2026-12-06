@@ -29,7 +29,11 @@
  *   safe for the single-operator-at-a-time reality of a church media desk.
  * - The first platform admin is seeded ONLY from the PLATFORM_ADMIN_EMAIL /
  *   PLATFORM_ADMIN_PASSWORD environment variables, and only when no
- *   platform admin exists yet. The password is never logged.
+ *   platform admin exists yet. The password is never logged. Recovery:
+ *   when PLATFORM_ADMIN_FORCE_RESET is also set ("1" / "true"), an existing
+ *   platform admin whose email matches PLATFORM_ADMIN_EMAIL instead has
+ *   their password reset to PLATFORM_ADMIN_PASSWORD at boot — boot-time
+ *   env only; there is deliberately no HTTP reset route.
  */
 
 const crypto = require('crypto');
@@ -245,11 +249,42 @@ async function refreshAdminExists() {
   adminExists = rows.length > 0;
 }
 
+function isForceResetRequested() {
+  const v = String(process.env.PLATFORM_ADMIN_FORCE_RESET || '').trim().toLowerCase();
+  return v === '1' || v === 'true';
+}
+
 async function bootstrapPlatformAdmin() {
   await refreshAdminExists();
-  if (adminExists) return;
   const email = normaliseEmail(process.env.PLATFORM_ADMIN_EMAIL);
   const password = process.env.PLATFORM_ADMIN_PASSWORD || '';
+  // Owner-approved recovery (2026-12-06): with PLATFORM_ADMIN_FORCE_RESET
+  // set, an EXISTING platform admin whose email matches the env email has
+  // their password reset to the env password at boot — the seeding below
+  // otherwise never touches an existing admin, so a lost seeded password
+  // would lock the platform owner out permanently. The reset applies only
+  // to the row that matches BOTH the email AND is_platform_admin; when no
+  // such row exists the normal seeding below runs unchanged. Boot-time env
+  // only — no HTTP route. The password and its hash are never logged.
+  if (isForceResetRequested() && email && password) {
+    if (!isPlausibleEmail(email) || password.length < 10) {
+      console.warn('[SCRINUS Accounts] PLATFORM_ADMIN_FORCE_RESET is set but the PLATFORM_ADMIN_* envs are unusable (email format / password < 10 chars); forced reset NOT applied.');
+    } else {
+      const admin = await pool.query(
+        'SELECT id FROM users WHERE email = $1 AND is_platform_admin = true',
+        [email]
+      );
+      if (admin.rows.length) {
+        const passwordHash = await hashPassword(password);
+        await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, admin.rows[0].id]);
+        adminExists = true;
+        console.log(`[SCRINUS Accounts] Forced platform-admin password reset applied from environment for ${email}.`);
+        return;
+      }
+      // No matching platform admin — fall through to the normal seeding.
+    }
+  }
+  if (adminExists) return;
   if (!email || !password) return; // bootstrap pending — the owner sets envs
   if (!isPlausibleEmail(email) || password.length < 10) {
     console.warn('[SCRINUS Accounts] PLATFORM_ADMIN_* envs are set but unusable (email format / password < 10 chars); platform admin NOT seeded.');
