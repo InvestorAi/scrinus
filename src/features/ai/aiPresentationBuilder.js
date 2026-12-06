@@ -9,9 +9,12 @@ import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { Modal } from '../../components/modal.js';
 import { eventBus } from '../../core/eventBus.js';
+import { PlanService } from '../../core/plans.js';
 
 export class AIPresentationBuilder {
   static open() {
+    // PLAN GATE (2026-12-06): AI deck building is part of the AI suite (Pro).
+    if (!PlanService.requireFeature('ai_suite', 'open the AI presentation builder')) return;
     const { church } = appStore.getState();
 
     const formHtml = `

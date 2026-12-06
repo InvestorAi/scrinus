@@ -51,6 +51,7 @@ import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 import { PhoneCompanion } from '../remote/phoneCompanion.js';
 import { qrSvg } from '../../core/qrcode.js';
 import { loadAnnouncements, syncTickerText, announcementSlide } from '../announcements/announcementService.js';
+import { PlanService } from '../../core/plans.js';
 
 export class StudioView {
 
@@ -802,7 +803,7 @@ export class StudioView {
                  onto these buttons: Record carries the recording timer,
                  Stream carries the destination count and stream timer. -->
             <button class="vaction-btn ${this.isRecording ? 'active-rec' : ''}" id="btn-bottom-rec" title="Toggle Master Recording">
-              <span>⏺</span> <span id="btn-bottom-rec-text">${this.isRecording ? 'Record ' + this.formatDuration(this.recordSeconds) : 'Record'}</span>
+              <span>⏺</span> <span id="btn-bottom-rec-text">${this.isRecording ? 'Record ' + this.formatDuration(this.recordSeconds) : 'Record'}</span> ${PlanService.badgeHtml('studio_record')}
             </button>
             <button class="vaction-btn ${this.isStreaming ? 'active-stream' : ''}" id="btn-bottom-stream" title="Simulcast Stream to ${activeDestCount} Platforms">
               <span>🔴</span> <span id="btn-bottom-stream-text">${this.isStreaming ? 'Stream ' + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `Stream (${activeDestCount})`}</span>
@@ -811,7 +812,7 @@ export class StudioView {
               <span>🖥</span> Output Window
             </button>
             <button class="vaction-btn" id="btn-bottom-stage">
-              <span>🖥</span> Stage Display
+              <span>🖥</span> Stage Display ${PlanService.badgeHtml('stage_display')}
             </button>
             <!-- Projector REMOVED (owner, 2026-12-05: "Remove all
                  duplicates") — it opened the same audience window as
@@ -1423,6 +1424,14 @@ export class StudioView {
    * Add or charge an input in the inputs list dynamically
    */
   static addInput(item, root, options = { toPreview: false, toLive: false }) {
+    // PLAN GATE (2026-12-06): the Free plan runs the Studio with ONE
+    // input at a time; adding beyond the limit is the Standard
+    // multi-input action. Updating an input that is already in the
+    // dock is never gated, and neither is removing one.
+    const alreadyInDock = this.inputsList.some((i) => i.id === item.id);
+    if (!alreadyInDock && this.inputsList.length >= PlanService.studioInputLimit()) {
+      if (!PlanService.requireFeature('studio_multi_input', 'add another input to the Studio')) return null;
+    }
     const card = this.upsertInputCard(item, root, options);
     toastManager.show(`Ready: "${card.title}" in Inputs Section [Input ${card.num}]`);
     return card;
@@ -1516,6 +1525,9 @@ export class StudioView {
       this.activeOverlays[num] = false;
       toastManager.show(`Overlay ${num} [OFF]: Removed "${input.title}"`);
     } else {
+      // PLAN GATE (2026-12-06): turning an overlay ON is a Standard
+      // action; turning one OFF is never gated.
+      if (!PlanService.requireFeature('studio_overlays', 'turn on a Studio overlay')) return;
       // Turn ON with this input
       this.overlayInputs[num] = inputId;
       this.activeOverlays[num] = true;
@@ -2564,6 +2576,8 @@ export class StudioView {
         toastManager.show({ type: 'success', title: 'MultiCorder Stopped', message: saved > 0 ? `Saved ${saved} camera recording${saved === 1 ? '' : 's'} — check your downloads.` : 'No recordings were running.' });
         return;
       }
+      // PLAN GATE (2026-12-06): MultiCorder is recording — a Standard action.
+      if (!PlanService.requireFeature('studio_record', 'start the MultiCorder')) return;
       const cameraIds = CameraManager.activeIds().filter((id) => this.inputsList.some((i) => i.id === id));
       if (cameraIds.length === 0) {
         toastManager.show({ type: 'warning', title: 'No Cameras Running', message: 'MultiCorder records your live cameras. Enable a camera first (Add Input → Cameras), then start the MultiCorder.' });
@@ -2784,6 +2798,8 @@ export class StudioView {
     root.querySelectorAll('.voverlay-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const num = Number(btn.dataset.overlay);
+        // PLAN GATE (2026-12-06): overlays ON is a Standard action; OFF never gated.
+        if (!this.activeOverlays[num] && !PlanService.requireFeature('studio_overlays', 'turn on a Studio overlay')) return;
         this.activeOverlays[num] = !this.activeOverlays[num];
 
         // If turned ON and no input assigned, assign preview input or live input as fallback
@@ -3124,10 +3140,11 @@ export class StudioView {
       }
     });
 
-    // Stage Display Window
+    // Stage Display Window (gated inside OutputsView.openStageWindow —
+    // only claim success when a window actually opened)
     root.querySelector('#btn-bottom-stage')?.addEventListener('click', () => {
-      OutputsView.openStageWindow();
-      toastManager.show('Stage Confidence Display Launched');
+      const win = OutputsView.openStageWindow();
+      if (win) toastManager.show('Stage Confidence Display Launched');
     });
 
     // Projector listener REMOVED with its button (owner, 2026-12-05):
@@ -3368,6 +3385,8 @@ export class StudioView {
         toastManager.show(this.isClear ? '⎚ Overlays Cleared' : 'Overlays Restored');
       } else if (['1', '2', '3', '4'].includes(e.key)) {
         const num = Number(e.key);
+        // PLAN GATE (2026-12-06): overlays ON is a Standard action; OFF never gated.
+        if (!this.activeOverlays[num] && !PlanService.requireFeature('studio_overlays', 'turn on a Studio overlay')) return;
         this.activeOverlays[num] = !this.activeOverlays[num];
         if (this.activeOverlays[num] && !this.overlayInputs[num]) {
           const targetInp = this.inputsList.find(i => i.isPreview) || this.inputsList.find(i => i.isLive);
@@ -4064,6 +4083,9 @@ export class StudioView {
         await PhoneCompanion.startSession();
         this.updateModalContent(root);
       } catch (e) {
+        // A plan gate already explained itself via its upgrade toast —
+        // never report it as a server failure.
+        if (e && e.message === 'plan_upgrade_required') return;
         toastManager.show({ type: 'danger', title: 'Pairing Unavailable', message: 'Could not reach the Scrinus server to start pairing. Pairing runs through the server this console is connected to — check the connection and try again.' });
       }
     });

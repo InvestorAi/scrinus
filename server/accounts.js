@@ -173,7 +173,72 @@ CREATE TABLE IF NOT EXISTS account_data (
   server_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, store_key)
 );
+-- Pricing plans (2026-12-06): the plan set grew from free|premium to
+-- free|standard|pro|pro_lifetime ('premium' rows from before the change
+-- stay valid and read as Pro in the app). CREATE TABLE above only runs
+-- on a fresh database, so the CHECK is widened idempotently here.
+ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_plan_check;
+ALTER TABLE accounts ADD CONSTRAINT accounts_plan_check
+  CHECK (plan IN ('free','standard','pro','pro_lifetime','premium'));
+-- Platform settings: single-row key/value store for platform-level
+-- configuration the platform admin sets from the Super Admin console —
+-- today that is the bank-transfer payment details shown on the app's
+-- Plans & Pricing surface (OPay / Moniepoint / bank). Values are set by
+-- the owner himself; nothing is seeded or hard-coded.
+CREATE TABLE IF NOT EXISTS platform_settings (
+  key TEXT PRIMARY KEY,
+  value JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
+
+// The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
+// 'premium' is accepted as the legacy alias and stored as 'pro'.
+const ASSIGNABLE_PLANS = new Set(['free', 'standard', 'pro', 'pro_lifetime']);
+function normaliseAssignedPlan(raw) {
+  const value = String(raw || '').trim().toLowerCase();
+  if (value === 'premium') return 'pro';
+  return ASSIGNABLE_PLANS.has(value) ? value : null;
+}
+
+// Bank-transfer payment details (platform admin configured). The shape
+// is fixed; every field is a plain string the owner types himself in
+// the Super Admin console. Empty string = not configured.
+const PAYMENT_DETAILS_KEY = 'payment_details';
+const PAYMENT_METHOD_FIELDS = {
+  opay: ['accountNumber', 'accountName'],
+  moniepoint: ['accountNumber', 'accountName'],
+  bank: ['bankName', 'accountNumber', 'accountName']
+};
+function emptyPaymentDetails() {
+  return {
+    opay: { accountNumber: '', accountName: '' },
+    moniepoint: { accountNumber: '', accountName: '' },
+    bank: { bankName: '', accountNumber: '', accountName: '' }
+  };
+}
+function sanitisePaymentDetails(input) {
+  const out = emptyPaymentDetails();
+  if (!input || typeof input !== 'object') return out;
+  for (const [method, fields] of Object.entries(PAYMENT_METHOD_FIELDS)) {
+    const src = input[method] && typeof input[method] === 'object' ? input[method] : {};
+    for (const field of fields) {
+      out[method][field] = String(src[field] || '').trim().slice(0, 120);
+    }
+  }
+  return out;
+}
+/** A method is shown to churches only when its number AND name are set. */
+function paymentMethodConfigured(details, method) {
+  const m = details?.[method];
+  if (!m) return false;
+  if (method === 'bank' && !String(m.bankName || '').trim()) return false;
+  return !!String(m.accountNumber || '').trim() && !!String(m.accountName || '').trim();
+}
+async function readPaymentDetails() {
+  const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [PAYMENT_DETAILS_KEY]);
+  return sanitisePaymentDetails(rows[0]?.value);
+}
 
 async function refreshAdminExists() {
   const { rows } = await pool.query('SELECT 1 FROM users WHERE is_platform_admin = true LIMIT 1');
@@ -332,6 +397,29 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   // Status is always answerable, configured or not.
   if (req.method === 'GET' && pathname === '/api/v1/accounts/status') {
     json(res, 200, { ok: true, service: 'scrinus', ...accountsStatus() });
+    return true;
+  }
+
+  // Bank-transfer details for the Plans & Pricing surface: PUBLIC by
+  // design (churches must see where to send payment), and answerable
+  // even when accounts are not configured — the surface then honestly
+  // falls back to "transfer details available on request". Only
+  // methods the platform admin has fully configured are exposed.
+  if (req.method === 'GET' && pathname === '/api/v1/accounts/payment-details') {
+    if (state !== 'ready') {
+      json(res, 200, { ok: true, configured: false, methods: [] });
+      return true;
+    }
+    try {
+      const details = await readPaymentDetails();
+      const methods = Object.keys(PAYMENT_METHOD_FIELDS)
+        .filter((method) => paymentMethodConfigured(details, method))
+        .map((method) => ({ method, ...details[method] }));
+      json(res, 200, { ok: true, configured: methods.length > 0, methods });
+    } catch (err) {
+      console.error('[SCRINUS Accounts] payment-details read failed:', err.message);
+      json(res, 200, { ok: true, configured: false, methods: [] });
+    }
     return true;
   }
 
@@ -589,8 +677,25 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (req.method === 'GET' && pathname === '/api/v1/admin/stats') {
         const users = await pool.query('SELECT COUNT(*)::int AS n FROM users');
         const accounts = await pool.query('SELECT COUNT(*)::int AS n FROM accounts');
-        const premium = await pool.query("SELECT COUNT(*)::int AS n FROM accounts WHERE plan = 'premium'");
-        return json(res, 200, { ok: true, users: users.rows[0].n, accounts: accounts.rows[0].n, premiumAccounts: premium.rows[0].n }), true;
+        const premium = await pool.query("SELECT COUNT(*)::int AS n FROM accounts WHERE plan IN ('pro','pro_lifetime','premium')");
+        return json(res, 200, { ok: true, users: users.rows[0].n, accounts: accounts.rows[0].n, premiumAccounts: premium.rows[0].n, paidAccounts: premium.rows[0].n }), true;
+      }
+
+      // Bank-transfer payment details: the platform admin reads and
+      // sets the OPay / Moniepoint / bank details the Plans surface
+      // shows churches. His values only — never seeded, never logged.
+      if (req.method === 'GET' && pathname === '/api/v1/admin/payment-details') {
+        return json(res, 200, { ok: true, details: await readPaymentDetails() }), true;
+      }
+      if (req.method === 'PATCH' && pathname === '/api/v1/admin/payment-details') {
+        const body = await readBody(req);
+        const details = sanitisePaymentDetails(body.details);
+        await pool.query(
+          `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [PAYMENT_DETAILS_KEY, JSON.stringify(details)]
+        );
+        return json(res, 200, { ok: true, details }), true;
       }
 
       if (req.method === 'GET' && pathname === '/api/v1/admin/accounts') {
@@ -615,9 +720,9 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         const body = await readBody(req);
         const account = await getAccount(adminAccountMatch[1]);
         if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
-        const plan = body.plan !== undefined ? String(body.plan) : account.plan;
+        const plan = body.plan !== undefined ? normaliseAssignedPlan(body.plan) : normaliseAssignedPlan(account.plan) || 'free';
         const status = body.status !== undefined ? String(body.status) : account.status;
-        if (!['free', 'premium'].includes(plan)) return json(res, 400, { ok: false, error: 'invalid_plan' }), true;
+        if (body.plan !== undefined && !plan) return json(res, 400, { ok: false, error: 'invalid_plan' }), true;
         if (!['active', 'suspended'].includes(status)) return json(res, 400, { ok: false, error: 'invalid_status' }), true;
         await pool.query('UPDATE accounts SET plan = $1, status = $2 WHERE id = $3', [plan, status, account.id]);
         return json(res, 200, { ok: true, account: { id: account.id, name: account.name, plan, status } }), true;
@@ -638,4 +743,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, accountsStatus, SYNC_STORES };
+module.exports = { initAccounts, handleAccountsApi, accountsStatus, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS };

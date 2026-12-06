@@ -9,6 +9,7 @@ import { liveStore } from '../../stores/liveStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 import { VERSE_STAGE_CSS, verseStageHTML, resolveVerseTheme } from '../bible/verseStage.js';
+import { PlanService } from '../../core/plans.js';
 
 /**
  * The audience output document — the ONE composition the congregation
@@ -214,7 +215,7 @@ export class OutputsView {
           </div>
           <div class="heading-actions">
             <button class="secondary-button" id="out-btn-launch-stage">
-              <span>🖥</span> Open Stage Display Window
+              <span>🖥</span> Open Stage Display Window ${PlanService.badgeHtml('stage_display')}
             </button>
             <button class="primary-button" id="out-btn-launch-main">
               <span>📽</span> Open Main Screen Window
@@ -312,7 +313,7 @@ export class OutputsView {
           <div class="panel-header">
             <div>
               <span class="eyebrow">AUDIENCE ALERTS</span>
-              <h3>On-Screen Alert Messages</h3>
+              <h3>On-Screen Alert Messages ${PlanService.badgeHtml('studio_alerts')}</h3>
             </div>
             <span class="offline-label" id="alert-status"><i></i> No alert on screen</span>
           </div>
@@ -440,6 +441,8 @@ export class OutputsView {
     presetSel?.addEventListener('change', refreshAlertForm);
     nameInput?.addEventListener('input', refreshAlertForm);
     container.querySelector('#btn-alert-show')?.addEventListener('click', () => {
+      // PLAN GATE (2026-12-06): on-screen alerts are a Standard action.
+      if (!PlanService.requireFeature('studio_alerts', 'show an on-screen alert')) return;
       const composed = composeAlert();
       if (composed.missing) {
         eventBus.emit('toast:notify', { type: 'warning', title: 'Blank Not Filled', message: `Type the ${composed.missing.toLowerCase()} first — presets are never sent with the blank left in.` });
@@ -501,6 +504,11 @@ export class OutputsView {
   }
 
   static openStageWindow() {
+    // PLAN GATE (2026-12-06): the stage/confidence display is the
+    // church's SECOND screen — a Standard action (Free includes one
+    // screen output, the main window). Every caller (Outputs button,
+    // Studio bottom bar) funnels through here.
+    if (!PlanService.requireFeature('stage_display', 'open the stage display')) return null;
     const stageWindow = window.open('', 'ScrinusStageDisplay', 'width=960,height=540');
     if (!stageWindow) {
       alert('Please allow popups to open the separate Stage Display.');
@@ -560,6 +568,7 @@ export class OutputsView {
       </html>
     `);
     stageWindow.document.close();
+    return stageWindow;
   }
 
   static openMainWindow() {

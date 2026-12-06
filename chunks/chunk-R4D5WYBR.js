@@ -1,0 +1,464 @@
+import {
+  eventBus
+} from "./chunk-OQGNCKKR.js";
+
+// src/features/remote/meetingSettings.js
+var PUBLIC_URL_KEY = "scrinus.meetings.publicUrl";
+var TURN_URL_KEY = "scrinus.turn.url";
+var TURN_USERNAME_KEY = "scrinus.turn.username";
+var TURN_CREDENTIAL_KEY = "scrinus.turn.credential";
+function read(key) {
+  try {
+    let value = localStorage.getItem(key);
+    if ((value === null || value === void 0 || value === "") && key.indexOf("scrinus.") === 0) {
+      value = localStorage.getItem("keryx." + key.slice("scrinus.".length));
+    }
+    return (value || "").trim();
+  } catch (e) {
+    return "";
+  }
+}
+function write(key, value) {
+  try {
+    localStorage.setItem(key, (value || "").trim());
+  } catch (e) {
+  }
+}
+function normaliseBaseUrl(url) {
+  return (url || "").trim().replace(/\/+$/, "");
+}
+var MeetingSettings = class {
+  /** @returns {string} the public meetings server base URL ('' = unset) */
+  static getPublicUrl() {
+    return normaliseBaseUrl(read(PUBLIC_URL_KEY));
+  }
+  static setPublicUrl(url) {
+    write(PUBLIC_URL_KEY, normaliseBaseUrl(url));
+  }
+  static hasPublicUrl() {
+    return this.getPublicUrl().length > 0;
+  }
+  /** @returns {{url: string, username: string, credential: string}} */
+  static getTurn() {
+    return {
+      url: read(TURN_URL_KEY),
+      username: read(TURN_USERNAME_KEY),
+      credential: read(TURN_CREDENTIAL_KEY)
+    };
+  }
+  static setTurn({ url, username, credential } = {}) {
+    write(TURN_URL_KEY, url);
+    write(TURN_USERNAME_KEY, username);
+    write(TURN_CREDENTIAL_KEY, credential);
+  }
+  static hasTurn() {
+    return this.getTurn().url.length > 0;
+  }
+};
+
+// src/features/accounts/accountsClient.js
+var SESSION_KEY = "scrinus.accounts.session";
+var MODE_KEY = "scrinus.accounts.mode";
+var SERVER_URL_KEY = "scrinus.accounts.serverUrl";
+var PRODUCTION_ACCOUNTS_SERVER = "https://scrinus.onrender.com";
+var ACCOUNT_ROLE_TO_APP_ROLE = {
+  owner: "role_owner",
+  admin: "role_admin",
+  operator: "role_presentation_operator",
+  viewer: "role_volunteer"
+};
+function resolveAccountsBaseUrl() {
+  try {
+    const override = (localStorage.getItem(SERVER_URL_KEY) || "").trim().replace(/\/+$/, "");
+    if (override) return override;
+  } catch (e) {
+  }
+  try {
+    const host = window.location.hostname || "";
+    if (host === "scrinus.vercel.app" || host.endsWith(".vercel.app")) {
+      return PRODUCTION_ACCOUNTS_SERVER;
+    }
+  } catch (e) {
+  }
+  const meetingsUrl = MeetingSettings.getPublicUrl();
+  if (meetingsUrl) return meetingsUrl;
+  return "";
+}
+function readSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (!parsed || !parsed.token) return null;
+    const expiresMs = typeof parsed.expiresAt === "number" ? parsed.expiresAt : Date.parse(parsed.expiresAt || "");
+    if (Number.isFinite(expiresMs) && expiresMs <= Date.now()) {
+      try {
+        localStorage.removeItem(SESSION_KEY);
+      } catch (e) {
+      }
+      return null;
+    }
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+function writeSession(session) {
+  try {
+    if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) {
+  }
+}
+var AccountsClient = class {
+  static getSession() {
+    return readSession();
+  }
+  static getMode() {
+    try {
+      return localStorage.getItem(MODE_KEY) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+  static setMode(mode) {
+    try {
+      if (mode) localStorage.setItem(MODE_KEY, mode);
+      else localStorage.removeItem(MODE_KEY);
+    } catch (e) {
+    }
+  }
+  /** True when the router should show the account gate before the app. */
+  static needsGate() {
+    if (typeof window !== "undefined" && window.location.hash.replace("#", "").trim() === "account") {
+      return !readSession();
+    }
+    if (this.getMode() === "device") return false;
+    return !readSession();
+  }
+  static activeMembership() {
+    const session = readSession();
+    if (!session || !Array.isArray(session.memberships) || !session.memberships.length) return null;
+    return session.memberships.find((m) => m.account && m.account.id === session.activeAccountId) || session.memberships[0];
+  }
+  static async request(path, { method = "GET", body = null, auth = true } = {}) {
+    const session = readSession();
+    const headers = { "Content-Type": "application/json" };
+    if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`;
+    let res;
+    try {
+      res = await fetch(`${resolveAccountsBaseUrl()}/api/v1${path}`, {
+        method,
+        headers,
+        body: body === null ? void 0 : JSON.stringify(body)
+      });
+    } catch (e) {
+      const err = new Error("Could not reach the SCRINUS accounts server. Check your connection and try again.");
+      err.code = "network_error";
+      throw err;
+    }
+    let data = {};
+    try {
+      data = await res.json();
+    } catch (e) {
+    }
+    if (!res.ok) {
+      const err = new Error(data.message || data.error || `Request failed (${res.status})`);
+      err.code = data.error || `http_${res.status}`;
+      err.status = res.status;
+      if (res.status === 401 && auth) {
+        writeSession(null);
+      }
+      throw err;
+    }
+    return data;
+  }
+  /** Probe: is the accounts API configured on the resolved server? */
+  static async status() {
+    try {
+      const data = await this.request("/accounts/status", { auth: false });
+      return data;
+    } catch (e) {
+      return { configured: false, error: e.code || "unreachable" };
+    }
+  }
+  static async signup({ churchName, name, email, password }) {
+    const data = await this.request("/accounts/signup", {
+      method: "POST",
+      auth: false,
+      body: { churchName, name, email, password }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+  static async login({ email, password }) {
+    const data = await this.request("/accounts/login", {
+      method: "POST",
+      auth: false,
+      body: { email, password }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+  static adoptSession(data) {
+    if (!data?.session?.token) return;
+    const memberships = Array.isArray(data.memberships) ? data.memberships : [];
+    writeSession({
+      token: data.session.token,
+      expiresAt: data.session.expiresAt || null,
+      user: data.user || null,
+      memberships,
+      activeAccountId: memberships[0]?.account?.id || null
+    });
+    this.setMode("account");
+  }
+  static async refreshMe() {
+    const data = await this.request("/accounts/me");
+    const session = readSession();
+    if (session && data?.user) {
+      session.user = data.user;
+      session.memberships = Array.isArray(data.memberships) ? data.memberships : [];
+      if (!session.memberships.some((m) => m.account?.id === session.activeAccountId)) {
+        session.activeAccountId = session.memberships[0]?.account?.id || null;
+      }
+      writeSession(session);
+    }
+    return data;
+  }
+  static async switchAccount(accountId) {
+    const data = await this.request("/accounts/switch", { method: "POST", body: { accountId } });
+    const session = readSession();
+    if (session) {
+      session.activeAccountId = accountId;
+      writeSession(session);
+    }
+    return data;
+  }
+  static async logout() {
+    try {
+      await this.request("/accounts/logout", { method: "POST", body: {} });
+    } catch (e) {
+    }
+    writeSession(null);
+    this.setMode("");
+  }
+  // ---- Team (church owner/admin; enforced again server-side) ----
+  static async listTeam(accountId) {
+    return this.request(`/accounts/team?accountId=${encodeURIComponent(accountId)}`);
+  }
+  static async addTeamMember(accountId, member) {
+    return this.request("/accounts/team", { method: "POST", body: { accountId, ...member } });
+  }
+  static async setTeamMemberRole(accountId, userId, role) {
+    return this.request(`/accounts/team/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      body: { accountId, role }
+    });
+  }
+  static async removeTeamMember(accountId, userId) {
+    return this.request(`/accounts/team/${encodeURIComponent(userId)}?accountId=${encodeURIComponent(accountId)}`, {
+      method: "DELETE"
+    });
+  }
+  // ---- Sync ----
+  static async syncPull(accountId, sinceIso) {
+    const since = sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : "";
+    return this.request(`/accounts/sync?accountId=${encodeURIComponent(accountId)}${since}`);
+  }
+  static async syncPush(accountId, storeKey, payload, updatedAtIso) {
+    return this.request("/accounts/sync", {
+      method: "PUT",
+      body: { accountId, storeKey, payload, updatedAt: updatedAtIso }
+    });
+  }
+};
+
+// src/core/plans.js
+var FREE_MEETING_CAP_MINUTES = 45;
+var FREE_STUDIO_INPUT_LIMIT = 1;
+var PLANS = {
+  free: {
+    id: "free",
+    name: "Free",
+    rank: 0,
+    priceNgn: { monthly: 0, yearly: 0 },
+    priceUsd: { yearly: 0 },
+    blurb: "Everything a small church needs to present well on a Sunday.",
+    features: [
+      "The full Bible, built in and working offline",
+      "Quick Jump scripture presenting",
+      "Songs and lyrics library",
+      "Service planner",
+      "Announcements with the footer ticker",
+      "One screen output",
+      "Church Studio with one input at a time",
+      `ScrinusMeet meetings up to ${FREE_MEETING_CAP_MINUTES} minutes`,
+      "No watermark, ever"
+    ]
+  },
+  standard: {
+    id: "standard",
+    name: "Standard",
+    rank: 1,
+    priceNgn: { monthly: 1e4, yearly: 1e5 },
+    priceUsd: { yearly: 120 },
+    blurb: "The full production desk: Studio, stage display and unlimited meetings.",
+    features: [
+      "Everything in Free",
+      "Full Studio \u2014 multiple inputs, overlays and on-screen alerts",
+      "Record the service (Program feed or full screen)",
+      "Stage / confidence display",
+      "Phone companion, clicker and phone camera",
+      "CCLI song-usage report with CSV export",
+      "Unlimited ScrinusMeet meetings"
+    ]
+  },
+  pro: {
+    id: "pro",
+    name: "Pro",
+    rank: 2,
+    priceNgn: { monthly: 25e3, yearly: 25e4 },
+    priceUsd: { yearly: 300 },
+    blurb: "The AI church desk: SCRINUS listens, detects and takes notes.",
+    features: [
+      "Everything in Standard",
+      "AI listening with automatic scripture detection",
+      "Live captions and translation",
+      "AI sermon notes, written from the live transcript",
+      "The full AI suite (Copilot and AI tools)",
+      "Bring your own AI provider key \u2014 the AI itself costs you nothing extra"
+    ]
+  },
+  pro_lifetime: {
+    id: "pro_lifetime",
+    name: "Pro \u2014 Founding Lifetime",
+    rank: 2,
+    launchOffer: true,
+    priceNgn: { oneTime: 5e5 },
+    priceUsd: {},
+    blurb: "Pro, paid once. A launch offer for the first cohort of churches \u2014 no monthly or yearly bills afterwards.",
+    features: [
+      "Everything in Pro",
+      "One payment, yours for good",
+      "First-cohort founding churches only"
+    ]
+  }
+};
+var PLAN_ORDER = ["free", "standard", "pro", "pro_lifetime"];
+var FEATURES = {
+  studio_multi_input: { label: "Multiple Studio inputs", minPlan: "standard" },
+  studio_overlays: { label: "Studio overlays", minPlan: "standard" },
+  studio_alerts: { label: "On-screen audience alerts", minPlan: "standard" },
+  studio_record: { label: "Recording", minPlan: "standard" },
+  stage_display: { label: "Stage / confidence display", minPlan: "standard" },
+  phone_companion: { label: "Phone companion, clicker and phone camera", minPlan: "standard" },
+  ccli_export: { label: "CCLI usage report export", minPlan: "standard" },
+  meetings_unlimited: { label: "Unlimited ScrinusMeet meetings", minPlan: "standard" },
+  ai_listening: { label: "AI listening and scripture detection", minPlan: "pro" },
+  ai_suite: { label: "The AI suite", minPlan: "pro" }
+};
+function normalisePlanId(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  if (value === "premium") return "pro";
+  return PLANS[value] ? value : "free";
+}
+function formatNgn(amount) {
+  return `\u20A6${Number(amount || 0).toLocaleString("en-NG")}`;
+}
+var PlanService = class {
+  /** The signed-in session, or null in device-only mode. Never throws. */
+  static session() {
+    try {
+      return AccountsClient.getSession();
+    } catch (e) {
+      return null;
+    }
+  }
+  static isPlatformAdmin() {
+    const session = this.session();
+    return !!(session && session.user && session.user.isPlatformAdmin);
+  }
+  /**
+   * The active church account's plan id, or null when there is no
+   * account session (device-only mode — no plan exists to gate by).
+   */
+  static currentPlanId() {
+    const session = this.session();
+    if (!session) return null;
+    if (session.user && session.user.isPlatformAdmin) return "pro";
+    const membership = AccountsClient.activeMembership();
+    return normalisePlanId(membership?.account?.plan);
+  }
+  static currentPlan() {
+    const id = this.currentPlanId();
+    return id ? PLANS[id] : null;
+  }
+  /** Gates apply only in account mode, and never to the platform admin. */
+  static gatingApplies() {
+    return !!this.session() && !this.isPlatformAdmin();
+  }
+  static requiredPlan(featureId) {
+    const feature = FEATURES[featureId];
+    return feature ? PLANS[feature.minPlan] : PLANS.free;
+  }
+  static hasFeature(featureId) {
+    if (!this.gatingApplies()) return true;
+    const feature = FEATURES[featureId];
+    if (!feature) return true;
+    const current = this.currentPlan();
+    return (current?.rank ?? 0) >= PLANS[feature.minPlan].rank;
+  }
+  /** The honest sentence shown when a gated action is attempted. */
+  static upgradeMessage(featureId) {
+    const feature = FEATURES[featureId];
+    const required = this.requiredPlan(featureId);
+    const current = this.currentPlan();
+    const featureLabel = feature ? feature.label : "This feature";
+    return `${featureLabel} is part of the ${required.name} plan. Your church is on the ${current ? current.name : "Free"} plan \u2014 open Plans & Pricing in the sidebar to compare plans.`;
+  }
+  /**
+   * Guard for a user-triggered premium action, mirroring
+   * requirePermission: returns true when the church's plan includes the
+   * feature; otherwise tells the operator plainly via toast and returns
+   * false so the caller can simply `if (!requireFeature(...)) return;`.
+   */
+  static requireFeature(featureId, actionLabel) {
+    if (this.hasFeature(featureId)) return true;
+    eventBus.emit("toast:notify", {
+      type: "warning",
+      title: `Upgrade to ${this.requiredPlan(featureId).name}`,
+      message: this.upgradeMessage(featureId)
+    });
+    return false;
+  }
+  /**
+   * The plan badge rendered beside a gated control: empty when the
+   * church already has the feature (or nothing is gated), otherwise
+   * the name of the plan that unlocks it. The control itself always
+   * stays visible — that is the soft-gate rule.
+   */
+  static badgeHtml(featureId) {
+    if (this.hasFeature(featureId)) return "";
+    return `<span class="plan-feature-badge" title="Part of the ${this.requiredPlan(featureId).name} plan">${this.requiredPlan(featureId).name.toUpperCase()}</span>`;
+  }
+  /** Studio input limit for the current plan (Infinity when not capped). */
+  static studioInputLimit() {
+    if (this.gatingApplies() && !this.hasFeature("studio_multi_input")) return FREE_STUDIO_INPUT_LIMIT;
+    return Infinity;
+  }
+  /** Meeting length cap in minutes for the current plan (null = no cap). */
+  static meetingCapMinutes() {
+    if (this.gatingApplies() && !this.hasFeature("meetings_unlimited")) return FREE_MEETING_CAP_MINUTES;
+    return null;
+  }
+};
+
+export {
+  MeetingSettings,
+  ACCOUNT_ROLE_TO_APP_ROLE,
+  resolveAccountsBaseUrl,
+  AccountsClient,
+  PLANS,
+  PLAN_ORDER,
+  formatNgn,
+  PlanService
+};

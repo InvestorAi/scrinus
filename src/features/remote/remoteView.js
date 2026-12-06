@@ -20,6 +20,7 @@ import { IntakeFiler, suggestIntakeTitle } from './intakeFiler.js';
 import { IntakeStore } from './intakeStore.js';
 import { PhoneCompanion } from './phoneCompanion.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { PlanService } from '../../core/plans.js';
 
 export class RemoteView {
 
@@ -150,7 +151,7 @@ export class RemoteView {
               <div class="qr-instructions">
                 <strong>Phone Companion — your phone becomes a camera</strong>
                 <p id="pc-status">Generate a pairing code and scan it with any phone on the church Wi-Fi. No app install and no account: the code is created fresh by this installation. The phone can take photos, record video, send any file and stream its camera — everything saves into SCRINUS on this computer, into the Intake below, ready to preview and send live.</p>
-                <button class="remote-btn primary-next" id="pc-generate" type="button">Generate Pairing QR</button>
+                <button class="remote-btn primary-next" id="pc-generate" type="button">Generate Pairing QR ${PlanService.badgeHtml('phone_companion')}</button>
                 <p id="pc-code-line" style="display:none;margin-top:10px">Pairing code: <code id="pc-code"></code><br /><small id="pc-pair-url"></small></p>
                 <div id="pc-feed-wrap" style="display:none;margin-top:12px">
                   <img id="pc-feed" alt="Phone camera live feed" style="width:100%;border-radius:12px;background:#000" />
@@ -186,6 +187,7 @@ export class RemoteView {
               <div class="qr-instructions">
                 <strong>ScrinusMeet — small-group video, on this network or over the internet</strong>
                 <p id="mt-status">Create a meeting and people can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
+                ${PlanService.meetingCapMinutes() ? `<p class="plan-meeting-cap-note"><small>Your church is on the Free plan: ScrinusMeet meetings can run up to ${PlanService.meetingCapMinutes()} minutes, and the meeting ends when the limit is reached. Standard and Pro meetings are unlimited.</small></p>` : ''}
                 <div id="mt-location" style="margin:8px 0">
                   <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
                     <input type="radio" name="mt-loc" id="mt-loc-local" checked />
@@ -503,6 +505,11 @@ export class RemoteView {
     };
 
     const startPcSession = async () => {
+      // PLAN GATE (2026-12-06): pairing is a Standard action.
+      if (!PlanService.requireFeature('phone_companion', 'pair a phone')) {
+        if (pcStatus) pcStatus.textContent = PlanService.upgradeMessage('phone_companion');
+        return null;
+      }
       if (pcStatus) pcStatus.textContent = 'Generating a fresh pairing code…';
       try {
         const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/pairing/start`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() }, body: '{}' });
@@ -672,6 +679,13 @@ export class RemoteView {
     let mtSession = null;
     let mtLocked = false;
     let mtPoll = null;
+    // Free-plan meeting cap timers (2026-12-06): scheduled when a capped
+    // meeting is created, cleared whenever the panel resets.
+    let mtCapTimers = [];
+    const clearMeetingCapTimers = () => {
+      mtCapTimers.forEach((t) => clearTimeout(t));
+      mtCapTimers = [];
+    };
     let mtBase = resolveAccountsBaseUrl(); // the Scrinus server this console is connected to ('' = its own origin); internet mode replaces it with the public meetings URL
     let mtHostStream = null;  // EventSource for internet-mode room events
 
@@ -859,6 +873,7 @@ export class RemoteView {
 
     const resetMeetingPanel = (statusText) => {
       closeMeetingHostStream();
+      clearMeetingCapTimers();
       mtSession = null;
       mtBase = resolveAccountsBaseUrl();
       mtLocked = false;
@@ -955,6 +970,25 @@ export class RemoteView {
         renderMeetingWaiting([]);
         openMeetingHostStream();
         eventBus.emit('toast:notify', { type: 'success', title: 'ScrinusMeet Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
+        // FREE PLAN CAP (2026-12-06): a Free church's meeting runs up to
+        // the cap in the plan config (45 minutes), then this console ends
+        // it and says why. The limit was already stated in the panel and
+        // is restated in the status line the moment the meeting opens.
+        const capMinutes = PlanService.meetingCapMinutes();
+        if (capMinutes) {
+          if (mtStatus) mtStatus.textContent += ` Free plan: this meeting can run up to ${capMinutes} minutes.`;
+          clearMeetingCapTimers();
+          if (capMinutes > 5) {
+            mtCapTimers.push(setTimeout(() => {
+              eventBus.emit('toast:notify', { type: 'warning', title: 'Meeting Ending Soon', message: `This Free plan meeting ends in 5 minutes (${capMinutes}-minute limit). Standard and Pro meetings are unlimited.` });
+            }, (capMinutes - 5) * 60 * 1000));
+          }
+          mtCapTimers.push(setTimeout(async () => {
+            try { await mtHostPost('/api/v1/meetings/end', {}); } catch (err) { /* the room also expires on its own */ }
+            resetMeetingPanel(`The Free plan meeting limit of ${capMinutes} minutes was reached, so the meeting has ended. Standard and Pro plans have unlimited meetings — see Plans & Pricing.`);
+            eventBus.emit('toast:notify', { type: 'info', title: 'ScrinusMeet Ended', message: `The Free plan ${capMinutes}-minute meeting limit was reached.` });
+          }, capMinutes * 60 * 1000));
+        }
       } catch (err) {
         if (mtStatus) mtStatus.textContent = internet
           ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`

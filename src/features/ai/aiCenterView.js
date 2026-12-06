@@ -11,6 +11,7 @@ import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
 import { requirePermission } from '../../core/permissions.js';
+import { PlanService } from '../../core/plans.js';
 import { esc } from '../../core/html.js';
 
 export class AICenterView {
@@ -69,7 +70,7 @@ export class AICenterView {
 
             <!-- Main Mic Toggle Button -->
             <button class="primary-button ${isListening ? 'listening-active-btn' : ''}" id="ai-btn-listen-toggle">
-              <span>${isListening ? '⏸' : '▶'}</span> ${isListening ? 'Pause AI Listening' : 'Start AI Listening'}
+              <span>${isListening ? '⏸' : '▶'}</span> ${isListening ? 'Pause AI Listening' : 'Start AI Listening'} ${PlanService.badgeHtml('ai_listening')}
             </button>
 
           </div>

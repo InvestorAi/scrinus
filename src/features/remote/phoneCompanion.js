@@ -16,6 +16,7 @@
 import { eventBus } from '../../core/eventBus.js';
 import { controlKeyHeaders } from '../../core/controlKey.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { PlanService } from '../../core/plans.js';
 
 let session = null; // { code, token, pair_path, expires_in_seconds }
 let connected = null; // { phoneName, code } once a phone has claimed the code
@@ -69,6 +70,13 @@ export const PhoneCompanion = {
    * does not answer — callers must say so plainly.
    */
   async startSession() {
+    // PLAN GATE (2026-12-06): phone pairing (companion, clicker and
+    // phone camera all ride this one session) is a Standard action.
+    // requireFeature has already shown the upgrade toast; the sentinel
+    // error lets callers stay silent instead of blaming the server.
+    if (!PlanService.requireFeature('phone_companion', 'pair a phone')) {
+      throw new Error('plan_upgrade_required');
+    }
     ensureTracking();
     const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/pairing/start`, {
       method: 'POST',
