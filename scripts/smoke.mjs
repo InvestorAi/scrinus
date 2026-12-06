@@ -2278,6 +2278,11 @@ try {
     studioSrcPair.includes('btn-drawer-ann-add') &&
     studioSrcPair.includes('btn-ann-live') && studioSrcPair.includes('btn-ann-ticker') &&
     studioSrcPair.includes('TABLE_NAMES.ANNOUNCEMENTS'));
+  check('Studio-created announcements are charged as dock input cards on the announcement slide path',
+    studioSrcPair.includes('chargeAnnouncementCard') &&
+    studioSrcPair.includes("type: 'announcement'") &&
+    studioSrcPair.includes('syncAnnouncementInput') &&
+    studioSrcPair.includes('announcement-screen-view'));
 
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));

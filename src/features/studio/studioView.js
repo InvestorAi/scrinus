@@ -992,6 +992,15 @@ export class StudioView {
         </div>
       `;
     }
+    if (input.type === 'announcement') {
+      return `
+        <div class="thumb-worship-view">
+          <span class="music-icon">📢</span>
+          <p class="thumb-text">${input.title || 'Announcement'}</p>
+          <small class="thumb-artist">Announcement</small>
+        </div>
+      `;
+    }
     if (input.type === 'slides') {
       return `
         <div class="thumb-slide-view">
@@ -1209,6 +1218,21 @@ export class StudioView {
           <div class="screen-reference-tag">
             ${esc(sub || input.sub || '')}
           </div>
+        </div>
+      `;
+    }
+
+    // Announcements render as the announcement slide (owner, 2026-12-06):
+    // the same presentation the congregation output gives a liveStore
+    // payload of type "announcement" — gold ANNOUNCEMENT eyebrow, the
+    // title as the heading, the message as the body.
+    if (input.type === 'announcement') {
+      return `
+        <div class="vmix-text-screen-view announcement-screen-view">
+          <div class="screen-announcement-eyebrow">ANNOUNCEMENT</div>
+          <h3 class="screen-announcement-title">${esc(input.title || 'Announcement')}</h3>
+          ${text ? `<p class="screen-announcement-body">${formattedText}</p>` : ''}
+          <div class="screen-reference-tag">Announcement</div>
         </div>
       `;
     }
@@ -1950,7 +1974,7 @@ export class StudioView {
           : `<div class="drawer-verse-card"><p class="dverse-text">No announcements yet — add the first one below. Nothing appears here until you write it.</p></div>`;
       return `
         <div class="vtab-pane-generic">
-          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Your church's announcements — the same library as the Announcements view, which stays the full manager. Show one on screen now, or flag it for the footer ticker. The ticker itself is switched on and timed from the Program footer's Ticker control.</p>
+          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">Your church's announcements — the same library as the Announcements view, which stays the full manager. Adding one here also places it in the input dock below as a normal card, staged in Preview — cut it to Program or overlay it like any other input. Or flag it for the footer ticker; the ticker itself is switched on and timed from the Program footer's Ticker control.</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${cards}
             <div class="drawer-verse-card">
@@ -3477,10 +3501,47 @@ export class StudioView {
   /**
    * Stage an input card to Preview (Turns Orange)
    */
+  /**
+   * Charge an announcement as a Studio input card (owner, 2026-12-06):
+   * announcements are created IN the Studio and must appear in the
+   * input dock as a normal card — Preview, cut to Program, overlays —
+   * one card per announcement (keyed by the library record id, so
+   * re-staging the same announcement re-charges its card instead of
+   * duplicating it). The card renders through the announcement slide
+   * path: type "announcement", title + body, "Announcement" sub.
+   */
+  static chargeAnnouncementCard(record, root, options = {}) {
+    if (!record || !record.id) return null;
+    return this.upsertInputCard({
+      id: `ann_input_${record.id}`,
+      type: 'announcement',
+      category: 'announcements',
+      title: record.title || 'Announcement',
+      text: record.body || '',
+      sub: 'Announcement',
+      accent: '#f5b83d'
+    }, root, options);
+  }
+
+  /**
+   * Mirror an announcement card into liveStore when it is staged or
+   * cut through the generic card controls, so the congregation
+   * output carries the same announcement slide (type "announcement")
+   * the Announcements view's own buttons send. Other card types keep
+   * their existing behaviour — this syncs announcement cards only.
+   */
+  static syncAnnouncementInput(input, toLive) {
+    if (!input || input.type !== 'announcement') return;
+    const slide = announcementSlide({ title: input.title, body: input.text });
+    if (toLive) liveStore.goLive(slide, 'Studio');
+    else liveStore.setPreview(slide, 'Studio');
+  }
+
   static stageInputToPreview(inputId, root) {
     this.inputsList.forEach(i => {
       i.isPreview = (i.id === inputId);
     });
+    this.syncAnnouncementInput(this.inputsList.find(i => i.id === inputId), false);
     this.updateMonitors(root);
     toastManager.show('Staged to Preview Screen');
   }
@@ -3492,6 +3553,7 @@ export class StudioView {
     this.inputsList.forEach(i => {
       i.isLive = (i.id === inputId);
     });
+    this.syncAnnouncementInput(this.inputsList.find(i => i.id === inputId), true);
     this.updateMonitors(root);
     toastManager.show('Pushed Live to Program Screen');
   }
@@ -3522,6 +3584,7 @@ export class StudioView {
         previewInput.isLive = true;
         previewInput.isPreview = false;
 
+        this.syncAnnouncementInput(previewInput, true);
         this.updateMonitors(root);
         progContent.style.opacity = '1';
         toastManager.show(`Transition [${type.toUpperCase()} ${dur}ms] executed`);
@@ -3535,6 +3598,7 @@ export class StudioView {
       previewInput.isLive = true;
       previewInput.isPreview = false;
 
+      this.syncAnnouncementInput(previewInput, true);
       this.updateMonitors(root);
       toastManager.show(`Transition [CUT] executed`);
     }
@@ -4020,6 +4084,7 @@ export class StudioView {
         const item = drawerAnnItem(btn);
         if (!item) return;
         liveStore.setPreview(announcementSlide(item), 'Announcements');
+        this.chargeAnnouncementCard(item, root, { toPreview: true });
         toastManager.show(`Announcements [PREVIEW]: Staged "${item.title}"`);
       });
     });
@@ -4028,6 +4093,7 @@ export class StudioView {
         const item = drawerAnnItem(btn);
         if (!item) return;
         liveStore.goLive(announcementSlide(item), 'Announcements');
+        this.chargeAnnouncementCard(item, root, { toLive: true });
         toastManager.show(`Announcements [LIVE]: "${item.title}" is on screen`);
       });
     });
@@ -4055,11 +4121,15 @@ export class StudioView {
       const { db } = await import('../../database/db.js');
       const { TABLE_NAMES } = await import('../../database/schema.js');
       const now = new Date().toISOString();
-      await db.set(TABLE_NAMES.ANNOUNCEMENTS, { id: 'ann_' + Date.now(), title, body, inTicker, createdAt: now, updatedAt: now });
+      const record = { id: 'ann_' + Date.now(), title, body, inTicker, createdAt: now, updatedAt: now };
+      await db.set(TABLE_NAMES.ANNOUNCEMENTS, record);
       this.drawerAnnouncements = await loadAnnouncements();
       await syncTickerText();
+      // The owner's model: created in the Studio → it also lands in
+      // the input dock as a normal card, staged in Preview.
+      this.chargeAnnouncementCard(record, root, { toPreview: true });
       this.updateModalContent(root);
-      toastManager.show(`Announcement Added: "${title}" is saved in your library.`);
+      toastManager.show(`Announcement Added: "${title}" is saved in your library and staged as an input card.`);
     });
 
     // Custom Input Form Handlers

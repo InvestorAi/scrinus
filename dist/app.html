@@ -16917,6 +16917,23 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    unmistakable, and with the console scroll model the scroll
    itself lands whenever the target sits below the fold. */
 .bshow-nav-flash { animation: bshow-nav-flash 0.95s ease-out both; }
+
+/* Announcement slide on the Studio monitors — the same presentation
+   the congregation output gives a type:"announcement" payload:
+   gold ANNOUNCEMENT eyebrow, title heading, message body. */
+.announcement-screen-view {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 8px; padding: 16px;
+}
+.screen-announcement-eyebrow {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.35em; color: #f5b83d;
+}
+.screen-announcement-title {
+  margin: 0; font-size: 20px; font-weight: 800; color: #fff; line-height: 1.25;
+}
+.screen-announcement-body {
+  margin: 0; font-size: 13.5px; color: #d2dedc; line-height: 1.45; max-width: 92%;
+}
 @keyframes bshow-nav-flash {
   0% { box-shadow: inset 0 0 0 2px #2f7cf6, 0 0 0 1px #2f7cf6; }
   70% { box-shadow: inset 0 0 0 2px rgba(47, 124, 246, 0.55), 0 0 0 1px rgba(47, 124, 246, 0.4); }
