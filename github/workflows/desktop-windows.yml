@@ -1,0 +1,67 @@
+# Scrinus for Windows — builds the NSIS installer on a Windows
+# runner. Manual runs (workflow_dispatch) upload the installer as a
+# downloadable artifact; pushing a v* tag publishes a GitHub Release
+# (which is also the auto-update feed for installed apps).
+#
+# NOTE: this file must be uploaded to the repo BY HAND (GitHub web
+# UI: Add file -> Create new file -> .github/workflows/desktop-windows.yml)
+# because the automation token for this repo lacks the `workflow`
+# scope. See desktop/README.md.
+
+name: Build Scrinus for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the web app (dist/)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install desktop shell dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build the app icons
+        working-directory: desktop
+        run: npm run build:icons
+
+      - name: Build the installer (no publish)
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: desktop
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Upload the installer as an artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scrinus-windows-installer
+          path: |
+            desktop/release/*.exe
+            desktop/release/latest.yml
+          if-no-files-found: error
+
+      - name: Build and publish the release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win nsis --publish always
