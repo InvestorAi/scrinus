@@ -24,6 +24,13 @@ export const GROQ_RELAY_PATH = '/api/v1/ai/transcribe';
 export const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
 export const GROQ_CHUNK_MS = 5000;
 
+// Whisper priming prompt (2026-12-06): primes the decoder with sermon /
+// Bible vocabulary and the reference style the scripture parser expects
+// ("Psalm 114 verse 4"), so book names and references are spelled as
+// references instead of drifting ("some 114"). Kept brief — Whisper's
+// prompt window is small; this runs ~55 tokens.
+export const GROQ_WHISPER_PROMPT = 'A church sermon. The preacher calls Bible references like Psalm 114 verse 4, Romans chapter 8 verse 28, Genesis 1 verse 1, John 3 verse 16, and reads verses aloud. Bible books include Genesis, Exodus, Psalms, Proverbs, Isaiah, Jeremiah, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Hebrews, Revelation.';
+
 const PROVIDER_KEY = 'scrinus.transcription.provider';
 const LEGACY_PROVIDER_KEY = 'keryx.transcription.provider';
 const API_KEY_KEY = 'scrinus.groq.apiKey';
@@ -146,6 +153,15 @@ export class GroqTranscriber {
     form.append('file', blob, filenameForBlob(blob));
     form.append('model', GROQ_WHISPER_MODEL);
     form.append('response_format', 'json');
+    // Transcription quality settings (2026-12-06): temperature 0 for
+    // deterministic decoding; language pinned to English — the pulpit
+    // language of the product's churches — instead of auto-detection
+    // spending chunks on music/silence; and the sermon/Bible priming
+    // prompt above. The Scrinus relay forwards the form untouched, so
+    // these fields ride along on both the direct and relay paths.
+    form.append('temperature', '0');
+    form.append('language', 'en');
+    form.append('prompt', GROQ_WHISPER_PROMPT);
     return form;
   }
 

@@ -898,13 +898,15 @@ try {
     }
     check('transcribe relay server instance came up', rup);
     if (rup) {
-      const formBody = '------smoke\r\nContent-Disposition: form-data; name="file"; filename="chunk.webm"\r\nContent-Type: audio/webm\r\n\r\nFAKEAUDIO\r\n------smoke\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n------smoke\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n------smoke--\r\n';
+      const formBody = '------smoke\r\nContent-Disposition: form-data; name="file"; filename="chunk.webm"\r\nContent-Type: audio/webm\r\n\r\nFAKEAUDIO\r\n------smoke\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo\r\n------smoke\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson\r\n------smoke\r\nContent-Disposition: form-data; name="temperature"\r\n\r\n0\r\n------smoke\r\nContent-Disposition: form-data; name="language"\r\n\r\nen\r\n------smoke\r\nContent-Disposition: form-data; name="prompt"\r\n\r\nA church sermon. Psalm 114 verse 4\r\n------smoke--\r\n';
       const mpHeaders = { 'Content-Type': 'multipart/form-data; boundary=----smoke' };
       const noKeyRes = await treq('/api/v1/ai/transcribe', { headers: mpHeaders, body: formBody });
       check('transcribe relay rejects a missing Groq key with a clear 400', noKeyRes.status === 400 && noKeyRes.body.includes('missing_groq_key'), `got ${noKeyRes.status}`);
       const badKeyRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-bad-key-12345' }, body: formBody });
       check("transcribe relay passes Groq's 401 through verbatim", badKeyRes.status === 401 && badKeyRes.body.includes('Invalid API Key'), `got ${badKeyRes.status}`);
       check("transcribe relay forwarded the caller's key + multipart form to the upstream", stubHits.length >= 1 && stubHits[0].auth === 'Bearer smoke-bad-key-12345' && stubHits[0].contentType.includes('multipart/form-data') && stubHits[0].body.includes('whisper-large-v3-turbo') && stubHits[0].body.includes('FAKEAUDIO'), `hits=${stubHits.length}`);
+      check('transcribe relay forwards the whisper quality fields (temperature / language / prompt) to the upstream untouched',
+        stubHits.length >= 1 && stubHits[0].body.includes('name="temperature"') && stubHits[0].body.includes('name="language"') && stubHits[0].body.includes('name="prompt"') && stubHits[0].body.includes('A church sermon. Psalm 114 verse 4'), `hits=${stubHits.length}`);
       const okRes = await treq('/api/v1/ai/transcribe', { headers: { ...mpHeaders, Authorization: 'Bearer smoke-good-key-67890' }, body: formBody });
       check("transcribe relay returns Groq's transcript response", okRes.status === 200 && okRes.body.includes('stub transcript text'), `got ${okRes.status}`);
       check("transcribe relay never logs the caller's key", !relayLog.includes('smoke-bad-key-12345') && !relayLog.includes('smoke-good-key-67890'));
@@ -1824,6 +1826,58 @@ try {
   const speechEngineSrc = readFileSync(path.join(root, 'src/features/ai/speechEngine.js'), 'utf8');
   check('speech engine feeds detection a two-segment rolling window (previous final + current)',
     speechEngineSrc.includes('this._prevFinalText') && speechEngineSrc.includes('${this._prevFinalText} ${cleanText}'));
+
+  // --- Phase 2 battery (2026-12-06): hundred-and numbers, the
+  // existence guard, full-Bible quotation matching, the Whisper
+  // filler-hallucination guard, and the Whisper request settings. ---
+  check('parser: "one hundred and fourteen" is ONE number — "and" is a connector, not a break (114)',
+    StreamingScriptureParser.parseSpokenNumber('one hundred and fourteen') === 114);
+  check('detector battery: "Psalm one hundred and fourteen verse four" now confirms Psalms 114:4',
+    await refOf('Psalm one hundred and fourteen verse four', 'Psalms 114:4'));
+  const hundredAndDet = await detectOnce('Psalm one hundred and fourteen verse four');
+  check('detector battery: the fabricated confirmation "Psalms 1:100" is impossible',
+    !!hundredAndDet && hundredAndDet.reference === 'Psalms 114:4' && hundredAndDet.reference !== 'Psalms 1:100');
+  const nonexistentDet = await detectOnce('Psalm 114 verse 99');
+  check('existence guard: "Psalm 114 verse 99" — a verse that does not exist — NEVER confirms (demoted, not confirmed)',
+    !!nonexistentDet && nonexistentDet.reference === 'Psalms 114:99' && nonexistentDet.status !== 'confirmed' && nonexistentDet.status === 'candidate');
+  check('quotation (full Bible): Psalm 114:4 read aloud in KJV wording matches Psalms 114:4',
+    await refOf('The mountains skipped like rams, and the little hills like lambs', 'Psalms 114:4'));
+  check('quotation (full Bible): Psalm 114:4 read aloud in WEB wording matches Psalms 114:4',
+    await refOf('The mountains skipped like rams, the little hills like lambs', 'Psalms 114:4'));
+  check('quotation (full Bible): an ordinary sermon sentence matches nothing',
+    (await detectOnce('The youth choir will rehearse on Saturday afternoon at four in the main hall')) === null);
+  check('quotation (curated fast path unchanged): Psalms 23:2 still matches from its wording',
+    await refOf('He makes me lie down in green pastures. He leads me beside still waters.', 'Psalms 23:2'));
+  // The speech engine's constructor probes window.SpeechRecognition —
+  // stub `window` empty (no recognition in Node) for the import.
+  globalThis.window = {};
+  const { FillerRunGuard, speechEngine } = await import(new URL('features/ai/speechEngine.js', srcRoot));
+  const fgA = new FillerRunGuard();
+  check('filler guard: ["thank you","thank you","thank you"] — only the first survives',
+    fgA.isFillerRepeat('Thank you.') === false && fgA.isFillerRepeat('thank you') === true && fgA.isFillerRepeat('Thank you!') === true);
+  check('filler guard: a real sentence resets the run — the next single "thank you" survives',
+    fgA.isFillerRepeat('Now let us pray together') === false && fgA.isFillerRepeat('thank you') === false);
+  const fgB = new FillerRunGuard();
+  check('filler guard: a lone mid-sermon "thank you" is untouched; alternating filler variants continue the same run',
+    fgB.isFillerRepeat('Thank you') === false && fgB.isFillerRepeat('Thanks for watching') === true && fgB.isFillerRepeat('please subscribe') === true);
+  aiStore.clearTranscript();
+  speechEngine.stop();
+  await speechEngine.handleFinalTranscript('Thank you.');
+  await speechEngine.handleFinalTranscript('Thank you.');
+  await speechEngine.handleFinalTranscript('Thank you.');
+  check('filler guard (engine integration): three consecutive "Thank you." finals add exactly ONE transcript segment',
+    aiStore.transcriptSegments.filter((s) => s.text === 'Thank you.').length === 1,
+    `segments=${aiStore.transcriptSegments.length}`);
+  await speechEngine.handleFinalTranscript('The mountains skipped like rams');
+  check('filler guard (engine integration): real speech after the run is delivered normally',
+    aiStore.transcriptSegments.some((s) => s.text === 'The mountains skipped like rams'));
+  aiStore.clearTranscript();
+  delete globalThis.window;
+  const { GroqTranscriber, GROQ_WHISPER_PROMPT } = await import(new URL('features/ai/groqTranscriber.js', srcRoot));
+  const whisperForm = GroqTranscriber.buildFormData(new Blob(['FAKEAUDIO'], { type: 'audio/webm' }));
+  check('whisper request: temperature 0, language "en" and the sermon/Bible priming prompt ride the form',
+    whisperForm.get('temperature') === '0' && whisperForm.get('language') === 'en' &&
+    whisperForm.get('prompt') === GROQ_WHISPER_PROMPT && GROQ_WHISPER_PROMPT.includes('Psalm 114 verse 4'));
 
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));

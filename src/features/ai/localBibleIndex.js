@@ -233,6 +233,15 @@ export class LocalBibleIndex {
     this.recentCache = new Map();
     this.maxRecentCache = 50;
 
+    // 7. Full-Bible quotation structures (2026-12-06): every verse's
+    // word lists (WEB + KJV) plus an inverted index over DISTINCTIVE
+    // words only, so read-aloud quotation matching covers the whole
+    // Bible — under a stricter bar than the curated fast path (see
+    // matchFullBibleQuotation). Built by indexFullBible().
+    this.fullQuoteVerses = [];
+    this.fullQuoteWordIndex = new Map();
+    this._fullQuoteBuilt = false;
+
     this.init();
   }
 
@@ -289,7 +298,7 @@ export class LocalBibleIndex {
         for (const v of webChapter) {
           if (!v.text) continue;
           const kjvText = kjvChapter[v.num - 1] ? kjvChapter[v.num - 1].text : '';
-          this.indexVerse({
+          const record = this.indexVerse({
             book: bookName,
             chapter: ch,
             verse: v.num,
@@ -298,9 +307,49 @@ export class LocalBibleIndex {
             text: v.text,
             translations: { WEB: v.text, KJV: kjvText }
           }, false);
+          // Feed the full-Bible quotation structures with BOTH
+          // translations' word lists — a verse may be read aloud from
+          // either wording.
+          this.fullQuoteVerses.push({
+            record,
+            web: LocalBibleIndex.normalizeText(v.text).split(' ').filter(Boolean),
+            kjv: LocalBibleIndex.normalizeText(kjvText).split(' ').filter(Boolean)
+          });
         }
       }
     }
+    this.buildFullQuoteIndex();
+  }
+
+  /**
+   * Build the distinctive-word inverted index for full-Bible quotation
+   * matching. Function words are never keys (they nominate nothing),
+   * and any word appearing in more than FULL_QUOTE_MAX_DF verses is
+   * too common to nominate candidates. Keys are the vocabulary (~12k
+   * words); values are verse positions in fullQuoteVerses.
+   */
+  buildFullQuoteIndex() {
+    if (this._fullQuoteBuilt) return;
+    this._fullQuoteBuilt = true;
+    const STOP = new Set(('the and of to a an in is it for that he she they we you i his her their our your my him them us was were are be been will shall with by from on at as but not so if then than when who whom which what all into upon out over under before after against among through unto ye thou thee thy thine hath doth saith said says').split(' '));
+    const MAX_DF = 300;
+    const df = new Map();
+    for (const entry of this.fullQuoteVerses) {
+      const distinct = new Set([...entry.web, ...entry.kjv]);
+      for (const w of distinct) {
+        if (STOP.has(w)) continue;
+        df.set(w, (df.get(w) || 0) + 1);
+      }
+    }
+    this.fullQuoteVerses.forEach((entry, idx) => {
+      const distinct = new Set([...entry.web, ...entry.kjv]);
+      for (const w of distinct) {
+        if (STOP.has(w)) continue;
+        if ((df.get(w) || 0) > MAX_DF) continue;
+        if (!this.fullQuoteWordIndex.has(w)) this.fullQuoteWordIndex.set(w, []);
+        this.fullQuoteWordIndex.get(w).push(idx);
+      }
+    });
   }
 
   indexVerse(verseObj, indexQuotations = true) {
@@ -366,6 +415,8 @@ export class LocalBibleIndex {
         }
       }
     }
+
+    return record;
   }
 
   /**
@@ -511,7 +562,92 @@ export class LocalBibleIndex {
       }
     }
 
-    return null;
+    // 3. Full-Bible quotation matching — the stricter second net.
+    return this.matchFullBibleQuotation(norm);
+  }
+
+  /**
+   * Read-aloud quotation matching over the WHOLE bundled Bible
+   * (2026-12-06). The curated stages above only know ~27 verses; a
+   * pastor reading any other verse aloud (Psalm 114:4 was the live
+   * miss) matched nothing. This stage nominates candidate verses via
+   * the segment's distinctive words, then scores word overlap against
+   * both bundled translations. The bar is deliberately STRICTER than
+   * the curated path: at least 8 overlapping words, covering ≥70% of
+   * the verse and ≥45% of the spoken segment, with a single clear
+   * winner (the runner-up must trail by 3+ words or fail the bar) —
+   * ordinary sermon sentences share too few distinctive words to ever
+   * clear it.
+   * @param {string} norm Normalized segment text
+   * @returns {{verse: Object, confidence: number, matchedSnippet: string, method: string}|null}
+   */
+  matchFullBibleQuotation(norm) {
+    if (!this._fullQuoteBuilt || !norm) return null;
+    const words = norm.split(' ').filter(Boolean);
+    if (words.length < 6) return null;
+
+    // Nominate candidates through distinctive words (each word once).
+    const candidates = new Set();
+    const seenWords = new Set();
+    for (const w of words) {
+      if (seenWords.has(w)) continue;
+      seenWords.add(w);
+      const postings = this.fullQuoteWordIndex.get(w);
+      if (!postings) continue;
+      for (const idx of postings) candidates.add(idx);
+    }
+    if (!candidates.size) return null;
+
+    const segCounts = new Map();
+    for (const w of words) segCounts.set(w, (segCounts.get(w) || 0) + 1);
+    const overlapWith = (verseWords) => {
+      const remaining = new Map(segCounts);
+      let n = 0;
+      for (const w of verseWords) {
+        const c = remaining.get(w) || 0;
+        if (c > 0) { n++; remaining.set(w, c - 1); }
+      }
+      return n;
+    };
+
+    let best = null;
+    let second = null;
+    for (const idx of candidates) {
+      const entry = this.fullQuoteVerses[idx];
+      for (const verseWords of [entry.web, entry.kjv]) {
+        if (!verseWords.length) continue;
+        const overlap = overlapWith(verseWords);
+        if (overlap === 0) continue;
+        const cand = {
+          entry,
+          overlap,
+          cov: overlap / verseWords.length,
+          segCov: overlap / words.length
+        };
+        if (!best || overlap > best.overlap) { second = best; best = cand; }
+        else if (!second || overlap > second.overlap) { second = cand; }
+      }
+    }
+    if (!best) return null;
+
+    const MIN_OVERLAP = 8;
+    const MIN_COV = 0.7;
+    const MIN_SEG_COV = 0.45;
+    if (best.overlap < MIN_OVERLAP || best.cov < MIN_COV || best.segCov < MIN_SEG_COV) return null;
+    // Single clear winner required: a DIFFERENT verse that also clears
+    // the bar must trail by at least 3 overlapping words.
+    if (second && second.entry !== best.entry &&
+        second.overlap >= MIN_OVERLAP && second.cov >= MIN_COV &&
+        best.overlap - second.overlap < 3) {
+      return null;
+    }
+
+    return {
+      verse: best.entry.record,
+      confidence: 0.97,
+      matchedSnippet: `${best.overlap} word overlap (full-Bible quotation)`,
+      method: 'QUOTATION_FULL'
+    };
   }
 
   recordHit(key, item) {

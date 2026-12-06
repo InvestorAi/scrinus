@@ -135,7 +135,10 @@ export class StreamingScriptureParser {
     const clean = str.trim().toLowerCase().replace(/-/g, ' ');
     if (/^\d+$/.test(clean)) return parseInt(clean, 10);
 
-    const parts = clean.split(/\s+/);
+    // "and" inside a spoken number is a connector, never a break:
+    // "one hundred and fourteen" is 114 (2026-12-06 — a broken run here
+    // once fed the fabricated "Psalms 1:100" confirmation).
+    const parts = clean.split(/\s+/).filter((p) => p !== 'and');
     let total = 0;
     let current = 0;
     let hasMatch = false;
@@ -253,7 +256,11 @@ export class StreamingScriptureParser {
 
     // 3. Natural Spoken Reference: e.g. "Romans chapter eight verse twenty-eight"
     // Handles prefixes like "turn with me to", "turn to", "open to", etc.
-    const naturalRegex = /(?:turn\s+(?:with\s+me\s+)?to|open\s+to|read\s+in|in\s+the\s+book\s+of|look\s+at|book\s+of)?\s*([1-3]?\s?[a-z]+)\s+chapter\s+((?:(?!\bverse\b)[a-z0-9\-])+(?:\s+(?:(?!\bverse\b)[a-z0-9\-])+)?)(?:\s+(?:and\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+)?))?/i;
+    // The chapter/verse groups accept up to FOUR number tokens so
+    // hundred-compounds fit: "chapter one hundred and fourteen" must
+    // capture all four tokens (the old two-token cap read it as
+    // "one hundred" = 100 — 2026-12-06).
+    const naturalRegex = /(?:turn\s+(?:with\s+me\s+)?to|open\s+to|read\s+in|in\s+the\s+book\s+of|look\s+at|book\s+of)?\s*([1-3]?\s?[a-z]+)\s+chapter\s+((?:(?!\bverse\b)[a-z0-9\-]+)(?:\s+(?:(?!\bverse\b)[a-z0-9\-]+)){0,3})(?:\s+(?:and\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+){0,3}))?/i;
     const natMatch = normalized.match(naturalRegex);
     if (natMatch && natMatch[1]) {
       const bookStr = natMatch[1].trim();
@@ -409,25 +416,61 @@ export class StreamingScriptureParser {
       return false;
     };
 
-    // Group a run of number tokens into whole numbers: a tens word
-    // directly followed by a unit word is ONE number ("twenty" + "nine"
-    // = 29) and never a chapter/verse split point — that is what keeps
-    // "Psalm twenty-three" a single chapter number with no verse.
-    const groupUnits = (run) => {
-      const units = [];
-      for (let i = 0; i < run.length; i++) {
-        const v = SPOKEN_NUMBERS[run[i]];
-        if (v !== undefined && v >= 20 && v <= 90 && i + 1 < run.length) {
-          const nv = SPOKEN_NUMBERS[run[i + 1]];
-          if (nv !== undefined && nv >= 1 && nv <= 9) {
-            units.push([run[i], run[i + 1]]);
-            i++;
-            continue;
-          }
+    // Collect the run of number tokens starting at `start`. The word
+    // "and" BETWEEN two number tokens belongs to the run — it is the
+    // connector inside "one hundred and fourteen", not a break
+    // (2026-12-06: breaking there split 114 into 1 + 100 and produced
+    // the fabricated confirmation "Psalms 1:100").
+    const collectRun = (start) => {
+      const run = [];
+      let k = start;
+      while (k < tokens.length) {
+        if (isNumTok(tokens[k])) { run.push(tokens[k]); k++; continue; }
+        if (tokens[k] === 'and' && run.length && k + 1 < tokens.length && isNumTok(tokens[k + 1])) {
+          run.push(tokens[k]); k++; continue;
         }
-        units.push([run[i]]);
+        break;
       }
-      return units;
+      return { run, next: k };
+    };
+
+    // Split a run of number tokens into whole-number phrases. A phrase
+    // CONTINUES across: a unit before "hundred" ("one hundred"),
+    // anything after "hundred" ("hundred and fourteen", "hundred
+    // twenty"), a unit after a tens word ("twenty eight"), and the
+    // connector "and". It BREAKS everywhere else — that is what keeps
+    // "Psalm twenty-three" a single chapter number with no verse,
+    // while "eight two eight" stays three separate numbers whose tail
+    // the verse parser reads as a digit sequence.
+    const splitNumberPhrases = (run) => {
+      const value = (t) => {
+        if (/^\d+$/.test(t)) return parseInt(t, 10);
+        if (t.includes('-')) return StreamingScriptureParser.parseSpokenNumber(t);
+        return SPOKEN_NUMBERS[t];
+      };
+      const phrases = [];
+      let cur = [];
+      const lastMeaningful = () => {
+        for (let x = cur.length - 1; x >= 0; x--) {
+          if (cur[x] !== 'and') return cur[x];
+        }
+        return null;
+      };
+      for (const tok of run) {
+        if (!cur.length) { cur.push(tok); continue; }
+        if (tok === 'and') { cur.push(tok); continue; }
+        const last = lastMeaningful();
+        const lv = last !== null ? value(last) : undefined;
+        const tv = value(tok);
+        const continues =
+          last === 'hundred' ||
+          tok === 'hundred' ||
+          (lv !== undefined && lv >= 20 && lv <= 90 && tv !== undefined && tv >= 1 && tv <= 9);
+        if (continues) cur.push(tok);
+        else { phrases.push(cur); cur = [tok]; }
+      }
+      if (cur.length) phrases.push(cur);
+      return phrases;
     };
 
     for (let i = 0; i < tokens.length; i++) {
@@ -445,15 +488,11 @@ export class StreamingScriptureParser {
       if (!book) continue;
 
       const j = i + bookLen;
-      const chRun = [];
-      let k = j;
-      while (k < tokens.length && isNumTok(tokens[k])) { chRun.push(tokens[k]); k++; }
+      const { run: chRun, next: k } = collectRun(j);
 
       // Form A: chapter run, then the word "verse", then the verse run.
       if (chRun.length && tokens[k] === 'verse') {
-        const vRun = [];
-        let m = k + 1;
-        while (m < tokens.length && isNumTok(tokens[m])) { vRun.push(tokens[m]); m++; }
+        const { run: vRun } = collectRun(k + 1);
         const chVal = StreamingScriptureParser.parseSpokenNumber(chRun.join(' '));
         const vVal = vRun.length ? StreamingScriptureParser.parseSpokenVerseNumber(vRun.join(' ')) : null;
         if (chVal && vVal) {
@@ -475,9 +514,12 @@ export class StreamingScriptureParser {
       }
 
       // Form B: two whole numbers back to back, no keywords at all.
+      // An "and" that ENDS the first phrase was a separator between two
+      // separate numbers ("John 8 and 28 people"), not the connector
+      // inside a hundred-compound — never bridge it.
       if (chRun.length >= 2) {
-        const units = groupUnits(chRun);
-        if (units.length >= 2) {
+        const units = splitNumberPhrases(chRun);
+        if (units.length >= 2 && units[0][units[0].length - 1] !== 'and') {
           const chVal = StreamingScriptureParser.parseSpokenNumber(units[0].join(' '));
           const vVal = StreamingScriptureParser.parseSpokenVerseNumber(units.slice(1).flat().join(' '));
           if (chVal && vVal) {

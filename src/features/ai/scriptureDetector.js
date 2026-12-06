@@ -6,6 +6,7 @@
  */
 
 import { localBibleIndex } from './localBibleIndex.js';
+import { BibleData } from '../bible/bibleData.js';
 import { streamingScriptureParser } from './streamingScriptureParser.js';
 import { realtimeContextResolver } from './realtimeContextResolver.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
@@ -202,6 +203,20 @@ export class ScriptureDetector {
     });
 
     let status = isCandidate ? 'candidate' : confidence >= 0.95 ? 'confirmed' : 'candidate';
+
+    // Existence guard (2026-12-06): CONFIRMED requires the verse to
+    // actually exist in the bundled Bible — whatever pattern produced
+    // it. A broken number run once turned "Psalm one hundred and
+    // fourteen verse four" into a CONFIRMED "Psalms 1:100": a verse
+    // that does not exist, carrying empty text. When the full text is
+    // loaded, verify against it and demote a nonexistent verse to
+    // candidate — never a confirmation, never empty-text confirmed.
+    // When the text has not loaded yet, existence cannot be checked
+    // and the confidence status stands.
+    if (status === 'confirmed' && BibleData.isLoaded()) {
+      const exists = BibleData.getVerse(resolvedBook, resolvedChapter, resolvedVerse || 1, 'WEB') !== null;
+      if (!exists) status = 'candidate';
+    }
     tracker.split('confidence');
 
     // Update deterministic context

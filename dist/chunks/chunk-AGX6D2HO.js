@@ -1,6 +1,6 @@
 import {
   MeetingSettings
-} from "./chunk-JKZQ6CKN.js";
+} from "./chunk-CBGDI3V5.js";
 
 // src/features/accounts/accountsClient.js
 var SESSION_KEY = "scrinus.accounts.session";

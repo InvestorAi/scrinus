@@ -1,6 +1,6 @@
 import {
   OcrEngine
-} from "./chunk-TQCDVRQ4.js";
+} from "./chunk-ZXXU6PFD.js";
 import {
   PhoneCompanion,
   qrSvg
@@ -10,7 +10,7 @@ import {
 } from "./chunk-U43A6HKA.js";
 import {
   MeetingSettings
-} from "./chunk-JKZQ6CKN.js";
+} from "./chunk-CBGDI3V5.js";
 import {
   timerWidget
 } from "./chunk-I6H2DG64.js";

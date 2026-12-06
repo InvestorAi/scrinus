@@ -25,6 +25,58 @@ import { MicroNoteEngine } from './microNoteEngine.js';
 import { latencyTelemetry } from './latencyTelemetry.js';
 import { eventBus } from '../../core/eventBus.js';
 
+// Whisper filler hallucinations (2026-12-06): on silence, music or
+// room echo, the transcription engine classically invents short
+// courtesy phrases — the live symptom was a transcript (and therefore
+// sermon notes) made of "Senior Pastor: thank you" over and over.
+// The guard is deliberately conservative, with exactly this rule:
+//   - a segment whose ENTIRE normalised text is one of the known
+//     filler phrases below is a "filler segment";
+//   - the FIRST filler segment in a row is always delivered untouched
+//     (a single genuine "thank you" from the pulpit survives);
+//   - a filler segment that arrives while the previous segment was
+//     ALSO a filler segment (any of the phrases — the loop alternates
+//     them) is suppressed: it never reaches the transcript store, the
+//     scripture detector, or the Note Taker;
+//   - any real (non-filler) segment resets the run.
+const FILLER_PHRASES = new Set([
+  'thank you',
+  'thank you for watching',
+  'thanks for watching',
+  'thank you for watching this video',
+  'thank you so much for watching',
+  'thanks for watching this video',
+  'please subscribe',
+  'like and subscribe',
+  'subscribe'
+]);
+
+export function normalizeFillerText(text) {
+  return (text || '').toLowerCase().replace(/[^\w\s]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+export class FillerRunGuard {
+  constructor() {
+    this.inRun = false;
+  }
+
+  /** True when `text` is a filler segment continuing a filler run. */
+  isFillerRepeat(text) {
+    const isFiller = FILLER_PHRASES.has(normalizeFillerText(text));
+    if (!isFiller) {
+      this.inRun = false;
+      return false;
+    }
+    if (this.inRun) return true;
+    this.inRun = true;
+    return false;
+  }
+
+  reset() {
+    this.inRun = false;
+  }
+}
+
 class SpeechEngine {
   constructor() {
     this.recognition = null;
@@ -37,6 +89,7 @@ class SpeechEngine {
     this.usingGroq = false;
     this.lastInterimProcessed = '';
     this._prevFinalText = ''; // previous final segment, for the rolling detection window
+    this._fillerGuard = new FillerRunGuard(); // Whisper filler-hallucination run guard
     this.initSpeechRecognition();
   }
 
@@ -194,6 +247,12 @@ class SpeechEngine {
   async handleFinalTranscript(text, confidence, asrEmitTimestamp = null) {
     const cleanText = (text || '').trim();
     if (!cleanText) return;
+
+    // Filler-hallucination guard (see FillerRunGuard): a consecutive
+    // repeat of a known Whisper filler phrase is dropped HERE, before
+    // the transcript store, detection and notes can ever see it. The
+    // first filler in a run is delivered like any other segment.
+    if (this._fillerGuard.isFillerRepeat(cleanText)) return;
 
     this.lastInterimProcessed = '';
     aiStore.setInterimTranscript('');
@@ -518,6 +577,7 @@ class SpeechEngine {
 
   stop() {
     this._prevFinalText = ''; // a new session must not window-join the old one
+    this._fillerGuard.reset(); // nor inherit a filler run from the old one
     if (this.groq) {
       try {
         this.groq.stop();

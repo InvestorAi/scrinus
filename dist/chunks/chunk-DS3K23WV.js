@@ -3,11 +3,11 @@ import {
 } from "./chunk-IDQDQC5X.js";
 import {
   resolveAccountsBaseUrl
-} from "./chunk-RFBDFNL6.js";
+} from "./chunk-AGX6D2HO.js";
 import {
   GroqTranscriber,
   TranscriptionSettings
-} from "./chunk-JKZQ6CKN.js";
+} from "./chunk-CBGDI3V5.js";
 import {
   aiStore,
   latencyTelemetry
@@ -245,6 +245,9 @@ var LocalBibleIndex = class _LocalBibleIndex {
     this.predictiveCache = /* @__PURE__ */ new Map();
     this.recentCache = /* @__PURE__ */ new Map();
     this.maxRecentCache = 50;
+    this.fullQuoteVerses = [];
+    this.fullQuoteWordIndex = /* @__PURE__ */ new Map();
+    this._fullQuoteBuilt = false;
     this.init();
   }
   static normalizeText(str) {
@@ -284,7 +287,7 @@ var LocalBibleIndex = class _LocalBibleIndex {
         for (const v of webChapter) {
           if (!v.text) continue;
           const kjvText = kjvChapter[v.num - 1] ? kjvChapter[v.num - 1].text : "";
-          this.indexVerse({
+          const record = this.indexVerse({
             book: bookName,
             chapter: ch,
             verse: v.num,
@@ -293,9 +296,45 @@ var LocalBibleIndex = class _LocalBibleIndex {
             text: v.text,
             translations: { WEB: v.text, KJV: kjvText }
           }, false);
+          this.fullQuoteVerses.push({
+            record,
+            web: _LocalBibleIndex.normalizeText(v.text).split(" ").filter(Boolean),
+            kjv: _LocalBibleIndex.normalizeText(kjvText).split(" ").filter(Boolean)
+          });
         }
       }
     }
+    this.buildFullQuoteIndex();
+  }
+  /**
+   * Build the distinctive-word inverted index for full-Bible quotation
+   * matching. Function words are never keys (they nominate nothing),
+   * and any word appearing in more than FULL_QUOTE_MAX_DF verses is
+   * too common to nominate candidates. Keys are the vocabulary (~12k
+   * words); values are verse positions in fullQuoteVerses.
+   */
+  buildFullQuoteIndex() {
+    if (this._fullQuoteBuilt) return;
+    this._fullQuoteBuilt = true;
+    const STOP = new Set("the and of to a an in is it for that he she they we you i his her their our your my him them us was were are be been will shall with by from on at as but not so if then than when who whom which what all into upon out over under before after against among through unto ye thou thee thy thine hath doth saith said says".split(" "));
+    const MAX_DF = 300;
+    const df = /* @__PURE__ */ new Map();
+    for (const entry of this.fullQuoteVerses) {
+      const distinct = /* @__PURE__ */ new Set([...entry.web, ...entry.kjv]);
+      for (const w of distinct) {
+        if (STOP.has(w)) continue;
+        df.set(w, (df.get(w) || 0) + 1);
+      }
+    }
+    this.fullQuoteVerses.forEach((entry, idx) => {
+      const distinct = /* @__PURE__ */ new Set([...entry.web, ...entry.kjv]);
+      for (const w of distinct) {
+        if (STOP.has(w)) continue;
+        if ((df.get(w) || 0) > MAX_DF) continue;
+        if (!this.fullQuoteWordIndex.has(w)) this.fullQuoteWordIndex.set(w, []);
+        this.fullQuoteWordIndex.get(w).push(idx);
+      }
+    });
   }
   indexVerse(verseObj, indexQuotations = true) {
     const book = BOOK_ALIASES[verseObj.book.toLowerCase()] || verseObj.book;
@@ -347,6 +386,7 @@ var LocalBibleIndex = class _LocalBibleIndex {
         }
       }
     }
+    return record;
   }
   /**
    * O(1) Instant memory lookup by reference string
@@ -462,7 +502,87 @@ var LocalBibleIndex = class _LocalBibleIndex {
         }
       }
     }
-    return null;
+    return this.matchFullBibleQuotation(norm);
+  }
+  /**
+   * Read-aloud quotation matching over the WHOLE bundled Bible
+   * (2026-12-06). The curated stages above only know ~27 verses; a
+   * pastor reading any other verse aloud (Psalm 114:4 was the live
+   * miss) matched nothing. This stage nominates candidate verses via
+   * the segment's distinctive words, then scores word overlap against
+   * both bundled translations. The bar is deliberately STRICTER than
+   * the curated path: at least 8 overlapping words, covering ≥70% of
+   * the verse and ≥45% of the spoken segment, with a single clear
+   * winner (the runner-up must trail by 3+ words or fail the bar) —
+   * ordinary sermon sentences share too few distinctive words to ever
+   * clear it.
+   * @param {string} norm Normalized segment text
+   * @returns {{verse: Object, confidence: number, matchedSnippet: string, method: string}|null}
+   */
+  matchFullBibleQuotation(norm) {
+    if (!this._fullQuoteBuilt || !norm) return null;
+    const words = norm.split(" ").filter(Boolean);
+    if (words.length < 6) return null;
+    const candidates = /* @__PURE__ */ new Set();
+    const seenWords = /* @__PURE__ */ new Set();
+    for (const w of words) {
+      if (seenWords.has(w)) continue;
+      seenWords.add(w);
+      const postings = this.fullQuoteWordIndex.get(w);
+      if (!postings) continue;
+      for (const idx of postings) candidates.add(idx);
+    }
+    if (!candidates.size) return null;
+    const segCounts = /* @__PURE__ */ new Map();
+    for (const w of words) segCounts.set(w, (segCounts.get(w) || 0) + 1);
+    const overlapWith = (verseWords) => {
+      const remaining = new Map(segCounts);
+      let n = 0;
+      for (const w of verseWords) {
+        const c = remaining.get(w) || 0;
+        if (c > 0) {
+          n++;
+          remaining.set(w, c - 1);
+        }
+      }
+      return n;
+    };
+    let best = null;
+    let second = null;
+    for (const idx of candidates) {
+      const entry = this.fullQuoteVerses[idx];
+      for (const verseWords of [entry.web, entry.kjv]) {
+        if (!verseWords.length) continue;
+        const overlap = overlapWith(verseWords);
+        if (overlap === 0) continue;
+        const cand = {
+          entry,
+          overlap,
+          cov: overlap / verseWords.length,
+          segCov: overlap / words.length
+        };
+        if (!best || overlap > best.overlap) {
+          second = best;
+          best = cand;
+        } else if (!second || overlap > second.overlap) {
+          second = cand;
+        }
+      }
+    }
+    if (!best) return null;
+    const MIN_OVERLAP = 8;
+    const MIN_COV = 0.7;
+    const MIN_SEG_COV = 0.45;
+    if (best.overlap < MIN_OVERLAP || best.cov < MIN_COV || best.segCov < MIN_SEG_COV) return null;
+    if (second && second.entry !== best.entry && second.overlap >= MIN_OVERLAP && second.cov >= MIN_COV && best.overlap - second.overlap < 3) {
+      return null;
+    }
+    return {
+      verse: best.entry.record,
+      confidence: 0.97,
+      matchedSnippet: `${best.overlap} word overlap (full-Bible quotation)`,
+      method: "QUOTATION_FULL"
+    };
   }
   recordHit(key, item) {
     if (this.recentCache.size >= this.maxRecentCache) {
@@ -618,7 +738,7 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
     if (!str) return null;
     const clean = str.trim().toLowerCase().replace(/-/g, " ");
     if (/^\d+$/.test(clean)) return parseInt(clean, 10);
-    const parts = clean.split(/\s+/);
+    const parts = clean.split(/\s+/).filter((p) => p !== "and");
     let total = 0;
     let current = 0;
     let hasMatch = false;
@@ -732,7 +852,7 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
         };
       }
     }
-    const naturalRegex = /(?:turn\s+(?:with\s+me\s+)?to|open\s+to|read\s+in|in\s+the\s+book\s+of|look\s+at|book\s+of)?\s*([1-3]?\s?[a-z]+)\s+chapter\s+((?:(?!\bverse\b)[a-z0-9\-])+(?:\s+(?:(?!\bverse\b)[a-z0-9\-])+)?)(?:\s+(?:and\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+)?))?/i;
+    const naturalRegex = /(?:turn\s+(?:with\s+me\s+)?to|open\s+to|read\s+in|in\s+the\s+book\s+of|look\s+at|book\s+of)?\s*([1-3]?\s?[a-z]+)\s+chapter\s+((?:(?!\bverse\b)[a-z0-9\-]+)(?:\s+(?:(?!\bverse\b)[a-z0-9\-]+)){0,3})(?:\s+(?:and\s+)?verse\s+([a-z0-9\-]+(?:\s+[a-z0-9\-]+){0,3}))?/i;
     const natMatch = normalized.match(naturalRegex);
     if (natMatch && natMatch[1]) {
       const bookStr = natMatch[1].trim();
@@ -860,21 +980,59 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
       }
       return false;
     };
-    const groupUnits = (run) => {
-      const units = [];
-      for (let i = 0; i < run.length; i++) {
-        const v = SPOKEN_NUMBERS[run[i]];
-        if (v !== void 0 && v >= 20 && v <= 90 && i + 1 < run.length) {
-          const nv = SPOKEN_NUMBERS[run[i + 1]];
-          if (nv !== void 0 && nv >= 1 && nv <= 9) {
-            units.push([run[i], run[i + 1]]);
-            i++;
-            continue;
-          }
+    const collectRun = (start) => {
+      const run = [];
+      let k = start;
+      while (k < tokens.length) {
+        if (isNumTok(tokens[k])) {
+          run.push(tokens[k]);
+          k++;
+          continue;
         }
-        units.push([run[i]]);
+        if (tokens[k] === "and" && run.length && k + 1 < tokens.length && isNumTok(tokens[k + 1])) {
+          run.push(tokens[k]);
+          k++;
+          continue;
+        }
+        break;
       }
-      return units;
+      return { run, next: k };
+    };
+    const splitNumberPhrases = (run) => {
+      const value = (t) => {
+        if (/^\d+$/.test(t)) return parseInt(t, 10);
+        if (t.includes("-")) return _StreamingScriptureParser.parseSpokenNumber(t);
+        return SPOKEN_NUMBERS[t];
+      };
+      const phrases = [];
+      let cur = [];
+      const lastMeaningful = () => {
+        for (let x = cur.length - 1; x >= 0; x--) {
+          if (cur[x] !== "and") return cur[x];
+        }
+        return null;
+      };
+      for (const tok of run) {
+        if (!cur.length) {
+          cur.push(tok);
+          continue;
+        }
+        if (tok === "and") {
+          cur.push(tok);
+          continue;
+        }
+        const last = lastMeaningful();
+        const lv = last !== null ? value(last) : void 0;
+        const tv = value(tok);
+        const continues = last === "hundred" || tok === "hundred" || lv !== void 0 && lv >= 20 && lv <= 90 && tv !== void 0 && tv >= 1 && tv <= 9;
+        if (continues) cur.push(tok);
+        else {
+          phrases.push(cur);
+          cur = [tok];
+        }
+      }
+      if (cur.length) phrases.push(cur);
+      return phrases;
     };
     for (let i = 0; i < tokens.length; i++) {
       let book = null;
@@ -897,19 +1055,9 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
       }
       if (!book) continue;
       const j = i + bookLen;
-      const chRun = [];
-      let k = j;
-      while (k < tokens.length && isNumTok(tokens[k])) {
-        chRun.push(tokens[k]);
-        k++;
-      }
+      const { run: chRun, next: k } = collectRun(j);
       if (chRun.length && tokens[k] === "verse") {
-        const vRun = [];
-        let m = k + 1;
-        while (m < tokens.length && isNumTok(tokens[m])) {
-          vRun.push(tokens[m]);
-          m++;
-        }
+        const { run: vRun } = collectRun(k + 1);
         const chVal = _StreamingScriptureParser.parseSpokenNumber(chRun.join(" "));
         const vVal = vRun.length ? _StreamingScriptureParser.parseSpokenVerseNumber(vRun.join(" ")) : null;
         if (chVal && vVal) {
@@ -930,8 +1078,8 @@ var StreamingScriptureParser = class _StreamingScriptureParser {
         continue;
       }
       if (chRun.length >= 2) {
-        const units = groupUnits(chRun);
-        if (units.length >= 2) {
+        const units = splitNumberPhrases(chRun);
+        if (units.length >= 2 && units[0][units[0].length - 1] !== "and") {
           const chVal = _StreamingScriptureParser.parseSpokenNumber(units[0].join(" "));
           const vVal = _StreamingScriptureParser.parseSpokenVerseNumber(units.slice(1).flat().join(" "));
           if (chVal && vVal) {
@@ -1318,6 +1466,10 @@ var ScriptureDetector = class {
       verse: resolvedVerse
     });
     let status = isCandidate ? "candidate" : confidence >= 0.95 ? "confirmed" : "candidate";
+    if (status === "confirmed" && BibleData.isLoaded()) {
+      const exists = BibleData.getVerse(resolvedBook, resolvedChapter, resolvedVerse || 1, "WEB") !== null;
+      if (!exists) status = "candidate";
+    }
     tracker.split("confidence");
     if (resolvedBook && resolvedChapter) {
       if (status === "confirmed") {
@@ -1574,6 +1726,39 @@ var SongDetector = class {
 };
 
 // src/features/ai/speechEngine.js
+var FILLER_PHRASES = /* @__PURE__ */ new Set([
+  "thank you",
+  "thank you for watching",
+  "thanks for watching",
+  "thank you for watching this video",
+  "thank you so much for watching",
+  "thanks for watching this video",
+  "please subscribe",
+  "like and subscribe",
+  "subscribe"
+]);
+function normalizeFillerText(text) {
+  return (text || "").toLowerCase().replace(/[^\w\s]/g, "").replace(/\s+/g, " ").trim();
+}
+var FillerRunGuard = class {
+  constructor() {
+    this.inRun = false;
+  }
+  /** True when `text` is a filler segment continuing a filler run. */
+  isFillerRepeat(text) {
+    const isFiller = FILLER_PHRASES.has(normalizeFillerText(text));
+    if (!isFiller) {
+      this.inRun = false;
+      return false;
+    }
+    if (this.inRun) return true;
+    this.inRun = true;
+    return false;
+  }
+  reset() {
+    this.inRun = false;
+  }
+};
 var SpeechEngine = class {
   constructor() {
     this.recognition = null;
@@ -1586,6 +1771,7 @@ var SpeechEngine = class {
     this.usingGroq = false;
     this.lastInterimProcessed = "";
     this._prevFinalText = "";
+    this._fillerGuard = new FillerRunGuard();
     this.initSpeechRecognition();
   }
   /**
@@ -1720,6 +1906,7 @@ var SpeechEngine = class {
   async handleFinalTranscript(text, confidence, asrEmitTimestamp = null) {
     const cleanText = (text || "").trim();
     if (!cleanText) return;
+    if (this._fillerGuard.isFillerRepeat(cleanText)) return;
     this.lastInterimProcessed = "";
     aiStore.setInterimTranscript("");
     const timestamp = (/* @__PURE__ */ new Date()).toLocaleTimeString();
@@ -1998,6 +2185,7 @@ var SpeechEngine = class {
   }
   stop() {
     this._prevFinalText = "";
+    this._fillerGuard.reset();
     if (this.groq) {
       try {
         this.groq.stop();

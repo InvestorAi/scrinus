@@ -3,6 +3,7 @@ var GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcription
 var GROQ_RELAY_PATH = "/api/v1/ai/transcribe";
 var GROQ_WHISPER_MODEL = "whisper-large-v3-turbo";
 var GROQ_CHUNK_MS = 5e3;
+var GROQ_WHISPER_PROMPT = "A church sermon. The preacher calls Bible references like Psalm 114 verse 4, Romans chapter 8 verse 28, Genesis 1 verse 1, John 3 verse 16, and reads verses aloud. Bible books include Genesis, Exodus, Psalms, Proverbs, Isaiah, Jeremiah, Matthew, Mark, Luke, John, Acts, Romans, Corinthians, Galatians, Ephesians, Philippians, Hebrews, Revelation.";
 var PROVIDER_KEY = "scrinus.transcription.provider";
 var LEGACY_PROVIDER_KEY = "keryx.transcription.provider";
 var API_KEY_KEY = "scrinus.groq.apiKey";
@@ -110,6 +111,9 @@ var GroqTranscriber = class _GroqTranscriber {
     form.append("file", blob, filenameForBlob(blob));
     form.append("model", GROQ_WHISPER_MODEL);
     form.append("response_format", "json");
+    form.append("temperature", "0");
+    form.append("language", "en");
+    form.append("prompt", GROQ_WHISPER_PROMPT);
     return form;
   }
   /** Build the exact fetch arguments for one transcription request. */

@@ -1,15 +1,15 @@
 import {
   AccountSync
-} from "./chunks/chunk-TYN3TBHQ.js";
+} from "./chunks/chunk-KQLWOBTT.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   AccountsClient
-} from "./chunks/chunk-RFBDFNL6.js";
+} from "./chunks/chunk-AGX6D2HO.js";
 import {
   TranscriptionSettings
-} from "./chunks/chunk-JKZQ6CKN.js";
+} from "./chunks/chunk-CBGDI3V5.js";
 import {
   CommandPalette
 } from "./chunks/chunk-YCJV2FOY.js";
@@ -1146,7 +1146,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-6BL2Z45X.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-AEYHDNOM.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-GU6PPP3J.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-E7A6FMB5.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-64ORRGP5.js").then((m) => m.AnnouncementsView),
@@ -1156,12 +1156,12 @@ var VIEW_LOADERS = {
   Songs: () => import("./chunks/songsView-AOF7LYUZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-UZID5MAY.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-AUOBRQCU.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-2DPEWPOD.js").then((m) => m.AICenterView),
+  "AI Center": () => import("./chunks/aiCenterView-P755CHZM.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-X7BV26FA.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-DX6GCBXT.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-S3CBAYOA.js").then((m) => m.RemoteView),
+  Remote: () => import("./chunks/remoteView-QZPOVWW4.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-4SDGH7QU.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-E7BWMP2U.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-ZNVTMCWG.js").then((m) => m.AdminView),
   Church: () => import("./chunks/churchView-JRY7MRRU.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-DFHB7TXY.js").then((m) => m.SettingsView)
 };
