@@ -7,18 +7,19 @@ import {
 import "./chunks/chunk-64KIN4UA.js";
 import {
   CommandPalette
-} from "./chunks/chunk-CWALVFSN.js";
+} from "./chunks/chunk-KUZLZWMZ.js";
 import {
   aiStore
-} from "./chunks/chunk-3ZCJR45W.js";
+} from "./chunks/chunk-CE5YWYKE.js";
 import {
   presentationStore
 } from "./chunks/chunk-PWOTBNQQ.js";
-import "./chunks/chunk-4HOYB5OX.js";
-import "./chunks/chunk-B2PPW4HR.js";
+import "./chunks/chunk-PYL3HEMF.js";
+import "./chunks/chunk-TNK6CJSY.js";
 import {
   Modal
 } from "./chunks/chunk-67VYTNQM.js";
+import "./chunks/chunk-WIR374XI.js";
 import {
   AccountsClient,
   getCustomAccountsServerHost
@@ -37,7 +38,6 @@ import {
   appStore,
   eventBus
 } from "./chunks/chunk-YVOVRRP2.js";
-import "./chunks/chunk-WIR374XI.js";
 import {
   LEGACY_SEED_VERSE_IDS,
   db
@@ -1173,25 +1173,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-NXBB5Y7S.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-DSRKMAEK.js").then((m) => m.DashboardView),
+  Studio: () => import("./chunks/studioView-CXMVW6HU.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-GUKC5N2I.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AJFEDQZ7.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-BV6O2MCE.js").then((m) => m.AnnouncementsView),
   Present: () => import("./chunks/presentationView-QLQXWOQD.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-C6KCYRYC.js").then((m) => m.BibleView),
-  CustomScripture: () => import("./chunks/customScriptureView-4UXBTE7W.js").then((m) => m.CustomScriptureView),
+  Bible: () => import("./chunks/bibleView-TCMHIYXU.js").then((m) => m.BibleView),
+  CustomScripture: () => import("./chunks/customScriptureView-IMAO3QK5.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-TBBAUG32.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-KYP47Q5Y.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-BUG3GUGM.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-CW7BHLZL.js").then((m) => m.AICenterView),
+  Sermons: () => import("./chunks/sermonsView-PWWGB5RS.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-SWRQVZLR.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-3LBEC2ZJ.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-NNU5EKRF.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-VBENUVSS.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-I6OBK6EP.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-ECY7ONRK.js").then((m) => m.AdminView),
+  Analytics: () => import("./chunks/analyticsView-JLR5ZGLZ.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-TOWEFYIA.js").then((m) => m.AdminView),
   Plans: () => import("./chunks/plansView-ESUAKSHM.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-HRP6BQGO.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-C4IRWG6U.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-6Y6G7LGX.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1614,7 +1614,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-MP3GMXEM.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-ILMJFZD5.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1865,7 +1865,7 @@ async function bootstrap() {
   }).catch((err) => {
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-Z77T3GWH.js");
+    const { initControlClient } = await import("./chunks/controlClient-B6W5BQNY.js");
     await initControlClient();
   } catch (err) {
   }
