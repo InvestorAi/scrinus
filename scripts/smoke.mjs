@@ -3010,12 +3010,12 @@ if (process.env.SMOKE_DATABASE_URL) {
   };
   globalThis.localStorage.removeItem('scrinus.accounts.session');
   check('plans: device-only mode (no account) is never gated',
-    PlanService.hasFeature('ai_listening') === true && PlanService.meetingCapMinutes() === null && PlanService.studioInputLimit() === Infinity);
+    PlanService.hasFeature('ai_listening') === true && PlanService.meetingCapMinutes() === null && PlanService.captureInputLimit() === Infinity);
   setPlanSession('free');
   check('plans: a Free church is gated from Pro/Standard actions but never from Free features',
     PlanService.hasFeature('ai_listening') === false && PlanService.hasFeature('studio_record') === false &&
     PlanService.hasFeature('stage_display') === false && PlanService.meetingCapMinutes() === 45 &&
-    PlanService.studioInputLimit() === 1 && PlanService.currentPlanId() === 'free');
+    PlanService.captureInputLimit() === 1 && PlanService.currentPlanId() === 'free');
   setPlanSession('standard');
   check('plans: a Standard church gets Studio actions but not the AI suite',
     PlanService.hasFeature('studio_record') === true && PlanService.hasFeature('ccli_export') === true &&
@@ -3026,6 +3026,46 @@ if (process.env.SMOKE_DATABASE_URL) {
   setPlanSession('free', true);
   check('plans: the platform admin is never gated, whatever the account plan says',
     PlanService.isPlatformAdmin() === true && PlanService.hasFeature('ai_listening') === true && PlanService.meetingCapMinutes() === null);
+
+  // Owner rulings (2026-12-06): the Free Studio limit counts CAPTURE
+  // inputs only (content cards stack freely), and live streaming /
+  // simulcast is Standard-and-above (start gated, stop never gated).
+  const { isCaptureInput } = await import(new URL('core/plans.js', plansSrcRoot));
+  const camCard = { type: 'camera', mediaType: 'camera', category: 'cameras', title: 'Cam 1' };
+  const phoneCard = { type: 'phone-camera', mediaType: 'camera', category: 'cameras', title: 'Phone Camera' };
+  check('plans: capture classification — device cameras and the phone feed are capture; content is not',
+    isCaptureInput(camCard) === true && isCaptureInput(phoneCard) === true &&
+    isCaptureInput({ type: 'camera' }) === true && isCaptureInput({ mediaType: 'camera' }) === true &&
+    isCaptureInput({ type: 'scripture', category: 'scriptures' }) === false &&
+    isCaptureInput({ type: 'worship' }) === false && isCaptureInput({ type: 'announcement' }) === false &&
+    isCaptureInput({ type: 'slides' }) === false && isCaptureInput({ type: 'titles' }) === false &&
+    isCaptureInput({ type: 'image', mediaType: 'image' }) === false &&
+    isCaptureInput({ type: 'video', mediaType: 'video' }) === false && isCaptureInput(null) === false);
+  setPlanSession('free');
+  check('plans: on Free, content cards stack freely and the first camera is always allowed',
+    PlanService.captureLimitReached({ type: 'scripture' }, [camCard]) === false &&
+    PlanService.captureLimitReached({ type: 'worship' }, [camCard, phoneCard]) === false &&
+    PlanService.captureLimitReached(camCard, [{ type: 'scripture' }, { type: 'worship' }, { type: 'slides' }]) === false &&
+    PlanService.captureLimitReached(camCard, []) === false);
+  check('plans: on Free, a SECOND capture input crosses the limit (camera after camera, phone after camera)',
+    PlanService.captureLimitReached({ type: 'camera', mediaType: 'camera' }, [camCard]) === true &&
+    PlanService.captureLimitReached(phoneCard, [camCard]) === true &&
+    PlanService.captureLimitReached(camCard, [phoneCard]) === true);
+  check('plans: on Free, streaming belongs to Standard and the gate refuses with the upgrade toast',
+    PlanService.hasFeature('streaming') === false && PlanService.requiredPlan('streaming').id === 'standard' &&
+    PlanService.requireFeature('streaming', 'start streaming') === false);
+  setPlanSession('standard');
+  check('plans: on Standard, a second camera and streaming both open',
+    PlanService.captureLimitReached(camCard, [camCard]) === false &&
+    PlanService.hasFeature('streaming') === true && PlanService.requireFeature('streaming', 'start streaming') === true);
+  check('plans: plan copy states the rulings plainly (Free camera wording, Standard streaming)',
+    plansSrc.includes('one camera input; scriptures, songs, announcements and slides unlimited') &&
+    plansSrc.includes('Live streaming (simulcast) to YouTube, Facebook and more'));
+  const plansStudioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  check('plans: stream start is gated at the bottom-bar choke point and the stop path is not',
+    plansStudioSrc.includes("requireFeature('streaming'") && plansStudioSrc.includes("badgeHtml('streaming')") &&
+    plansStudioSrc.includes('captureLimitReached(item, this.inputsList)') &&
+    plansJsBody.includes('requireFeature("streaming"'));
   if (savedSessionRaw) globalThis.localStorage.setItem('scrinus.accounts.session', savedSessionRaw);
   else globalThis.localStorage.removeItem('scrinus.accounts.session');
 

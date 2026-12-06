@@ -51,7 +51,7 @@ import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 import { PhoneCompanion } from '../remote/phoneCompanion.js';
 import { qrSvg } from '../../core/qrcode.js';
 import { loadAnnouncements, syncTickerText, announcementSlide } from '../announcements/announcementService.js';
-import { PlanService } from '../../core/plans.js';
+import { PlanService, isCaptureInput } from '../../core/plans.js';
 import { PermissionsEngine } from '../../core/permissions.js';
 
 export class StudioView {
@@ -807,7 +807,7 @@ export class StudioView {
               <span>⏺</span> <span id="btn-bottom-rec-text">${this.isRecording ? 'Record ' + this.formatDuration(this.recordSeconds) : 'Record'}</span> ${PlanService.badgeHtml('studio_record')}
             </button>
             <button class="vaction-btn ${this.isStreaming ? 'active-stream' : ''}" id="btn-bottom-stream" title="Simulcast Stream to ${activeDestCount} Platforms">
-              <span>🔴</span> <span id="btn-bottom-stream-text">${this.isStreaming ? 'Stream ' + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `Stream (${activeDestCount})`}</span>
+              <span>🔴</span> <span id="btn-bottom-stream-text">${this.isStreaming ? 'Stream ' + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `Stream (${activeDestCount})`}</span> ${PlanService.badgeHtml('streaming')}
             </button>
             <button class="vaction-btn ${this.isExternalActive ? 'active-cyan' : ''}" id="btn-bottom-external" title="Open the program output in its own full-screen window">
               <span>🖥</span> Output Window
@@ -1425,13 +1425,19 @@ export class StudioView {
    * Add or charge an input in the inputs list dynamically
    */
   static addInput(item, root, options = { toPreview: false, toLive: false }) {
-    // PLAN GATE (2026-12-06): the Free plan runs the Studio with ONE
-    // input at a time; adding beyond the limit is the Standard
-    // multi-input action. Updating an input that is already in the
-    // dock is never gated, and neither is removing one.
-    const alreadyInDock = this.inputsList.some((i) => i.id === item.id);
-    if (!alreadyInDock && this.inputsList.length >= PlanService.studioInputLimit()) {
-      if (!PlanService.requireFeature('studio_multi_input', 'add another input to the Studio')) return null;
+    // PLAN GATE (2026-12-06, owner ruling): the Free plan runs the
+    // Studio with ONE CAPTURE input at a time (cameras and live
+    // feeds — see isCaptureInput in plans.js); adding a second one
+    // is the Standard multi-input action. Content inputs (scripture,
+    // songs, announcements, slides, media files) are unlimited on
+    // every plan and never gated here. Updating an input that is
+    // already in the dock is never gated, and neither is removing
+    // one. (The dock itself charges cameras by id OR title, so a
+    // re-add of the same camera counts as already-in-dock too.)
+    const alreadyInDock = this.inputsList.some((i) => i.id === item.id)
+      || (isCaptureInput(item) && this.inputsList.some((i) => isCaptureInput(i) && i.title === item.title));
+    if (!alreadyInDock && PlanService.captureLimitReached(item, this.inputsList)) {
+      if (!PlanService.requireFeature('studio_multi_input', 'add another camera to the Studio')) return null;
     }
     const card = this.upsertInputCard(item, root, options);
     toastManager.show(`Ready: "${card.title}" in Inputs Section [Input ${card.num}]`);
@@ -3081,6 +3087,12 @@ export class StudioView {
     const streamBtn = root.querySelector('#btn-bottom-stream');
     streamBtn?.addEventListener('click', async () => {
       const activeCount = this.getActiveDestinations().length;
+      // PLAN GATE (2026-12-06, owner ruling): live streaming /
+      // simulcast is a Standard-and-above action. Only the START is
+      // gated — stopping a stream that is already running is never
+      // gated, so no church can ever be locked into (or out of
+      // stopping) a live broadcast by a plan change.
+      if (!this.isStreaming && !PlanService.requireFeature('streaming', 'start streaming')) return;
       if (!this.isStreaming && activeCount === 0) {
         toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Admin) before going live.');
         return;

@@ -31,9 +31,10 @@
  * - A gated feature stays VISIBLE with its plan badge; using it shows
  *   an upgrade notice. Nothing is hidden and no church data is ever
  *   locked away or deleted by a gate — gates apply to premium ACTIONS
- *   (starting AI listening, recording, adding a second Studio input,
- *   opening the stage display, exporting the CCLI report, running a
- *   meeting past the Free cap, …), never to reading existing data.
+ *   (starting AI listening, recording, adding a second camera input,
+ *   starting a stream, opening the stage display, exporting the CCLI
+ *   report, running a meeting past the Free cap, …), never to reading
+ *   existing data.
  */
 
 import { AccountsClient } from '../features/accounts/accountsClient.js';
@@ -42,8 +43,31 @@ import { eventBus } from './eventBus.js';
 /** The ONE place the Free meeting length is set (minutes). */
 export const FREE_MEETING_CAP_MINUTES = 45;
 
-/** The ONE place the Free Studio input limit is set. */
+/**
+ * The ONE place the Free Studio CAPTURE-input limit is set (owner
+ * ruling, 2026-12-06): on the Free plan a church may run ONE
+ * camera-class input at a time. Content inputs — scriptures, songs,
+ * announcements, slides, titles, media files — stack without limit
+ * on every plan and are never counted here.
+ */
 export const FREE_STUDIO_INPUT_LIMIT = 1;
+
+/**
+ * Capture-input classification (owner ruling, 2026-12-06), judged by
+ * the Studio dock model's own type fields: an input is a CAPTURE
+ * input when it carries a live camera-class feed — type 'camera'
+ * (USB / built-in device cameras via CameraManager), type
+ * 'phone-camera' (the paired phone's live frame feed), or mediaType
+ * 'camera' (the media kind both of those carry). Everything else in
+ * the dock — scripture, worship, slides, titles, AI cards,
+ * announcements, image/video/audio files — is a content input.
+ */
+export const CAPTURE_INPUT_TYPES = ['camera', 'phone-camera'];
+
+export function isCaptureInput(input) {
+  if (!input) return false;
+  return CAPTURE_INPUT_TYPES.includes(input.type) || input.mediaType === 'camera';
+}
 
 export const PLANS = {
   free: {
@@ -60,7 +84,7 @@ export const PLANS = {
       'Service planner',
       'Announcements with the footer ticker',
       'One screen output',
-      'Church Studio with one input at a time',
+      'Church Studio — one camera input; scriptures, songs, announcements and slides unlimited',
       `ScrinusMeet meetings up to ${FREE_MEETING_CAP_MINUTES} minutes`,
       'No watermark, ever'
     ]
@@ -74,7 +98,8 @@ export const PLANS = {
     blurb: 'The full production desk: Studio, stage display and unlimited meetings.',
     features: [
       'Everything in Free',
-      'Full Studio — multiple inputs, overlays and on-screen alerts',
+      'Full Studio — multiple camera inputs, overlays and on-screen alerts',
+      'Live streaming (simulcast) to YouTube, Facebook and more',
       'Record the service (Program feed or full screen)',
       'Stage / confidence display',
       'Phone companion, clicker and phone camera',
@@ -122,10 +147,11 @@ export const PLAN_ORDER = ['free', 'standard', 'pro', 'pro_lifetime'];
  * output, capped meetings) are Free and are never gated.
  */
 export const FEATURES = {
-  studio_multi_input: { label: 'Multiple Studio inputs', minPlan: 'standard' },
+  studio_multi_input: { label: 'Multiple camera inputs', minPlan: 'standard' },
   studio_overlays: { label: 'Studio overlays', minPlan: 'standard' },
   studio_alerts: { label: 'On-screen audience alerts', minPlan: 'standard' },
   studio_record: { label: 'Recording', minPlan: 'standard' },
+  streaming: { label: 'Live streaming (simulcast)', minPlan: 'standard' },
   stage_display: { label: 'Stage / confidence display', minPlan: 'standard' },
   phone_companion: { label: 'Phone companion, clicker and phone camera', minPlan: 'standard' },
   ccli_export: { label: 'CCLI usage report export', minPlan: 'standard' },
@@ -231,10 +257,27 @@ export class PlanService {
     return `<span class="plan-feature-badge" title="Part of the ${this.requiredPlan(featureId).name} plan">${this.requiredPlan(featureId).name.toUpperCase()}</span>`;
   }
 
-  /** Studio input limit for the current plan (Infinity when not capped). */
-  static studioInputLimit() {
+  /**
+   * Studio CAPTURE-input limit for the current plan (Infinity when
+   * not capped). Content inputs are never limited — see
+   * FREE_STUDIO_INPUT_LIMIT and isCaptureInput.
+   */
+  static captureInputLimit() {
     if (this.gatingApplies() && !this.hasFeature('studio_multi_input')) return FREE_STUDIO_INPUT_LIMIT;
     return Infinity;
+  }
+
+  /**
+   * Would adding `item` to a dock already holding `currentInputs`
+   * cross this plan's capture-input limit? Content inputs never
+   * cross it, and neither does a capture input while the dock holds
+   * fewer capture inputs than the limit.
+   */
+  static captureLimitReached(item, currentInputs) {
+    if (!isCaptureInput(item)) return false;
+    const limit = this.captureInputLimit();
+    if (!Number.isFinite(limit)) return false;
+    return (currentInputs || []).filter((i) => isCaptureInput(i)).length >= limit;
   }
 
   /** Meeting length cap in minutes for the current plan (null = no cap). */
