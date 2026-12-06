@@ -1,0 +1,344 @@
+/**
+ * SCRINUS Desktop — Electron main process (PRD v1, Phase 1).
+ *
+ * A thin, honest shell around the real Scrinus web build:
+ *
+ *  - Serves the packaged dist/ from an embedded local server on
+ *    127.0.0.1 (ephemeral port) and loads /app.html from it, so the
+ *    installed app IS the web app, byte for byte (§4.2, §5.1).
+ *  - Answers the app's display-media requests itself: the AI
+ *    listener's "This computer's sound" source is armed by the app
+ *    and answered with the screen + WASAPI loopback audio of the
+ *    default output device (§5.2); full-screen recording sources are
+ *    chosen in-app from the shell's source list. There is no OS
+ *    picker in an installed app — the choice is ours (§5.3).
+ *  - Output windows (the audience/stage screens the app opens with
+ *    window.open) go fullscreen on a second display when one is
+ *    connected (§5.3).
+ *  - Recordings save through the native dialog to a real folder.
+ *  - Updates come from GitHub Releases via electron-updater: checked
+ *    after launch, downloaded in the background, applied only on
+ *    the operator's restart — never forced, never mid-service (§5.6).
+ *
+ * The shell holds NO church data and NO provider keys. The app's
+ * data lives in its own storage (its cloud account syncs it; local
+ * data moves via the .scrinus file, §5.5).
+ */
+
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const { startEmbeddedServer } = require('./server');
+
+// Self-test runs get an isolated, throwaway profile so the boot
+// check never touches the operator's real data.
+if (process.env.SCRINUS_DESKTOP_SELFTEST === '1') {
+  try {
+    app.setPath('userData', fs.mkdtempSync(path.join(require('os').tmpdir(), 'scrinus-selftest-')));
+  } catch (e) { /* default profile is acceptable for the check */ }
+}
+
+let mainWindow = null;
+let embedded = null;
+
+/* ------------------------------------------------------------------ */
+/* Small state file (welcome marker only — never app data)            */
+/* ------------------------------------------------------------------ */
+
+function stateFilePath() {
+  return path.join(app.getPath('userData'), 'scrinus-desktop-state.json');
+}
+function readState() {
+  try { return JSON.parse(fs.readFileSync(stateFilePath(), 'utf8')); } catch (e) { return {}; }
+}
+function writeState(patch) {
+  const next = { ...readState(), ...patch };
+  try {
+    fs.mkdirSync(path.dirname(stateFilePath()), { recursive: true });
+    fs.writeFileSync(stateFilePath(), JSON.stringify(next));
+  } catch (e) { /* a failed marker write only re-offers the welcome */ }
+  return next;
+}
+
+/* ------------------------------------------------------------------ */
+/* Display-media answers (loopback + chosen sources)                  */
+/* ------------------------------------------------------------------ */
+
+let loopbackArmedUntil = 0;
+let selectedSourceId = null;
+let selectedAt = 0;
+
+function installDisplayMediaHandler() {
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen', 'window'] });
+      if (!sources.length) { callback({}); return; }
+
+      // AI listening source: the app armed loopback just before
+      // calling getDisplayMedia — answer with the primary screen's
+      // video (discarded by the app immediately) + the system sound
+      // of the default output device (WASAPI loopback).
+      if (Date.now() < loopbackArmedUntil) {
+        loopbackArmedUntil = 0;
+        const screenSource = sources.find((s) => s.id.startsWith('screen:')) || sources[0];
+        callback({ video: screenSource, audio: 'loopback' });
+        return;
+      }
+
+      // Full-screen recording: the source the operator picked in the
+      // app's own picker, with the system sound included — the same
+      // capture the web flow asks the browser picker for.
+      if (selectedSourceId && Date.now() - selectedAt < 20000) {
+        const chosen = sources.find((s) => s.id === selectedSourceId);
+        selectedSourceId = null;
+        if (chosen) { callback({ video: chosen, audio: 'loopback' }); return; }
+      }
+
+      // Anything unarmed and unchosen is refused — no silent capture.
+      callback({});
+    } catch (e) {
+      callback({});
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* IPC                                                                */
+/* ------------------------------------------------------------------ */
+
+function installIpc() {
+  ipcMain.handle('scrinus:get-launch-info', () => ({
+    firstRun: !readState().welcomed,
+    version: app.getVersion()
+  }));
+
+  ipcMain.handle('scrinus:mark-welcomed', () => {
+    writeState({ welcomed: true, welcomedAt: new Date().toISOString() });
+    return true;
+  });
+
+  ipcMain.handle('scrinus:arm-loopback', () => {
+    loopbackArmedUntil = Date.now() + 8000;
+    return true;
+  });
+
+  ipcMain.handle('scrinus:list-sources', async () => {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen', 'window'],
+      thumbnailSize: { width: 288, height: 176 }
+    });
+    return sources.map((s) => ({
+      id: s.id,
+      name: s.name || (s.id.startsWith('screen:') ? 'Screen' : 'Window'),
+      thumbnail: (() => { try { return s.thumbnail.toDataURL(); } catch (e) { return ''; } })()
+    }));
+  });
+
+  ipcMain.handle('scrinus:select-source', (event, sourceId) => {
+    selectedSourceId = typeof sourceId === 'string' ? sourceId : null;
+    selectedAt = Date.now();
+    return !!selectedSourceId;
+  });
+
+  ipcMain.handle('scrinus:save-recording', async (event, payload) => {
+    const rawName = (payload && payload.name) || 'scrinus-recording.webm';
+    const safeName = path.basename(String(rawName)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-');
+    const recordingsDir = path.join(app.getPath('videos'), 'Scrinus Recordings');
+    try { fs.mkdirSync(recordingsDir, { recursive: true }); } catch (e) { /* dialog still defaults sensibly */ }
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Save Scrinus recording',
+      defaultPath: path.join(recordingsDir, safeName),
+      filters: [{ name: 'Video recording', extensions: ['webm', 'mp4'] }]
+    });
+    if (result.canceled || !result.filePath) return { saved: false, reason: 'cancelled' };
+    const bytes = payload && payload.bytes;
+    if (!bytes) return { saved: false, reason: 'empty' };
+    fs.writeFileSync(result.filePath, Buffer.from(bytes));
+    return { saved: true, path: result.filePath };
+  });
+
+  ipcMain.handle('scrinus:install-update', () => {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.quitAndInstall();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Windows                                                            */
+/* ------------------------------------------------------------------ */
+
+function distDir() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'dist')
+    : path.join(__dirname, '..', 'dist');
+}
+
+function appIconPath() {
+  const ico = path.join(__dirname, 'build', 'icon.ico');
+  const png = path.join(__dirname, 'build', 'icon.png');
+  if (process.platform === 'win32' && fs.existsSync(ico)) return ico;
+  return fs.existsSync(png) ? png : undefined;
+}
+
+function createMainWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1366,
+    height: 768,
+    minWidth: 1100,
+    minHeight: 640,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#0e0e10',
+    icon: appIconPath(),
+    title: 'Scrinus',
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false
+    }
+  });
+  mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.on('closed', () => { mainWindow = null; });
+
+  // The app's own output windows: the main auditorium screen and
+  // the stage display are opened with window.open under fixed
+  // names. In the shell they go fullscreen on the SECOND display
+  // when one is connected; on a single display they open as normal
+  // windows, exactly as on the web.
+  mainWindow.webContents.setWindowOpenHandler(({ frameName }) => {
+    const isOutputWindow = frameName === 'ScrinusMainAuditoriumScreen' || frameName === 'ScrinusStageDisplay';
+    const options = {
+      width: 1280,
+      height: 720,
+      autoHideMenuBar: true,
+      backgroundColor: '#000000',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false
+      }
+    };
+    if (isOutputWindow) {
+      const primary = screen.getPrimaryDisplay();
+      const secondary = screen.getAllDisplays().find((d) => d.id !== primary.id);
+      if (secondary) {
+        options.x = secondary.bounds.x;
+        options.y = secondary.bounds.y;
+        options.fullscreen = true;
+      }
+    }
+    return { action: 'allow', overrideBrowserWindowOptions: options };
+  });
+
+  mainWindow.loadURL(`${embedded.url}/app.html`);
+}
+
+/* ------------------------------------------------------------------ */
+/* Auto-update (GitHub Releases; inert in development)                */
+/* ------------------------------------------------------------------ */
+
+function initAutoUpdate() {
+  if (!app.isPackaged) return;
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch (e) {
+    return;
+  }
+  autoUpdater.autoDownload = true;
+  // A downloaded update also applies on the next ordinary quit —
+  // the operator is told it is ready and chooses when to restart.
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-downloaded', () => {
+    if (mainWindow) mainWindow.webContents.send('scrinus:update-ready');
+  });
+  autoUpdater.on('error', (err) => {
+    // Offline or no release published yet: stay silent in the app;
+    // the service must never be interrupted by an update check.
+    console.warn('[SCRINUS Desktop] Update check failed:', err && err.message);
+  });
+  const check = () => { autoUpdater.checkForUpdates().catch(() => {}); };
+  setTimeout(check, 8000);
+  setInterval(check, 6 * 60 * 60 * 1000);
+}
+
+/* ------------------------------------------------------------------ */
+/* Self-test (SCRINUS_DESKTOP_SELFTEST=1): proves the packaged-shape  */
+/* boot in CI/sandbox — bridge present, app rendered, server live.    */
+/* ------------------------------------------------------------------ */
+
+function runSelfTest() {
+  const finish = (code, extra) => {
+    console.log(`[SELFTEST] done code=${code} ${extra || ''}`);
+    app.exit(code);
+  };
+  const deadline = setTimeout(() => finish(2, 'timeout'), 45000);
+  mainWindow.webContents.once('did-finish-load', () => {
+    setTimeout(async () => {
+      try {
+        const probe = await mainWindow.webContents.executeJavaScript(`(async () => {
+          const out = { href: location.href, title: document.title };
+          out.bridge = !!(window.scrinusDesktop && window.scrinusDesktop.isDesktopApp);
+          out.launchInfo = out.bridge ? await window.scrinusDesktop.getLaunchInfo() : null;
+          out.appChildren = document.getElementById('app') ? document.getElementById('app').childElementCount : -1;
+          out.welcomeShown = !!document.querySelector('#scrinus-desktop-welcome');
+          const r = await fetch('/bundle.js', { method: 'HEAD' });
+          out.bundleStatus = r.status;
+          out.audioSourceOptions = !!document.querySelector('#set-audio-source') || 'settings-not-open';
+          return out;
+        })()`);
+        console.log('[SELFTEST] probe ' + JSON.stringify(probe));
+        clearTimeout(deadline);
+        const ok = probe.bridge === true && probe.bundleStatus === 200 && probe.appChildren > 0 &&
+          probe.launchInfo && probe.launchInfo.firstRun === true && probe.welcomeShown === true;
+        finish(ok ? 0 : 1, JSON.stringify(probe));
+      } catch (e) {
+        clearTimeout(deadline);
+        finish(1, 'probe-error ' + (e && e.message));
+      }
+    }, 3500);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Boot                                                               */
+/* ------------------------------------------------------------------ */
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    installDisplayMediaHandler();
+    installIpc();
+    embedded = await startEmbeddedServer(distDir());
+    console.log(`[SCRINUS Desktop] Serving ${distDir()} at ${embedded.url}`);
+    createMainWindow();
+    initAutoUpdate();
+    if (process.env.SCRINUS_DESKTOP_SELFTEST === '1') runSelfTest();
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
+    });
+  }).catch((err) => {
+    console.error('[SCRINUS Desktop] Boot failed:', err);
+    app.exit(1);
+  });
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+}

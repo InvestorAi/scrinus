@@ -110,6 +110,28 @@ async function bootstrap() {
     console.warn('[SCRINUS API] Control API console unavailable:', err);
   }
 
+  // 3b. Desktop first-run welcome (Windows app only, PRD v1 §5.5):
+  // on the installed app's first launch, offer the .scrinus backup
+  // import / sign-in / start-fresh choice exactly once. The bridge
+  // is absent on the web, where this is a complete no-op. Also wire
+  // the auto-update "ready" signal here: a downloaded update is
+  // offered, never forced (and never mid-service — installing is
+  // the operator's click, on their timing).
+  try {
+    const { maybeShowDesktopWelcome } = await import('./desktopWelcome.js');
+    await maybeShowDesktopWelcome();
+    const { DesktopBridge } = await import('../core/desktopBridge.js');
+    DesktopBridge.onUpdateReady(() => {
+      eventBus.emit('toast:notify', {
+        type: 'info',
+        title: 'Scrinus Update Ready',
+        message: 'A new version of Scrinus has downloaded. Restart the app when ready to apply it — nothing is forced.'
+      });
+    });
+  } catch (err) {
+    console.warn('[SCRINUS Desktop] Desktop shell extras unavailable:', err);
+  }
+
   // 4. Session recovery notice + live undo shortcut (2026-12-03).
   // If the app reloaded mid-service, liveStore already restored the exact
   // live output from its recovery snapshot — tell the operator it happened

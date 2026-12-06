@@ -41,6 +41,7 @@ import { TranscriptionSettings } from '../ai/groqTranscriber.js';
 import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
 import { getControlKey, setControlKey } from '../../core/controlKey.js';
+import { exportDataBackup, parseDataBackup, importDataBackup } from '../../core/dataBackup.js';
 import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
@@ -352,6 +353,15 @@ export class AdminView {
                   <label class="secondary-button small" style="cursor:pointer; display:inline-block;">
                     Select Backup File (.json)
                     <input type="file" id="sa-file-import-backup" accept=".json" style="display:none;" />
+                  </label>
+                </div>
+                <div class="storage-card panel">
+                  <h4>Scrinus Data File (.scrinus)</h4>
+                  <p>The portable file for moving this church's work to another Scrinus home — for example from this browser to the Scrinus Windows app. It carries songs, custom scriptures, announcements, presentation decks and app settings. <strong>Provider keys (Groq / AssemblyAI) are never included</strong> — they are re-entered once on the new home.</p>
+                  <button class="primary-button small" id="sa-btn-export-scrinus">Export Data File (.scrinus) <span>↓</span></button>
+                  <label class="secondary-button small" style="cursor:pointer; display:inline-block; margin-left:8px;">
+                    Import Data File (.scrinus)
+                    <input type="file" id="sa-file-import-scrinus" accept=".scrinus" style="display:none;" />
                   </label>
                 </div>
               </div>
@@ -694,6 +704,31 @@ export class AdminView {
           setTimeout(() => location.reload(), 1200);
         } catch (err) {
           notify('danger', 'Restore Failed', err.message);
+        }
+      }
+    });
+
+    // ---- Data: portable .scrinus file (PRD v1 §5.5) ----
+    container.querySelector('#sa-btn-export-scrinus')?.addEventListener('click', async () => {
+      try {
+        const { filename, contents } = await exportDataBackup();
+        SermonIntelligence.downloadFile(filename, contents, 'application/json');
+        notify('success', 'Data File Exported', 'Songs, custom scriptures, announcements, decks and settings saved. Provider keys are never included.');
+      } catch (err) {
+        notify('error', 'Export Failed', err.message);
+      }
+    });
+    container.querySelector('#sa-file-import-scrinus')?.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        try {
+          const text = await file.text();
+          const summary = await importDataBackup(parseDataBackup(text));
+          const landed = Object.values(summary.tables).reduce((a, b) => a + b, 0);
+          notify('success', 'Data File Imported', `${landed} items restored${summary.settingsApplied ? ' and settings applied' : ''}. Reloading…`);
+          setTimeout(() => location.reload(), 1200);
+        } catch (err) {
+          notify('danger', 'Import Failed', err.message);
         }
       }
     });

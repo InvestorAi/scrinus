@@ -261,6 +261,12 @@ export class SettingsView {
               <p>Configure hardware audio input interfaces, sample rates, noise gating, and speech detection microphones.</p>
 
               <div class="settings-form-grid">
+                <label>AI Listening Source
+                  <select id="set-audio-source">
+                    <option value="microphone" ${settings.audioSource !== 'system' ? 'selected' : ''}>Microphone (the preacher's mic)</option>
+                    <option value="system" ${settings.audioSource === 'system' ? 'selected' : ''}>This computer's sound (Windows app)</option>
+                  </select>
+                </label>
                 <label>Speech Input Microphone
                   <select id="set-audio-device">
                     <option value="">Default microphone</option>
@@ -268,6 +274,7 @@ export class SettingsView {
                 </label>
               </div>
               <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:14px;">The microphone list is read from this device when you open this pane (the browser may ask for microphone permission to show device names). The AI listener uses the device you pick here. Live mixing levels are controlled in the Studio's audio mixer.</p>
+              <p style="color:#94a3b8; font-size:13px; line-height:1.55; margin-top:10px;"><strong style="color:#cbd5e1;">This computer's sound</strong> lets the AI listener hear what this computer plays — a sermon video, a media file — from its own clean audio instead of through the microphone. It captures everything the computer plays through its default speakers, so play only the sermon on this machine while listening. Available in the Scrinus Windows app; on the web the listener falls back to the microphone and says so. It works with the Groq and AssemblyAI transcription providers (Settings → AI & Intelligence / Admin keys).</p>
             </div>
 
             <!-- 8. AI PANE -->
@@ -457,6 +464,7 @@ export class SettingsView {
         transitionSpeed: container.querySelector('#set-pres-speed')?.value || '500',
         streamRes: container.querySelector('#set-stream-res')?.value || '1080p60',
         recFormat: container.querySelector('#set-rec-format')?.value || 'webm',
+        audioSource: container.querySelector('#set-audio-source')?.value || 'microphone',
         audioInputDeviceId: container.querySelector('#set-audio-device')?.value || '',
         aiAutopilot: autopilot || 'Assisted',
         aiAutoThreshold: Number(autoThreshold) || 95
@@ -491,6 +499,17 @@ export class SettingsView {
       appStore.setActiveView('Outputs');
       eventBus.emit('view:refresh');
     });
+
+    // The microphone picker only matters for the microphone source;
+    // keep it disabled (with the reason visible in the pane copy)
+    // while "This computer's sound" is the chosen source.
+    const sourceSel = container.querySelector('#set-audio-source');
+    const deviceSel = container.querySelector('#set-audio-device');
+    const syncDeviceDisabled = () => {
+      if (deviceSel) deviceSel.disabled = sourceSel?.value === 'system';
+    };
+    sourceSel?.addEventListener('change', syncDeviceDisabled);
+    syncDeviceDisabled();
 
     // Populate the microphone list with REAL devices from this machine
     (async () => {

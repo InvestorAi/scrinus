@@ -12,6 +12,12 @@
  *   with the operator's own key); its end-of-turn finals enter through
  *   the same handleFinalTranscript pipeline too.
  *
+ * The audio SOURCE is separately selectable (Settings → Audio,
+ * settings.audioSource): the microphone, or — in the Windows desktop
+ * app only — this computer's sound (loopback capture via
+ * core/desktopBridge.js), which the Groq/AssemblyAI paths consume
+ * exactly like the mic stream. One source at a time (PRD v1 §5.2).
+ *
  * Ultra-low-latency dual-lane architecture:
  * Lane A (Fast Brain, <=300ms P95): Interim/partial streaming, incremental parsing,
  * deterministic context resolution, micro-notes, and fanout event bus.
@@ -22,6 +28,7 @@ import { aiStore } from '../../stores/aiStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { GroqTranscriber, TranscriptionSettings } from './groqTranscriber.js';
 import { AssemblyAITranscriber } from './assemblyAiTranscriber.js';
+import { DesktopBridge } from '../../core/desktopBridge.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { ScriptureDetector } from './scriptureDetector.js';
 import { SongDetector } from './songDetector.js';
@@ -114,6 +121,52 @@ class SpeechEngine {
       } catch (e) { /* saved device unavailable — fall through to default */ }
     }
     return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+
+  /** The operator's chosen listening source (Settings → Audio). */
+  _selectedAudioSource() {
+    try { return appStore.getState().settings?.audioSource || 'microphone'; } catch (e) { return 'microphone'; }
+  }
+
+  /**
+   * Acquire the input stream for the chosen listening source
+   * (PRD v1 §5.2 — one source at a time, by construction):
+   * - 'microphone': the mic path above (the picked device, else the
+   *   default).
+   * - 'system': this computer's sound — the desktop app's loopback
+   *   capture of everything the machine plays, fed to the SAME
+   *   transcription ingestion as the mic. A sermon video played on
+   *   this computer is then heard from its own clean audio instead
+   *   of through a microphone across the room. Desktop only: when
+   *   the capture is unavailable (web, or the shell refused), the
+   *   operator is told plainly and the microphone is used instead —
+   *   never a silent substitution.
+   * Sets this._activeAudioSource to the source actually acquired.
+   */
+  async _getInputStream() {
+    this._activeAudioSource = 'microphone';
+    if (this._selectedAudioSource() !== 'system') {
+      return this._getMicStream();
+    }
+    const stream = await DesktopBridge.getSystemSoundStream();
+    if (stream) {
+      this._activeAudioSource = 'system';
+      return stream;
+    }
+    aiStore.setSessionNotice({
+      kind: 'warning',
+      text: DesktopBridge.isDesktop()
+        ? 'This computer\u2019s sound could not be captured, so listening is using the microphone instead. Make sure sound is playing on this computer, then stop and restart listening.'
+        : 'This computer\u2019s sound can only be captured in the Scrinus Windows app, so listening is using the microphone instead.'
+    });
+    eventBus.emit('toast:notify', {
+      type: 'warning',
+      title: 'Computer Sound Unavailable',
+      message: DesktopBridge.isDesktop()
+        ? 'System sound capture failed, so the microphone is being used instead.'
+        : 'System sound needs the Scrinus Windows app; the microphone is being used instead.'
+    });
+    return this._getMicStream();
   }
 
 
@@ -415,12 +468,12 @@ class SpeechEngine {
       }
     }
 
-    // Initialize real microphone audio analyser for live VU visualizer
+    // Initialize the input audio analyser for live VU visualizer
     let hasMicStream = false;
     try {
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      if (navigator.mediaDevices && (navigator.mediaDevices.getUserMedia || navigator.mediaDevices.getDisplayMedia)) {
         this._releaseMicResources();
-        const stream = await this._getMicStream();
+        const stream = await this._getInputStream();
         this.micStream = stream;
         this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
         const source = this.audioContext.createMediaStreamSource(stream);
@@ -437,6 +490,18 @@ class SpeechEngine {
     if (!hasMicStream) {
       this.vuLevel = 0;
       eventBus.emit('audio:vu', 0);
+    }
+
+    // The browser speech engine recognises through the microphone by
+    // itself — it cannot consume the system-sound stream (the VU
+    // above is following the computer's sound, but the words are not).
+    // Say so plainly rather than let the operator believe the video's
+    // own audio is being transcribed on this provider.
+    if (this._activeAudioSource === 'system') {
+      aiStore.setSessionNotice({
+        kind: 'warning',
+        text: 'The browser speech engine listens through the microphone itself, so it cannot hear this computer\u2019s sound. For system-sound transcription, choose Groq or AssemblyAI in Settings \u2192 AI & Intelligence.'
+      });
     }
 
     if (!hasNativeRecognition && !this.recognition) {
@@ -465,23 +530,26 @@ class SpeechEngine {
       return false;
     }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+    if (!navigator.mediaDevices || typeof MediaRecorder === 'undefined' ||
+        (this._selectedAudioSource() !== 'system' && !navigator.mediaDevices.getUserMedia)) {
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: 'Groq Transcription Unavailable',
-        message: 'This browser cannot record microphone audio for Groq transcription. Listening with the browser speech engine for now.'
+        message: 'This browser cannot record audio for Groq transcription. Listening with the browser speech engine for now.'
       });
       return false;
     }
 
     let stream;
     try {
-      stream = await this._getMicStream();
+      stream = await this._getInputStream();
     } catch (e) {
       eventBus.emit('toast:notify', {
         type: 'danger',
-        title: 'Microphone Access Denied',
-        message: 'Groq transcription needs microphone permission. Allow microphone access and try again.'
+        title: 'Audio Access Denied',
+        message: this._selectedAudioSource() === 'system'
+          ? 'Groq transcription could not capture this computer\u2019s sound or the microphone fallback. Check the sound output and microphone permission, then try again.'
+          : 'Groq transcription needs microphone permission. Allow microphone access and try again.'
       });
       return false;
     }
@@ -537,7 +605,9 @@ class SpeechEngine {
       eventBus.emit('toast:notify', {
         type: 'success',
         title: 'Groq Whisper Listening',
-        message: 'Sermon audio is being transcribed by Groq Whisper in short chunks.'
+        message: this._activeAudioSource === 'system'
+          ? 'This computer\u2019s sound is being transcribed by Groq Whisper in short chunks.'
+          : 'Sermon audio is being transcribed by Groq Whisper in short chunks.'
       });
     }
     return started;
@@ -609,23 +679,26 @@ class SpeechEngine {
       return false;
     }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof WebSocket === 'undefined') {
+    if (!navigator.mediaDevices || typeof WebSocket === 'undefined' ||
+        (this._selectedAudioSource() !== 'system' && !navigator.mediaDevices.getUserMedia)) {
       eventBus.emit('toast:notify', {
         type: 'warning',
         title: 'AssemblyAI Transcription Unavailable',
-        message: 'This browser cannot stream microphone audio for AssemblyAI transcription. Listening with the browser speech engine for now.'
+        message: 'This browser cannot stream audio for AssemblyAI transcription. Listening with the browser speech engine for now.'
       });
       return false;
     }
 
     let stream;
     try {
-      stream = await this._getMicStream();
+      stream = await this._getInputStream();
     } catch (e) {
       eventBus.emit('toast:notify', {
         type: 'danger',
-        title: 'Microphone Access Denied',
-        message: 'AssemblyAI transcription needs microphone permission. Allow microphone access and try again.'
+        title: 'Audio Access Denied',
+        message: this._selectedAudioSource() === 'system'
+          ? 'AssemblyAI transcription could not capture this computer\u2019s sound or the microphone fallback. Check the sound output and microphone permission, then try again.'
+          : 'AssemblyAI transcription needs microphone permission. Allow microphone access and try again.'
       });
       return false;
     }
@@ -663,7 +736,9 @@ class SpeechEngine {
     if (started) {
       aiStore.setSessionNotice({
         kind: 'info',
-        text: 'AssemblyAI is transcribing live: sermon audio streams from this browser to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally.'
+        text: this._activeAudioSource === 'system'
+          ? 'AssemblyAI is transcribing live: this computer\u2019s sound streams from this app to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally.'
+          : 'AssemblyAI is transcribing live: sermon audio streams from this browser to AssemblyAI (token minted via the Scrinus relay). Transcription is flowing normally.'
       });
       eventBus.emit('toast:notify', {
         type: 'success',

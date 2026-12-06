@@ -1,5 +1,8 @@
 # Dependencies
 node_modules/
+
+# Desktop shell build output (the installer + packaged app)
+desktop/release/
 # package-lock.json is TRACKED on purpose: this is an application, and the
 # lockfile is what makes Render/Vercel installs reproducible (audit 2026-12-04).
 

@@ -2787,6 +2787,110 @@ if (process.env.SMOKE_DATABASE_URL) {
     toastSrc.includes("typeof payload === 'string'") && toastSrc.includes('message: payload'));
 }
 
+// ---------------------------------------------------------------------------
+// Desktop Phase 1 (2026-12-06, PRD v1): the .scrinus data file, the
+// system-sound listening source, and the Electron shell wiring. The
+// data file is exercised functionally (real stores, real key setters);
+// the shell itself is verified at source level here and by the
+// desktop boot test in the desktop/ project.
+// ---------------------------------------------------------------------------
+{
+  const memD = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (memD.has(k) ? memD.get(k) : null),
+    setItem: (k, v) => memD.set(k, String(v)),
+    removeItem: (k) => memD.delete(k),
+    clear: () => memD.clear(),
+  };
+  const srcRootD = new URL('../src/', import.meta.url);
+  const { db: dbD } = await import(new URL('database/db.js', srcRootD));
+  const { TABLE_NAMES: TN } = await import(new URL('database/schema.js', srcRootD));
+  await dbD.init();
+  const { TranscriptionSettings: TS } = await import(new URL('features/ai/groqTranscriber.js', srcRootD));
+  TS.setApiKey('gsk_desktop_smoke_secret');
+  TS.setAssemblyAiApiKey('aai_desktop_smoke_secret');
+  TS.setProvider('groq');
+  const { appStore: appStoreD } = await import(new URL('stores/appStore.js', srcRootD));
+  appStoreD.setSettings({ audioSource: 'system', streamKey: 'do-not-export', audioInputDeviceId: 'mic-device-xyz' });
+  await dbD.set(TN.SONGS, { id: 'song_smoke_1', title: 'Smoke Song' });
+  await dbD.set(TN.ANNOUNCEMENTS, { id: 'ann_smoke_1', title: 'Smoke Announcement', body: 'Bring a friend', ticker: true });
+
+  const dataBackup = await import(new URL('core/dataBackup.js', srcRootD));
+  const { filename, contents, backup } = await dataBackup.exportDataBackup();
+  check('desktop: .scrinus export carries the backup format marker + version',
+    backup.format === 'scrinus-backup' && backup.version === 1 && filename.endsWith('.scrinus'));
+  check('desktop: .scrinus export contains exactly the portable tables (no Bible, no users, no settings table)',
+    JSON.stringify(Object.keys(backup.tables).sort()) === JSON.stringify([...dataBackup.BACKUP_TABLES].sort()) &&
+    !('bible_verses' in backup.tables) && !('users' in backup.tables) && !('settings' in backup.tables));
+  check('desktop: .scrinus export carries the church\u2019s songs + announcements',
+    backup.tables.songs.some((s) => s.id === 'song_smoke_1') &&
+    backup.tables.announcements.some((a) => a.id === 'ann_smoke_1'));
+  check('desktop: .scrinus export NEVER contains provider keys or key-shaped settings',
+    !contents.includes('gsk_desktop_smoke_secret') && !contents.includes('aai_desktop_smoke_secret') &&
+    !contents.includes('do-not-export') && backup.settings.streamKey === undefined);
+  check('desktop: .scrinus settings snapshot keeps preferences, drops machine-specific mic id',
+    backup.settings.audioSource === 'system' && backup.settings.audioInputDeviceId === undefined);
+
+  await dbD.delete(TN.SONGS, 'song_smoke_1');
+  const summary = await dataBackup.importDataBackup(dataBackup.parseDataBackup(contents));
+  check('desktop: .scrinus round-trip restores the song and applies settings',
+    summary.tables.songs === 1 && summary.settingsApplied === true &&
+    (await dbD.getById(TN.SONGS, 'song_smoke_1'))?.title === 'Smoke Song' &&
+    appStoreD.getState().settings.audioSource === 'system');
+  let rejected = false;
+  try { dataBackup.parseDataBackup('{"version":2,"tables":{}}'); } catch (e) { rejected = true; }
+  check('desktop: .scrinus import refuses the old full-archive format honestly', rejected);
+
+  const { DesktopBridge } = await import(new URL('core/desktopBridge.js', srcRootD));
+  check('desktop: bridge is fully inert on the web (no shell, no capture, no save)',
+    DesktopBridge.isDesktop() === false &&
+    (await DesktopBridge.getSystemSoundStream()) === null &&
+    (await DesktopBridge.getScreenShareStream()) === null &&
+    (await DesktopBridge.saveRecordingFile('x.webm', new Uint8Array(3))).saved === false &&
+    (await DesktopBridge.getLaunchInfo()).isDesktop === false);
+
+  const speechSrcD = readFileSync(new URL('../src/features/ai/speechEngine.js', import.meta.url), 'utf8');
+  check('desktop: speech engine acquires through the source-aware _getInputStream on all three paths',
+    (speechSrcD.match(/await this\._getInputStream\(\)/g) || []).length === 3 &&
+    speechSrcD.includes('DesktopBridge.getSystemSoundStream') &&
+    speechSrcD.includes("settings?.audioSource"));
+  const appStoreSrcD = readFileSync(new URL('../src/stores/appStore.js', import.meta.url), 'utf8');
+  check('desktop: audioSource defaults to microphone in app settings',
+    appStoreSrcD.includes("audioSource: 'microphone'"));
+  const settingsSrcD = readFileSync(new URL('../src/features/settings/settingsView.js', import.meta.url), 'utf8');
+  check('desktop: Settings → Audio carries the listening-source picker with the honest system-sound copy',
+    settingsSrcD.includes('id="set-audio-source"') && settingsSrcD.includes("This computer's sound") &&
+    settingsSrcD.includes('audioSource:'));
+  const recorderSrcD = readFileSync(new URL('../src/core/programRecorder.js', import.meta.url), 'utf8');
+  check('desktop: recorder uses the shell for screen source + record-to-disk, web paths kept',
+    recorderSrcD.includes('DesktopBridge.getScreenShareStream') &&
+    recorderSrcD.includes('DesktopBridge.saveRecordingFile') &&
+    recorderSrcD.includes('_downloadBlob'));
+  const adminSrcD = readFileSync(new URL('../src/features/admin/adminView.js', import.meta.url), 'utf8');
+  check('desktop: Admin → Data carries the .scrinus export/import with the never-keys copy',
+    adminSrcD.includes('sa-btn-export-scrinus') && adminSrcD.includes('sa-file-import-scrinus') &&
+    adminSrcD.includes('exportDataBackup') && adminSrcD.includes('Provider keys (Groq / AssemblyAI) are never included'));
+  const mainSrcD = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
+  check('desktop: boot offers the first-run welcome + update-ready signal (desktop only)',
+    mainSrcD.includes('maybeShowDesktopWelcome') && mainSrcD.includes('DesktopBridge.onUpdateReady'));
+
+  const desktopMainSrc = readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
+  const desktopPreloadSrc = readFileSync(new URL('../desktop/preload.js', import.meta.url), 'utf8');
+  const desktopPkg = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8'));
+  check('desktop: shell wires loopback capture, the local server and the updater',
+    desktopMainSrc.includes('setDisplayMediaRequestHandler') && desktopMainSrc.includes("'loopback'") &&
+    desktopMainSrc.includes("require('./server')") && desktopMainSrc.includes('electron-updater') &&
+    desktopMainSrc.includes('ScrinusMainAuditoriumScreen'));
+  check('desktop: preload exposes exactly the scrinusDesktop bridge',
+    desktopPreloadSrc.includes("exposeInMainWorld('scrinusDesktop'") &&
+    desktopPreloadSrc.includes('armLoopback') && desktopPreloadSrc.includes('saveRecording'));
+  check('desktop: package publishes updates via GitHub Releases on the public repo, NSIS per-user installer',
+    desktopPkg.build?.publish?.[0]?.provider === 'github' &&
+    desktopPkg.build?.publish?.[0]?.owner === 'InvestorAi' &&
+    desktopPkg.build?.publish?.[0]?.repo === 'scrinus' &&
+    desktopPkg.build?.win?.target === 'nsis' && desktopPkg.build?.nsis?.perMachine === false);
+}
+
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} smoke checks passed`);
 process.exit(failed.length ? 1 : 0);

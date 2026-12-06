@@ -35,13 +35,19 @@
  * it receives depends on what the operator shares.
  *
  * The finished file downloads to this device when stopped. Nothing
- * is uploaded anywhere. (History: the Record buttons once only ran
+ * is uploaded anywhere. In the Windows desktop app the full-screen
+ * source is picked in-app (the shell has no browser picker) and the
+ * finished file saves through the native save dialog to a real
+ * folder, with the browser download kept as the fallback if the
+ * dialog is cancelled (PRD v1 §5.3). (History: the Record buttons once only ran
  * a timer and claimed a file had been saved — not true; the first
  * real version always opened the screen picker, which is what the
  * owner's choice menu now governs.)
  */
 import { liveStore } from '../stores/liveStore.js';
 import { buildOutputDocumentHTML } from '../features/outputs/outputsView.js';
+import { DesktopBridge } from './desktopBridge.js';
+import { eventBus } from './eventBus.js';
 
 export const RECORDING_WIDTH = 1280;
 export const RECORDING_HEIGHT = 720;
@@ -398,11 +404,22 @@ export class ProgramRecorder {
     }
     this.mode = mode === 'screen' ? 'screen' : 'live';
     if (this.mode === 'screen') {
-      if (!navigator.mediaDevices?.getDisplayMedia) {
+      if (DesktopBridge.isDesktop()) {
+        // The Windows app has no browser picker: the shell lists the
+        // screens/windows and the operator picks one in-app
+        // (desktopBridge), then the shell answers the capture request
+        // with that source. Same choice, our own menu.
+        this.stream = await DesktopBridge.getScreenShareStream();
+        if (!this.stream) {
+          this.mode = null;
+          throw new Error('No screen or window was chosen to record.');
+        }
+      } else if (!navigator.mediaDevices?.getDisplayMedia) {
         this.mode = null;
         throw new Error('This browser cannot capture the screen (no display capture support).');
+      } else {
+        this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
       }
-      this.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
       // If the operator stops sharing from the browser's own UI, stop cleanly.
       const track = this.stream.getVideoTracks()[0];
       if (track) track.addEventListener('ended', () => { if (this.isRecording) this.stop(); });
@@ -461,18 +478,55 @@ export class ProgramRecorder {
       const type = this.recorder.mimeType || 'video/webm';
       const ext = type.includes('mp4') ? 'mp4' : 'webm';
       const blob = new Blob(this.chunks, { type });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `scrinus-recording-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      const fileName = `scrinus-recording-${new Date().toISOString().replace(/[:.]/g, '-')}.${ext}`;
+      if (DesktopBridge.isDesktop()) {
+        // Windows app: the file goes through the native save dialog
+        // to a real folder on disk (PRD v1 §5.3). If the operator
+        // cancels the dialog, fall back to the browser download so
+        // the recording is never lost.
+        this._saveToDisk(blob, fileName);
+      } else {
+        this._downloadBlob(blob, fileName);
+      }
     }
     this.recorder = null;
     this.chunks = [];
     this.mode = null;
     this._emitState(false);
+  }
+
+  /** The web delivery: an ordinary browser download of the file. */
+  static _downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  /**
+   * The desktop delivery (fire-and-forget from _finish, which stays
+   * synchronous): hand the bytes to the shell's native save dialog.
+   * Saved → the operator is told the real path. Cancelled/failed →
+   * the browser download runs instead, so the take survives either
+   * way.
+   */
+  static async _saveToDisk(blob, fileName) {
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const res = await DesktopBridge.saveRecordingFile(fileName, bytes);
+      if (res.saved) {
+        eventBus.emit('toast:notify', {
+          type: 'success',
+          title: 'Recording Saved',
+          message: `Saved to ${res.path}`
+        });
+        return;
+      }
+    } catch (e) { /* fall through to the download */ }
+    this._downloadBlob(blob, fileName);
   }
 }

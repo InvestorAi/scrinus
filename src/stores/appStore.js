@@ -81,7 +81,11 @@ const initialHealth = {
  * bibleLayout/bibleRefPos -> scripture screen classes; transitionStyle/
  * transitionSpeed -> --live-transition-* CSS variables; streamRes/recFormat
  * -> broadcast preference defaults; autoRecordOnStream -> Studio stream
- * start; audioInputDeviceId -> speechEngine microphone selection.
+ * start; audioInputDeviceId -> speechEngine microphone selection;
+ * audioSource ('microphone' | 'system') -> speechEngine input source
+ * (system sound is the desktop app's loopback capture — see
+ * core/desktopBridge.js; on the web it is unavailable and the engine
+ * says so honestly).
  */
 export const DEFAULT_SETTINGS = {
   consoleTheme: 'slate',
@@ -95,6 +99,7 @@ export const DEFAULT_SETTINGS = {
   streamRes: '1080p60',
   recFormat: 'webm',
   autoRecordOnStream: false,
+  audioSource: 'microphone',
   audioInputDeviceId: '',
   aiAutopilot: 'Assisted',
   aiAutoThreshold: 95
