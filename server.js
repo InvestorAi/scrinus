@@ -12,7 +12,7 @@ const crypto = require('crypto');
 // Hosted accounts (churches, team memberships, cloud sync, platform admin).
 // Optional infrastructure: fully inert when DATABASE_URL is not set. See
 // server/accounts.js for the design notes.
-const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getPlatformAiKey, getAiIntegrationStatus } = require('./server/accounts');
+const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey } = require('./server/accounts');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
@@ -127,10 +127,13 @@ function rateLimited(req, bucket, limit, windowMs = 60_000) {
 // HTTP Control API key (opt-in enforcement). The console channel and the
 // control relay were designed for a trusted church LAN, where any device
 // on the network may drive the console. When this same server is exposed
-// to the internet (the public meetings deployment), the operator can set
-// SCRINUS_CONTROL_KEY on the server and the same value in the console
-// (Admin → HTTP Control API): console/control routes and pairing start
-// then refuse every caller that does not present the key. Unset = the
+// to the internet (the public meetings deployment), a control key can be
+// set — SCRINUS_CONTROL_KEY in the server environment, or by the
+// platform owner in the Super Admin console (the environment wins when
+// both are set): the external control routes then refuse every caller
+// that does not present the key. The app console itself never holds the
+// key (sweep, 2026-12-06): it authenticates to the console channel and
+// pairing start with its church account session instead. Unset = the
 // original LAN behaviour; /api/v1/admin/status reports which mode is live.
 //
 // Transport (audit S1, 2026-12-06): the master key travels ONLY in the
@@ -141,10 +144,20 @@ function rateLimited(req, bucket, limit, windowMs = 60_000) {
 // (header-authenticated). A stream token grants nothing but opening
 // those streams, and it expires after ~10 minutes.
 const CONTROL_KEY = process.env.SCRINUS_CONTROL_KEY || '';
+// Sweep (2026-12-06): the control key is platform configuration. The
+// SCRINUS_CONTROL_KEY environment, when set, stays authoritative;
+// otherwise the key the platform owner set in the Super Admin console
+// (platform settings, cached by the accounts module) applies. Churches
+// never hold the key — the app console authenticates to the console
+// channel with its church account session (see the gate below).
+function effectiveControlKey() {
+  return CONTROL_KEY || getPlatformControlKey();
+}
 function controlKeyOk(req) {
-  if (!CONTROL_KEY) return true;
+  const key = effectiveControlKey();
+  if (!key) return true;
   const provided = req.headers['x-scrinus-control-key'] || '';
-  return safeEqual(provided, CONTROL_KEY);
+  return safeEqual(provided, key);
 }
 const STREAM_TOKEN_TTL_MS = 10 * 60 * 1000;
 const streamTokens = new Map(); // token -> expiresAt (ms epoch)
@@ -156,7 +169,7 @@ function mintStreamToken() {
   return { token, expiresInSeconds: STREAM_TOKEN_TTL_MS / 1000 };
 }
 function streamTokenOk(req, parsedUrl) {
-  if (!CONTROL_KEY) return true;
+  if (!effectiveControlKey()) return true;
   if (controlKeyOk(req)) return true; // header-capable stream clients may present the key directly
   const provided = (parsedUrl && parsedUrl.searchParams.get('stream_token')) || '';
   if (!provided) return false;
@@ -288,6 +301,27 @@ const TRANSCRIBE_MAX_BYTES = 10 * 1024 * 1024;
 // touching real AssemblyAI.
 const ASSEMBLYAI_TOKEN_UPSTREAM = process.env.SCRINUS_ASSEMBLYAI_TOKEN_UPSTREAM || 'https://streaming.assemblyai.com/v3/token';
 
+// Generation upstream (sweep, 2026-12-06): the AI suite's text
+// generation runs through the platform relay with the platform key —
+// the client sends a prompt, never a key and never a provider address.
+// Overridable by environment for stub verification, like the others.
+const GEMINI_GENERATE_UPSTREAM = process.env.SCRINUS_GEMINI_UPSTREAM || 'https://generativelanguage.googleapis.com/v1beta';
+
+// Vision/OCR upstreams (sweep, 2026-12-06): photo-to-text runs through
+// the platform relay too. The vision route uses the platform's
+// transcription-provider key with a vision model; the dedicated OCR
+// service is the fallback, exactly the order the old client engine used.
+const GROQ_VISION_UPSTREAM = process.env.SCRINUS_GROQ_VISION_UPSTREAM || 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
+const OCRSPACE_UPSTREAM = process.env.SCRINUS_OCRSPACE_UPSTREAM || 'https://api.ocr.space/parse/image';
+const OCR_MAX_BYTES = 12 * 1024 * 1024;
+const OCR_TRANSCRIBE_PROMPT = [
+  'Transcribe exactly the text written in this image — printed or handwritten.',
+  'Return ONLY the transcribed text, preserving line breaks and paragraph breaks.',
+  'Do not add commentary, headings, corrections or explanations.',
+  'If the image contains no readable text at all, return an empty response.'
+].join(' ');
+
 // AI relay caller authorisation (platform keys, 2026-12-06): the AI
 // relays spend the PLATFORM's provider keys, which live only in the
 // platform settings store (Super Admin console). Clients therefore no
@@ -305,8 +339,25 @@ async function relayCallerAuthorized(req) {
     const user = await authenticateAccountRequest(req);
     if (user) return true;
   } catch (e) { /* fall through to the control key */ }
-  if (CONTROL_KEY && controlKeyOk(req)) return true;
+  if (effectiveControlKey() && controlKeyOk(req)) return true;
   return false;
+}
+
+/**
+ * True when the caller carries a valid church account session (any
+ * signed-in user). Used by the console channel: since the sweep
+ * (2026-12-06) the app console no longer holds the control key — it
+ * presents its account session, and the server stays the enforcement
+ * point. External tools keep presenting the control key itself.
+ */
+async function callerHasAccountSession(req) {
+  if (!accountsStatus().configured) return false;
+  try {
+    const user = await authenticateAccountRequest(req);
+    return !!user;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function apiRelayRoute(res, action, params) {
@@ -484,13 +535,16 @@ try { fs.mkdirSync(meetingMediaDir, { recursive: true }); } catch { /* read-only
 // never connected on strict networks (CGNAT / symmetric NAT). The ICE
 // configuration now comes from THIS server — GET
 // /api/v1/meetings/ice-config — which is the one channel that reaches
-// hosts, guests and every origin. TURN is env-driven on the server:
+// hosts, guests and every origin. TURN is platform-driven on the
+// server: the TURN_* environment when set (authoritative — the live
+// Metered Open Relay deployment), else the platform owner's console
+// record in the platform settings store (Super Admin):
 //   TURN_URLS       comma-separated turn:/turns: URLs
 //   TURN_USERNAME   TURN account username
 //   TURN_CREDENTIAL TURN account credential
-// Credentials are read from the environment only — never committed,
-// never logged. With no TURN_* set, the endpoint honestly returns
-// STUN-only with turn_configured:false.
+// Credentials are never committed and never logged. With no relay
+// configured either way, the endpoint honestly returns STUN-only with
+// turn_configured:false.
 const MEETING_STUN_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
@@ -499,13 +553,25 @@ const MEETING_STUN_SERVERS = [
 function meetingTurnUrls() {
   return String(process.env.TURN_URLS || '').split(',').map((s) => s.trim()).filter(Boolean);
 }
-function meetingIceConfig() {
+async function meetingIceConfig() {
   const iceServers = MEETING_STUN_SERVERS.map((s) => ({ ...s }));
-  const urls = meetingTurnUrls();
+  let urls = meetingTurnUrls();
+  let username = String(process.env.TURN_USERNAME || '').trim();
+  let credential = String(process.env.TURN_CREDENTIAL || '');
+  // Sweep (2026-12-06): when the environment carries no relay, the
+  // platform owner's console record applies (Super Admin → meeting
+  // relay). The environment stays authoritative when set — the live
+  // Metered Open Relay deployment is env-configured and unchanged.
+  if (!urls.length) {
+    const relay = await getPlatformMeetingRelay();
+    urls = String(relay.turnUrls || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (urls.length) {
+      username = String(relay.turnUsername || '').trim();
+      credential = String(relay.turnCredential || '');
+    }
+  }
   if (urls.length) {
     const turn = { urls };
-    const username = String(process.env.TURN_USERNAME || '').trim();
-    const credential = String(process.env.TURN_CREDENTIAL || '');
     if (username) turn.username = username;
     if (credential) turn.credential = credential;
     iceServers.push(turn);
@@ -767,45 +833,58 @@ async function handleApi(req, res, pathname, parsedUrl) {
         api: 'v1',
         console_connected: apiConsoles.size > 0,
         pending_requests: apiPending.size,
-        control_auth: CONTROL_KEY ? 'key' : 'open',
+        control_auth: effectiveControlKey() ? 'key' : 'open',
         accounts: accountsStatus()
       });
     }
 
     // Stream-token mint (audit S1): header-authenticated exchange of the
     // control key for a short-lived token the SSE streams may carry in
-    // their URL instead of the master key.
+    // their URL instead of the master key. Sweep (2026-12-06): a valid
+    // church account session mints too — the app console no longer
+    // holds the control key, it signs in.
     if (req.method === 'POST' && pathname === '/api/v1/control/stream-token') {
-      if (!controlKeyOk(req)) {
-        return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key in the x-scrinus-control-key header.' });
+      if (!controlKeyOk(req) && !(await callerHasAccountSession(req))) {
+        return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key in the x-scrinus-control-key header, or a signed-in church console.' });
       }
       const minted = mintStreamToken();
       return apiJson(res, 200, { ok: true, stream_token: minted.token, expires_in_seconds: minted.expiresInSeconds });
     }
 
-    // Control-key enforcement (audit 2026-12-04): when the operator has
-    // set SCRINUS_CONTROL_KEY on the server, the console channel, the
-    // control relay, the public event stream and pairing start all
-    // require it. Meetings and phone routes keep their own tokens and
-    // are not affected.
+    // Control-key enforcement (audit 2026-12-04): when a control key
+    // is in force (server environment or the platform owner's console
+    // record — see effectiveControlKey), the control relay and the
+    // public event stream require it, and the console channel and
+    // pairing start require it OR a church account session. Meetings
+    // and phone routes keep their own tokens and are not affected.
     // Exemption: the AI relay routes (POST /api/v1/ai/transcribe,
-    // POST /api/v1/ai/assemblyai/token, GET /api/v1/ai/integrations/
-    // status) authenticate with the caller's church account session —
+    // POST /api/v1/ai/assemblyai/token, POST /api/v1/ai/generate,
+    // POST /api/v1/ai/ocr, GET /api/v1/ai/integrations/status)
+    // authenticate with the caller's church account session —
     // they spend the platform's provider keys, which live only in the
     // platform settings store, so the control key is not the
     // credential for these flows (it is accepted as a fallback when
     // set; see relayCallerAuthorized). Each route enforces its own
     // requirements (session, platform key configured, body shape,
     // size cap, rate limit).
-    const controlGated = pathname !== '/api/v1/ai/transcribe' && pathname !== '/api/v1/ai/assemblyai/token' && pathname !== '/api/v1/ai/integrations/status' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
+    const controlGated = pathname !== '/api/v1/ai/transcribe' && pathname !== '/api/v1/ai/assemblyai/token' && pathname !== '/api/v1/ai/integrations/status' && pathname !== '/api/v1/ai/generate' && pathname !== '/api/v1/ai/ocr' && CONTROL_GATED_PREFIXES.some((p) => pathname.startsWith(p));
     // SSE streams authenticate with a stream token (or the header key);
     // every other gated route takes the header key ONLY — a ?key= query
     // parameter is never accepted (audit S1).
-    const controlAuthorized = CONTROL_STREAM_ROUTES.includes(pathname)
+    let controlAuthorized = CONTROL_STREAM_ROUTES.includes(pathname)
       ? streamTokenOk(req, parsedUrl)
       : controlKeyOk(req);
+    // Sweep (2026-12-06): the CONSOLE CHANNEL and pairing start also
+    // accept a valid church account session. The app console signs in —
+    // it no longer stores or presents the control key, which now lives
+    // only with the platform owner (Super Admin) for external tools.
+    // The external control routes (live/*, presentation/*, bible/*,
+    // events) stay key-only: they are the external tools' surface.
+    if (controlGated && !controlAuthorized && (pathname.startsWith('/api/v1/console/') || pathname === '/api/v1/pairing/start')) {
+      controlAuthorized = await callerHasAccountSession(req);
+    }
     if (controlGated && !controlAuthorized) {
-      return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key for console and control routes. Set the same key in the console (Admin → HTTP Control API).' });
+      return apiJson(res, 401, { ok: false, error: 'control_key_required', message: 'This server requires its Control API key for control routes. The Scrinus console itself signs in with its church account — no key is entered in the app.' });
     }
     if (controlGated && rateLimited(req, 'control-relay', 300)) {
       return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many control requests — wait a moment and try again.' });
@@ -963,7 +1042,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // values come from this server's environment, never from code.
     if (req.method === 'GET' && pathname === '/api/v1/meetings/ice-config') {
       if (rateLimited(req, 'meetings-ice', 600)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many requests — wait a moment.' });
-      return apiJson(res, 200, meetingIceConfig());
+      return apiJson(res, 200, await meetingIceConfig());
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/create') {
       if (rateLimited(req, 'meetings-create', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
@@ -1700,7 +1779,143 @@ async function handleApi(req, res, pathname, parsedUrl) {
         return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use AI listening.' });
       }
       const status = await getAiIntegrationStatus();
-      return apiJson(res, 200, { ok: true, configured: { chunked: status.groq, streaming: status.assemblyai } });
+      return apiJson(res, 200, { ok: true, configured: { chunked: status.groq, streaming: status.assemblyai, generate: status.gemini, ocr: !!(status.groq || status.ocrspace) } });
+    }
+    // Generation relay (sweep, 2026-12-06): the AI suite (sermon
+    // summaries, Copilot answers, translation) used to call the
+    // generation provider straight from the browser with a key the
+    // church pasted into its own Admin. The key is the PLATFORM's now:
+    // the client presents its church account session and a prompt; the
+    // server supplies the key (in the provider's key header — never in
+    // a URL) and the platform's chosen model, and passes the provider's
+    // answer back verbatim. The key is never logged; prompts are not
+    // logged either.
+    if (req.method === 'POST' && pathname === '/api/v1/ai/generate') {
+      if (rateLimited(req, 'ai-generate', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many AI requests — wait a moment and try again.' });
+      if (!(await relayCallerAuthorized(req))) {
+        return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use the AI features.' });
+      }
+      const platformKey = await getPlatformAiKey('gemini');
+      if (!platformKey) {
+        return apiJson(res, 400, { ok: false, error: 'missing_generation_key', message: 'The AI features are not switched on for this platform yet.' });
+      }
+      const body = await apiReadBody(req).catch(() => ({}));
+      const prompt = String((body && body.prompt) || '').slice(0, 60000);
+      if (!prompt.trim()) {
+        return apiJson(res, 400, { ok: false, error: 'missing_prompt', message: 'The AI request carried no prompt.' });
+      }
+      const payload = {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: Number.isFinite(Number(body.temperature)) ? Math.min(2, Math.max(0, Number(body.temperature))) : 0.7,
+          maxOutputTokens: Number.isFinite(Number(body.maxTokens)) ? Math.min(8192, Math.max(16, Math.round(Number(body.maxTokens)))) : 2048
+        }
+      };
+      if (body.systemInstruction) {
+        payload.systemInstruction = { parts: [{ text: String(body.systemInstruction).slice(0, 20000) }] };
+      }
+      if (typeof fetch !== 'function') {
+        return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the AI relay.' });
+      }
+      const model = await getPlatformAiModel();
+      let upstream;
+      try {
+        upstream = await fetch(`${GEMINI_GENERATE_UPSTREAM}/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': platformKey },
+          body: JSON.stringify(payload)
+        });
+      } catch (err) {
+        return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach the AI service. Try again in a moment.' });
+      }
+      const upstreamBody = await upstream.text().catch(() => '');
+      res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
+      return res.end(upstreamBody);
+    }
+    // Photo-to-text relay (sweep, 2026-12-06): the Intake's Extract
+    // Text used to read a photographed page with keys the church kept
+    // in its own browser. Both routes are platform keys now, tried in
+    // the same order the client engine used — the vision route on the
+    // platform's transcription-provider key first, the dedicated OCR
+    // service as fallback. The client sends the picture (a data URL)
+    // and its church session; the server answers with the text only.
+    // Upstream error text never crosses to the client — failures are
+    // the relay's own neutral words.
+    if (req.method === 'POST' && pathname === '/api/v1/ai/ocr') {
+      if (rateLimited(req, 'ai-ocr', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many photo-text requests — wait a moment and try again.' });
+      if (!(await relayCallerAuthorized(req))) {
+        return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use photo-to-text.' });
+      }
+      const groqKey = await getPlatformAiKey('groq');
+      const ocrSpaceKey = await getPlatformAiKey('ocrspace');
+      if (!groqKey && !ocrSpaceKey) {
+        return apiJson(res, 400, { ok: false, error: 'missing_ocr_key', message: 'Photo-to-text is not switched on for this platform yet.' });
+      }
+      let body;
+      try {
+        body = await apiReadBodyLarge(req, OCR_MAX_BYTES);
+      } catch (err) {
+        if (err && err.message === 'body_too_large') {
+          return apiJson(res, 413, { ok: false, error: 'image_too_large', message: 'That picture is too large to read — try a smaller photo.' });
+        }
+        throw err;
+      }
+      const dataUrl = String((body && body.dataUrl) || '');
+      if (!dataUrl.startsWith('data:image/') || dataUrl.length < 32) {
+        return apiJson(res, 400, { ok: false, error: 'bad_image', message: 'Photo-to-text needs an image.' });
+      }
+      if (typeof fetch !== 'function') {
+        return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the photo-text relay.' });
+      }
+      // Vision route (platform transcription-provider key).
+      if (groqKey) {
+        try {
+          const upstream = await fetch(GROQ_VISION_UPSTREAM, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: GROQ_VISION_MODEL,
+              messages: [{ role: 'user', content: [{ type: 'text', text: OCR_TRANSCRIBE_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] }],
+              temperature: 0,
+              max_tokens: 2048
+            })
+          });
+          const json = await upstream.json().catch(() => null);
+          if (upstream.ok) {
+            const content = json?.choices?.[0]?.message?.content;
+            const text = typeof content === 'string' ? content.trim() : '';
+            return apiJson(res, 200, { ok: true, text, empty: text.length === 0 });
+          }
+          console.error('[SCRINUS API] photo-text vision route answered', upstream.status, '— falling back if a fallback key exists.');
+        } catch (err) {
+          console.error('[SCRINUS API] photo-text vision route unreachable:', err.message);
+        }
+        if (!ocrSpaceKey) {
+          return apiJson(res, 502, { ok: false, error: 'ocr_upstream_unreachable', message: 'Photo text could not be read — check your connection and try again.' });
+        }
+      }
+      // Dedicated OCR service fallback.
+      try {
+        const form = new URLSearchParams();
+        form.set('base64Image', dataUrl);
+        form.set('OCREngine', '2');
+        form.set('scale', 'true');
+        form.set('detectOrientation', 'true');
+        const upstream = await fetch(OCRSPACE_UPSTREAM, {
+          method: 'POST',
+          headers: { apikey: ocrSpaceKey },
+          body: form
+        });
+        const json = await upstream.json().catch(() => null);
+        if (!upstream.ok || !json || json.IsErroredOnProcessing) {
+          return apiJson(res, 502, { ok: false, error: 'ocr_upstream_unreachable', message: 'Photo text could not be read — check your connection and try again.' });
+        }
+        const parsed = json.ParsedResults?.[0]?.ParsedText;
+        const text = typeof parsed === 'string' ? parsed.replace(/\r\n/g, '\n').trim() : '';
+        return apiJson(res, 200, { ok: true, text, empty: text.length === 0 });
+      } catch (err) {
+        return apiJson(res, 502, { ok: false, error: 'ocr_upstream_unreachable', message: 'Photo text could not be read — check your connection and try again.' });
+      }
     }
     if (req.method === 'POST' && pathname === '/api/v1/ai/listening/toggle') {
       return await apiRelayRoute(res, 'ai.listening.toggle', await apiReadBody(req));

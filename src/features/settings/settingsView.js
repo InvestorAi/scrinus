@@ -1,7 +1,8 @@
 /**
  * SCRINUS System Settings View
- * Operational control room and ministry preferences. Infrastructure (API keys, integrations,
- * meeting network, stream keys, data) lives in the owner/admin-only Admin area.
+ * Operational control room and ministry preferences. Account, access and
+ * data tooling lives in the owner/admin-only Admin area; platform service
+ * configuration is managed centrally by the platform owner.
  */
 
 import { appStore } from '../../stores/appStore.js';
@@ -235,7 +236,7 @@ export class SettingsView {
             <div class="settings-pane" id="pane-outputs" style="display:none;">
               <span class="eyebrow">HARDWARE & NETWORK PROJECTION</span>
               <h3>Display Outputs</h3>
-              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays. (NDI stream configuration lives in Admin.)</p>
+              <p>Configure dedicated graphic outputs for auditorium projectors and stage foldback displays.</p>
 
               <p style="color:#94a3b8; font-size:13px; line-height:1.55;">SCRINUS runs in the browser, so it cannot detect which physical displays are plugged in — display routing lives in the Outputs view, where you launch the real stage and auditorium windows. Use the calibration patterns below to check any open output window.</p>
               <div style="margin-bottom: 14px;">

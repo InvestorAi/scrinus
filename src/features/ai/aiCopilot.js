@@ -273,7 +273,8 @@ export class AICopilot {
       return { message: 'Opened Service Planner.', toolExecuted: 'appStore.setActiveView("Service")' };
     }
 
-    // 10. Live Cloud AI Intelligence via Google Gemini (If API Key is configured)
+    // 10. Live Cloud AI Intelligence via the platform relay (when the
+    // platform has the AI features switched on)
     if (GeminiClient.isAvailable()) {
       try {
         const { church } = appStore.getState();
@@ -289,16 +290,16 @@ Keep your answer concise (2-4 paragraphs max), inspiring, practical, and formatt
             toolExecuted: 'Live AI service'
           };
         }
-        recordDiagnostic('copilot', 'Live AI returned no answer', `Provider=Gemini; model=${GeminiClient.getModel()}; the Copilot fell back to its local response.`);
+        recordDiagnostic('copilot', 'Live AI returned no answer', 'The platform generation relay returned no answer; the Copilot fell back to its local response.');
       } catch (err) {
-        console.warn('[SCRINUS Copilot Gemini Error]:', err);
-        recordDiagnostic('copilot', 'Live AI request threw', `Provider=Gemini; model=${GeminiClient.getModel()}; ${(err && err.message) || err}`);
+        console.warn('[SCRINUS Copilot Live AI Error]:', err);
+        recordDiagnostic('copilot', 'Live AI request threw', `The platform generation relay threw; ${(err && err.message) || err}`);
       }
     }
 
     // Local Fallback response
     return {
-      message: `I understood "${command}". I searched the offline church database. For live presentation commands, try: "Show John 3:16", "Send it live", "Black screen", "Start 5-minute countdown" \u2014 or ask your admin to turn on the live AI service in the AI settings for deeper reasoning.`,
+      message: `I understood "${command}". I searched the offline church database. For live presentation commands, try: "Show John 3:16", "Send it live", "Black screen", "Start 5-minute countdown" \u2014 the live AI service adds deeper reasoning when the platform has it switched on.`,
       toolExecuted: null
     };
   }

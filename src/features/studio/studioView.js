@@ -38,6 +38,7 @@ import { ProgramRecorder } from '../../core/programRecorder.js';
 import { CameraManager } from './cameraManager.js';
 import { pendingStudioInputs } from '../../core/pendingStudioInputs.js';
 import { OutputsView } from '../outputs/outputsView.js';
+import { AccountsClient } from '../accounts/accountsClient.js';
 import { BibleView, BIBLE_LOADING_PLACEHOLDER } from '../bible/bibleView.js';
 import { resolveVerseTheme, verseStageHTML } from '../bible/verseStage.js';
 import { probeMediaMetadata } from '../media/mediaView.js';
@@ -174,7 +175,7 @@ export class StudioView {
       icon: '🔴',
       color: '#ff0000',
       rtmp: 'rtmp://a.rtmp.youtube.com/live2',
-      key: '',
+      keyConfigured: false,
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -184,7 +185,7 @@ export class StudioView {
       icon: '🔵',
       color: '#1877f2',
       rtmp: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-      key: '',
+      keyConfigured: false,
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -194,7 +195,7 @@ export class StudioView {
       icon: '🎵',
       color: '#00f2fe',
       rtmp: 'rtmp://live-push.tiktok.com/live/',
-      key: '',
+      keyConfigured: false,
       aspect: '9:16 Vertical',
       enabled: false
     },
@@ -204,7 +205,7 @@ export class StudioView {
       icon: '📸',
       color: '#e1306c',
       rtmp: 'rtmps://live-upload.instagram.com:443/rtmp/',
-      key: '',
+      keyConfigured: false,
       aspect: '9:16 Vertical',
       enabled: false
     },
@@ -214,7 +215,7 @@ export class StudioView {
       icon: '✖',
       color: '#ffffff',
       rtmp: 'rtmp://va.pscp.tv:80/x/',
-      key: '',
+      keyConfigured: false,
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -224,7 +225,7 @@ export class StudioView {
       icon: '🟣',
       color: '#9146ff',
       rtmp: 'rtmp://live.twitch.tv/app/',
-      key: '',
+      keyConfigured: false,
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -234,7 +235,7 @@ export class StudioView {
       icon: '⛪',
       color: '#10b981',
       rtmp: 'rtmp://live.restream.io/live/',
-      key: '',
+      keyConfigured: false,
       aspect: '16:9 Landscape',
       enabled: false
     },
@@ -244,7 +245,7 @@ export class StudioView {
       icon: '📡',
       color: '#38bdf8',
       rtmp: '',
-      key: '',
+      keyConfigured: false,
       aspect: '16:9 / 9:16 Custom',
       enabled: false
     }
@@ -2275,15 +2276,12 @@ export class StudioView {
 
           <div class="vdest-inputs-row">
             <div class="vdest-input-wrap">
-              <label>RTMP Ingest Server URL</label>
-              <input type="text" class="vdest-input" data-dest-rtmp="${dest.id}" value="${dest.rtmp}" />
+              <label>Ingest Server</label>
+              <div class="vdest-input vdest-rtmp-display" data-dest-rtmp-display="${dest.id}">${dest.rtmp}</div>
             </div>
             <div class="vdest-input-wrap">
               <label>Stream Key</label>
-              <div class="vdest-key-wrap">
-                <input type="password" class="vdest-input" data-dest-key="${dest.id}" value="${dest.key}" placeholder="Paste stream key..." />
-                <button type="button" class="vdest-key-toggle" data-key-toggle="${dest.id}" title="Show/Hide Key">👁</button>
-              </div>
+              <div class="vdest-key-state" data-dest-key-state="${dest.id}">${dest.keyConfigured ? 'Saved \u2014 held securely by the platform, never shown in the app.' : 'Not saved yet.'}</div>
             </div>
           </div>
         </div>
@@ -3094,7 +3092,7 @@ export class StudioView {
       // stopping) a live broadcast by a plan change.
       if (!this.isStreaming && !PlanService.requireFeature('streaming', 'start streaming')) return;
       if (!this.isStreaming && activeCount === 0) {
-        toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings (or add keys in Admin) before going live.');
+        toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings before going live.');
         return;
       }
       this.isStreaming = !this.isStreaming;
@@ -3115,7 +3113,7 @@ export class StudioView {
           const strText = root.querySelector('#btn-bottom-stream-text');
           if (strText) strText.textContent = `Stream ${this.formatDuration(this.streamSeconds)} (${activeCount} LIVE)`;
         }, 1000);
-        toastManager.show(`🔴 Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser — your encoder (OBS/vMix) sends the feed using the destination keys.`, 'success');
+        toastManager.show(`🔴 Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser — your streaming software sends the feed using the keys saved for each destination.`, 'success');
       } else {
         clearInterval(this.streamTimerInterval);
         const strText = root.querySelector('#btn-bottom-stream-text');
@@ -3306,26 +3304,11 @@ export class StudioView {
       toastManager.show('All stream platforms set to standby');
     });
 
-    // Stream Key Visibility Toggle
-    root.querySelectorAll('[data-key-toggle]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.keyToggle;
-        const input = root.querySelector(`input[data-dest-key="${id}"]`);
-        if (input) {
-          input.type = input.type === 'password' ? 'text' : 'password';
-        }
-      });
-    });
-
     // Save Studio & Simulcast Settings
     root.querySelector('#btn-save-settings')?.addEventListener('click', () => {
-      this.streamDestinations.forEach(dest => {
-        const rtmpInp = root.querySelector(`input[data-dest-rtmp="${dest.id}"]`);
-        const keyInp = root.querySelector(`input[data-dest-key="${dest.id}"]`);
-        if (rtmpInp) dest.rtmp = rtmpInp.value;
-        if (keyInp) dest.key = keyInp.value;
-      });
-
+      // Destination on/off choices are session state (the toggles
+      // above). Ingest addresses and stream keys are platform-held:
+      // nothing key-shaped is read, stored or rendered here.
       const activeDests = this.getActiveDestinations();
       this.closeModal('settings', root);
       updateSimulcastUI();
@@ -3425,6 +3408,36 @@ export class StudioView {
     this.activeModal = modalName;
     const modal = root.querySelector(`#vmix-${modalName.replace('_', '-')}-modal`);
     if (modal) modal.classList.add('show');
+    if (modalName === 'settings') this.refreshStreamDestinationState(root);
+  }
+
+  /**
+   * Stream destinations: the platform holds each church's stream
+   * keys server-side (Super Admin only). The Studio asks the server
+   * which destinations have a key saved and which ingest address
+   * applies — booleans and public ingest addresses only; a key value
+   * never reaches, renders or persists in the app. Best-effort: any
+   * failure leaves the built-in defaults untouched.
+   */
+  static async refreshStreamDestinationState(root) {
+    try {
+      const membership = AccountsClient.activeMembership();
+      const accountId = membership?.account?.id;
+      if (!accountId || !AccountsClient.getSession()) return;
+      const data = await AccountsClient.request(`/accounts/stream-destinations?accountId=${encodeURIComponent(accountId)}`);
+      const destinations = data?.destinations;
+      if (!destinations) return;
+      for (const dest of this.streamDestinations) {
+        const state = destinations[dest.id];
+        if (!state) continue;
+        dest.keyConfigured = !!state.configured;
+        if (state.rtmp) dest.rtmp = state.rtmp;
+        const rtmpEl = root?.querySelector(`[data-dest-rtmp-display="${dest.id}"]`);
+        if (rtmpEl) rtmpEl.textContent = dest.rtmp;
+        const keyEl = root?.querySelector(`[data-dest-key-state="${dest.id}"]`);
+        if (keyEl) keyEl.textContent = dest.keyConfigured ? 'Saved — held securely by the platform, never shown in the app.' : 'Not saved yet.';
+      }
+    } catch { /* defaults stand */ }
   }
 
   static closeModal(modalName, root) {

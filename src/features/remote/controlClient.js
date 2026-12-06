@@ -18,7 +18,7 @@
  * asleep) and then stops, surfacing ONE honest notice — never a loop.
  */
 
-import { controlKeyHeaders, mintStreamToken, withStreamToken } from '../../core/controlKey.js';
+import { consoleAuthHeaders, mintStreamToken, withStreamToken } from '../../core/controlKey.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { eventBus } from '../../core/eventBus.js';
 import { liveStore } from '../../stores/liveStore.js';
@@ -38,7 +38,7 @@ function apiUrl(path) {
 function post(path, body) {
   fetch(apiUrl(path), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() },
+    headers: { 'Content-Type': 'application/json', ...consoleAuthHeaders() },
     body: JSON.stringify(body || {})
   }).catch(() => {});
 }

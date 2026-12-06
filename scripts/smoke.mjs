@@ -257,6 +257,14 @@ try {
     'AI Provider Keys', 'Groq API Key', 'AssemblyAI API Key',
     'your own free Groq key', 'Bring your own AI provider key',
     'Technical Diagnostics Log', 'AI Listening Needs a Key',
+    // Super-Admin sweep (2026-12-06): every remaining key/integration
+    // surface moved server-side — the church app ships no provider-key
+    // UI, no stream-key fields, no control-key field, no relay fields
+    // and no direct provider endpoints.
+    'Google Gemini API Key', 'OCR.Space API Key', 'Stream Keys & NDI',
+    'HTTP Control API', 'Control API Key', 'TURN Credential',
+    'Paste stream key...', 'api.ocr.space', 'generativelanguage.googleapis.com',
+    'llama-4-scout',
   ];
   for (const bad of exposureStrings) {
     check(`shipped app contains no exposure string: "${bad}"`, !shipped.includes(bad));
@@ -302,7 +310,7 @@ try {
   check('app ships the Studio Phone Camera input on the shared pairing', jsBody.includes('Add Phone Camera') && jsBody.includes('Show Pairing QR') && jsBody.includes('phone-camera') && jsBody.includes('phoneCompanion'));
   check('app ships CCLI song fields + the usage report with CSV export', jsBody.includes('CCLI Number') && jsBody.includes('song_usage') && jsBody.includes('Songs Taken Live') && jsBody.includes('scrinus-song-usage.csv'));
   check('app ships the internal diagnostics ring buffer (recorded, never displayed in the app)', jsBody.includes('scrinus.diagnostics.log'));
-  check('app ships the OCR engine (Groq vision + OCR.Space fallback key slot)', jsBody.includes('api.ocr.space') && jsBody.includes('llama-4-scout') && jsBody.includes('scrinus.ocrspace.apiKey'));
+  check('app ships the OCR client as a session-authenticated platform relay (no provider endpoints or key slots client-side)', jsBody.includes('/api/v1/ai/ocr') && !jsBody.includes('api.ocr.space') && !jsBody.includes('llama-4-scout') && !jsBody.includes('generativelanguage.googleapis.com'));
 
   // ---- Accounts phase (2026-12-04): the gate ships in the app, the
   // landing links to it, the platform admin console is served, and with no
@@ -312,6 +320,7 @@ try {
   const adminPage = await get('/admin');
   check('GET /admin serves the SCRINUS Super Admin console (the one platform seat)', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
   check('admin console carries the neon form treatment', adminPage.body.includes('glow-form-system'));
+  check('admin console is rearranged behind a nav bar: Overview / Churches / Integrations / Payments sections, payments kept separate from integrations', adminPage.body.includes('console-nav') && adminPage.body.includes('data-section="overview"') && adminPage.body.includes('data-section="churches"') && adminPage.body.includes('data-section="integrations"') && adminPage.body.includes('data-section="payments"') && adminPage.body.includes('/api/v1/admin/stream-keys') && adminPage.body.includes('/api/v1/admin/meeting-relay') && adminPage.body.includes('/api/v1/admin/control-access'));
   const accStatus = await get('/api/v1/accounts/status');
   let accStatusJson = {};
   try { accStatusJson = JSON.parse(accStatus.body); } catch (e) { /* handled below */ }
@@ -881,7 +890,7 @@ try {
   const studioSrcSec = readFileSync(path.join(root, 'src/features/studio/studioView.js'), 'utf8');
   check('Studio screen renderer escapes content text', studioSrcSec.includes("esc(text || '').replace") && studioSrcSec.includes('escHighlight(r.text'));
   const geminiSrc = readFileSync(path.join(root, 'src/features/ai/geminiClient.js'), 'utf8');
-  check('Gemini key is kept in localStorage only (never pushed into synced app state)', !geminiSrc.includes('appStore.update'));
+  check('AI generation client is relay-only: no key storage, no provider endpoint, no model choice client-side', geminiSrc.includes('/api/v1/ai/generate') && !geminiSrc.includes('localStorage') && !geminiSrc.includes('generativelanguage') && !geminiSrc.includes('setApiKey'));
 
   // ---- Phase 2 (audit §4 recommendations, 2026-12-04): every fake either
   // wired for real or honestly removed. Source-level guards so the fakes
@@ -1139,6 +1148,10 @@ try {
       const aaiClientKey = await treq('/api/v1/ai/assemblyai/token', { headers: { 'Content-Type': 'application/json', Authorization: 'smoke-client-aai-key' }, body: '{}' });
       check('streaming token relay IGNORES a client-supplied key (upstream never hit)',
         aaiClientKey.status === 400 && aaiClientKey.body.includes('missing_streaming_key') && aaiStubHits.length === 0, `got ${aaiClientKey.status}, stubHits=${aaiStubHits.length}`);
+      const genNoKey = await treq('/api/v1/ai/generate', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: 'Summarise this sermon' }) });
+      check('generate relay: no platform key configured -> neutral 400 missing_generation_key', genNoKey.status === 400 && genNoKey.body.includes('missing_generation_key'), `got ${genNoKey.status}`);
+      const ocrRelayNoKey = await treq('/api/v1/ai/ocr', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dataUrl: 'data:image/png;base64,AAAA' }) });
+      check('OCR relay: no platform key configured -> neutral 400 missing_ocr_key', ocrRelayNoKey.status === 400 && ocrRelayNoKey.body.includes('missing_ocr_key'), `got ${ocrRelayNoKey.status}`);
       const statusRes = await tget('/api/v1/ai/integrations/status');
       let statusJson = {};
       try { statusJson = JSON.parse(statusRes.body); } catch (e) { /* handled below */ }
@@ -1731,7 +1744,8 @@ try {
   check('meeting page ships public STUN servers', mtPage.body.includes('stun:stun.l.google.com:19302') && mtPage.body.includes('stun:stun.cloudflare.com:3478'));
   check('meeting page takes its connection settings from the server, not local storage (fix phase 2026-12-04)', mtPage.body.includes('/api/v1/meetings/ice-config') && !mtPage.body.includes('scrinus.turn.url') && !mtPage.body.includes('scrinus.turn.credential'));
   check('meeting page carries the plain internet-joining line', mtPage.body.includes('You are joining over the internet'));
-  check('app ships the internet-meeting settings', jsBody.includes('scrinus.meetings.publicUrl') && jsBody.includes('scrinus.turn.url'));
+  const meetingSettingsSrc = readFileSync(path.join(root, 'src/features/remote/meetingSettings.js'), 'utf8');
+  check('app ships the internet-meeting settings (public address only — relay config is platform-side now)', jsBody.includes('scrinus.meetings.publicUrl') && !meetingSettingsSrc.includes("getItem('scrinus.turn") && !meetingSettingsSrc.includes('setTurn'));
   check('app ships the remote host-stream client', jsBody.includes('/api/v1/meetings/host-stream'));
 
   // CORS: a console on another origin must be able to preflight a JSON
@@ -1934,11 +1948,12 @@ try {
     PermissionsEngine.getRoleDefinition('role_super_admin').name === 'Admin');
   const { MeetingSettings } = await import(new URL('features/remote/meetingSettings.js', srcRoot));
   MeetingSettings.setPublicUrl('https://scrinus.onrender.com');
-  MeetingSettings.setTurn({ url: 'turn:turn.example.org:3478', username: 'u', credential: 'c' });
-  check('moved settings still write the same scrinus.* keys (meetings + TURN)',
+  check('meeting settings keep only the public meeting-house address (relay config moved platform-side)',
     globalThis.localStorage.getItem('scrinus.meetings.publicUrl') === 'https://scrinus.onrender.com' &&
-    globalThis.localStorage.getItem('scrinus.turn.url') === 'turn:turn.example.org:3478' &&
-    MeetingSettings.getPublicUrl() === 'https://scrinus.onrender.com');
+    MeetingSettings.getPublicUrl() === 'https://scrinus.onrender.com' &&
+    !('setTurn' in MeetingSettings) && !('getTurn' in MeetingSettings) &&
+    globalThis.localStorage.getItem('scrinus.turn.url') === null &&
+    globalThis.localStorage.getItem('scrinus.turn.credential') === null);
   const groqModule = await import(new URL('features/ai/groqTranscriber.js', srcRoot));
   const groqSrcUnit = readFileSync(new URL('features/ai/groqTranscriber.js', srcRoot), 'utf8');
   check('platform migration: the transcription module exports no settings store and reads no provider-key storage',
@@ -2351,46 +2366,49 @@ try {
 
   // --- Intake photo-to-text (OCR) + filing into the real stores ---
   const { OcrEngine } = await import(new URL('features/ai/ocrEngine.js', srcRoot));
+  // Relay contract (Super-Admin sweep): the client holds no key and
+  // names no provider — it needs a church session, and the platform
+  // relay does the reading.
   let ocrFetchCalled = false;
-  const ocrNoKey = await OcrEngine.extractText({
-    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: '', ocrSpaceKey: '',
+  const ocrNoSession = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA',
     fetchImpl: async () => { ocrFetchCalled = true; throw new Error('must not be called'); }
   });
-  check('OCR refuses honestly with no provider key (NO_KEY, no network call)',
-    ocrNoKey.ok === false && ocrNoKey.code === 'NO_KEY' && ocrFetchCalled === false);
-  let groqRequest = null;
-  const ocrGroq = await OcrEngine.extractText({
-    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: 'gsk_smoke_test_key', ocrSpaceKey: '',
+  check('OCR refuses honestly with no church session (NO_SESSION, no network call)',
+    ocrNoSession.ok === false && ocrNoSession.code === 'NO_SESSION' && ocrFetchCalled === false);
+  globalThis.localStorage.setItem('scrinus.accounts.session', JSON.stringify({ token: 'smoke-token', user: { id: 'u1' }, memberships: [], expiresAt: new Date(Date.now() + 3600e3).toISOString() }));
+  let ocrRequest = null;
+  const ocrOk = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA',
     fetchImpl: async (url, options) => {
-      groqRequest = { url, options };
-      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'Amazing grace\nhow sweet the sound' } }] }) };
+      ocrRequest = { url, options };
+      return { ok: true, status: 200, json: async () => ({ ok: true, text: 'Amazing grace\nhow sweet the sound' }) };
     }
   });
-  check('OCR reads text through Groq vision with the operator key',
-    ocrGroq.ok === true && ocrGroq.provider === 'groq' && ocrGroq.text.includes('Amazing grace') &&
-    !!groqRequest && groqRequest.url.includes('api.groq.com') && groqRequest.options.headers.Authorization === 'Bearer gsk_smoke_test_key');
+  check('OCR reads text through the platform relay with the church session (no key travels client-side)',
+    ocrOk.ok === true && ocrOk.text.includes('Amazing grace') &&
+    !!ocrRequest && ocrRequest.url.endsWith('/api/v1/ai/ocr') &&
+    ocrRequest.options.headers.Authorization === 'Bearer smoke-token' &&
+    !String(ocrRequest.options.body).includes('gsk_') && !String(ocrRequest.options.body).includes('apikey'));
   const ocrEmpty = await OcrEngine.extractText({
-    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: 'gsk_smoke_test_key', ocrSpaceKey: '',
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '   ' } }] }) })
+    dataUrl: 'data:image/jpeg;base64,AAAA',
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, text: '   ' }) })
   });
   check('OCR never invents text: a blank read is reported empty, not filled in',
     ocrEmpty.ok === true && ocrEmpty.empty === true && ocrEmpty.text === '');
-  const ocrSpace = await OcrEngine.extractText({
-    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: '', ocrSpaceKey: 'ocrspace-smoke-key',
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: 'Church picnic\r\nSaturday 10am' }] }) })
+  const ocrNoKey = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA',
+    fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: 'missing_ocr_key' }) })
   });
-  check('OCR falls back to OCR.Space and parses its text',
-    ocrSpace.ok === true && ocrSpace.provider === 'ocrspace' && ocrSpace.text === 'Church picnic\nSaturday 10am');
-
-  const ocrGroqDown = await OcrEngine.extractText({
-    dataUrl: 'data:image/jpeg;base64,AAAA', groqKey: 'gsk_smoke_test_key', ocrSpaceKey: 'ocrspace-smoke-key',
-    fetchImpl: async (url) => {
-      if (String(url).includes('api.groq.com')) return { ok: false, status: 500, json: async () => ({ error: { message: 'boom' } }) };
-      return { ok: true, status: 200, json: async () => ({ IsErroredOnProcessing: false, ParsedResults: [{ ParsedText: 'Backup read this' }] }) };
-    }
+  check('OCR with no platform key configured -> calm NO_KEY notice',
+    ocrNoKey.ok === false && ocrNoKey.code === 'NO_KEY');
+  const ocrDown = await OcrEngine.extractText({
+    dataUrl: 'data:image/jpeg;base64,AAAA',
+    fetchImpl: async () => ({ ok: false, status: 502, json: async () => ({ error: 'ocr_upstream_unreachable' }) })
   });
-  check('OCR backup actually engages when the Groq provider fails',
-    ocrGroqDown.ok === true && ocrGroqDown.provider === 'ocrspace' && ocrGroqDown.text === 'Backup read this');
+  check('OCR relay failure -> neutral PROVIDER_ERROR (no provider wording crosses)',
+    ocrDown.ok === false && ocrDown.code === 'PROVIDER_ERROR' && !/groq|ocr\.space/i.test(ocrDown.message));
+  globalThis.localStorage.removeItem('scrinus.accounts.session');
 
   const { IntakeFiler } = await import(new URL('features/remote/intakeFiler.js', srcRoot));
   const filedSong = await IntakeFiler.fileAsSong({ title: '', text: 'Amazing grace\nhow sweet the sound\n\nThat saved a wretch\nlike me' });

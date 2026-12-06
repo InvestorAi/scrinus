@@ -158,7 +158,7 @@ export class SermonIntelligence {
   }
 
   /**
-   * Asynchronous Cloud AI Sermon Synthesis via Google Gemini
+   * Asynchronous Cloud AI Sermon Synthesis via the platform relay
    */
   static async generateSummaryWithGemini(transcriptSegments) {
     const texts = (transcriptSegments || []).map((s) => s.text?.trim()).filter(Boolean);
@@ -195,7 +195,7 @@ Return ONLY valid JSON.`;
         }
       }
     } catch (e) {
-      console.warn('[SCRINUS Sermon Intelligence Gemini Warning]:', e);
+      console.warn('[SCRINUS Sermon Intelligence Live AI Warning]:', e);
     }
 
     return this.generateSummary(transcriptSegments);

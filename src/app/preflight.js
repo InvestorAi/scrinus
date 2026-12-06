@@ -28,7 +28,6 @@ import { liveStore } from '../stores/liveStore.js';
 import { db } from '../database/db.js';
 import { TABLE_NAMES } from '../database/schema.js';
 import { AccountsClient } from '../features/accounts/accountsClient.js';
-import { GeminiClient } from '../features/ai/geminiClient.js';
 import { Modal } from '../components/modal.js';
 import { eventBus } from '../core/eventBus.js';
 import { buildPreflightChecksHtml, buildPreflightLoadingHtml, buildPreflightErrorHtml } from './preflightHtml.js';
@@ -116,10 +115,12 @@ export class PreflightDiagnostics {
     // cloud engine switched on; the browser's built-in engine is the
     // local fallback. Ready when either path exists.
     let cloudListening = false;
+    let cloudAi = false;
     if (AccountsClient.getSession()?.token) {
       try {
         const status = await AccountsClient.request('/ai/integrations/status');
         cloudListening = !!(status?.configured?.chunked || status?.configured?.streaming);
+        cloudAi = !!status?.configured?.generate;
       } catch (e) { /* unreachable: the built-in engine decides below */ }
     }
     const hasBrowserEngine = typeof window !== 'undefined' &&
@@ -130,11 +131,14 @@ export class PreflightDiagnostics {
       status: transcriptionReady ? 'ready' : 'needs attention',
       ok: transcriptionReady
     });
+    // Cloud AI readiness — platform state only (sweep, 2026-12-06):
+    // the generation service is switched on by the platform owner;
+    // no church screen holds or reports a key.
     const canAccessAdmin = PermissionsEngine.hasPermission(appStore.getState().currentUser, 'can_access_admin');
     if (canAccessAdmin) {
       checks.push({
-        name: 'Gemini Cloud AI (optional)',
-        status: GeminiClient.isAvailable() ? 'API key saved — cloud summaries available' : 'No key saved — SCRINUS runs on local intelligence only',
+        name: 'Cloud AI (optional)',
+        status: cloudAi ? 'Switched on for this platform — cloud summaries available' : 'Not switched on — SCRINUS runs on local intelligence only',
         ok: true
       });
     }

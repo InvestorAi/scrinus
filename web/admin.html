@@ -48,6 +48,23 @@
   #int-card{max-width:480px}
   #int-form label{display:block;margin:8px 0;font-size:13px;color:var(--muted)}
   #int-form input{display:block;width:100%;max-width:420px;margin-top:4px}
+  /* Console nav (owner, 2026-12-06): the signed-in console is arranged
+     into named sections behind a nav bar — one section at a time, no
+     endless stack. Payments is its own section, fully separate from
+     Integrations. The sign-in screen is untouched by this. */
+  .console-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 20px}
+  .console-nav button{padding:9px 18px;border-radius:999px;font-size:13.5px;letter-spacing:.02em}
+  .console-nav button.active{background:linear-gradient(120deg,var(--brand2),var(--brand));border-color:transparent;color:#fff}
+  .console-section{display:none}
+  .console-section.active{display:block}
+  #relay-card,#access-card{max-width:480px}
+  #relay-form label,#access-form label{display:block;margin:8px 0;font-size:13px;color:var(--muted)}
+  #relay-form input,#access-form input{display:block;width:100%;max-width:420px;margin-top:4px}
+  #stream-card{max-width:560px}
+  #stream-form label{display:block;margin:8px 0;font-size:13px;color:var(--muted)}
+  #stream-form input{display:block;width:100%;max-width:420px;margin-top:4px}
+  #stream-form select{margin-top:4px}
+  .stream-dest{border-top:1px solid var(--line);padding-top:4px;margin-top:10px}
   .int-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:16px 0 2px}
   .int-head h3{margin:0}
   .int-status{font-size:11.5px;font-weight:700;letter-spacing:.04em;padding:2px 10px;border-radius:999px;background:rgba(164,159,196,.16);color:var(--muted)}
@@ -116,7 +133,7 @@
      page's palette: the button sits inside the field, the input
      reserves right padding so text never slides under it, and the
      eye / eye-off pair swaps with the .is-showing state. */
-  .password-field{position:relative;display:block}
+  .password-field{position:relative;display:block;max-width:420px}
   .password-field input{width:100%;padding-right:46px}
   .password-reveal-btn{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:8px;background:transparent;color:#7dd3fc;cursor:pointer;transition:color .15s ease,border-color .15s ease,box-shadow .15s ease,background .15s ease}
   .password-reveal-btn:hover{color:#bae6fd;background:rgba(56,130,246,.12)}
@@ -171,6 +188,14 @@
 
   <!-- Console -->
   <section id="console" class="hidden">
+    <nav class="console-nav" id="console-nav" aria-label="Console sections">
+      <button type="button" data-section="overview" class="active">Overview</button>
+      <button type="button" data-section="churches">Churches</button>
+      <button type="button" data-section="integrations">Integrations</button>
+      <button type="button" data-section="payments">Payments</button>
+    </nav>
+
+    <div class="console-section active" id="section-overview">
     <div class="card">
       <h2>Platform at a glance</h2>
       <div class="stats">
@@ -179,10 +204,12 @@
         <div class="stat"><strong id="stat-premium">–</strong><span>Paid-plan accounts</span></div>
       </div>
     </div>
+    </div>
 
+    <div class="console-section" id="section-churches">
     <div class="card">
       <h2>Church accounts</h2>
-      <p class="note">Plans are set here by hand — churches pay the team directly (bank transfer, see below) and the plan is activated here once payment is confirmed. Suspending an account blocks its cloud sync and team changes immediately; the church's on-device data is untouched.</p>
+      <p class="note">Plans are set here by hand — churches pay the team directly (bank transfer, see the Payments section) and the plan is activated here once payment is confirmed. Suspending an account blocks its cloud sync and team changes immediately; the church's on-device data is untouched.</p>
       <div style="overflow-x:auto">
         <table>
           <thead>
@@ -195,7 +222,9 @@
       </div>
       <div class="error" id="console-error"></div>
     </div>
+    </div>
 
+    <div class="console-section" id="section-payments">
     <div class="card" id="pay-card">
       <h2>Bank transfer details</h2>
       <p class="note">These are the accounts churches see on the Plans &amp; Pricing page when they choose to pay by transfer. Fill in your own OPay, Moniepoint and bank details — a method is only shown to churches when both its account number and account name are filled in. Leave everything empty and the page honestly says transfer details are available on request. Nothing here is pre-filled.</p>
@@ -215,16 +244,18 @@
         <p class="note" id="pay-saved" style="display:none">Saved. The Plans &amp; Pricing page now shows these details.</p>
       </form>
     </div>
+    </div>
 
+    <div class="console-section" id="section-integrations">
     <div class="card" id="int-card">
       <h2>Integrations — AI services</h2>
-      <p class="note">The platform's own transcription keys. AI listening for every church runs on these keys, supplied by the server — churches never hold a provider key, and no church admin can see this section. A key you save here is stored on the server only: this page shows whether each provider is configured, never the key itself, and the fields are never pre-filled. Type a new key to replace one; leave a field empty to keep what is saved.</p>
+      <p class="note">The platform's own service keys — transcription, AI features and photo-to-text for every church run on these keys, supplied by the server. Churches never hold a provider key, and no church admin can see this section. A key you save here is stored on the server only: this page shows whether each provider is configured, never the key itself, and the fields are never pre-filled. Type a new key to replace one; leave a field empty to keep what is saved.</p>
       <form id="int-form">
         <div class="int-head">
           <h3>Groq (speech transcription)</h3>
           <span class="int-status" id="int-groq-status">Checking…</span>
         </div>
-        <label>Groq API key <input id="int-groq-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /></label>
+        <label>Groq API key <span class="password-field"><input id="int-groq-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
         <div class="int-actions">
           <button type="button" class="danger" id="int-groq-remove">Remove Groq key</button>
         </div>
@@ -232,14 +263,84 @@
           <h3>AssemblyAI (live streaming transcription)</h3>
           <span class="int-status" id="int-assemblyai-status">Checking…</span>
         </div>
-        <label>AssemblyAI API key <input id="int-assemblyai-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /></label>
+        <label>AssemblyAI API key <span class="password-field"><input id="int-assemblyai-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
         <div class="int-actions">
           <button type="button" class="danger" id="int-assemblyai-remove">Remove AssemblyAI key</button>
+        </div>
+        <div class="int-head">
+          <h3>Gemini (AI summaries, Copilot, translation)</h3>
+          <span class="int-status" id="int-gemini-status">Checking…</span>
+        </div>
+        <label>Gemini API key <span class="password-field"><input id="int-gemini-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <label>Generation model <input id="int-gemini-model" type="text" autocomplete="off" placeholder="Server default" /></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="int-gemini-remove">Remove Gemini key</button>
+        </div>
+        <div class="int-head">
+          <h3>OCR.Space (photo-to-text fallback)</h3>
+          <span class="int-status" id="int-ocrspace-status">Checking…</span>
+        </div>
+        <label>OCR.Space API key <span class="password-field"><input id="int-ocrspace-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="int-ocrspace-remove">Remove OCR.Space key</button>
         </div>
         <div style="margin-top:18px"><button class="primary" type="submit" id="int-save-btn">Save integration keys</button></div>
         <div class="error" id="int-error"></div>
         <p class="note" id="int-saved" style="display:none">Saved. The app picks up the change the next time listening starts.</p>
       </form>
+    </div>
+
+    <div class="card" id="relay-card">
+      <h2>Integrations — Meeting relay</h2>
+      <p class="note">The relay that carries ScrinusMeet audio and video for guests on strict networks. If the server's environment already sets a relay, that stays in charge and this record is the fallback — the state below says which is live. The credential is stored on the server only and never shown again; the meeting service hands the connection settings to participants itself, as the protocol requires.</p>
+      <form id="relay-form">
+        <div class="int-head">
+          <h3>Meeting relay (TURN)</h3>
+          <span class="int-status" id="relay-status">Checking…</span>
+        </div>
+        <label>Relay URLs (comma-separated) <input id="relay-urls" type="text" autocomplete="off" placeholder="turn:relay.example.com:3478" /></label>
+        <label>Relay username <input id="relay-username" type="text" autocomplete="off" /></label>
+        <label>Relay credential <span class="password-field"><input id="relay-credential" type="password" autocomplete="off" placeholder="No credential saved — paste to set" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="relay-clear">Remove relay configuration</button>
+        </div>
+        <div style="margin-top:18px"><button class="primary" type="submit" id="relay-save-btn">Save relay configuration</button></div>
+        <div class="error" id="relay-error"></div>
+        <p class="note" id="relay-saved" style="display:none">Saved. New meetings pick up the change straight away.</p>
+      </form>
+    </div>
+
+    <div class="card" id="access-card">
+      <h2>Integrations — Control access</h2>
+      <p class="note">The key external control tools (stream decks, companion apps) must present to drive a console through the HTTP Control API. If the server's environment already sets a key, that stays in charge. The Scrinus console itself never holds this key — it signs in with its church account. Stored on the server only, never shown again.</p>
+      <form id="access-form">
+        <div class="int-head">
+          <h3>Control API key</h3>
+          <span class="int-status" id="access-status">Checking…</span>
+        </div>
+        <label>Control API key <span class="password-field"><input id="access-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="access-clear">Remove control key</button>
+        </div>
+        <div style="margin-top:18px"><button class="primary" type="submit" id="access-save-btn">Save control key</button></div>
+        <div class="error" id="access-error"></div>
+        <p class="note" id="access-saved" style="display:none">Saved. The server applies it straight away.</p>
+      </form>
+    </div>
+
+    <div class="card" id="stream-card">
+      <h2>Integrations — Stream keys (per church)</h2>
+      <p class="note">Each church's broadcast destination keys, held on the server. Pick the church, then type a key to set or replace it — fields are never pre-filled and saved keys are never shown to anyone, including the church itself: its Studio sees only which destinations are ready. Clearing a destination removes both its key and its saved ingest URL.</p>
+      <form id="stream-form">
+        <label>Church
+          <select id="stream-account"></select>
+        </label>
+        <div id="stream-dests"></div>
+        <div style="margin-top:18px"><button class="primary" type="submit" id="stream-save-btn">Save stream keys</button></div>
+        <div class="error" id="stream-error"></div>
+        <p class="note" id="stream-saved" style="display:none">Saved. The church's Studio picks up the change when it next opens.</p>
+      </form>
+    </div>
     </div>
   </section>
 </main>
@@ -281,6 +382,21 @@
     refresh();
   }
 
+  // Console nav: one named section at a time (Overview / Churches /
+  // Integrations / Payments). Payments is deliberately its own
+  // section — payment settings never mix with integrations.
+  function showSection(name) {
+    document.querySelectorAll('#console-nav button').forEach(function (btn) {
+      btn.classList.toggle('active', btn.dataset.section === name);
+    });
+    document.querySelectorAll('.console-section').forEach(function (sec) {
+      sec.classList.toggle('active', sec.id === 'section-' + name);
+    });
+  }
+  document.querySelectorAll('#console-nav button').forEach(function (btn) {
+    btn.addEventListener('click', function () { showSection(btn.dataset.section); });
+  });
+
   function showSignin() {
     el('console').classList.add('hidden');
     el('signin-card').classList.remove('hidden');
@@ -297,7 +413,10 @@
       el('stat-premium').textContent = stats.premiumAccounts;
       loadPaymentDetails();
       loadIntegrations();
+      loadMeetingRelay();
+      loadControlAccess();
       var list = await api('/api/v1/admin/accounts');
+      paintStreamChurches(list.accounts || []);
       var body = el('accounts-body');
       if (!list.accounts.length) {
         body.innerHTML = '<tr><td colspan="7" class="who">No church accounts yet. The first church to create an account in the app will appear here.</td></tr>';
@@ -387,7 +506,9 @@
   function paintIntegrations(state) {
     var map = [
       ['groq', el('int-groq-status'), el('int-groq-key')],
-      ['assemblyai', el('int-assemblyai-status'), el('int-assemblyai-key')]
+      ['assemblyai', el('int-assemblyai-status'), el('int-assemblyai-key')],
+      ['gemini', el('int-gemini-status'), el('int-gemini-key')],
+      ['ocrspace', el('int-ocrspace-status'), el('int-ocrspace-key')]
     ];
     map.forEach(function (row) {
       var configured = !!(state && state[row[0]] && state[row[0]].configured);
@@ -396,6 +517,9 @@
       row[2].value = '';
       row[2].placeholder = configured ? 'Key saved — type a new one to replace it' : 'No key saved — paste a key';
     });
+    var model = el('int-gemini-model');
+    model.value = (state && state.geminiModel) || '';
+    model.placeholder = (state && state.geminiModel) ? state.geminiModel : 'Server default';
   }
   async function loadIntegrations(force) {
     if (intLoaded && !force) return;
@@ -426,9 +550,14 @@
     var body = {};
     var groqKey = el('int-groq-key').value.trim();
     var assemblyAiKey = el('int-assemblyai-key').value.trim();
+    var geminiKey = el('int-gemini-key').value.trim();
+    var ocrSpaceKey = el('int-ocrspace-key').value.trim();
     if (groqKey) body.groqApiKey = groqKey;
     if (assemblyAiKey) body.assemblyAiApiKey = assemblyAiKey;
-    if (!groqKey && !assemblyAiKey) {
+    if (geminiKey) body.geminiApiKey = geminiKey;
+    if (ocrSpaceKey) body.ocrSpaceApiKey = ocrSpaceKey;
+    body.geminiModel = el('int-gemini-model').value.trim();
+    if (!groqKey && !assemblyAiKey && !geminiKey && !ocrSpaceKey && !body.geminiModel) {
       el('int-error').textContent = 'Type a key first — an empty field leaves the saved key unchanged.';
       return;
     }
@@ -440,6 +569,206 @@
   el('int-assemblyai-remove').addEventListener('click', async function () {
     await patchIntegrations({ clear: ['assemblyai'] }, el('int-assemblyai-remove'));
   });
+  el('int-gemini-remove').addEventListener('click', async function () {
+    await patchIntegrations({ clear: ['gemini'] }, el('int-gemini-remove'));
+  });
+  el('int-ocrspace-remove').addEventListener('click', async function () {
+    await patchIntegrations({ clear: ['ocrspace'] }, el('int-ocrspace-remove'));
+  });
+
+  // Meeting relay: state only from the server (configured + which
+  // source is live). URLs/username are plain configuration and come
+  // back; the credential never does — its field is always empty.
+  var relayLoaded = false;
+  function paintRelay(state) {
+    var pill = el('relay-status');
+    var configured = !!(state && state.configured);
+    pill.textContent = !state ? 'Unknown' : state.source === 'environment' ? 'Configured (server environment)' : configured ? 'Configured' : 'Not configured';
+    pill.classList.toggle('on', configured);
+    el('relay-urls').value = (state && state.urls) || '';
+    el('relay-username').value = (state && state.username) || '';
+    el('relay-username').placeholder = state && state.usernameSet ? 'Username saved' : 'No username saved';
+    var cred = el('relay-credential');
+    cred.value = '';
+    cred.placeholder = state && state.credentialSet ? 'Credential saved — type a new one to replace it' : 'No credential saved — paste to set';
+  }
+  async function loadMeetingRelay(force) {
+    if (relayLoaded && !force) return;
+    try {
+      var res = await api('/api/v1/admin/meeting-relay');
+      paintRelay(res.relay || {});
+      relayLoaded = true;
+    } catch (e) {
+      el('relay-error').textContent = 'Could not load the relay state: ' + e.message;
+    }
+  }
+  async function patchRelay(body, btn) {
+    el('relay-error').textContent = '';
+    el('relay-saved').style.display = 'none';
+    if (btn) btn.disabled = true;
+    try {
+      var res = await api('/api/v1/admin/meeting-relay', { method: 'PATCH', body: JSON.stringify(body) });
+      paintRelay(res.relay || {});
+      relayLoaded = true;
+      el('relay-saved').style.display = '';
+    } catch (e) {
+      el('relay-error').textContent = 'That change failed: ' + e.message;
+    }
+    if (btn) btn.disabled = false;
+  }
+  el('relay-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var body = {
+      turnUrls: el('relay-urls').value.trim(),
+      turnUsername: el('relay-username').value.trim()
+    };
+    var cred = el('relay-credential').value.trim();
+    if (cred) body.turnCredential = cred;
+    await patchRelay(body, el('relay-save-btn'));
+  });
+  el('relay-clear').addEventListener('click', async function () {
+    await patchRelay({ clear: true }, el('relay-clear'));
+  });
+
+  // Control access key: state only (configured + source). The value
+  // is write-only, exactly like the integration keys.
+  var accessLoaded = false;
+  function paintAccess(state) {
+    var pill = el('access-status');
+    var configured = !!(state && state.configured);
+    pill.textContent = !state ? 'Unknown' : state.source === 'environment' ? 'Configured (server environment)' : configured ? 'Configured' : 'Not configured';
+    pill.classList.toggle('on', configured);
+    var input = el('access-key');
+    input.value = '';
+    input.placeholder = state && state.consoleConfigured ? 'Key saved — type a new one to replace it' : 'No key saved — paste a key';
+  }
+  async function loadControlAccess(force) {
+    if (accessLoaded && !force) return;
+    try {
+      var res = await api('/api/v1/admin/control-access');
+      paintAccess(res.access || {});
+      accessLoaded = true;
+    } catch (e) {
+      el('access-error').textContent = 'Could not load the control access state: ' + e.message;
+    }
+  }
+  async function patchAccess(body, btn) {
+    el('access-error').textContent = '';
+    el('access-saved').style.display = 'none';
+    if (btn) btn.disabled = true;
+    try {
+      var res = await api('/api/v1/admin/control-access', { method: 'PATCH', body: JSON.stringify(body) });
+      paintAccess(res.access || {});
+      accessLoaded = true;
+      el('access-saved').style.display = '';
+    } catch (e) {
+      el('access-error').textContent = 'That change failed: ' + e.message;
+    }
+    if (btn) btn.disabled = false;
+  }
+  el('access-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var key = el('access-key').value.trim();
+    if (!key) {
+      el('access-error').textContent = 'Type a key first — an empty field leaves the saved key unchanged.';
+      return;
+    }
+    await patchAccess({ controlKey: key }, el('access-save-btn'));
+  });
+  el('access-clear').addEventListener('click', async function () {
+    await patchAccess({ clear: true }, el('access-clear'));
+  });
+
+  // Stream keys (per church): the church picker is filled from the
+  // accounts list during refresh(); each destination shows configured
+  // state only, with empty key fields and a clear button.
+  var STREAM_DESTS = [
+    ['youtube', 'YouTube Live'], ['facebook', 'Facebook Live'], ['tiktok', 'TikTok Live'],
+    ['instagram', 'Instagram Live'], ['x_twitter', 'X / Twitter Live'], ['twitch', 'Twitch TV'],
+    ['church_online', 'Church Online / Restream'], ['custom_rtmp', 'Custom RTMP / SRT Server']
+  ];
+  var streamLoadedFor = '';
+  function paintStreamKeys(state) {
+    var wrap = el('stream-dests');
+    wrap.innerHTML = STREAM_DESTS.map(function (row) {
+      var id = row[0];
+      var st = (state && state[id]) || {};
+      var pill = st.configured ? 'Configured' : 'Not configured';
+      var keyPlaceholder = st.configured ? 'Key saved — type a new one to replace it' : 'No key saved — paste a key';
+      var rtmpNote = st.rtmpSet ? 'Ingest URL saved — type a new one to replace it' : 'No ingest URL saved (the Studio uses its built-in default)';
+      return '<div class="stream-dest">' +
+        '<div class="int-head"><h3>' + row[1] + '</h3><span class="int-status' + (st.configured ? ' on' : '') + '">' + pill + '</span></div>' +
+        '<label>Stream key <span class="password-field"><input type="password" autocomplete="off" id="stream-key-' + id + '" placeholder="' + keyPlaceholder + '" />' + REVEAL_BTN + '</span></label>' +
+        '<label>Ingest URL <input type="text" autocomplete="off" id="stream-rtmp-' + id + '" placeholder="' + rtmpNote + '" /></label>' +
+        '<div class="int-actions"><button type="button" class="danger" data-stream-clear="' + id + '">Clear ' + row[1] + '</button></div>' +
+        '</div>';
+    }).join('');
+    wrap.querySelectorAll('button[data-stream-clear]').forEach(function (btn) {
+      btn.addEventListener('click', async function () {
+        await patchStreamKeys({ clear: [btn.dataset.streamClear] }, btn);
+      });
+    });
+  }
+  async function loadStreamKeys(accountId, force) {
+    if (!accountId) { paintStreamKeys({}); return; }
+    if (streamLoadedFor === accountId && !force) return;
+    try {
+      var res = await api('/api/v1/admin/stream-keys?accountId=' + encodeURIComponent(accountId));
+      paintStreamKeys(res.destinations || {});
+      streamLoadedFor = accountId;
+    } catch (e) {
+      el('stream-error').textContent = 'Could not load the stream keys: ' + e.message;
+    }
+  }
+  async function patchStreamKeys(body, btn) {
+    var accountId = el('stream-account').value;
+    if (!accountId) return;
+    el('stream-error').textContent = '';
+    el('stream-saved').style.display = 'none';
+    if (btn) btn.disabled = true;
+    try {
+      body.accountId = accountId;
+      var res = await api('/api/v1/admin/stream-keys', { method: 'PATCH', body: JSON.stringify(body) });
+      paintStreamKeys(res.destinations || {});
+      streamLoadedFor = accountId;
+      el('stream-saved').style.display = '';
+    } catch (e) {
+      el('stream-error').textContent = 'That change failed: ' + e.message;
+    }
+    if (btn) btn.disabled = false;
+  }
+  el('stream-account').addEventListener('change', function () {
+    streamLoadedFor = '';
+    loadStreamKeys(el('stream-account').value);
+  });
+  el('stream-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var destinations = {};
+    STREAM_DESTS.forEach(function (row) {
+      var id = row[0];
+      var key = el('stream-key-' + id).value.trim();
+      var rtmp = el('stream-rtmp-' + id).value.trim();
+      var entry = {};
+      if (key) entry.key = key;
+      if (rtmp) entry.rtmp = rtmp;
+      if (key || rtmp) destinations[id] = entry;
+    });
+    if (!Object.keys(destinations).length) {
+      el('stream-error').textContent = 'Type a key or an ingest URL first — empty fields leave what is saved unchanged.';
+      return;
+    }
+    await patchStreamKeys({ destinations: destinations }, el('stream-save-btn'));
+  });
+  function paintStreamChurches(accounts) {
+    var select = el('stream-account');
+    var current = select.value;
+    select.innerHTML = (accounts || []).map(function (a) {
+      return '<option value="' + a.id + '">' + esc(a.name) + '</option>';
+    }).join('');
+    if (current && (accounts || []).some(function (a) { return a.id === current; })) select.value = current;
+    if (select.value) loadStreamKeys(select.value);
+    else paintStreamKeys({});
+  }
 
   el('pay-form').addEventListener('submit', async function (ev) {
     ev.preventDefault();
@@ -470,20 +799,28 @@
   // (accountGateView.js): flip the field between masked and
   // visible, swapping the eye pair, the pressed state and the
   // label with it. type="button", so it never submits; the field
-  // starts masked and the sign-in flow is untouched.
-  document.querySelectorAll('[data-password-reveal]').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var wrap = btn.closest ? btn.closest('.password-field') : null;
-      var input = wrap ? wrap.querySelector('input') : el('password');
-      if (!input) return;
-      var showing = input.type === 'password';
-      input.type = showing ? 'text' : 'password';
-      btn.classList.toggle('is-showing', showing);
-      btn.setAttribute('aria-pressed', String(showing));
-      btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
-      btn.title = showing ? 'Hide password' : 'Show password';
-      input.focus();
-    });
+  // starts masked and the sign-in flow is untouched. EVERY secret
+  // field in the console carries one (sign-in password, all
+  // integration keys, the relay credential, the control key, the
+  // per-church stream keys) — bound by delegation so fields the
+  // console renders later (stream destinations) are covered too.
+  // The reveal shows only what the owner has just typed into the
+  // field: saved keys are never returned to this page, so there is
+  // nothing stored for a reveal to expose.
+  var REVEAL_BTN = '<button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>';
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-password-reveal]') : null;
+    if (!btn) return;
+    var wrap = btn.closest ? btn.closest('.password-field') : null;
+    var input = wrap ? wrap.querySelector('input') : el('password');
+    if (!input) return;
+    var showing = input.type === 'password';
+    input.type = showing ? 'text' : 'password';
+    btn.classList.toggle('is-showing', showing);
+    btn.setAttribute('aria-pressed', String(showing));
+    btn.setAttribute('aria-label', showing ? 'Hide password' : 'Show password');
+    btn.title = showing ? 'Hide password' : 'Show password';
+    input.focus();
   });
 
   el('signin-form').addEventListener('submit', async function (ev) {

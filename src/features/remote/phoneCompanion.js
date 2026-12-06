@@ -14,7 +14,7 @@
  */
 
 import { eventBus } from '../../core/eventBus.js';
-import { controlKeyHeaders } from '../../core/controlKey.js';
+import { consoleAuthHeaders } from '../../core/controlKey.js';
 import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { PlanService } from '../../core/plans.js';
 
@@ -80,7 +80,7 @@ export const PhoneCompanion = {
     ensureTracking();
     const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/pairing/start`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() },
+      headers: { 'Content-Type': 'application/json', ...consoleAuthHeaders() },
       body: '{}'
     });
     if (!res.ok) throw new Error('server_unavailable');

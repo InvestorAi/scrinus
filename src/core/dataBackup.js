@@ -104,7 +104,7 @@ export async function buildDataBackup() {
   // those values ever rides in an export.
   const legacyKeyValues = [];
   try {
-    for (const name of ['scrinus.groq.apiKey', 'keryx.groq.apiKey', 'scrinus.assemblyai.apiKey', 'keryx.assemblyai.apiKey']) {
+    for (const name of ['scrinus.groq.apiKey', 'keryx.groq.apiKey', 'scrinus.assemblyai.apiKey', 'keryx.assemblyai.apiKey', 'scrinus.gemini.apiKey', 'keryx.gemini.apiKey', 'scrinus.ocrspace.apiKey', 'keryx.ocrspace.apiKey', 'scrinus.control.apiKey', 'scrinus.turn.credential', 'keryx.turn.credential']) {
       const value = localStorage.getItem(name);
       if (value) legacyKeyValues.push(value);
     }

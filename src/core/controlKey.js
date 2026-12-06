@@ -1,55 +1,58 @@
 /**
- * SCRINUS Control API key (client side).
+ * SCRINUS console-channel authentication (client side).
  *
- * When the operator sets SCRINUS_CONTROL_KEY on the SCRINUS server, the
- * server requires that key on the console channel, the control relay and
- * pairing start (see server.js). The console keeps its copy here — set in
- * Admin → HTTP Control API — and presents it in the
- * x-scrinus-control-key HEADER on those calls. When the server has no
- * key configured (the original trusted-LAN setup), nothing is sent and
- * everything works exactly as before.
+ * Sweep (2026-12-06, owner directive): the HTTP Control API key lives
+ * ONLY with the platform owner — set in the Super Admin console (or
+ * the server environment) and enforced by the server. The app console
+ * NEVER stores or presents that key. Instead it authenticates to the
+ * console channel (console stream, state/event posts, pairing start)
+ * with its church account session, which the server accepts for
+ * exactly those routes; the stream-token mint accepts the session too.
+ * External tools (Stream Deck, companion apps) still present the
+ * control key itself — that is their credential, not the console's.
  *
- * Transport rule (audit S1, 2026-12-06): the master key NEVER goes in a
- * URL — URLs land in server/proxy logs and browser history. EventSource
- * cannot set headers, so the SSE streams instead carry a short-lived,
- * single-purpose stream token, minted by exchanging the header key at
- * POST /api/v1/control/stream-token (see mintStreamToken below).
+ * In device-only mode there is no session: on an open server (no
+ * control key in force) everything works exactly as before; on a
+ * key-protected server the console channel honestly stays off until
+ * the operator signs in — the app never asks anyone to type the
+ * platform's key into a church screen.
+ *
+ * Transport rule (audit S1, 2026-12-06) still holds: no secret ever
+ * goes in a URL. EventSource cannot set headers, so the SSE streams
+ * carry a short-lived, single-purpose stream token, minted by
+ * exchanging the session (or the key, for external tools) at
+ * POST /api/v1/control/stream-token.
  */
 
-const CONTROL_KEY_STORAGE = 'scrinus.control.apiKey';
+import { AccountsClient } from '../features/accounts/accountsClient.js';
 
-export function getControlKey() {
+/**
+ * The console channel's auth headers: the church account session as a
+ * Bearer token, or nothing when signed out (open-mode servers need
+ * nothing; key-protected ones refuse, honestly).
+ */
+export function consoleAuthHeaders() {
   try {
-    return (localStorage.getItem(CONTROL_KEY_STORAGE) || '').trim();
+    const session = AccountsClient.getSession();
+    return session && session.token ? { Authorization: `Bearer ${session.token}` } : {};
   } catch (e) {
-    return '';
+    return {};
   }
 }
 
-export function setControlKey(value) {
-  try {
-    localStorage.setItem(CONTROL_KEY_STORAGE, (value || '').trim());
-  } catch (e) { /* storage unavailable — the key just won't persist */ }
-}
-
-export function controlKeyHeaders() {
-  const key = getControlKey();
-  return key ? { 'x-scrinus-control-key': key } : {};
-}
-
 /**
- * Exchange the control key (header) for a short-lived stream token.
- * `baseUrl` is the resolved Scrinus server base (no trailing path).
- * Returns { token, expiresInSeconds } or null when no token could be
- * minted (open-mode servers also mint, so null means the call failed —
+ * Exchange the console credential (session, or the control key for
+ * external tools) for a short-lived stream token. `baseUrl` is the
+ * resolved Scrinus server base (no trailing path). Returns
+ * { token, expiresInSeconds } or null when no token could be minted —
  * callers may still try the stream without a token, which is exactly
- * right for an open-mode or older server).
+ * right for an open-mode or older server.
  */
 export async function mintStreamToken(baseUrl) {
   try {
     const res = await fetch(`${baseUrl}/api/v1/control/stream-token`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...controlKeyHeaders() },
+      headers: { 'Content-Type': 'application/json', ...consoleAuthHeaders() },
       body: '{}'
     });
     if (!res.ok) return null;
@@ -61,7 +64,7 @@ export async function mintStreamToken(baseUrl) {
   }
 }
 
-/** Append a stream token (never the master key) as a query parameter, for EventSource. */
+/** Append a stream token (never a master key) as a query parameter, for EventSource. */
 export function withStreamToken(url, token) {
   if (!token) return url;
   return url + (url.includes('?') ? '&' : '?') + 'stream_token=' + encodeURIComponent(token);

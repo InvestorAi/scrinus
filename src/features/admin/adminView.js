@@ -4,18 +4,20 @@
  *
  * Workspace administration lives here, moved out of the general Settings
  * in the 2026-12-04 production pass: the meeting network configuration
- * (public meetings server + TURN), stream keys and NDI configuration, the
- * HTTP Control API reference, user roles, data management (backup export /
- * restore / reset) and local acceptance benchmarks.
+ * (public meetings server address), user roles, data management (backup
+ * export / restore / reset) and local acceptance benchmarks.
  *
- * Platform migration (owner directive, 2026-12-06): speech-transcription
- * provider keys and provider choice moved OUT of the church workspace to
- * the platform owner's Super Admin console on the server. The app holds
- * no transcription provider key, offers no provider choice, and shows no
- * technical diagnostics log — listening runs through the platform service
- * via the server relays, with the browser's built-in engine as fallback.
- * (The Gemini and OCR.Space cards remain in this pane for now; they are
- * a separate follow-up, not part of the transcription migration.)
+ * Platform migration + sweep (owner directive, 2026-12-06): ALL
+ * integration keys and platform configuration moved OUT of the church
+ * workspace to the platform owner's Super Admin console on the server —
+ * transcription keys first, then the generation and photo-to-text keys,
+ * the per-church stream destination keys, the meeting relay settings
+ * and the HTTP Control API key. This view holds none of them: no key
+ * fields, no provider names, no relay or control settings. Listening,
+ * AI features and photo-to-text run through the platform service via
+ * the server relays; stream destinations are read back from the server
+ * as configured state only; the console channel signs in with the
+ * church account session.
  *
  * Naming (owner direction, 2026-12-04): this church-level area is "Admin".
  * "Super Admin" names exactly one seat in the whole product — the
@@ -25,15 +27,6 @@
  * Access is enforced by the router (RBAC permission `can_access_admin`,
  * held only by the owner / admin roles via their wildcard) — operators
  * and viewers never reach this view.
- *
- * Storage contract: this view reads and writes through the SAME storage
- * abstractions the features themselves use (GeminiClient, OcrSettings,
- * MeetingSettings, db), so every value keeps living under exactly the
- * same keys as before the move (scrinus.gemini.*, scrinus.ocrspace.*,
- * scrinus.meetings.*, scrinus.turn.*). Stream keys / NDI config are kept
- * as one record in the db SETTINGS table (id: stream_config) — before
- * this pass those fields were shown in Settings but never persisted
- * anywhere.
  */
 
 import { appStore } from '../../stores/appStore.js';
@@ -41,18 +34,13 @@ import { db } from '../../database/db.js';
 import { TABLE_NAMES as TABLES, DEFAULT_ROLES } from '../../database/schema.js';
 import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
-import { GeminiClient } from '../ai/geminiClient.js';
-import { OcrSettings } from '../ai/ocrEngine.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
-import { getControlKey, setControlKey, controlKeyHeaders } from '../../core/controlKey.js';
 import { exportDataBackup, parseDataBackup, importDataBackup } from '../../core/dataBackup.js';
 import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
 import { PlanService } from '../../core/plans.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
 import { BenchmarkSuite } from '../ai/benchmarkSuite.js';
-
-const STREAM_CONFIG_ID = 'stream_config';
 
 /**
  * Membership role (accounts API) → the label the product shows for it.
@@ -91,16 +79,13 @@ export class AdminView {
           <div>
             <span class="eyebrow">WORKSPACE ADMINISTRATION</span>
             <h1>🛡 Admin</h1>
-            <p class="subheading">Meeting network, broadcast outputs, data and benchmarks for ${church?.name ? esc(church.name) : 'this workspace'}. Signed in as ${esc(currentUser?.name || 'Owner')}. Operators and volunteers never see this area — day-to-day controls stay in Settings.</p>
+            <p class="subheading">Meeting network, access, data and benchmarks for ${church?.name ? esc(church.name) : 'this workspace'}. Signed in as ${esc(currentUser?.name || 'Owner')}. Operators and volunteers never see this area — day-to-day controls stay in Settings.</p>
           </div>
         </div>
 
         <div class="settings-layout-grid">
           <div class="settings-category-nav panel">
-            <button class="settings-nav-btn sa-nav-btn active" data-tab="providers">✳ Cloud AI</button>
-            <button class="settings-nav-btn sa-nav-btn" data-tab="network">🌍 ScrinusMeet Network</button>
-            <button class="settings-nav-btn sa-nav-btn" data-tab="streaming">📡 Stream Keys & NDI</button>
-            <button class="settings-nav-btn sa-nav-btn" data-tab="controlapi">🔌 HTTP Control API</button>
+            <button class="settings-nav-btn sa-nav-btn active" data-tab="network">🌍 ScrinusMeet Network</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="users">👥 Users & Roles</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="account">☁ Account & Team</button>
             <button class="settings-nav-btn sa-nav-btn" data-tab="data">💾 Data Management</button>
@@ -109,65 +94,8 @@ export class AdminView {
 
           <div class="settings-content-area panel">
 
-            <!-- AI PROVIDER KEYS -->
-            <div class="settings-pane sa-pane active" id="sa-pane-providers">
-              <span class="eyebrow">CLOUD AI · PHOTO TEXT</span>
-              <h3>Cloud AI & Photo-to-Text</h3>
-              <p>Optional cloud features for this workspace. Listening and scripture detection run through the Scrinus platform service — there are no transcription keys to manage here.</p>
-
-              <div class="settings-gemini-cloud-card" style="background:rgba(223,101,78,0.08); border:1px solid rgba(223,101,78,0.3); border-radius:12px; padding:20px; margin-top:20px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>✳</span> Google Gemini Live AI Cloud</strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">Enables live theological summaries, Copilot reasoning, sermon slide generation and real-time translation.</small>
-                  </div>
-                  <span id="sa-gemini-pill" class="status-pill ${GeminiClient.isAvailable() ? 'online' : 'standby'}">${GeminiClient.isAvailable() ? '● Live Cloud Connected' : '○ Offline Mode (Local)'}</span>
-                </div>
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">Google Gemini API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-gemini-api-key" value="" placeholder="${GeminiClient.getApiKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
-                      <button class="secondary-button" id="sa-btn-toggle-gemini-vis" type="button">Show</button>
-                      <button class="primary-button" id="sa-btn-test-gemini" type="button">Test &amp; Save</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://aistudio.google.com/" target="_blank" rel="noopener" style="color:#df654e; text-decoration:underline;">Google AI Studio</a>. Saved in this browser only.</small>
-                  </label>
-                  <label>Live AI Model
-                    <select id="sa-gemini-model">
-                      <option value="gemini-2.5-flash" ${GeminiClient.getModel() === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (Ultra Fast &amp; Recommended)</option>
-                      <option value="gemini-1.5-flash" ${GeminiClient.getModel() === 'gemini-1.5-flash' ? 'selected' : ''}>Gemini 1.5 Flash</option>
-                      <option value="gemini-1.5-pro" ${GeminiClient.getModel() === 'gemini-1.5-pro' ? 'selected' : ''}>Gemini 1.5 Pro (Deep Theological Reasoning)</option>
-                    </select>
-                  </label>
-                  <label style="display:flex; align-items:flex-end;">
-                    <button class="secondary-button" id="sa-btn-save-gemini-model" type="button">Save Model Choice</button>
-                  </label>
-                </div>
-              </div>
-
-              <div class="settings-ocr-card" style="background:rgba(139,92,246,0.07); border:1px solid rgba(139,92,246,0.3); border-radius:12px; padding:20px; margin-top:24px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                  <div>
-                    <strong style="font-size:16px; color:#fff; display:flex; align-items:center; gap:8px;"><span>🔤</span> Photo-to-Text (OCR) — OCR.Space Fallback</strong>
-                    <small style="color:#a0b0b8; display:block; margin-top:4px;">The Intake's "Extract Text" reads the writing in a photographed announcement, song or lyric sheet. It first uses a saved extraction key from an earlier setup, if one is present. Save an OCR.Space key here only if you want OCR.Space as the fallback.</small>
-                  </div>
-                  <span id="sa-ocrspace-pill" class="status-pill ${OcrSettings.hasOcrSpaceKey() ? 'online' : 'standby'}">${OcrSettings.hasOcrSpaceKey() ? '● OCR.Space Key Saved' : '○ No OCR.Space Key'}</span>
-                </div>
-                <div class="settings-form-grid" style="margin-top:16px;">
-                  <label style="grid-column: span 2;">OCR.Space API Key
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-ocrspace-api-key" value="" placeholder="${OcrSettings.hasOcrSpaceKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
-                      <button class="secondary-button" id="sa-btn-toggle-ocrspace-vis" type="button">Show</button>
-                      <button class="primary-button" id="sa-btn-save-ocrspace" type="button">Save OCR.Space Key</button>
-                    </div>
-                    <small style="color:#889598; display:block; margin-top:6px;">Get a free API key at <a href="https://ocr.space/ocrapi" target="_blank" rel="noopener" style="color:#53a8e8; text-decoration:underline;">OCR.Space</a>. Saved in this browser only. Extraction sends the picture to the provider and needs internet; filing the text afterwards is fully local.</small>
-                  </label>
-                </div>
-              </div>
-            </div>
-
             <!-- MEETING NETWORK -->
-            <div class="settings-pane sa-pane" id="sa-pane-network" style="display:none;">
+            <div class="settings-pane sa-pane" id="sa-pane-network">
               <span class="eyebrow">INTEGRATIONS · SCRINUSMEET NETWORK</span>
               <h3>ScrinusMeet over the Internet</h3>
               <p>ScrinusMeet normally runs on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address and put its address here.</p>
@@ -175,7 +103,7 @@ export class AdminView {
               <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                   <div>
-                    <strong style="font-size:16px; color:#fff;">🌍 Public ScrinusMeet Server &amp; TURN</strong>
+                    <strong style="font-size:16px; color:#fff;">🌍 Public ScrinusMeet Server</strong>
                   </div>
                   <span id="sa-meetings-pill" class="status-pill ${MeetingSettings.hasPublicUrl() ? 'online' : 'standby'}">${MeetingSettings.hasPublicUrl() ? '● Internet ScrinusMeet On' : '○ Local ScrinusMeet Only'}</span>
                 </div>
@@ -183,95 +111,12 @@ export class AdminView {
                   <label style="grid-column: span 2;">Public ScrinusMeet Server URL
                     <input type="text" id="sa-meetings-public-url" value="${esc(MeetingSettings.getPublicUrl())}" placeholder="e.g. https://meet.yourchurch.org — leave empty to disable internet meetings" style="margin-top:6px;" />
                   </label>
-                  <label style="grid-column: span 2;">TURN Server URL (legacy — no longer used, see below)
-                    <input type="text" id="sa-turn-url" value="${esc(MeetingSettings.getTurn().url)}" placeholder="e.g. turn:turn.example.com:3478" style="margin-top:6px;" />
-                  </label>
-                  <label>TURN Username (legacy)
-                    <input type="text" id="sa-turn-username" value="${esc(MeetingSettings.getTurn().username)}" placeholder="TURN account username" style="margin-top:6px;" />
-                  </label>
-                  <label>TURN Credential (legacy)
-                    <div style="display:flex; gap:10px; margin-top:6px;">
-                      <input type="password" id="sa-turn-credential" value="" placeholder="${MeetingSettings.getTurn().credential ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key'}" autocomplete="off" style="flex:1;" />
-                      <button class="secondary-button" id="sa-btn-toggle-turn-vis" type="button">Show</button>
-                    </div>
-                  </label>
                 </div>
                 <div style="margin-top:14px;">
                   <button class="primary-button" id="sa-btn-save-meeting-net" type="button">Save ScrinusMeet Network Settings</button>
                 </div>
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants, using free public STUN servers (built in). On strict networks — some offices, hotels and mobile carriers — no direct path exists; a TURN server relays the video and voice for those guests. The meeting page now receives its connection settings from the ScrinusMeet server itself, so they reach every participant and guest: to add a relay, set TURN_URLS, TURN_USERNAME and TURN_CREDENTIAL in the meeting server's environment. The TURN fields above are kept from an older setup and are no longer read by the meeting page. The Public ScrinusMeet Server URL above still applies — it tells this console where the meeting house lives. These details are saved in this browser only.</p>
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants. On strict networks — some offices, hotels and mobile carriers — no direct path exists, and the meeting server relays the video and voice for those guests instead. The relay settings live with the platform and reach every participant and guest automatically — there is nothing for the church to configure. The Public ScrinusMeet Server URL above simply tells this console where the meeting house lives, and it is saved in this browser only.</p>
               </div>
-            </div>
-
-            <!-- STREAM KEYS & NDI -->
-            <div class="settings-pane sa-pane" id="sa-pane-streaming" style="display:none;">
-              <span class="eyebrow">INTEGRATIONS · BROADCAST DESTINATIONS</span>
-              <h3>Stream Keys &amp; NDI Configuration</h3>
-              <p>Destination credentials for the broadcast outputs. Keys are secrets — they live in this workstation's database and are never shown to operators. (Before this area existed, these fields were displayed in Settings but never actually saved; they are properly persisted now.)</p>
-
-              <div class="settings-form-grid" style="margin-top:16px;">
-                <label>YouTube Live Stream Key
-                  <input type="password" id="sa-key-yt" value="" placeholder="Paste your YouTube stream key" autocomplete="off" />
-                </label>
-                <label>Facebook Live Stream Key
-                  <input type="password" id="sa-key-fb" value="" placeholder="Paste your Facebook stream key" autocomplete="off" />
-                </label>
-                <label>NDI Broadcast Output Stream Name
-                  <input id="sa-ndi-name" value="" placeholder="e.g. SCRINUS-CHURCH-PGM" />
-                </label>
-                <label>NDI Output Video Standard
-                  <select id="sa-ndi-format">
-                    <option value="1080p60">1080p 59.94 / 60 fps (Broadcast Standard)</option>
-                    <option value="1080p30">1080p 29.97 / 30 fps</option>
-                    <option value="720p60">720p 60 fps</option>
-                  </select>
-                </label>
-              </div>
-              <div style="margin-top:14px;">
-                <button class="primary-button" id="sa-btn-save-stream-config" type="button">Save Stream Configuration</button>
-                <span id="sa-stream-config-status" style="margin-left:10px; font-size:12px; color:#94a3b8;">Loading saved configuration…</span>
-              </div>
-            </div>
-
-            <!-- HTTP CONTROL API -->
-            <div class="settings-pane sa-pane" id="sa-pane-controlapi" style="display:none;">
-              <span class="eyebrow">INTEGRATIONS · AUTOMATION</span>
-              <h3>HTTP Control API</h3>
-              <p>The SCRINUS server on your church network exposes a local HTTP API so other tools (stream decks, automation, companion apps) can drive this console. The server relays each call to the running console and answers with its real live state; when no console is connected, control calls fail honestly with <code>503 console_offline</code>.</p>
-
-              <div style="margin-top:14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                <button class="primary-button small" id="sa-btn-check-api" type="button">Check API on this server</button>
-                <span id="sa-api-health-result" style="font-size:12.5px; color:#94a3b8;">Not checked yet.</span>
-              </div>
-
-              <div style="margin-top:16px;">
-                <label style="display:block; font-size:12.5px; color:#e2e8f0; margin-bottom:6px;">Control API Key (only needed when the server sets one)</label>
-                <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                  <input type="password" id="sa-control-key" value="" placeholder="${getControlKey() ? 'Key saved \u2014 type a new one to replace it' : 'No key saved \u2014 paste a key (matches SCRINUS_CONTROL_KEY on the server)'}" style="flex:1; min-width:240px;" autocomplete="off" />
-                  <button class="primary-button small" id="sa-btn-save-control-key" type="button">Save Key</button>
-                </div>
-                <p style="color:#94a3b8; font-size:12.5px; margin-top:8px;">If the SCRINUS server is reachable beyond your church network, set <code>SCRINUS_CONTROL_KEY</code> in the server's environment and the same value here: the console channel, the control endpoints and pairing start will then refuse anyone without the key. Leave both unset on a trusted church network. Reload the app after saving so the console reconnects with the key.</p>
-              </div>
-
-              <div class="users-roles-table-wrap" style="overflow-x:auto; margin-top:16px;">
-                <table class="scrinus-table" style="width:100%; border-collapse:collapse; font-size:12.5px;">
-                  <thead>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.12); color:#e2e8f0; text-align:left;">
-                      <th style="padding:10px 14px;">Endpoint</th><th style="padding:10px 14px;">What it does</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/admin/status</code></td><td style="padding:10px 14px; color:#94a3b8;">Server status and console connection state (control key required; the public health check answers only ok)</td></tr>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/live/status</code></td><td style="padding:10px 14px; color:#94a3b8;">Current preview and live on-air payloads</td></tr>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/live/transition</code></td><td style="padding:10px 14px; color:#94a3b8;">Transition the staged preview to Live</td></tr>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/live/black · /clear · /freeze · /emergency</code></td><td style="padding:10px 14px; color:#94a3b8;">Toggle the output safety controls</td></tr>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>GET /api/v1/bible/search?q=</code></td><td style="padding:10px 14px; color:#94a3b8;">Search the offline Bible repository</td></tr>
-                    <tr style="border-bottom: 1px solid rgba(255,255,255,0.05);"><td style="padding:10px 14px;"><code>POST /api/v1/bible/preview · /live</code></td><td style="padding:10px 14px; color:#94a3b8;">Stage a scripture to Preview, or send it straight to Live</td></tr>
-                    <tr><td style="padding:10px 14px;"><code>GET /api/v1/events</code></td><td style="padding:10px 14px; color:#94a3b8;">Server-sent events stream of console activity</td></tr>
-                  </tbody>
-                </table>
-              </div>
-              <p style="color:#94a3b8; font-size:12.5px; margin-top:12px;">The full reference, including phone pairing and the meetings API, is in <code>API.md</code> in the product documentation. The API runs on the SCRINUS server (your church network or local install) — it is not exposed on the public website.</p>
             </div>
 
             <!-- USERS & ROLES -->
@@ -469,173 +314,19 @@ export class AdminView {
       });
     });
 
-    // ---- Gemini key: visibility, test & save, model save ----
-    const geminiInput = container.querySelector('#sa-gemini-api-key');
-    const geminiVis = container.querySelector('#sa-btn-toggle-gemini-vis');
-    const geminiPill = container.querySelector('#sa-gemini-pill');
-    geminiVis?.addEventListener('click', () => {
-      geminiInput.type = geminiInput.type === 'password' ? 'text' : 'password';
-      geminiVis.textContent = geminiInput.type === 'password' ? 'Show' : 'Hide';
-    });
-    container.querySelector('#sa-btn-test-gemini')?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      // S2: the field is never pre-filled. An empty field tests the
-      // SAVED key (and a successful save keeps it); only a non-empty
-      // value replaces it.
-      const key = geminiInput?.value?.trim();
-      const savedKey = GeminiClient.getApiKey();
-      if (!key && !savedKey) {
-        notify('warning', 'API Key Required', 'Please enter a Google Gemini API key to test.');
-        return;
-      }
-      btn.textContent = 'Testing...';
-      const result = await GeminiClient.testConnection(key || null);
-      btn.textContent = 'Test & Save';
-      if (result.ok) {
-        if (key) GeminiClient.setApiKey(key);
-        if (geminiInput) geminiInput.placeholder = 'Key saved \u2014 type a new one to replace it';
-        if (geminiPill) {
-          geminiPill.className = 'status-pill online';
-          geminiPill.textContent = '● Live Cloud Connected';
-        }
-        notify('success', 'Gemini AI Online ✓', result.message);
-      } else {
-        notify('danger', 'Connection Failed', result.message);
-      }
-    });
-    container.querySelector('#sa-btn-save-gemini-model')?.addEventListener('click', () => {
-      const model = container.querySelector('#sa-gemini-model')?.value;
-      if (model) GeminiClient.setModel(model);
-      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
-      const key = geminiInput?.value?.trim();
-      if (key) GeminiClient.setApiKey(key);
-      notify('success', 'Gemini Settings Saved ✓', key ? 'Model choice and API key stored in this browser.' : 'Model choice saved. The saved API key was kept (the key field was left blank).');
-    });
-
-    // ---- OCR.Space fallback key (photo-to-text in the Intake) ----
-    const ocrSpaceInput = container.querySelector('#sa-ocrspace-api-key');
-    const ocrSpaceVis = container.querySelector('#sa-btn-toggle-ocrspace-vis');
-    const ocrSpacePill = container.querySelector('#sa-ocrspace-pill');
-    ocrSpaceVis?.addEventListener('click', () => {
-      ocrSpaceInput.type = ocrSpaceInput.type === 'password' ? 'text' : 'password';
-      ocrSpaceVis.textContent = ocrSpaceInput.type === 'password' ? 'Show' : 'Hide';
-    });
-    container.querySelector('#sa-btn-save-ocrspace')?.addEventListener('click', () => {
-      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
-      const key = ocrSpaceInput?.value?.trim() || '';
-      if (key) OcrSettings.setOcrSpaceKey(key);
-      const saved = OcrSettings.hasOcrSpaceKey();
-      if (ocrSpacePill) {
-        ocrSpacePill.className = `status-pill ${saved ? 'online' : 'standby'}`;
-        ocrSpacePill.textContent = saved ? '● OCR.Space Key Saved' : '○ No OCR.Space Key';
-      }
-      if (ocrSpaceInput && saved) ocrSpaceInput.placeholder = 'Key saved \u2014 type a new one to replace it';
-      notify(saved ? 'success' : 'info', key ? 'OCR.Space Key Saved ✓' : (saved ? 'OCR.Space Key Kept' : 'No OCR.Space Key Saved'),
-        key ? 'The Intake will use OCR.Space for photo-to-text when no other saved extraction key is present.' : (saved ? 'The key field was left blank, so the saved OCR.Space key was kept.' : 'No OCR.Space key is saved. Photo-to-text will use another saved extraction key if one is present.'));
-    });
-
-    // ---- Meeting network ----
-    const turnCredInput = container.querySelector('#sa-turn-credential');
-    const turnVis = container.querySelector('#sa-btn-toggle-turn-vis');
+    // ---- Meeting network: the public meeting-house address only.
+    // Relay/connection settings are platform-managed on the server
+    // and reach every participant automatically. ----
     const meetingsPill = container.querySelector('#sa-meetings-pill');
-    turnVis?.addEventListener('click', () => {
-      turnCredInput.type = turnCredInput.type === 'password' ? 'text' : 'password';
-      turnVis.textContent = turnCredInput.type === 'password' ? 'Show' : 'Hide';
-    });
     container.querySelector('#sa-btn-save-meeting-net')?.addEventListener('click', () => {
       MeetingSettings.setPublicUrl(container.querySelector('#sa-meetings-public-url')?.value || '');
-      MeetingSettings.setTurn({
-        url: container.querySelector('#sa-turn-url')?.value || '',
-        username: container.querySelector('#sa-turn-username')?.value || '',
-        // S2: an empty credential field KEEPS the saved credential.
-        credential: turnCredInput?.value?.trim() || MeetingSettings.getTurn().credential || ''
-      });
       const on = MeetingSettings.hasPublicUrl();
       if (meetingsPill) {
         meetingsPill.className = `status-pill ${on ? 'online' : 'standby'}`;
-        meetingsPill.textContent = on ? '● Internet ScrinusMeet On' : '○ Local ScrinusMeet Only';
+        meetingsPill.textContent = on ? '\u25cf Internet ScrinusMeet On' : '\u25cb Local ScrinusMeet Only';
       }
-      notify('success', 'ScrinusMeet Network Settings Saved ✓',
+      notify('success', 'ScrinusMeet Network Settings Saved \u2713',
         on ? 'The ScrinusMeet panel can now hold meetings on your public server, so guests can join from anywhere.' : 'Internet ScrinusMeet is off. ScrinusMeet runs on this network only.');
-    });
-
-    // ---- Stream keys & NDI (persisted as one db SETTINGS record) ----
-    const streamStatus = container.querySelector('#sa-stream-config-status');
-    (async () => {
-      try {
-        const cfg = await db.getById(TABLES.SETTINGS, STREAM_CONFIG_ID);
-        if (cfg) {
-          const yt = container.querySelector('#sa-key-yt');
-          const fb = container.querySelector('#sa-key-fb');
-          const ndiName = container.querySelector('#sa-ndi-name');
-          const ndiFormat = container.querySelector('#sa-ndi-format');
-          // S2: saved stream keys are never rendered back into the
-          // fields — the placeholder alone says a key is saved, and
-          // saving a blank field keeps it (see the save handler).
-          if (yt && cfg.youtubeKey) yt.placeholder = 'Key saved \u2014 type a new one to replace it';
-          if (fb && cfg.facebookKey) fb.placeholder = 'Key saved \u2014 type a new one to replace it';
-          if (ndiName && cfg.ndiName) ndiName.value = cfg.ndiName;
-          if (ndiFormat && cfg.ndiFormat) ndiFormat.value = cfg.ndiFormat;
-          if (streamStatus) streamStatus.textContent = 'Saved configuration loaded.';
-        } else if (streamStatus) {
-          streamStatus.textContent = 'Nothing saved yet.';
-        }
-      } catch (err) {
-        if (streamStatus) streamStatus.textContent = 'Could not read the saved configuration.';
-      }
-    })();
-    container.querySelector('#sa-btn-save-stream-config')?.addEventListener('click', async () => {
-      try {
-        // S2: a blank stream-key field KEEPS the saved key.
-        const existingCfg = await db.getById(TABLES.SETTINGS, STREAM_CONFIG_ID).catch(() => null);
-        await db.set(TABLES.SETTINGS, {
-          id: STREAM_CONFIG_ID,
-          youtubeKey: container.querySelector('#sa-key-yt')?.value?.trim() || existingCfg?.youtubeKey || '',
-          facebookKey: container.querySelector('#sa-key-fb')?.value?.trim() || existingCfg?.facebookKey || '',
-          ndiName: container.querySelector('#sa-ndi-name')?.value || '',
-          ndiFormat: container.querySelector('#sa-ndi-format')?.value || '1080p60',
-          updatedAt: new Date().toISOString()
-        });
-        if (streamStatus) streamStatus.textContent = 'Saved.';
-        notify('success', 'Stream Configuration Saved ✓', 'Stream keys and NDI configuration stored in this workstation\'s database.');
-      } catch (err) {
-        notify('error', 'Save Failed', err.message);
-      }
-    });
-
-    // ---- Control API health check: probes the RESOLVED Scrinus
-    // server (resolveAccountsBaseUrl — the same base the Control API
-    // client itself uses since the 2026-12-06 fix). The previous
-    // RELATIVE fetch hit the static site's own origin on the public
-    // website and reported the API unreachable there even though the
-    // console channel connects to the cloud server. ----
-    container.querySelector('#sa-btn-check-api')?.addEventListener('click', async () => {
-      const out = container.querySelector('#sa-api-health-result');
-      if (out) out.textContent = 'Checking…';
-      try {
-        // E5: the detailed status lives behind /api/v1/admin/status and
-        // needs the control key; the public /api/v1/health now answers
-        // only { ok: true }.
-        const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/admin/status`, { headers: { ...controlKeyHeaders() }, signal: AbortSignal.timeout(4000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (out) out.textContent = `Reachable — service: ${data.service || 'scrinus'}, console connected: ${data.console_connected ? 'yes' : 'no'}, control key: ${data.control_auth === 'key' ? 'required by this server' : 'not required (LAN mode)'}.`;
-      } catch (err) {
-        if (out) out.textContent = 'Not reachable from here. The check targets the Scrinus server this console is connected to — if that server is asleep or offline, the Control API cannot be reached until it answers.';
-      }
-    });
-
-    container.querySelector('#sa-btn-save-control-key')?.addEventListener('click', () => {
-      // S2: an empty key field KEEPS the saved key; only a typed value replaces it.
-      const value = container.querySelector('#sa-control-key')?.value?.trim() || '';
-      if (value) {
-        setControlKey(value);
-        const input = container.querySelector('#sa-control-key');
-        if (input) input.placeholder = 'Key saved \u2014 type a new one to replace it';
-        notify('success', 'Control API Key Saved', 'This console will present the key to the server. Reload the app to reconnect the console channel.');
-      } else {
-        notify('info', getControlKey() ? 'Control API Key Kept' : 'No Control API Key Saved', getControlKey() ? 'The key field was left blank, so the saved key was kept.' : 'No control key is saved. Leave the server key unset too on a trusted church network.');
-      }
     });
 
     // ---- Data: backup export / import ----

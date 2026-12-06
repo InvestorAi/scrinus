@@ -195,6 +195,17 @@ CREATE TABLE IF NOT EXISTS platform_settings (
   value JSONB NOT NULL DEFAULT '{}'::jsonb,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Per-church stream destination keys (sweep, 2026-12-06): each church's
+-- broadcast destination keys live ONLY here, on the server, keyed by
+-- the church account. They are set exclusively from the Super Admin
+-- console by the platform owner; no route ever returns a key value to
+-- any client — churches read back configured state and ingest URLs
+-- only, and the platform owner reads back configured state only.
+CREATE TABLE IF NOT EXISTS account_stream_keys (
+  account_id UUID PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  value JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
@@ -254,10 +265,11 @@ async function readPaymentDetails() {
 // view — no route ever returns them; reads report only whether each
 // provider is configured. Keys are never logged.
 const AI_INTEGRATIONS_KEY = 'ai_integrations';
-const AI_PROVIDERS = ['groq', 'assemblyai'];
-const AI_PROVIDER_FIELDS = { groq: 'groqApiKey', assemblyai: 'assemblyAiApiKey' };
+const AI_PROVIDERS = ['groq', 'assemblyai', 'gemini', 'ocrspace'];
+const AI_PROVIDER_FIELDS = { groq: 'groqApiKey', assemblyai: 'assemblyAiApiKey', gemini: 'geminiApiKey', ocrspace: 'ocrSpaceApiKey' };
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 function emptyAiIntegrations() {
-  return { groqApiKey: '', assemblyAiApiKey: '' };
+  return { groqApiKey: '', assemblyAiApiKey: '', geminiApiKey: '', ocrSpaceApiKey: '', geminiModel: '' };
 }
 function sanitiseAiIntegrations(input) {
   const out = emptyAiIntegrations();
@@ -265,6 +277,11 @@ function sanitiseAiIntegrations(input) {
   for (const field of Object.values(AI_PROVIDER_FIELDS)) {
     out[field] = String(input[field] || '').trim().slice(0, 512);
   }
+  // The generation model is platform configuration, not a secret: the
+  // platform owner picks it in the Super Admin console; churches never
+  // see or choose it. Conservative charset — it lands in an upstream URL.
+  const model = String(input.geminiModel || '').trim().slice(0, 80);
+  out.geminiModel = /^[a-zA-Z0-9._-]*$/.test(model) ? model : '';
   return out;
 }
 /** True when the named provider ('groq' | 'assemblyai') has a key stored. */
@@ -296,7 +313,7 @@ async function getPlatformAiKey(provider) {
 }
 /** Configured-state map for the AI relays' status route — booleans only. */
 async function getAiIntegrationStatus() {
-  const status = { groq: false, assemblyai: false };
+  const status = { groq: false, assemblyai: false, gemini: false, ocrspace: false };
   if (state !== 'ready' || !pool) return status;
   try {
     const integrations = await readAiIntegrations();
@@ -305,6 +322,144 @@ async function getAiIntegrationStatus() {
     console.error('[SCRINUS Accounts] platform AI status read failed:', err.message);
   }
   return status;
+}
+/** The platform's generation model (console-set; a server default otherwise). */
+async function getPlatformAiModel() {
+  if (state !== 'ready' || !pool) return DEFAULT_GEMINI_MODEL;
+  try {
+    const integrations = await readAiIntegrations();
+    return integrations.geminiModel || DEFAULT_GEMINI_MODEL;
+  } catch (err) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+}
+
+// Meeting relay configuration (sweep, 2026-12-06): the TURN relay the
+// meetings ICE config serves is platform configuration. The server's
+// TURN_* environment, when set, stays authoritative (the live Metered
+// Open Relay deployment is env-configured and must not change); the
+// console record below is the fallback the platform owner manages from
+// the Super Admin console. Values are write-only from every client's
+// point of view — the ICE config endpoint is the one designed channel
+// that delivers them to meeting participants (WebRTC needs them
+// client-side; that is the protocol, same as the env path today).
+const MEETING_RELAY_KEY = 'meeting_relay';
+function emptyMeetingRelay() {
+  return { turnUrls: '', turnUsername: '', turnCredential: '' };
+}
+function sanitiseMeetingRelay(input) {
+  const out = emptyMeetingRelay();
+  if (!input || typeof input !== 'object') return out;
+  out.turnUrls = String(input.turnUrls || '').trim().slice(0, 1000);
+  out.turnUsername = String(input.turnUsername || '').trim().slice(0, 200);
+  out.turnCredential = String(input.turnCredential || '').trim().slice(0, 512);
+  return out;
+}
+async function readMeetingRelay() {
+  const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [MEETING_RELAY_KEY]);
+  return sanitiseMeetingRelay(rows[0]?.value);
+}
+/** The console-managed relay record, for server.js's ICE config. Never throws. */
+async function getPlatformMeetingRelay() {
+  if (state !== 'ready' || !pool) return emptyMeetingRelay();
+  try {
+    return await readMeetingRelay();
+  } catch (err) {
+    console.error('[SCRINUS Accounts] meeting relay read failed:', err.message);
+    return emptyMeetingRelay();
+  }
+}
+function meetingRelayConfigured(relay) {
+  return !!String(relay?.turnUrls || '').trim();
+}
+
+// Control API access key (sweep, 2026-12-06): the HTTP Control API key
+// is platform configuration too. The server's SCRINUS_CONTROL_KEY
+// environment, when set, stays authoritative; otherwise the key the
+// platform owner sets in the Super Admin console applies. The value is
+// cached in memory (loaded at boot, refreshed on every console write)
+// so the server's per-request gate stays synchronous. No route returns
+// the value; churches never hold it — the app console authenticates to
+// the console channel with its church account session instead.
+const CONTROL_ACCESS_KEY = 'control_access';
+let platformControlKeyCache = '';
+function sanitiseControlAccess(input) {
+  return { controlKey: String((input && input.controlKey) || '').trim().slice(0, 512) };
+}
+async function readControlAccess() {
+  const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [CONTROL_ACCESS_KEY]);
+  return sanitiseControlAccess(rows[0]?.value);
+}
+/** The console-set control key ('' when none). Synchronous — cache only. */
+function getPlatformControlKey() {
+  return platformControlKeyCache || '';
+}
+async function refreshPlatformControlKey() {
+  if (state !== 'ready' || !pool) { platformControlKeyCache = ''; return; }
+  try {
+    const access = await readControlAccess();
+    platformControlKeyCache = access.controlKey || '';
+  } catch (err) {
+    console.error('[SCRINUS Accounts] control access read failed:', err.message);
+  }
+}
+
+// Per-church stream destination keys (sweep, 2026-12-06). The shape is
+// a fixed whitelist of destination ids, each { key, rtmp }: the key is
+// the church's secret for that destination; the rtmp is the ingest URL
+// (public for the built-in destinations, church-specific for the custom
+// one). Keys are write-only from every client: the platform owner sets
+// them per church in the Super Admin console and reads back configured
+// state only; the church's own app reads back configured state plus the
+// ingest URLs — never a key, including its own.
+const STREAM_DESTINATION_IDS = ['youtube', 'facebook', 'tiktok', 'instagram', 'x_twitter', 'twitch', 'church_online', 'custom_rtmp'];
+function emptyStreamDestinations() {
+  const out = {};
+  for (const id of STREAM_DESTINATION_IDS) out[id] = { key: '', rtmp: '' };
+  return out;
+}
+function sanitiseStreamDestinations(input) {
+  const out = emptyStreamDestinations();
+  if (!input || typeof input !== 'object') return out;
+  for (const id of STREAM_DESTINATION_IDS) {
+    const src = input[id] && typeof input[id] === 'object' ? input[id] : {};
+    out[id].key = String(src.key || '').trim().slice(0, 512);
+    out[id].rtmp = String(src.rtmp || '').trim().slice(0, 300);
+  }
+  return out;
+}
+async function readStreamKeys(accountId) {
+  const { rows } = await pool.query('SELECT value FROM account_stream_keys WHERE account_id = $1', [accountId]);
+  return sanitiseStreamDestinations(rows[0]?.value);
+}
+async function writeStreamKeys(accountId, destinations) {
+  await pool.query(
+    `INSERT INTO account_stream_keys (account_id, value, updated_at) VALUES ($1, $2::jsonb, now())
+     ON CONFLICT (account_id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+    [accountId, JSON.stringify(sanitiseStreamDestinations(destinations))]
+  );
+}
+/** Configured-state map (booleans only) for one church's destinations. */
+function streamKeysState(destinations) {
+  const out = {};
+  for (const id of STREAM_DESTINATION_IDS) {
+    out[id] = {
+      configured: !!String(destinations?.[id]?.key || '').trim(),
+      rtmpSet: !!String(destinations?.[id]?.rtmp || '').trim()
+    };
+  }
+  return out;
+}
+/** The church-facing view: configured state + ingest URLs, never keys. */
+function streamDestinationsForChurch(destinations) {
+  const out = {};
+  for (const id of STREAM_DESTINATION_IDS) {
+    out[id] = {
+      configured: !!String(destinations?.[id]?.key || '').trim(),
+      rtmp: String(destinations?.[id]?.rtmp || '')
+    };
+  }
+  return out;
 }
 
 async function refreshAdminExists() {
@@ -392,6 +547,7 @@ async function initAccounts() {
     await pool.query(MIGRATIONS_SQL);
     await bootstrapPlatformAdmin();
     state = 'ready';
+    await refreshPlatformControlKey();
     console.log('[SCRINUS Accounts] Accounts API ready (database connected, migrations applied).');
   } catch (err) {
     state = 'error';
@@ -773,6 +929,20 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       return json(res, 200, { ok: true, applied: false, reason: 'a_newer_copy_exists', storeKey, updatedAt: current?.updated_at, serverUpdatedAt: current?.server_updated_at }), true;
     }
 
+    // ---- Stream destinations (church-facing, sweep 2026-12-06) --------------
+    // The signed-in church reads back its OWN destinations as configured
+    // state + ingest URLs. Key values never leave the server — not even
+    // to the church they belong to: the platform owner manages them in
+    // the Super Admin console, and the Studio only needs to know which
+    // destinations are ready.
+    if (req.method === 'GET' && pathname === '/api/v1/accounts/stream-destinations') {
+      const accountId = parsedUrl.searchParams.get('accountId');
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const destinations = await readStreamKeys(accountId);
+      return json(res, 200, { ok: true, destinations: streamDestinationsForChurch(destinations) }), true;
+    }
+
     // ---- Platform admin (Godswill only) --------------------------------------
     if (isAdmin) {
       if (!user.is_platform_admin) return json(res, 403, { ok: false, error: 'platform_admin_required' }), true;
@@ -812,7 +982,10 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         const integrations = await readAiIntegrations();
         return {
           groq: { configured: aiIntegrationConfigured(integrations, 'groq') },
-          assemblyai: { configured: aiIntegrationConfigured(integrations, 'assemblyai') }
+          assemblyai: { configured: aiIntegrationConfigured(integrations, 'assemblyai') },
+          gemini: { configured: aiIntegrationConfigured(integrations, 'gemini') },
+          ocrspace: { configured: aiIntegrationConfigured(integrations, 'ocrspace') },
+          geminiModel: integrations.geminiModel || DEFAULT_GEMINI_MODEL
         };
       };
       if (req.method === 'GET' && pathname === '/api/v1/admin/integrations') {
@@ -826,6 +999,13 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           const value = typeof body[field] === 'string' ? body[field].trim().slice(0, 512) : '';
           if (value) next[field] = value;
         }
+        // The generation model is plain platform configuration (not a
+        // secret): a non-empty value replaces it, an empty one resets
+        // it to the server default.
+        if (typeof body.geminiModel === 'string') {
+          const model = body.geminiModel.trim().slice(0, 80);
+          next.geminiModel = /^[a-zA-Z0-9._-]*$/.test(model) ? model : '';
+        }
         const clear = Array.isArray(body.clear) ? body.clear : [];
         for (const provider of clear) {
           const field = AI_PROVIDER_FIELDS[String(provider || '')];
@@ -837,6 +1017,115 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           [AI_INTEGRATIONS_KEY, JSON.stringify(next)]
         );
         return json(res, 200, { ok: true, integrations: await integrationsState() }), true;
+      }
+
+      // Meeting relay (TURN): the console record is the fallback when
+      // the server's TURN_* environment is unset; the environment, when
+      // set, stays authoritative and the console says so. Reads report
+      // state only — the stored credential is never returned here (the
+      // meetings ICE config is its one designed delivery channel).
+      const meetingRelayState = async () => {
+        const relay = await readMeetingRelay();
+        const envSet = !!String(process.env.TURN_URLS || '').trim();
+        return {
+          configured: envSet || meetingRelayConfigured(relay),
+          source: envSet ? 'environment' : (meetingRelayConfigured(relay) ? 'console' : 'none'),
+          consoleConfigured: meetingRelayConfigured(relay),
+          usernameSet: !!String(relay.turnUsername || '').trim(),
+          credentialSet: !!String(relay.turnCredential || '').trim(),
+          urls: envSet ? '' : (relay.turnUrls || ''),
+          username: envSet ? '' : (relay.turnUsername || '')
+        };
+      };
+      if (req.method === 'GET' && pathname === '/api/v1/admin/meeting-relay') {
+        return json(res, 200, { ok: true, relay: await meetingRelayState() }), true;
+      }
+      if (req.method === 'PATCH' && pathname === '/api/v1/admin/meeting-relay') {
+        const body = await readBody(req);
+        const next = await readMeetingRelay();
+        // URLs and username are plain configuration: the body carries
+        // their full new state. The credential follows the key rule —
+        // a non-empty value replaces it, an empty one keeps it, and
+        // clear removes it.
+        if (typeof body.turnUrls === 'string') next.turnUrls = body.turnUrls.trim().slice(0, 1000);
+        if (typeof body.turnUsername === 'string') next.turnUsername = body.turnUsername.trim().slice(0, 200);
+        if (typeof body.turnCredential === 'string' && body.turnCredential.trim()) {
+          next.turnCredential = body.turnCredential.trim().slice(0, 512);
+        }
+        if (body.clear === true) { next.turnUrls = ''; next.turnUsername = ''; next.turnCredential = ''; }
+        else if (body.clearCredential === true) { next.turnCredential = ''; }
+        await pool.query(
+          `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [MEETING_RELAY_KEY, JSON.stringify(sanitiseMeetingRelay(next))]
+        );
+        return json(res, 200, { ok: true, relay: await meetingRelayState() }), true;
+      }
+
+      // Control API access key: the platform owner sets the key the
+      // external control tools must present. The server environment
+      // (SCRINUS_CONTROL_KEY), when set, stays authoritative. Reads
+      // report state only; the value is never returned or logged.
+      const controlAccessState = async () => {
+        const envSet = !!String(process.env.SCRINUS_CONTROL_KEY || '').trim();
+        const consoleSet = !!getPlatformControlKey();
+        return {
+          configured: envSet || consoleSet,
+          source: envSet ? 'environment' : (consoleSet ? 'console' : 'none'),
+          consoleConfigured: consoleSet
+        };
+      };
+      if (req.method === 'GET' && pathname === '/api/v1/admin/control-access') {
+        return json(res, 200, { ok: true, access: await controlAccessState() }), true;
+      }
+      if (req.method === 'PATCH' && pathname === '/api/v1/admin/control-access') {
+        const body = await readBody(req);
+        let next = await readControlAccess();
+        if (typeof body.controlKey === 'string' && body.controlKey.trim()) {
+          next = { controlKey: body.controlKey.trim().slice(0, 512) };
+        }
+        if (body.clear === true) next = { controlKey: '' };
+        await pool.query(
+          `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [CONTROL_ACCESS_KEY, JSON.stringify(next)]
+        );
+        await refreshPlatformControlKey();
+        return json(res, 200, { ok: true, access: await controlAccessState() }), true;
+      }
+
+      // Per-church stream destination keys: set by the platform owner
+      // for one church at a time. Reads report configured state only —
+      // never a key value, never an ingest URL the owner typed for the
+      // custom destination (he re-types to change it).
+      if (req.method === 'GET' && pathname === '/api/v1/admin/stream-keys') {
+        const accountId = parsedUrl.searchParams.get('accountId');
+        const account = await getAccount(accountId);
+        if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
+        const destinations = await readStreamKeys(account.id);
+        return json(res, 200, { ok: true, accountId: account.id, destinations: streamKeysState(destinations) }), true;
+      }
+      if (req.method === 'PATCH' && pathname === '/api/v1/admin/stream-keys') {
+        const body = await readBody(req);
+        const account = await getAccount(body.accountId);
+        if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
+        const next = await readStreamKeys(account.id);
+        const incoming = body.destinations && typeof body.destinations === 'object' ? body.destinations : {};
+        for (const id of STREAM_DESTINATION_IDS) {
+          const src = incoming[id];
+          if (!src || typeof src !== 'object') continue;
+          // Ingest URLs are plain configuration (full-state write);
+          // keys follow the key rule: non-empty replaces, empty keeps.
+          if (typeof src.rtmp === 'string') next[id].rtmp = src.rtmp.trim().slice(0, 300);
+          if (typeof src.key === 'string' && src.key.trim()) next[id].key = src.key.trim().slice(0, 512);
+        }
+        const clear = Array.isArray(body.clear) ? body.clear : [];
+        for (const id of clear) {
+          if (STREAM_DESTINATION_IDS.includes(id)) next[id] = { key: '', rtmp: '' };
+        }
+        await writeStreamKeys(account.id, next);
+        const saved = await readStreamKeys(account.id);
+        return json(res, 200, { ok: true, accountId: account.id, destinations: streamKeysState(saved) }), true;
       }
 
       if (req.method === 'GET' && pathname === '/api/v1/admin/accounts') {
@@ -884,4 +1173,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, AI_PROVIDERS };
+module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };

@@ -127,7 +127,7 @@ export class TranslationEngine {
       return local;
     }
 
-    // If Gemini Cloud AI is available, get real translation
+    // If the platform Cloud AI is available, get a real translation
     if (GeminiClient.isAvailable()) {
       try {
         const prompt = `Translate the following church presentation text or scripture into ${targetLang}. Return ONLY the direct translation without explanations or quotes:\n\n${text}`;
@@ -136,11 +136,11 @@ export class TranslationEngine {
           return translated.trim();
         }
       } catch (e) {
-        console.warn('[SCRINUS Translation Gemini Error]:', e);
+        console.warn('[SCRINUS Translation Live AI Error]:', e);
       }
     }
 
-    // No dictionary hit and no AI key: there is no honest translation.
+    // No dictionary hit and no cloud answer: there is no honest translation.
     return null;
   }
 }
