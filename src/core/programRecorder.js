@@ -64,6 +64,22 @@
  * recording starts, and the same meter + state stay beside the
  * Record controls while recording.
  *
+ * SOUND CLEANUP (owner directive, 2026-12-07: "Also add a noise
+ * reduction and filter"): the audio menu carries one more choice —
+ * Sound cleanup, on by default and remembered in settings
+ * (recordAudioCleanup). On, the capture chain in recordAudio.js
+ * first runs the source through a high-pass pair (fan rumble, desk
+ * thumps, mains hum), a noise gate (the room's hiss floor drops
+ * out of the silences) and a light compressor (loud and soft
+ * voices steadied), and the microphone is additionally asked for
+ * the platform's own noise suppression / echo cancellation /
+ * automatic gain when it is opened. Off, the chain and the
+ * microphone request are exactly the pre-cleanup ones — the sound
+ * is recorded as it comes. If the cleanup stage cannot be built on
+ * a device, the recording still happens without it and says so:
+ * the menu's status line names it before the start, and a toast
+ * names it at the start.
+ *
  * The honesty contract: if the chosen source cannot be opened
  * (permission refused, no device, capture unsupported), or it
  * yields a silent track, or it stops mid-recording, the recording
@@ -168,6 +184,16 @@ export class ProgramRecorder {
   static audioNotice = null;
   static audioDropped = false;
   static audioDroppedParts = [];
+  /** Sound cleanup (2026-12-07): the operator's remembered
+   *  preference lives in settings (recordAudioCleanup, default
+   *  on). audioCleanupFallback mirrors the live monitor: cleanup
+   *  was wanted but this device could not build the stage, so the
+   *  sound is being recorded as it comes — the audio menu's status
+   *  line and a start toast say so. _audioMonitorCleanup records
+   *  the preference the running monitor was built with, so the
+   *  menu can rebuild the chain when the toggle flips. */
+  static audioCleanupFallback = false;
+  static _audioMonitorCleanup = null;
   /** The live capture monitor (preview or recording), the choice
    *  it serves, and whether it is only a menu preview for now. */
   static _audio = null;
@@ -231,6 +257,17 @@ export class ProgramRecorder {
     }
   }
 
+  /** The operator's remembered Sound cleanup preference
+   *  (Settings-backed, default on). When off, the capture chain
+   *  and the microphone request are the pre-cleanup ones. */
+  static cleanupEnabled() {
+    try {
+      return appStore.getState().settings?.recordAudioCleanup !== false;
+    } catch (e) {
+      return true;
+    }
+  }
+
   /** Plain-words label for a choice, for toasts and readouts. */
   static audioSourceLabel(choice = this.audioChoice) {
     if (choice === 'system') return "this computer's sound";
@@ -259,7 +296,11 @@ export class ProgramRecorder {
    * records video-only and says so.
    * - 'microphone': getUserMedia on the device picked in Settings
    *   → Audio (falling back to the default device), the same rule
-   *   the AI listener uses.
+   *   the AI listener uses. When Sound cleanup is on, the request
+   *   also asks the platform for its own noise suppression, echo
+   *   cancellation and automatic gain — the browser's cleanup in
+   *   front of ours. When cleanup is off the request is the
+   *   original one, untouched.
    * - 'system': in the desktop app, the shell's loopback capture
    *   (DesktopBridge.getSystemSoundStream). On the web, the
    *   browser's display capture — the operator shares the screen
@@ -272,10 +313,16 @@ export class ProgramRecorder {
         if (!navigator.mediaDevices?.getUserMedia) return null;
         let deviceId = '';
         try { deviceId = appStore.getState().settings?.audioInputDeviceId || ''; } catch (e) { /* default device */ }
+        const platformCleanup = this.cleanupEnabled()
+          ? { noiseSuppression: true, echoCancellation: true, autoGainControl: true }
+          : {};
         if (deviceId) {
           try {
-            return await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+            return await navigator.mediaDevices.getUserMedia({ audio: { ...platformCleanup, deviceId: { exact: deviceId } } });
           } catch (e) { /* saved device unavailable — fall through to default */ }
+        }
+        if (this.cleanupEnabled()) {
+          return await navigator.mediaDevices.getUserMedia({ audio: { ...platformCleanup } });
         }
         return await navigator.mediaDevices.getUserMedia({ audio: true });
       }
@@ -304,6 +351,7 @@ export class ProgramRecorder {
     if (!this._audio) return;
     this.audioState = this._audio.state;
     this.audioLevel = this._audio.level;
+    this.audioCleanupFallback = !!this._audio.cleanupFallback;
     if (this._audio.state === 'dropped' && this.isRecording && !this._audioDropNoted) {
       this._audioDropNoted = true;
       this.audioDropped = true;
@@ -323,7 +371,8 @@ export class ProgramRecorder {
   static async _startAudioMonitor(choice) {
     const stream = await this._acquireAudioStream(choice);
     if (!stream) return null;
-    const monitor = new RecordAudioMonitor();
+    const cleanup = this.cleanupEnabled();
+    const monitor = new RecordAudioMonitor({ cleanup });
     if (!monitor.attach(stream)) {
       stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) { /* already ended */ } });
       return null;
@@ -332,6 +381,7 @@ export class ProgramRecorder {
     monitor.onChange(() => this._syncAudioFromMonitor());
     this._audio = monitor;
     this._audioMonitorChoice = choice;
+    this._audioMonitorCleanup = cleanup;
     this._syncAudioFromMonitor();
     return monitor;
   }
@@ -342,6 +392,7 @@ export class ProgramRecorder {
       this._audio = null;
     }
     this._audioMonitorChoice = null;
+    this._audioMonitorCleanup = null;
     this._audioPreviewing = false;
   }
 
@@ -360,10 +411,11 @@ export class ProgramRecorder {
       this.audioChoice = 'off';
       this.audioState = 'off';
       this.audioLevel = 0;
+      this.audioCleanupFallback = false;
       this._emitAudio();
       return true;
     }
-    if (this._audio && this._audioMonitorChoice === choice) {
+    if (this._audio && this._audioMonitorChoice === choice && this._audioMonitorCleanup === this.cleanupEnabled()) {
       this.audioChoice = choice;
       this._audioPreviewing = true;
       this._syncAudioFromMonitor();
@@ -376,6 +428,7 @@ export class ProgramRecorder {
     if (!monitor) {
       this.audioState = 'unavailable';
       this.audioLevel = 0;
+      this.audioCleanupFallback = false;
       this._emitAudio();
       return false;
     }
@@ -389,6 +442,7 @@ export class ProgramRecorder {
     this.audioChoice = null;
     this.audioState = 'off';
     this.audioLevel = 0;
+    this.audioCleanupFallback = false;
     this._emitAudio();
   }
 
@@ -397,9 +451,12 @@ export class ProgramRecorder {
    * same visual language as promptMode, shown after the mode is
    * chosen (Program paths only). The operator picks the sound
    * source — this computer's sound, the microphone, or no audio —
-   * and SEES the chosen source's live level in the menu before
-   * committing. Resolves 'system' | 'microphone' | 'off', or null
-   * when dismissed (any preview is released).
+   * flips the Sound cleanup toggle (remembered in settings;
+   * flipping it rebuilds the preview chain so the meter always
+   * shows the chain that will record), and SEES the chosen
+   * source's live level in the menu before committing. Resolves
+   * 'system' | 'microphone' | 'off', or null when dismissed (any
+   * preview is released).
    */
   static promptAudio(anchorRect, initialChoice) {
     return new Promise((resolve) => {
@@ -416,8 +473,8 @@ export class ProgramRecorder {
         ? Math.max(8, Math.min(anchorRect.left, window.innerWidth - width - 8))
         : Math.round(window.innerWidth / 2 - width / 2);
       const top = anchorRect
-        ? Math.max(8, anchorRect.top - 316)
-        : Math.round(window.innerHeight / 2 - 158);
+        ? Math.max(8, anchorRect.top - 392)
+        : Math.round(window.innerHeight / 2 - 196);
       card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
       card.innerHTML = `
         <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD AUDIO FROM?</div>
@@ -429,9 +486,13 @@ export class ProgramRecorder {
           <span style="display:block;font-size:13.5px;font-weight:700;">Microphone</span>
           <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">The microphone picked in Settings → Audio — the preacher's mic, as the room hears it.</span>
         </button>
-        <button type="button" data-audio-choice="off" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:10px;cursor:pointer;color:#f2f4f7;">
+        <button type="button" data-audio-choice="off" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">No audio</span>
           <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Picture only, like before.</span>
+        </button>
+        <button type="button" data-audio-cleanup="1" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:10px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">Sound cleanup — <span id="scrinus-rec-audio-cleanup-state" style="color:#53c8e8;">On</span></span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Takes the fan hum and room noise out from under the voice, quiets the silences between words, and steadies loud and soft voices. Turn it off to record the sound exactly as it comes.</span>
         </button>
         <div style="margin:2px 4px 10px;">
           <div style="height:8px;background:#1e1e22;border:1px solid #3a3a40;border-radius:4px;overflow:hidden;">
@@ -467,6 +528,19 @@ export class ProgramRecorder {
         else if (this.audioState === 'unavailable') status.textContent = 'This source could not be opened. You can still record — the picture will have no sound.';
         else if (this.audioState === 'dropped') status.textContent = 'This source stopped. You can still record — the picture will have no sound.';
         else status.textContent = 'Getting the sound ready…';
+        if (this.audioCleanupFallback && (this.audioState === 'live' || this.audioState === 'silent')) {
+          status.textContent += ' Sound cleanup could not start on this device, so the sound is recorded as it comes.';
+        }
+      };
+      const cleanupStateEl = card.querySelector('#scrinus-rec-audio-cleanup-state');
+      const cleanupBtn = card.querySelector('[data-audio-cleanup]');
+      const paintCleanup = () => {
+        const on = this.cleanupEnabled();
+        if (cleanupStateEl) cleanupStateEl.textContent = on ? 'On' : 'Off';
+        if (cleanupBtn) {
+          cleanupBtn.style.borderColor = on ? '#53c8e8' : '#3a3a40';
+          cleanupBtn.style.background = on ? '#26262c' : '#1e1e22';
+        }
       };
       const unsub = this.addAudioListener(() => paintStatus());
       const done = (val) => {
@@ -487,9 +561,23 @@ export class ProgramRecorder {
           paintStatus();
         });
       });
+      cleanupBtn?.addEventListener('click', async () => {
+        // Flip the remembered preference, then re-run the preview:
+        // previewAudio rebuilds the capture chain whenever the
+        // running monitor was built with the other setting, so the
+        // meter the operator is watching is the chain that will
+        // record.
+        try { appStore.setSettings({ recordAudioCleanup: !this.cleanupEnabled() }); } catch (e) { /* preference stays as it was */ }
+        paintCleanup();
+        if (choice !== 'off') {
+          await this.previewAudio(choice);
+          paintStatus();
+        }
+      });
       card.querySelector('[data-audio-start]')?.addEventListener('click', () => done(choice));
       card.querySelector('[data-audio-cancel]')?.addEventListener('click', () => done(null));
       paintSelection();
+      paintCleanup();
       paintStatus();
       this.previewAudio(choice).then(() => paintStatus());
     });
@@ -932,6 +1020,7 @@ export class ProgramRecorder {
     this.mode = mode === 'screen' ? 'screen' : mode === 'live' ? 'live' : 'program';
     this.videoSkipped = false;
     this.audioIncluded = false;
+    this.audioCleanupFallback = false;
     this.audioNotice = null;
     this.audioDropped = false;
     this.audioDroppedParts = [];
@@ -992,10 +1081,18 @@ export class ProgramRecorder {
         if (audioTrack) {
           this.audioIncluded = true;
           this._syncAudioFromMonitor();
+          if (monitor.cleanupFallback) {
+            eventBus.emit('toast:notify', {
+              type: 'warning',
+              title: 'Sound Cleanup Could Not Start',
+              message: 'Sound cleanup could not run on this device, so this recording’s sound is just as it comes — the fan and room noise stay in it.'
+            });
+          }
         } else {
           this.audioIncluded = false;
           this.audioState = 'unavailable';
           this.audioLevel = 0;
+          this.audioCleanupFallback = false;
           this.audioNotice = choice === 'system'
             ? "Recording without sound: this computer's sound could not be captured."
             : 'Recording without sound: the microphone could not be opened.';
@@ -1005,6 +1102,7 @@ export class ProgramRecorder {
         if (this._audio) this._disposeAudio();
         this.audioState = 'off';
         this.audioLevel = 0;
+        this.audioCleanupFallback = false;
         this._emitAudio();
       }
       const tracks = [...videoStream.getVideoTracks()];
@@ -1026,6 +1124,7 @@ export class ProgramRecorder {
       this.audioIncluded = false;
       this.audioState = 'off';
       this.audioLevel = 0;
+      this.audioCleanupFallback = false;
       this.mode = null;
       throw e;
     }

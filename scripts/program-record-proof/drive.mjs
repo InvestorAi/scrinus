@@ -144,8 +144,50 @@ try {
       result.audioError = String((e && e.message) || e);
       result.audioFileOk = result.partsAudioOk = result.systemAudioOk = result.noAudioFileOk = result.videoOnlyOk = false;
     }
+    // --- Sound cleanup analysis (2026-12-07): band levels on the
+    // speech+rumble fixture, cleanup ON vs OFF, and the hiss
+    // floor ON vs OFF. The rumble band (under 70 Hz) must fall
+    // far more than the voice band (440 Hz) — that difference is
+    // the filter working, not just everything getting quieter —
+    // and the gated hiss floor must sit clearly under the plain
+    // one. ---
+    const bandMean = (file, af) => {
+      try {
+        const vd = spawnSync(FF, ['-i', file, '-af', `${af},volumedetect`, '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+        const text = `${vd.stdout || ''}\n${vd.stderr || ''}`;
+        const m = text.match(/mean_volume:\s*(-inf|-?[\d.]+) dB/);
+        if (!m) return null;
+        return m[1] === '-inf' ? -120 : Number(m[1]);
+      } catch (e) {
+        return null;
+      }
+    };
+    try {
+      const onF = path.join(HERE, 'recording-cleanup-on.webm');
+      const offF = path.join(HERE, 'recording-cleanup-off.webm');
+      result.cleanup = {
+        rumbleOn: bandMean(onF, 'lowpass=f=70'),
+        rumbleOff: bandMean(offF, 'lowpass=f=70'),
+        toneOn: bandMean(onF, 'bandpass=f=440:width_type=h:w=120'),
+        toneOff: bandMean(offF, 'bandpass=f=440:width_type=h:w=120'),
+        hissOn: bandMean(path.join(HERE, 'recording-hiss-on.webm'), 'anull'),
+        hissOff: bandMean(path.join(HERE, 'recording-hiss-off.webm'), 'anull')
+      };
+      const c = result.cleanup;
+      const drop = (off, on) => (off !== null && on !== null) ? +(off - on).toFixed(1) : null;
+      result.cleanupRumbleDrop = drop(c.rumbleOff, c.rumbleOn);
+      result.cleanupToneDrop = drop(c.toneOff, c.toneOn);
+      result.cleanupHissDrop = drop(c.hissOff, c.hissOn);
+      result.cleanupOk = result.cleanupRumbleDrop !== null && result.cleanupRumbleDrop >= 11 &&
+        (result.cleanupRumbleDrop - result.cleanupToneDrop) >= 6 && c.toneOn !== null && c.toneOn > -35;
+      result.hissOk = result.cleanupHissDrop !== null && result.cleanupHissDrop >= 8;
+    } catch (e) {
+      result.cleanupError = String((e && e.message) || e);
+      result.cleanupOk = result.hissOk = false;
+    }
     result.ok = !!(result.pageOk && result.slideOk && result.cameraOk && result.tickerOk &&
-      result.audioFileOk && result.partsAudioOk && result.systemAudioOk && result.noAudioFileOk && result.videoOnlyOk);
+      result.audioFileOk && result.partsAudioOk && result.systemAudioOk && result.noAudioFileOk && result.videoOnlyOk &&
+      result.cleanupOk && result.hissOk);
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.ok ? 0 : 1;
   }

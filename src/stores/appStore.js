@@ -85,7 +85,10 @@ const initialHealth = {
  * audioSource ('microphone' | 'system') -> speechEngine input source
  * (system sound is the desktop app's loopback capture — see
  * core/desktopBridge.js; on the web it is unavailable and the engine
- * says so honestly).
+ * says so honestly); recordAudioCleanup -> the sound-cleanup stage
+ * of the recording capture chain (core/recordAudio.js), chosen in
+ * the Record audio menu and remembered here like every other
+ * operator preference.
  */
 export const DEFAULT_SETTINGS = {
   consoleTheme: 'slate',
@@ -101,6 +104,7 @@ export const DEFAULT_SETTINGS = {
   autoRecordOnStream: false,
   audioSource: 'microphone',
   audioInputDeviceId: '',
+  recordAudioCleanup: true,
   aiAutopilot: 'Assisted',
   aiAutoThreshold: 95
 };

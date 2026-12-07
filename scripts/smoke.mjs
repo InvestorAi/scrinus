@@ -3557,8 +3557,8 @@ if (process.env.SMOKE_DATABASE_URL) {
     wsMainSrc.includes("ipcMain.on('scrinus:ndi-send-frame'") &&
     wsMainSrc.includes('getNdiService()') && wsMainSrc.includes('ndiService.shutdown()'));
 
-  check('NDI: desktop package is 2.2.0, bundles the FFI bridge unpacked, and ships the ndi modules',
-    wsPkg.version === '2.2.0' &&
+  check('NDI: desktop package is 2.3.0, bundles the FFI bridge unpacked, and ships the ndi modules',
+    wsPkg.version === '2.3.0' &&
     !!wsPkg.dependencies?.koffi &&
     (wsPkg.build?.asarUnpack || []).some((p) => p.includes('@koromix')) &&
     (wsPkg.build?.files || []).includes('ndi/**/*'));
@@ -3619,6 +3619,27 @@ if (process.env.SMOKE_DATABASE_URL) {
     raRecorderSrc.includes('Recording Audio Lost') &&
     raRecorderSrc.includes('addAudioListener'));
 
+  const raAppStoreSrc = readFileSync(new URL('../src/stores/appStore.js', import.meta.url), 'utf8');
+  check('record audio cleanup: the stage ships (high-pass pair at 80 Hz, gate, light compressor) with pre-gate silence judgement and an honest fallback flag',
+    raAudioSrc.includes('createBiquadFilter') &&
+    raAudioSrc.includes('createDynamicsCompressor') &&
+    raAudioSrc.includes('RECORD_AUDIO_CLEANUP_HIGHPASS_HZ = 80') &&
+    raAudioSrc.includes('RECORD_AUDIO_GATE_FLOOR') &&
+    raAudioSrc.includes('gateAnalyser') &&
+    raAudioSrc.includes('cleanupFallback'));
+
+  check('record audio cleanup: the recorder carries the menu toggle, the remembered setting, the platform mic cleanup and the fallback surfaces',
+    raRecorderSrc.includes('static cleanupEnabled()') &&
+    raRecorderSrc.includes('recordAudioCleanup') &&
+    raRecorderSrc.includes('Sound cleanup') &&
+    raRecorderSrc.includes('data-audio-cleanup') &&
+    raRecorderSrc.includes('noiseSuppression: true') &&
+    raRecorderSrc.includes('echoCancellation: true') &&
+    raRecorderSrc.includes('autoGainControl: true') &&
+    raRecorderSrc.includes('audioCleanupFallback') &&
+    raRecorderSrc.includes('Sound Cleanup Could Not Start') &&
+    raAppStoreSrc.includes('recordAudioCleanup: true'));
+
   check('record audio: both views run the audio menu and show the marker; the old video-only copy is gone',
     raStudioSrc.includes('ProgramRecorder.promptAudio') &&
     raStudioSrc.includes('id="rec-audio-box"') &&
@@ -3631,7 +3652,7 @@ if (process.env.SMOKE_DATABASE_URL) {
     !raRecorderSrc.includes('no program audio mix yet'));
 
   // Node battery: fake platform seams, real state machine.
-  const { RecordAudioMonitor, RECORD_AUDIO_GAIN } = await import(new URL('core/recordAudio.js', raSrcRoot));
+  const { RecordAudioMonitor, RECORD_AUDIO_GAIN, RECORD_AUDIO_GATE_FLOOR, RECORD_AUDIO_CLEANUP_HIGHPASS_HZ } = await import(new URL('core/recordAudio.js', raSrcRoot));
   let fakeAmp = 40; // byte-domain amplitude around the 128 centre
   const fakeTrack = {
     readyState: 'live', stopped: false, _endedFn: null,
@@ -3652,7 +3673,11 @@ if (process.env.SMOKE_DATABASE_URL) {
         getByteTimeDomainData(arr) { for (let i = 0; i < arr.length; i++) arr[i] = 128 + (i % 2 ? fakeAmp : -fakeAmp); }
       };
     },
-    createMediaStreamDestination() { return { stream: fakeDestStream }; }
+    createMediaStreamDestination() { return { stream: fakeDestStream }; },
+    createBiquadFilter() { return { type: '', frequency: { value: 0 }, Q: { value: 0 }, connect() {}, disconnect() {} }; },
+    createDynamicsCompressor() {
+      return { threshold: { value: 0 }, knee: { value: 0 }, ratio: { value: 0 }, attack: { value: 0 }, release: { value: 0 }, connect() {} };
+    }
   };
   const fakeSource = { getAudioTracks: () => [fakeTrack], getTracks: () => [fakeTrack] };
   const mon = new RecordAudioMonitor({ createContext: () => fakeCtx, silenceMs: 200 });
@@ -3682,6 +3707,41 @@ if (process.env.SMOKE_DATABASE_URL) {
   const noCtxMon = new RecordAudioMonitor({ createContext: () => null });
   check('record audio monitor: with no AudioContext the attach refuses cleanly (caller records video-only)',
     noCtxMon.attach(fakeSource) === false && noCtxMon.state === 'off');
+
+  // Sound cleanup battery: the stage builds by default, the gate
+  // follows the room, a gated-quiet room still reads live (the
+  // judgement is pre-gate), off is the plain chain, and a stage
+  // that cannot be built falls back with its flag up.
+  fakeAmp = 40;
+  const cleanMon = new RecordAudioMonitor({ createContext: () => fakeCtx, silenceMs: 200 });
+  const cleanAttached = cleanMon.attach(fakeSource);
+  await new Promise((r) => setTimeout(r, 320));
+  check('record audio cleanup: the stage builds (high-pass pair at 80 Hz, gate, compressor) and the gate opens on sound',
+    cleanAttached === true && cleanMon.cleanupActive === true && cleanMon.cleanupFallback === false &&
+    Array.isArray(cleanMon.highPassNodes) && cleanMon.highPassNodes.length === 2 &&
+    cleanMon.highPassNodes.every((n) => n.type === 'highpass' && n.frequency.value === RECORD_AUDIO_CLEANUP_HIGHPASS_HZ) &&
+    !!cleanMon.compressorNode && !!cleanMon.gateNode && cleanMon.gateNode.gain.value === 1 &&
+    cleanMon.state === 'live');
+  fakeAmp = 1; // RMS ≈ 0.0078 — under the gate's close line (0.009), above the raw silence floor (0.005)
+  await new Promise((r) => setTimeout(r, 700));
+  check('record audio cleanup: a gated-quiet room rests the gate at its floor and still reads live (never a false AUDIO SILENT)',
+    cleanMon.gateNode.gain.value === RECORD_AUDIO_GATE_FLOOR && cleanMon.state === 'live' && cleanMon.level < 0.1);
+  cleanMon.dispose();
+  fakeAmp = 40;
+  const plainMon = new RecordAudioMonitor({ createContext: () => fakeCtx, silenceMs: 200, cleanup: false });
+  const plainAttached = plainMon.attach(fakeSource);
+  await new Promise((r) => setTimeout(r, 320));
+  check('record audio cleanup: off is the plain chain — no stage, no gate, sound reads live as before',
+    plainAttached === true && plainMon.cleanupActive === false && plainMon.cleanupFallback === false &&
+    plainMon.gateNode === null && plainMon.compressorNode === null && plainMon.state === 'live' && plainMon.level > 0.5);
+  plainMon.dispose();
+  const brokenCtx = { ...fakeCtx, createBiquadFilter() { throw new Error('no biquads on this device'); } };
+  const fbMon = new RecordAudioMonitor({ createContext: () => brokenCtx, silenceMs: 200 });
+  const fbAttached = fbMon.attach(fakeSource);
+  await new Promise((r) => setTimeout(r, 320));
+  check('record audio cleanup: a device that cannot build the stage falls back to the plain chain and flags it',
+    fbAttached === true && fbMon.cleanupActive === false && fbMon.cleanupFallback === true && fbMon.state === 'live');
+  fbMon.dispose();
 }
 
 const failed = checks.filter((c) => !c.ok);

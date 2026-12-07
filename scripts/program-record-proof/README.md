@@ -49,6 +49,41 @@ MediaRecorder, rollover:
 - Phase A (audio off) also asserts the video-only file has no
   audio stream.
 
+## Sound cleanup phases (2026-12-07)
+
+Owner: "Also add a noise reduction and filter." The capture chain
+gained a cleanup stage (high-pass pair → noise gate → light
+compressor — see src/core/recordAudio.js), chosen in the Record
+audio menu ("Sound cleanup", on by default, remembered). Three
+more phases prove it end-to-end, and the driver measures the
+SAVED files with ffmpeg band filters:
+
+- **H (cleanup ON, speech over rumble):** a 440 Hz "voice" mixed
+  with a loud 50 Hz rumble. In-page: included, live, no fallback.
+- **I (cleanup OFF, same fixture):** the plain chain — the
+  comparison baseline.
+- **J (room hiss, ON then OFF):** white noise at RMS ≈ 0.0065 —
+  above the silence floor, below the gate's close line. Both
+  recordings honestly read `live` in-page (silence is judged
+  pre-gate, so the gate can never fake an AUDIO SILENT).
+
+Driver assertions: the rumble band (lowpass 70 Hz) must drop
+≥ 11 dB ON vs OFF while dropping at least 6 dB MORE than the
+voice band (bandpass 440 Hz) — the filter removing rumble, not
+everything getting quieter — and the hiss file's mean level must
+sit ≥ 8 dB lower with cleanup ON.
+
+Verified passing 2026-12-07 (two consecutive runs): rumble band
+−13.1 → −25.8 dB (drop ≈ 12.7 dB), voice band −11.2 → −10.8 dB
+(intact), hiss floor −46.4 → −71.7 dB (drop ≈ 25.3 dB). The
+tone-through-rollover and denied-source assertions from the audio
+pass hold unchanged (mic tone mean ≈ −10.9 dB, both rollover
+parts ≈ −11 dB, no-source file has no audio stream). One earlier
+run in the same session flaked the Phase-A camera-frame sample
+under CPU contention (the recording's frame track ended early);
+the identical re-run passed every assertion, and the failure mode
+was in the pre-existing video path, untouched by this work.
+
 ## Run
 
 ```sh

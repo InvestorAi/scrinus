@@ -9,6 +9,7 @@
 </div>
 <script type="module">
 import { liveStore } from '/src/stores/liveStore.js';
+import { appStore } from '/src/stores/appStore.js';
 import { ProgramRecorder } from '/src/core/programRecorder.js';
 import { ProgramVideoBridge } from '/src/core/programVideoBridge.js';
 
@@ -42,6 +43,36 @@ function makeSilentStream() {
   const dest = toneCtx.createMediaStreamDestination(); // nothing connected: a live but silent track
   toneCtx.resume().catch(() => {});
   return dest.stream;
+}
+// Speech-over-rumble fixture: a 440 Hz "voice" at a healthy level
+// mixed with a loud 50 Hz rumble (fan / mains / desk thump band).
+function makeSpeechRumbleStream() {
+  toneCtx = toneCtx || new AudioContext();
+  const dest = toneCtx.createMediaStreamDestination();
+  const voice = toneCtx.createOscillator(); voice.frequency.value = 440;
+  const vg = toneCtx.createGain(); vg.gain.value = 0.5;
+  voice.connect(vg); vg.connect(dest); voice.start();
+  const rum = toneCtx.createOscillator(); rum.frequency.value = 50;
+  const rg = toneCtx.createGain(); rg.gain.value = 0.45;
+  rum.connect(rg); rg.connect(dest); rum.start();
+  toneCtx.resume().catch(() => {});
+  return { stream: dest.stream, stop: () => { try { voice.stop(); } catch (e) {} try { rum.stop(); } catch (e) {} } };
+}
+// Room-hiss fixture: white noise at RMS ≈ 0.0065 — above the raw
+// silence floor (0.005, so the source honestly reads live) and
+// below the gate's close line (0.009, so cleanup gates it down).
+function makeHissStream() {
+  toneCtx = toneCtx || new AudioContext();
+  const len = 2 * toneCtx.sampleRate;
+  const buf = toneCtx.createBuffer(1, len, toneCtx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * 0.0113;
+  const node = toneCtx.createBufferSource(); node.buffer = buf; node.loop = true;
+  const g = toneCtx.createGain(); g.gain.value = 1;
+  const dest = toneCtx.createMediaStreamDestination();
+  node.connect(g); g.connect(dest); node.start();
+  toneCtx.resume().catch(() => {});
+  return { stream: dest.stream, stop: () => { try { node.stop(); } catch (e) {} } };
 }
 const md = navigator.mediaDevices;
 const realGUM = md.getUserMedia.bind(md);
@@ -183,6 +214,81 @@ function blobsSince(mark) { return window.__blobs.slice(mark); }
     md.getUserMedia = realGUM;
     R.phaseFOk = R.phaseF.audioIncluded === true && R.phaseF.audioState === 'silent';
 
+    // === Phase H: sound cleanup ON — speech tone over loud rumble ===
+    appStore.setSettings({ recordAudioCleanup: true });
+    const mixH = makeSpeechRumbleStream();
+    md.getUserMedia = async () => mixH.stream;
+    mark = window.__blobs.length;
+    await ProgramRecorder.start('program', 'microphone');
+    await sleep(1400);
+    R.phaseH = {
+      audioIncluded: ProgramRecorder.audioIncluded,
+      audioState: ProgramRecorder.audioState,
+      cleanupFallback: ProgramRecorder.audioCleanupFallback
+    };
+    await sleep(2200);
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobH = blobsSince(mark)[0];
+    R.phaseH.saved = await saveBlob(blobH, 'recording-cleanup-on');
+    mixH.stop();
+    md.getUserMedia = realGUM;
+    R.phaseHOk = R.phaseH.audioIncluded === true && R.phaseH.audioState === 'live' &&
+      R.phaseH.cleanupFallback === false && R.phaseH.saved;
+
+    // === Phase I: sound cleanup OFF — the same fixture, plain chain ===
+    appStore.setSettings({ recordAudioCleanup: false });
+    const mixI = makeSpeechRumbleStream();
+    md.getUserMedia = async () => mixI.stream;
+    mark = window.__blobs.length;
+    await ProgramRecorder.start('program', 'microphone');
+    await sleep(1400);
+    R.phaseI = {
+      audioIncluded: ProgramRecorder.audioIncluded,
+      audioState: ProgramRecorder.audioState,
+      cleanupFallback: ProgramRecorder.audioCleanupFallback
+    };
+    await sleep(2200);
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobI = blobsSince(mark)[0];
+    R.phaseI.saved = await saveBlob(blobI, 'recording-cleanup-off');
+    mixI.stop();
+    md.getUserMedia = realGUM;
+    appStore.setSettings({ recordAudioCleanup: true });
+    R.phaseIOk = R.phaseI.audioIncluded === true && R.phaseI.audioState === 'live' &&
+      R.phaseI.cleanupFallback === false && R.phaseI.saved;
+
+    // === Phase J: room hiss — cleanup gates the floor down; off passes it ===
+    const hissOn = makeHissStream();
+    md.getUserMedia = async () => hissOn.stream;
+    mark = window.__blobs.length;
+    await ProgramRecorder.start('program', 'microphone');
+    await sleep(3600);
+    R.phaseJOn = { audioIncluded: ProgramRecorder.audioIncluded, audioState: ProgramRecorder.audioState };
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobJOn = blobsSince(mark)[0];
+    R.phaseJOn.saved = await saveBlob(blobJOn, 'recording-hiss-on');
+    hissOn.stop();
+    appStore.setSettings({ recordAudioCleanup: false });
+    const hissOff = makeHissStream();
+    md.getUserMedia = async () => hissOff.stream;
+    mark = window.__blobs.length;
+    await ProgramRecorder.start('program', 'microphone');
+    await sleep(3600);
+    R.phaseJOff = { audioIncluded: ProgramRecorder.audioIncluded, audioState: ProgramRecorder.audioState };
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobJOff = blobsSince(mark)[0];
+    R.phaseJOff.saved = await saveBlob(blobJOff, 'recording-hiss-off');
+    hissOff.stop();
+    md.getUserMedia = realGUM;
+    appStore.setSettings({ recordAudioCleanup: true });
+    R.phaseJOk = R.phaseJOn.saved && R.phaseJOff.saved &&
+      R.phaseJOn.audioIncluded === true && R.phaseJOff.audioIncluded === true &&
+      R.phaseJOn.audioState === 'live' && R.phaseJOff.audioState === 'live';
+
     // === Phase G: memory — compositor recording, heap sampled ===
     cam.style.display = 'block';
     const heap = () => (performance.memory ? performance.memory.usedJSHeapSize : 0);
@@ -199,7 +305,8 @@ function blobsSince(mark) { return window.__blobs.slice(mark); }
     R.heapGrowthMB = Math.round((h2 - h1) / 1048576);
     R.memoryOk = h1 > 0 && (h2 - h1) < 40 * 1048576;
 
-    R.pageOk = R.memoryOk && R.savedToServer && R.phaseAOk && R.phaseBOk && R.phaseCOk && R.phaseDOk && R.phaseEOk && R.phaseFOk;
+    R.pageOk = R.memoryOk && R.savedToServer && R.phaseAOk && R.phaseBOk && R.phaseCOk && R.phaseDOk && R.phaseEOk && R.phaseFOk &&
+      R.phaseHOk && R.phaseIOk && R.phaseJOk;
     window.__result = R;
   } catch (e) {
     R.ok = false;
