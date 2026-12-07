@@ -102,8 +102,8 @@
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
   /* Logo theme swap — exactly one lockup per theme. These selectors are
      (0,3,0) on purpose: they must beat the (0,2,0) layout rule
-     (.wordmark .logo-lockup, display:block). The header is the only
-     lockup image left — the hero lockup is text (see .hero-name).
+     (.wordmark .logo-lockup, display:block). The same swap serves the
+     hero wordmark images (.hero-mark .logo-lockup, also (0,2,0)).
      A bare .logo-light{display:none} is only (0,1,0) and lost to them, so
      both lockups rendered in dark mode. data-theme is always present on
      <html> (hardcoded "dark"; the head script corrects it pre-paint), so
@@ -182,11 +182,16 @@
     animation-delay:var(--p-delay,0s),0s;will-change:transform,opacity}
   @keyframes dustRise{0%{transform:translate3d(0,0,0);opacity:0}9%{opacity:var(--p-op,.8)}82%{opacity:var(--p-op,.8)}100%{transform:translate3d(var(--p-x,10px),-108vh,0);opacity:0}}
   @keyframes dustTwinkle{from{filter:brightness(.7)}to{filter:brightness(1.35)}}
-  /* Hero lockup is TEXT only (owner, 2026-12-07): the emblem graphic was
-     removed from the hero — the name and tagline stay, set in type. */
+  /* Hero lockup (owner correction, 2026-12-07): the OFFICIAL logo artwork
+     with ONLY the S-ribbon emblem cut out — the real wordmark lettering
+     (blue play triangle on the i) and the tagline beneath it, cropped from
+     the official lockups into assets/scrinus-wordmark-white.png and
+     assets/scrinus-wordmark-transparent.png (a straight crop from x=458 of
+     the 1529px-wide lockups, through the transparent gap right of the
+     emblem; every kept pixel is the original artwork, unaltered). Centred
+     in the hero; the .logo-dark/.logo-light theme swap above applies. */
   .hero-mark{margin-bottom:24px}
-  .hero-name{display:block;font-family:var(--font-display);font-weight:800;font-size:clamp(46px,8vw,60px);line-height:1.04;letter-spacing:.01em;color:var(--text)}
-  .hero-tag{display:block;margin-top:9px;font-family:var(--font-display);font-weight:600;font-size:clamp(12.5px,2.4vw,15.5px);letter-spacing:.3em;color:var(--muted)}
+  .hero-mark .logo-lockup{width:min(400px,85vw);height:auto;display:block;margin-inline:auto;filter:drop-shadow(0 16px 38px rgba(56,130,246,.28))}
   /* Kinetic headline entrance — lines rise in sequence on load */
   .hero h1{font-size:clamp(38px,5.6vw,64px);line-height:1.06;font-weight:800;letter-spacing:-.015em;max-width:12.5em;margin-inline:auto}
   .h-line{display:block;overflow:hidden;padding-bottom:.09em;margin-bottom:-.09em}
@@ -414,8 +419,8 @@
       <div class="hero-grid">
         <div>
           <div class="hero-mark">
-            <span class="hero-name">Scrinus</span>
-            <span class="hero-tag">Present &bull; Meet &bull; Worship</span>
+            <img class="logo-lockup logo-dark" src="/assets/scrinus-wordmark-white.png" alt="SCRINUS — Present • Meet • Worship" />
+            <img class="logo-lockup logo-light" src="/assets/scrinus-wordmark-transparent.png" alt="SCRINUS — Present • Meet • Worship" />
           </div>
           <h1>
             <span class="h-line"><span>The pastor speaks the verse.</span></span>
