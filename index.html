@@ -306,7 +306,10 @@
   footer{border-top:1px solid var(--line);background:var(--bg2);padding:54px 0 0;color:var(--muted2);font-size:14.5px}
   /* Footer is centre-aligned throughout (owner, 2026-12-07): lockup, text
      and both link columns centre on mobile and desktop alike. */
-  .foot-grid{display:grid;grid-template-columns:1.7fr 1fr 1fr;gap:38px;padding-bottom:42px;text-align:center;justify-items:center}
+  .foot-grid{display:grid;grid-template-columns:1fr 1fr;gap:38px;padding-bottom:42px;text-align:center;justify-items:center}
+  /* The brand block spans the full footer width so the lockup sits at the
+     centre of the footer itself; the two link columns centre beneath it. */
+  .foot-brand{grid-column:1/-1}
   .foot-brand .brand-row{display:flex;align-items:center;justify-content:center;gap:11px}
   .foot-brand .logo-mark{height:32px;width:auto;flex:none;display:block}
   .foot-brand .brand-name{font-family:var(--font-display);font-weight:800;font-size:20px;letter-spacing:.05em;color:var(--text)}
