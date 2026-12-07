@@ -325,7 +325,9 @@
   footer a:hover{color:var(--text)}
   .foot-bottom{border-top:1px solid var(--line);padding:20px 0 26px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:center;font-size:13.5px;text-align:center}
   @media (max-width:900px){.foot-grid{grid-template-columns:1fr 1fr}}
-  @media (max-width:540px){.foot-grid{grid-template-columns:1fr}}
+  /* Owner, 2026-12-07: the PRODUCT and LEGAL columns stay side by side on
+     one horizontal line at EVERY width, ~360px phones included — the pair
+     never stacks vertically. */
 
   /* Scroll reveal — sections and cards rise in, staggered, as they arrive */
   .js .rv{opacity:0;transform:translateY(28px);transition:opacity .85s cubic-bezier(.19,.7,.22,1),transform .85s cubic-bezier(.19,.7,.22,1)}
