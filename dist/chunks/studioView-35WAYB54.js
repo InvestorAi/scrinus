@@ -1,6 +1,6 @@
 import {
   ProgramRecorder
-} from "./chunk-XSZ474QP.js";
+} from "./chunk-BVE4HSAJ.js";
 import {
   PhoneCompanion,
   qrSvg
@@ -1394,6 +1394,15 @@ var StudioView = class _StudioView {
             <button class="vaction-btn ${this.isRecording ? "active-rec" : ""}" id="btn-bottom-rec" title="Toggle Master Recording">
               <span>\u23FA</span> <span id="btn-bottom-rec-text">${this.isRecording ? "Record " + this.formatDuration(this.recordSeconds) : "Record"}</span> ${PlanService.badgeHtml("studio_record")}
             </button>
+            <!-- Record audio meter + honesty marker (2026-12-07):
+                 visible while recording \u2014 the level of the sound
+                 actually being recorded, and a plain note whenever
+                 the recording has no sound / a silent source / a
+                 lost source. Driven by ProgramRecorder audio state. -->
+            <span class="rec-audio-box" id="rec-audio-box">
+              <span class="rec-audio-meter"><span class="rec-audio-meter-fill" id="rec-audio-meter-fill"></span></span>
+              <span class="rec-audio-note" id="rec-audio-note"></span>
+            </span>
             <button class="vaction-btn ${this.isStreaming ? "active-stream" : ""}" id="btn-bottom-stream" title="Simulcast Stream to ${activeDestCount} Platforms">
               <span>\u{1F534}</span> <span id="btn-bottom-stream-text">${this.isStreaming ? "Stream " + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `Stream (${activeDestCount})`}</span> ${PlanService.badgeHtml("streaming")}
             </button>
@@ -3392,6 +3401,9 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
           }
         }
         toastManager.show(`Channel [${ch.toUpperCase()}] ${this.channelMutes[ch] ? "Muted" : "Unmuted"}`);
+        if (ch === "master" || ch === "ch1") {
+          ProgramRecorder.setMixerMuted(this.channelMutes.master || this.channelMutes.ch1);
+        }
       });
     });
     root.querySelectorAll(".vstrip-audio-btn").forEach((btn) => {
@@ -3434,6 +3446,36 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
     this._recUnsub = ProgramRecorder.addStateListener((on) => {
       if (on !== this.isRecording) setRecUi(on);
     });
+    const paintRecAudio = () => {
+      const box = root.querySelector("#rec-audio-box");
+      if (!box) return;
+      const recording = ProgramRecorder.isRecording && ProgramRecorder.mode !== "screen";
+      box.classList.toggle("on", recording);
+      if (!recording) return;
+      const fill = root.querySelector("#rec-audio-meter-fill");
+      const note = root.querySelector("#rec-audio-note");
+      const state = ProgramRecorder.audioState;
+      if (fill) {
+        fill.style.width = `${Math.round((ProgramRecorder.audioLevel || 0) * 100)}%`;
+        fill.classList.toggle("warn", state !== "live");
+      }
+      if (note) {
+        let text = "";
+        let bad = false;
+        if (!ProgramRecorder.audioIncluded && state === "unavailable") {
+          text = "NO AUDIO";
+          bad = true;
+        } else if (ProgramRecorder.audioIncluded && state === "silent") text = "AUDIO SILENT";
+        else if (ProgramRecorder.audioIncluded && state === "dropped") {
+          text = "AUDIO LOST";
+          bad = true;
+        }
+        note.textContent = text;
+        note.classList.toggle("bad", bad);
+      }
+    };
+    if (this._recAudioUnsub) this._recAudioUnsub();
+    this._recAudioUnsub = ProgramRecorder.addAudioListener(() => paintRecAudio());
     recBtn?.addEventListener("click", async () => {
       if (this.isRecording) {
         ProgramRecorder.stop();
@@ -3442,10 +3484,24 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       }
       const mode = await ProgramRecorder.promptMode(recBtn?.getBoundingClientRect());
       if (!mode) return;
+      let audioChoice;
+      if (mode !== "screen") {
+        audioChoice = await ProgramRecorder.promptAudio(recBtn?.getBoundingClientRect(), ProgramRecorder.defaultAudioChoice());
+        if (audioChoice === null) return;
+      }
       try {
-        await ProgramRecorder.start(mode);
+        await ProgramRecorder.start(mode, audioChoice);
         setRecUi(true);
-        toastManager.show(mode === "screen" ? "Recording started \u2014 capturing your full screen." : mode === "live" ? "Recording started \u2014 capturing the slides only, without the camera picture. Video only: Scrinus has no program audio mix yet." : "Recording started \u2014 capturing the full Program output, camera and slides together, exactly what the congregation sees. Video only: Scrinus has no program audio mix yet.");
+        paintRecAudio();
+        if (mode === "screen") {
+          toastManager.show("Recording started \u2014 capturing your full screen.");
+        } else if (ProgramRecorder.audioIncluded) {
+          toastManager.show(mode === "live" ? `Recording started \u2014 capturing the slides only, with sound from ${ProgramRecorder.audioSourceLabel()}.` : `Recording started \u2014 capturing the full Program output, camera and slides together, exactly what the congregation sees, with sound from ${ProgramRecorder.audioSourceLabel()}.`);
+        } else if (audioChoice === "off") {
+          toastManager.show(mode === "live" ? "Recording started \u2014 capturing the slides only, without the camera picture and without sound, as you chose." : "Recording started \u2014 capturing the full Program output, camera and slides together, without sound, as you chose.");
+        } else {
+          toastManager.show(`${ProgramRecorder.audioNotice || "Recording without sound."} The picture is recording \u2014 watch the note beside the Record button.`);
+        }
       } catch (err) {
         toastManager.show(`Recording not started: ${err.message || "the capture could not start"}`);
       }
@@ -3464,7 +3520,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
         try {
           if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
             await ProgramRecorder.start("program");
-            toastManager.show("Auto-record on: recording the full Program output, camera and slides (video only). Stop recording from the Record button.");
+            toastManager.show(ProgramRecorder.audioIncluded ? `Auto-record on: recording the full Program output, camera and slides, with sound from ${ProgramRecorder.audioSourceLabel()}. Stop recording from the Record button.` : "Auto-record on: recording the full Program output, camera and slides. No sound source was available, so this recording is picture only. Stop recording from the Record button.");
           }
         } catch (err) {
         }

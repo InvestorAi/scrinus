@@ -1,6 +1,6 @@
 import {
   ProgramRecorder
-} from "./chunk-XSZ474QP.js";
+} from "./chunk-BVE4HSAJ.js";
 import "./chunk-MDMG23K5.js";
 import "./chunk-PLL5OKKW.js";
 import "./chunk-NYJY2BLE.js";
@@ -34,6 +34,7 @@ var StreamView = class _StreamView {
             <button class="primary-button danger-btn" id="stream-btn-rec-toggle">
               <span>\u25CF</span> <strong id="stream-rec-label">Start Local Recording</strong>
             </button>
+            <span class="rec-audio-note" id="stream-rec-audio-note"></span>
           </div>
         </div>
 
@@ -187,6 +188,27 @@ var StreamView = class _StreamView {
     _StreamView._recUnsub = ProgramRecorder.addStateListener((on) => {
       if (on !== isRecording) setRecUi(on);
     });
+    const recAudioNote = container.querySelector("#stream-rec-audio-note");
+    const paintRecAudioNote = () => {
+      if (!recAudioNote) return;
+      let text = "";
+      let bad = false;
+      if (ProgramRecorder.isRecording && ProgramRecorder.mode !== "screen") {
+        const state = ProgramRecorder.audioState;
+        if (!ProgramRecorder.audioIncluded && state === "unavailable") {
+          text = "NO AUDIO";
+          bad = true;
+        } else if (ProgramRecorder.audioIncluded && state === "silent") text = "AUDIO SILENT";
+        else if (ProgramRecorder.audioIncluded && state === "dropped") {
+          text = "AUDIO LOST";
+          bad = true;
+        }
+      }
+      recAudioNote.textContent = text;
+      recAudioNote.classList.toggle("bad", bad);
+    };
+    if (_StreamView._recAudioUnsub) _StreamView._recAudioUnsub();
+    _StreamView._recAudioUnsub = ProgramRecorder.addAudioListener(() => paintRecAudioNote());
     recBtn?.addEventListener("click", async () => {
       if (isRecording) {
         ProgramRecorder.stop();
@@ -195,10 +217,24 @@ var StreamView = class _StreamView {
       }
       const mode = await ProgramRecorder.promptMode(recBtn?.getBoundingClientRect());
       if (!mode) return;
+      let audioChoice;
+      if (mode !== "screen") {
+        audioChoice = await ProgramRecorder.promptAudio(recBtn?.getBoundingClientRect(), ProgramRecorder.defaultAudioChoice());
+        if (audioChoice === null) return;
+      }
       try {
-        await ProgramRecorder.start(mode);
+        await ProgramRecorder.start(mode, audioChoice);
         setRecUi(true);
-        eventBus.emit("toast:notify", { type: "success", title: "Recording Started", message: mode === "screen" ? "Recording your full screen. Stop to save the file to this device." : "Recording the Program output, exactly what the congregation sees (video only \u2014 no program audio mix yet). Stop to save the file to this device." });
+        paintRecAudioNote();
+        if (mode === "screen") {
+          eventBus.emit("toast:notify", { type: "success", title: "Recording Started", message: "Recording your full screen. Stop to save the file to this device." });
+        } else if (ProgramRecorder.audioIncluded) {
+          eventBus.emit("toast:notify", { type: "success", title: "Recording Started", message: `Recording the Program output, exactly what the congregation sees, with sound from ${ProgramRecorder.audioSourceLabel()}. Stop to save the file to this device.` });
+        } else if (audioChoice === "off") {
+          eventBus.emit("toast:notify", { type: "success", title: "Recording Started", message: "Recording the Program output without sound, as you chose. Stop to save the file to this device." });
+        } else {
+          eventBus.emit("toast:notify", { type: "warning", title: "Recording Started Without Sound", message: `${ProgramRecorder.audioNotice || "The sound source could not be opened."} The picture is recording. Stop to save the file to this device.` });
+        }
       } catch (err) {
         eventBus.emit("toast:notify", { type: "warning", title: "Recording Not Started", message: err.message || "The capture could not start." });
       }

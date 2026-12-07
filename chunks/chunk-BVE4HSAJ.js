@@ -14,8 +14,203 @@ import {
   liveStore
 } from "./chunk-U5ROA3TM.js";
 import {
+  appStore,
   eventBus
 } from "./chunk-YVOVRRP2.js";
+
+// src/core/recordAudio.js
+var RECORD_AUDIO_GAIN = 0.8;
+var RECORD_AUDIO_SILENCE_RMS = 4e-3;
+var RECORD_AUDIO_SILENCE_MS = 3e3;
+var TICK_MS = 125;
+var RecordAudioMonitor = class {
+  constructor(opts = {}) {
+    this._createContext = typeof opts.createContext === "function" ? opts.createContext : null;
+    this._silenceMs = typeof opts.silenceMs === "number" ? opts.silenceMs : RECORD_AUDIO_SILENCE_MS;
+    this._silenceRms = typeof opts.silenceRms === "number" ? opts.silenceRms : RECORD_AUDIO_SILENCE_RMS;
+    this._now = typeof opts.now === "function" ? opts.now : () => Date.now();
+    this.ctx = null;
+    this.sourceNode = null;
+    this.gainNode = null;
+    this.analyser = null;
+    this.destination = null;
+    this.sourceStream = null;
+    this.track = null;
+    this.state = "off";
+    this.level = 0;
+    this.muted = false;
+    this._silentSince = null;
+    this._timer = null;
+    this._listeners = /* @__PURE__ */ new Set();
+    this._disposed = false;
+    this._onTrackEnded = () => this._markDropped();
+  }
+  /** Subscribe to state/level changes. Returns an unsubscribe fn. */
+  onChange(fn) {
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+  _emit() {
+    this._listeners.forEach((fn) => {
+      try {
+        fn(this);
+      } catch (e) {
+      }
+    });
+  }
+  _defaultContext() {
+    const AC = typeof window !== "undefined" ? window.AudioContext || window.webkitAudioContext : null;
+    if (!AC) return null;
+    try {
+      return new AC();
+    } catch (e) {
+      return null;
+    }
+  }
+  /**
+   * Build the chain around a raw source stream (microphone or
+   * computer-sound capture). Returns true when the chain is live;
+   * false when this environment cannot build it (no AudioContext)
+   * — the caller then records video-only and says so.
+   */
+  attach(sourceStream) {
+    this.dispose();
+    this._disposed = false;
+    if (!sourceStream || typeof sourceStream.getAudioTracks !== "function") return false;
+    const track = sourceStream.getAudioTracks()[0];
+    if (!track) return false;
+    const ctx = this._createContext ? this._createContext() : this._defaultContext();
+    if (!ctx) return false;
+    try {
+      this.ctx = ctx;
+      if (typeof ctx.resume === "function" && ctx.state === "suspended") {
+        ctx.resume().catch(() => {
+        });
+      }
+      this.sourceStream = sourceStream;
+      this.track = track;
+      this.sourceNode = ctx.createMediaStreamSource(sourceStream);
+      this.gainNode = ctx.createGain();
+      this.gainNode.gain.value = this.muted ? 0 : RECORD_AUDIO_GAIN;
+      this.analyser = ctx.createAnalyser();
+      this.analyser.fftSize = 2048;
+      this.destination = ctx.createMediaStreamDestination();
+      this.sourceNode.connect(this.gainNode);
+      this.gainNode.connect(this.analyser);
+      this.analyser.connect(this.destination);
+      if (typeof track.addEventListener === "function") {
+        track.addEventListener("ended", this._onTrackEnded);
+      }
+      this.state = track.readyState === "ended" ? "dropped" : "live";
+      this._silentSince = null;
+      this._timer = setInterval(() => this._tick(), TICK_MS);
+      this._emit();
+      return true;
+    } catch (e) {
+      this.dispose();
+      return false;
+    }
+  }
+  /** The audio-only stream to merge into the recording. */
+  get outputStream() {
+    return this.destination ? this.destination.stream : null;
+  }
+  /** Drive the record gain from the Studio mixer's mute (the
+   *  microphone path only — ProgramRecorder decides when this
+   *  applies). Ramps instead of steps so a mid-recording mute does
+   *  not click. */
+  setMuted(muted) {
+    this.muted = !!muted;
+    if (!this.gainNode || !this.ctx) return;
+    const target = this.muted ? 0 : RECORD_AUDIO_GAIN;
+    try {
+      if (this.gainNode.gain && typeof this.gainNode.gain.setTargetAtTime === "function") {
+        this.gainNode.gain.setTargetAtTime(target, this.ctx.currentTime || 0, 0.03);
+      } else if (this.gainNode.gain) {
+        this.gainNode.gain.value = target;
+      }
+    } catch (e) {
+    }
+    this._emit();
+  }
+  _markDropped() {
+    if (this._disposed || this.state === "dropped") return;
+    this.state = "dropped";
+    this.level = 0;
+    this._emit();
+  }
+  _tick() {
+    if (this._disposed || !this.analyser) return;
+    if (this.track && this.track.readyState === "ended") {
+      this._markDropped();
+      return;
+    }
+    let rms = 0;
+    try {
+      const arr = new Uint8Array(this.analyser.fftSize);
+      this.analyser.getByteTimeDomainData(arr);
+      let sum = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const v = (arr[i] - 128) / 128;
+        sum += v * v;
+      }
+      rms = Math.sqrt(sum / arr.length);
+    } catch (e) {
+    }
+    const prevLevel = this.level;
+    const prevState = this.state;
+    this.level = Math.max(0, Math.min(1, rms * 3));
+    const now = this._now();
+    if (rms >= this._silenceRms) {
+      this._silentSince = null;
+      if (this.state !== "dropped") this.state = "live";
+    } else if (this.state === "live") {
+      if (this._silentSince === null) this._silentSince = now;
+      else if (now - this._silentSince >= this._silenceMs) this.state = "silent";
+    }
+    if (this.state !== prevState || Math.abs(this.level - prevLevel) > 0.02) this._emit();
+  }
+  /** Stop the source tracks and close the context. Idempotent. */
+  dispose() {
+    this._disposed = true;
+    if (this._timer) {
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+    if (this.track && typeof this.track.removeEventListener === "function") {
+      try {
+        this.track.removeEventListener("ended", this._onTrackEnded);
+      } catch (e) {
+      }
+    }
+    if (this.sourceStream && typeof this.sourceStream.getTracks === "function") {
+      this.sourceStream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (e) {
+        }
+      });
+    }
+    if (this.ctx && typeof this.ctx.close === "function") {
+      try {
+        const p = this.ctx.close();
+        if (p && typeof p.catch === "function") p.catch(() => {
+        });
+      } catch (e) {
+      }
+    }
+    this.ctx = null;
+    this.sourceNode = null;
+    this.gainNode = null;
+    this.analyser = null;
+    this.destination = null;
+    this.sourceStream = null;
+    this.track = null;
+    this.state = "off";
+    this.level = 0;
+    this._silentSince = null;
+  }
+};
 
 // src/core/programRecorder.js
 var RECORDING_WIDTH = 1280;
@@ -57,8 +252,33 @@ var ProgramRecorder = class {
   static _segmentTimer = null;
   static _rollingOver = false;
   static _fileStamp = null;
-  /** The live-screen path carries no audio track — see header. */
+  /** Audio state (2026-12-07 — see the header's AUDIO note).
+   *  audioIncluded: the running recording's stream carries an
+   *  audio track. audioChoice: the source the operator chose
+   *  ('system' | 'microphone' | 'off' | null). audioState mirrors
+   *  the capture monitor: 'off' | 'live' | 'silent' | 'dropped' |
+   *  'unavailable' (chosen but could not be opened — recording is
+   *  video-only and audioNotice says why, in plain words).
+   *  audioLevel is the post-gain level 0..1 for the meter beside
+   *  the Record controls. audioDroppedParts lists the segment
+   *  numbers that lost their sound mid-recording. */
   static audioIncluded = false;
+  static audioChoice = null;
+  static audioState = "off";
+  static audioLevel = 0;
+  static audioNotice = null;
+  static audioDropped = false;
+  static audioDroppedParts = [];
+  /** The live capture monitor (preview or recording), the choice
+   *  it serves, and whether it is only a menu preview for now. */
+  static _audio = null;
+  static _audioMonitorChoice = null;
+  static _audioPreviewing = false;
+  static _audioDropNoted = false;
+  static _audioListeners = /* @__PURE__ */ new Set();
+  /** The Studio mixer's mute for the microphone, pushed in by the
+   *  Studio view (setMixerMuted) and applied to the mic capture. */
+  static _mixerMuted = false;
   static get isRecording() {
     return !!this.recorder && this.recorder.state === "recording";
   }
@@ -88,6 +308,304 @@ var ProgramRecorder = class {
       }
     });
   }
+  /* ---------------------------------------------------------------- */
+  /* Record audio: choice, capture, preview, honesty state.           */
+  /* ---------------------------------------------------------------- */
+  /** Audio-state subscription for the meter + marker beside the
+   *  Record controls (and the audio menu's own live meter).
+   *  Listeners receive (audioState, audioLevel). */
+  static addAudioListener(fn) {
+    this._audioListeners.add(fn);
+    return () => this._audioListeners.delete(fn);
+  }
+  static _emitAudio() {
+    this._audioListeners.forEach((fn) => {
+      try {
+        fn(this.audioState, this.audioLevel);
+      } catch (e) {
+      }
+    });
+  }
+  /** The default Record audio choice: the operator's selected
+   *  listening source (Settings → Audio) — 'system' (this
+   *  computer's sound) when they listen that way, else the mic. */
+  static defaultAudioChoice() {
+    try {
+      return appStore.getState().settings?.audioSource === "system" ? "system" : "microphone";
+    } catch (e) {
+      return "microphone";
+    }
+  }
+  /** Plain-words label for a choice, for toasts and readouts. */
+  static audioSourceLabel(choice = this.audioChoice) {
+    if (choice === "system") return "this computer's sound";
+    if (choice === "microphone") return "the microphone";
+    return "";
+  }
+  /**
+   * The Studio mixer's mute, pushed in by the Studio view when the
+   * operator toggles the Master / Pulpit mutes. It applies to the
+   * MICROPHONE capture only — the pulpit mic is the mixer's ch1;
+   * this computer's sound never passes through the mixer, so its
+   * mute must not silence a system-sound recording.
+   */
+  static setMixerMuted(muted) {
+    this._mixerMuted = !!muted;
+    if (this._audio && this._audioMonitorChoice === "microphone") {
+      this._audio.setMuted(this._mixerMuted);
+    }
+  }
+  /**
+   * Acquire the raw stream for a choice. Returns a MediaStream
+   * with an audio track, or null when the source cannot be opened
+   * (denied, missing, unsupported) — never throws; the caller
+   * records video-only and says so.
+   * - 'microphone': getUserMedia on the device picked in Settings
+   *   → Audio (falling back to the default device), the same rule
+   *   the AI listener uses.
+   * - 'system': in the desktop app, the shell's loopback capture
+   *   (DesktopBridge.getSystemSoundStream). On the web, the
+   *   browser's display capture — the operator shares the screen
+   *   or tab playing the sound and only its audio track is kept;
+   *   the video track is stopped on the spot.
+   */
+  static async _acquireAudioStream(choice) {
+    try {
+      if (choice === "microphone") {
+        if (!navigator.mediaDevices?.getUserMedia) return null;
+        let deviceId = "";
+        try {
+          deviceId = appStore.getState().settings?.audioInputDeviceId || "";
+        } catch (e) {
+        }
+        if (deviceId) {
+          try {
+            return await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
+          } catch (e) {
+          }
+        }
+        return await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+      if (choice === "system") {
+        if (DesktopBridge.isDesktop()) {
+          return await DesktopBridge.getSystemSoundStream();
+        }
+        if (!navigator.mediaDevices?.getDisplayMedia) return null;
+        const shared = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        shared.getVideoTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch (e) {
+          }
+        });
+        const audioTracks = shared.getAudioTracks();
+        if (!audioTracks.length) return null;
+        return new MediaStream(audioTracks);
+      }
+    } catch (e) {
+      return null;
+    }
+    return null;
+  }
+  /** Mirror the monitor into the public audio state, and handle
+   *  the mid-recording drop exactly once per recording: flag the
+   *  part being written and tell the operator, by toast, while the
+   *  picture keeps recording. */
+  static _syncAudioFromMonitor() {
+    if (!this._audio) return;
+    this.audioState = this._audio.state;
+    this.audioLevel = this._audio.level;
+    if (this._audio.state === "dropped" && this.isRecording && !this._audioDropNoted) {
+      this._audioDropNoted = true;
+      this.audioDropped = true;
+      const part = this._segmentIndex + 1;
+      if (!this.audioDroppedParts.includes(part)) this.audioDroppedParts.push(part);
+      eventBus.emit("toast:notify", {
+        type: "warning",
+        title: "Recording Audio Lost",
+        message: `The sound source stopped, so part ${part} of this recording will have no sound. The picture is still recording.`
+      });
+    }
+    this._emitAudio();
+  }
+  /** Acquire + build the capture monitor for a choice. Returns the
+   *  monitor, or null when the source could not be opened/built. */
+  static async _startAudioMonitor(choice) {
+    const stream = await this._acquireAudioStream(choice);
+    if (!stream) return null;
+    const monitor = new RecordAudioMonitor();
+    if (!monitor.attach(stream)) {
+      stream.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch (e) {
+        }
+      });
+      return null;
+    }
+    if (choice === "microphone" && this._mixerMuted) monitor.setMuted(true);
+    monitor.onChange(() => this._syncAudioFromMonitor());
+    this._audio = monitor;
+    this._audioMonitorChoice = choice;
+    this._syncAudioFromMonitor();
+    return monitor;
+  }
+  static _disposeAudio() {
+    if (this._audio) {
+      try {
+        this._audio.dispose();
+      } catch (e) {
+      }
+      this._audio = null;
+    }
+    this._audioMonitorChoice = null;
+    this._audioPreviewing = false;
+  }
+  /**
+   * Live preview for the Record audio menu: run the chosen source
+   * through the capture chain so the operator sees its level
+   * BEFORE recording starts. start() adopts a preview monitor
+   * whose choice matches, so the sound never blips between the
+   * menu and the recording. Resolves true when sound is flowing
+   * into the chain (check audioState for 'silent').
+   */
+  static async previewAudio(choice) {
+    if (this.isRecording) return false;
+    if (choice === "off") {
+      this._disposeAudio();
+      this.audioChoice = "off";
+      this.audioState = "off";
+      this.audioLevel = 0;
+      this._emitAudio();
+      return true;
+    }
+    if (this._audio && this._audioMonitorChoice === choice) {
+      this.audioChoice = choice;
+      this._audioPreviewing = true;
+      this._syncAudioFromMonitor();
+      return true;
+    }
+    this._disposeAudio();
+    this.audioChoice = choice;
+    this._audioPreviewing = true;
+    const monitor = await this._startAudioMonitor(choice);
+    if (!monitor) {
+      this.audioState = "unavailable";
+      this.audioLevel = 0;
+      this._emitAudio();
+      return false;
+    }
+    return true;
+  }
+  /** Release a menu preview the operator abandoned. */
+  static stopAudioPreview() {
+    if (this.isRecording) return;
+    this._disposeAudio();
+    this.audioChoice = null;
+    this.audioState = "off";
+    this.audioLevel = 0;
+    this._emitAudio();
+  }
+  /**
+   * The Record audio menu (2026-12-07): a small flat menu in the
+   * same visual language as promptMode, shown after the mode is
+   * chosen (Program paths only). The operator picks the sound
+   * source — this computer's sound, the microphone, or no audio —
+   * and SEES the chosen source's live level in the menu before
+   * committing. Resolves 'system' | 'microphone' | 'off', or null
+   * when dismissed (any preview is released).
+   */
+  static promptAudio(anchorRect, initialChoice) {
+    return new Promise((resolve) => {
+      const prev = document.querySelector("#scrinus-rec-audio-menu");
+      if (prev) prev.remove();
+      let choice = initialChoice === "system" || initialChoice === "off" ? initialChoice : "microphone";
+      let settled = false;
+      const wrap = document.createElement("div");
+      wrap.id = "scrinus-rec-audio-menu";
+      wrap.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.45);";
+      const card = document.createElement("div");
+      const width = 320;
+      const left = anchorRect ? Math.max(8, Math.min(anchorRect.left, window.innerWidth - width - 8)) : Math.round(window.innerWidth / 2 - width / 2);
+      const top = anchorRect ? Math.max(8, anchorRect.top - 316) : Math.round(window.innerHeight / 2 - 158);
+      card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
+      card.innerHTML = `
+        <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD AUDIO FROM?</div>
+        <button type="button" data-audio-choice="system" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">This computer's sound</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Everything this computer plays \u2014 sermon videos, music, the works \u2014 captured clean, not through the air.${DesktopBridge.isDesktop() ? "" : " In the browser you will be asked to share the screen or tab playing the sound; only its sound is recorded."}</span>
+        </button>
+        <button type="button" data-audio-choice="microphone" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">Microphone</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">The microphone picked in Settings \u2192 Audio \u2014 the preacher's mic, as the room hears it.</span>
+        </button>
+        <button type="button" data-audio-choice="off" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:10px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">No audio</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Picture only, like before.</span>
+        </button>
+        <div style="margin:2px 4px 10px;">
+          <div style="height:8px;background:#1e1e22;border:1px solid #3a3a40;border-radius:4px;overflow:hidden;">
+            <div id="scrinus-rec-audio-meter-fill" style="height:100%;width:0%;background:#4ade80;transition:width 120ms linear;"></div>
+          </div>
+          <div id="scrinus-rec-audio-status" style="font-size:11.5px;color:#a1a1aa;margin-top:6px;min-height:15px;">Getting the sound ready\u2026</div>
+        </div>
+        <button type="button" data-audio-start="1" style="display:block;width:100%;background:#7f1d2d;border:1px solid #b91c1c;border-radius:6px;padding:10px 12px;cursor:pointer;color:#fff;font-size:13.5px;font-weight:700;">\u25CF Start recording</button>
+        <button type="button" data-audio-cancel="1" style="display:block;width:100%;background:transparent;border:none;padding:7px;cursor:pointer;color:#8a8f98;font-size:12px;">Cancel</button>
+      `;
+      wrap.appendChild(card);
+      document.body.appendChild(wrap);
+      const fill = card.querySelector("#scrinus-rec-audio-meter-fill");
+      const status = card.querySelector("#scrinus-rec-audio-status");
+      const paintSelection = () => {
+        card.querySelectorAll("[data-audio-choice]").forEach((btn) => {
+          const active = btn.dataset.audioChoice === choice;
+          btn.style.borderColor = active ? "#53c8e8" : "#3a3a40";
+          btn.style.background = active ? "#26262c" : "#1e1e22";
+        });
+      };
+      const paintStatus = () => {
+        if (!fill || !status) return;
+        if (choice === "off") {
+          fill.style.width = "0%";
+          status.textContent = "No audio \u2014 this recording will be picture only.";
+          return;
+        }
+        fill.style.width = `${Math.round((this.audioLevel || 0) * 100)}%`;
+        fill.style.background = this.audioState === "live" ? "#4ade80" : "#f59e0b";
+        if (this.audioState === "live") status.textContent = "Sound is coming through \u2014 the bar moves with the sound that will be recorded.";
+        else if (this.audioState === "silent") status.textContent = "No sound heard from this source yet \u2014 check that it is playing and not muted.";
+        else if (this.audioState === "unavailable") status.textContent = "This source could not be opened. You can still record \u2014 the picture will have no sound.";
+        else if (this.audioState === "dropped") status.textContent = "This source stopped. You can still record \u2014 the picture will have no sound.";
+        else status.textContent = "Getting the sound ready\u2026";
+      };
+      const unsub = this.addAudioListener(() => paintStatus());
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        unsub();
+        wrap.remove();
+        if (val === null) this.stopAudioPreview();
+        resolve(val);
+      };
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) done(null);
+      });
+      card.querySelectorAll("[data-audio-choice]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          choice = btn.dataset.audioChoice;
+          paintSelection();
+          paintStatus();
+          await this.previewAudio(choice);
+          paintStatus();
+        });
+      });
+      card.querySelector("[data-audio-start]")?.addEventListener("click", () => done(choice));
+      card.querySelector("[data-audio-cancel]")?.addEventListener("click", () => done(null));
+      paintSelection();
+      paintStatus();
+      this.previewAudio(choice).then(() => paintStatus());
+    });
+  }
   /**
    * The in-app mode choice (owner, 2026-12-06; Full Program added
    * 2026-12-07): a small flat menu at the Record button — "Record
@@ -113,11 +631,11 @@ var ProgramRecorder = class {
         <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD WHAT?</div>
         <button type="button" data-rec-mode="program" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">\u25CF Record full Program</span>
-          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Everything on the Program output \u2014 camera video and slides together, exactly what the congregation sees. No picker. Video only (no program audio mix yet). Long recordings save in 30-minute parts.</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Everything on the Program output \u2014 camera video and slides together, exactly what the congregation sees. No picker. You choose the sound next. Long recordings save in 30-minute parts.</span>
         </button>
         <button type="button" data-rec-mode="live" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">Record slides only</span>
-          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Just the presentation layer \u2014 scriptures, songs, slides, ticker and alerts, without the camera picture. Lighter on a slow computer. Video only.</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Just the presentation layer \u2014 scriptures, songs, slides, ticker and alerts, without the camera picture. Lighter on a slow computer. You choose the sound next.</span>
         </button>
         <button type="button" data-rec-mode="screen" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">Record full screen</span>
@@ -516,8 +1034,16 @@ var ProgramRecorder = class {
    * 'screen'). Callers that must not interrupt the operator
    * (auto-record on stream) pass 'program' directly — the full
    * Program output, no picker.
+   *
+   * audioChoice ('system' | 'microphone' | 'off') applies to the
+   * Program paths: undefined means the default (the operator's
+   * selected listening source). A menu preview monitor for the
+   * same choice is adopted, so the sound never blips between the
+   * menu and the recording. Audio failure NEVER fails the start:
+   * the recording proceeds with the picture, audioIncluded stays
+   * false and audioNotice says why, in plain words.
    */
-  static async start(mode = "program") {
+  static async start(mode = "program", audioChoice = void 0) {
     if (this.isRecording) return true;
     if (!PlanService.hasFeature("studio_record")) {
       throw new Error(PlanService.upgradeMessage("studio_record"));
@@ -527,6 +1053,11 @@ var ProgramRecorder = class {
     }
     this.mode = mode === "screen" ? "screen" : mode === "live" ? "live" : "program";
     this.videoSkipped = false;
+    this.audioIncluded = false;
+    this.audioNotice = null;
+    this.audioDropped = false;
+    this.audioDroppedParts = [];
+    this._audioDropNoted = false;
     if (this.mode === "screen") {
       if (DesktopBridge.isDesktop()) {
         this.stream = await DesktopBridge.getScreenShareStream();
@@ -544,6 +1075,10 @@ var ProgramRecorder = class {
       if (track) track.addEventListener("ended", () => {
         if (this.isRecording) this.stop();
       });
+      this.audioChoice = null;
+      this.audioIncluded = this.stream.getAudioTracks().length > 0;
+      this.audioState = this.audioIncluded ? "live" : "off";
+      this._emitAudio();
     } else {
       if (typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
         this.mode = null;
@@ -551,7 +1086,41 @@ var ProgramRecorder = class {
       }
       this._buildSurface(this.mode === "program");
       await new Promise((r) => setTimeout(r, 120));
-      this.stream = this._canvas.captureStream(30);
+      const videoStream = this._canvas.captureStream(30);
+      const choice = audioChoice === void 0 ? this.defaultAudioChoice() : audioChoice;
+      this.audioChoice = choice;
+      let audioTrack = null;
+      if (choice !== "off") {
+        let monitor = null;
+        if (this._audio && this._audioMonitorChoice === choice) {
+          monitor = this._audio;
+          this._audioPreviewing = false;
+        } else {
+          if (this._audio) this._disposeAudio();
+          monitor = await this._startAudioMonitor(choice);
+        }
+        if (monitor && monitor.outputStream) {
+          audioTrack = monitor.outputStream.getAudioTracks()[0] || null;
+        }
+        if (audioTrack) {
+          this.audioIncluded = true;
+          this._syncAudioFromMonitor();
+        } else {
+          this.audioIncluded = false;
+          this.audioState = "unavailable";
+          this.audioLevel = 0;
+          this.audioNotice = choice === "system" ? "Recording without sound: this computer's sound could not be captured." : "Recording without sound: the microphone could not be opened.";
+          this._emitAudio();
+        }
+      } else {
+        if (this._audio) this._disposeAudio();
+        this.audioState = "off";
+        this.audioLevel = 0;
+        this._emitAudio();
+      }
+      const tracks = [...videoStream.getVideoTracks()];
+      if (audioTrack) tracks.push(audioTrack);
+      this.stream = new MediaStream(tracks);
     }
     this.chunks = [];
     this._segmentIndex = 0;
@@ -569,6 +1138,10 @@ var ProgramRecorder = class {
       });
       this.stream = null;
       this._teardownSurface();
+      this._disposeAudio();
+      this.audioIncluded = false;
+      this.audioState = "off";
+      this.audioLevel = 0;
       this.mode = null;
       throw e;
     }
@@ -681,6 +1254,12 @@ var ProgramRecorder = class {
       this.stream = null;
     }
     this._teardownSurface();
+    this._disposeAudio();
+    this.audioIncluded = false;
+    this.audioState = "off";
+    this.audioLevel = 0;
+    this.audioChoice = null;
+    this._emitAudio();
     if (wasRecording && this.chunks.length) {
       const type = this.recorder.mimeType || "video/webm";
       this._deliver(this.chunks, type, this._segmentIndex > 0 ? this._segmentIndex + 1 : 0);

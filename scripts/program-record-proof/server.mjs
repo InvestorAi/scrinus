@@ -18,11 +18,14 @@ const REPO = path.resolve(HERE, '..', '..');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.ico': 'image/x-icon' };
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === 'POST' && req.url === '/save-recording') {
+  if (req.method === 'POST' && req.url.startsWith('/save-recording')) {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const rawName = url.searchParams.get('name') || 'recording';
+    const name = /^[a-z0-9-]+$/.test(rawName) ? rawName : 'recording';
     const chunks = [];
     req.on('data', (c) => chunks.push(c));
     req.on('end', async () => {
-      await writeFile(path.join(HERE, 'recording.webm'), Buffer.concat(chunks));
+      await writeFile(path.join(HERE, `${name}.webm`), Buffer.concat(chunks));
       res.writeHead(200, { 'Content-Type': 'text/plain' });
       res.end('saved');
     });

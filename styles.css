@@ -8282,6 +8282,55 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   color: #ef4444;
 }
 
+/* Record audio meter + honesty marker (2026-12-07): sits beside
+   the Record button while a recording runs — the operator sees
+   the recorded sound's level, and a plain note the moment the
+   recording has no sound, a silent source, or a lost source. */
+.rec-audio-box {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: 2px;
+}
+
+.rec-audio-box.on {
+  display: inline-flex;
+}
+
+.rec-audio-meter {
+  width: 54px;
+  height: 7px;
+  background: #1e1e22;
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  overflow: hidden;
+  flex: none;
+}
+
+.rec-audio-meter-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: #4ade80;
+  transition: width 120ms linear;
+}
+
+.rec-audio-meter-fill.warn {
+  background: #f59e0b;
+}
+
+.rec-audio-note {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f59e0b;
+  white-space: nowrap;
+}
+
+.rec-audio-note.bad {
+  color: #f87171;
+}
+
 .vbottom-telemetry {
   display: flex;
   align-items: center;

@@ -792,7 +792,7 @@ try {
     recorderSrc.includes('Record full Program') &&
     recorderSrc.includes('Record slides only') &&
     recorderSrc.includes('Record full screen') &&
-    recorderSrc.includes("static async start(mode = 'program')") &&
+    recorderSrc.includes("static async start(mode = 'program', audioChoice = undefined)") &&
     recorderSrc.includes('_paintProgramVideo') &&
     recorderSrc.includes('videoSkipped') &&
     recorderSrc.includes('getDisplayMedia') &&
@@ -3557,8 +3557,8 @@ if (process.env.SMOKE_DATABASE_URL) {
     wsMainSrc.includes("ipcMain.on('scrinus:ndi-send-frame'") &&
     wsMainSrc.includes('getNdiService()') && wsMainSrc.includes('ndiService.shutdown()'));
 
-  check('NDI: desktop package is 2.1.0, bundles the FFI bridge unpacked, and ships the ndi modules',
-    wsPkg.version === '2.1.0' &&
+  check('NDI: desktop package is 2.2.0, bundles the FFI bridge unpacked, and ships the ndi modules',
+    wsPkg.version === '2.2.0' &&
     !!wsPkg.dependencies?.koffi &&
     (wsPkg.build?.asarUnpack || []).some((p) => p.includes('@koromix')) &&
     (wsPkg.build?.files || []).includes('ndi/**/*'));
@@ -3579,6 +3579,109 @@ if (process.env.SMOKE_DATABASE_URL) {
     deadService.setSendEnabled(true) === false &&
     deadService.startReceiver('k', 'Cam', () => {}, () => {}) === false &&
     deadService.listSources().length === 0);
+}
+
+// ---------------------------------------------------------------------------
+// Program recording AUDIO (2026-12-07, owner: "Add the program audio
+// stream"): the fixed capture chain (source → conservative gain →
+// analyser → destination) in recordAudio.js, the recorder's choice /
+// preview / honesty state, both views' audio menus + markers, and a
+// Node battery driving the monitor's state machine with fakes (the
+// real capture path is proven in scripts/program-record-proof).
+// ---------------------------------------------------------------------------
+{
+  const raSrcRoot = new URL('../src/', import.meta.url);
+  const raAudioSrc = readFileSync(new URL('../src/core/recordAudio.js', import.meta.url), 'utf8');
+  const raRecorderSrc = readFileSync(new URL('../src/core/programRecorder.js', import.meta.url), 'utf8');
+  const raStudioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  const raStreamSrc = readFileSync(new URL('../src/features/streaming/streamView.js', import.meta.url), 'utf8');
+  const raStylesSrc = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+  check('record audio: the capture chain ships (source → gain → analyser → destination, conservative gain)',
+    raAudioSrc.includes('createMediaStreamSource') &&
+    raAudioSrc.includes('createGain') &&
+    raAudioSrc.includes('createAnalyser') &&
+    raAudioSrc.includes('createMediaStreamDestination') &&
+    raAudioSrc.includes('RECORD_AUDIO_GAIN = 0.8') &&
+    raAudioSrc.includes("state = 'off'") &&
+    raAudioSrc.includes("'silent'") && raAudioSrc.includes("'dropped'"));
+
+  check('record audio: the recorder carries choice, preview, acquisition and honesty state',
+    raRecorderSrc.includes("import { RecordAudioMonitor } from './recordAudio.js'") &&
+    raRecorderSrc.includes('static promptAudio(') &&
+    raRecorderSrc.includes('static async previewAudio(') &&
+    raRecorderSrc.includes('static defaultAudioChoice()') &&
+    raRecorderSrc.includes('static setMixerMuted(') &&
+    raRecorderSrc.includes('static async _acquireAudioStream(') &&
+    raRecorderSrc.includes('DesktopBridge.getSystemSoundStream()') &&
+    raRecorderSrc.includes('audioNotice') &&
+    raRecorderSrc.includes('audioDroppedParts') &&
+    raRecorderSrc.includes('Recording Audio Lost') &&
+    raRecorderSrc.includes('addAudioListener'));
+
+  check('record audio: both views run the audio menu and show the marker; the old video-only copy is gone',
+    raStudioSrc.includes('ProgramRecorder.promptAudio') &&
+    raStudioSrc.includes('id="rec-audio-box"') &&
+    raStudioSrc.includes('ProgramRecorder.setMixerMuted(this.channelMutes.master || this.channelMutes.ch1)') &&
+    raStreamSrc.includes('ProgramRecorder.promptAudio') &&
+    raStreamSrc.includes('id="stream-rec-audio-note"') &&
+    raStylesSrc.includes('.rec-audio-box') && raStylesSrc.includes('.rec-audio-meter-fill') &&
+    !raStudioSrc.includes('no program audio mix yet') &&
+    !raStreamSrc.includes('no program audio mix yet') &&
+    !raRecorderSrc.includes('no program audio mix yet'));
+
+  // Node battery: fake platform seams, real state machine.
+  const { RecordAudioMonitor, RECORD_AUDIO_GAIN } = await import(new URL('core/recordAudio.js', raSrcRoot));
+  let fakeAmp = 40; // byte-domain amplitude around the 128 centre
+  const fakeTrack = {
+    readyState: 'live', stopped: false, _endedFn: null,
+    stop() { this.stopped = true; },
+    addEventListener(name, fn) { if (name === 'ended') this._endedFn = fn; },
+    removeEventListener(name, fn) { if (name === 'ended' && this._endedFn === fn) this._endedFn = null; }
+  };
+  const fakeDestStream = { __isDest: true };
+  const fakeCtx = {
+    state: 'running', currentTime: 0,
+    resume() { return Promise.resolve(); },
+    close() { return Promise.resolve(); },
+    createMediaStreamSource() { return { connect() {} }; },
+    createGain() { return { gain: { value: 0, setTargetAtTime(v) { this.value = v; } }, connect() {} }; },
+    createAnalyser() {
+      return {
+        fftSize: 2048, connect() {},
+        getByteTimeDomainData(arr) { for (let i = 0; i < arr.length; i++) arr[i] = 128 + (i % 2 ? fakeAmp : -fakeAmp); }
+      };
+    },
+    createMediaStreamDestination() { return { stream: fakeDestStream }; }
+  };
+  const fakeSource = { getAudioTracks: () => [fakeTrack], getTracks: () => [fakeTrack] };
+  const mon = new RecordAudioMonitor({ createContext: () => fakeCtx, silenceMs: 200 });
+  const attached = mon.attach(fakeSource);
+  await new Promise((r) => setTimeout(r, 320));
+  check('record audio monitor: a loud source reads live with a real level, output stream exposed',
+    attached === true && mon.state === 'live' && mon.level > 0.5 && mon.outputStream === fakeDestStream);
+  mon.setMuted(true);
+  const gainMuted = mon.gainNode.gain.value === 0;
+  mon.setMuted(false);
+  check('record audio monitor: mute drives the record gain to zero and back to the conservative gain',
+    gainMuted && mon.gainNode.gain.value === RECORD_AUDIO_GAIN && mon.muted === false);
+  fakeAmp = 0;
+  await new Promise((r) => setTimeout(r, 700));
+  check('record audio monitor: a source that goes quiet flips to silent after the window',
+    mon.state === 'silent' && mon.level < 0.05);
+  fakeAmp = 40;
+  await new Promise((r) => setTimeout(r, 320));
+  check('record audio monitor: sound returning flips silent back to live',
+    mon.state === 'live');
+  if (fakeTrack._endedFn) fakeTrack._endedFn();
+  check('record audio monitor: the track ending flips to dropped',
+    mon.state === 'dropped' && mon.level === 0);
+  mon.dispose();
+  check('record audio monitor: dispose stops the source track and rests the state',
+    fakeTrack.stopped === true && mon.state === 'off' && mon.outputStream === null);
+  const noCtxMon = new RecordAudioMonitor({ createContext: () => null });
+  check('record audio monitor: with no AudioContext the attach refuses cleanly (caller records video-only)',
+    noCtxMon.attach(fakeSource) === false && noCtxMon.state === 'off');
 }
 
 const failed = checks.filter((c) => !c.ok);

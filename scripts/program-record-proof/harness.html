@@ -18,6 +18,42 @@ const origCOU = URL.createObjectURL.bind(URL);
 URL.createObjectURL = (obj) => { if (obj instanceof Blob) window.__blobs.push(obj); return origCOU(obj); };
 window.__result = null;
 
+// --- Synthetic audio sources -------------------------------------------
+// A 440 Hz tone through an oscillator → gain → MediaStreamDestination.
+// The recorder acquires it through the (stubbed) platform boundary —
+// getUserMedia / getDisplayMedia — so every line of the REAL capture
+// path runs: acquisition, the gain/analyser/destination chain, the
+// merge into the recording stream, MediaRecorder, rollover.
+let toneCtx = null;
+function makeToneStream() {
+  toneCtx = toneCtx || new AudioContext();
+  const osc = toneCtx.createOscillator();
+  osc.frequency.value = 440;
+  const g = toneCtx.createGain();
+  g.gain.value = 0.5;
+  const dest = toneCtx.createMediaStreamDestination();
+  osc.connect(g); g.connect(dest);
+  osc.start();
+  toneCtx.resume().catch(() => {});
+  return { stream: dest.stream, stop: () => { try { osc.stop(); } catch (e) {} } };
+}
+function makeSilentStream() {
+  toneCtx = toneCtx || new AudioContext();
+  const dest = toneCtx.createMediaStreamDestination(); // nothing connected: a live but silent track
+  toneCtx.resume().catch(() => {});
+  return dest.stream;
+}
+const md = navigator.mediaDevices;
+const realGUM = md.getUserMedia.bind(md);
+const realGDM = md.getDisplayMedia ? md.getDisplayMedia.bind(md) : null;
+
+async function saveBlob(blob, name) {
+  if (!blob) return false;
+  const res = await fetch(`/save-recording?name=${name}`, { method: 'POST', body: blob });
+  return res.ok;
+}
+function blobsSince(mark) { return window.__blobs.slice(mark); }
+
 (async () => {
   const R = { steps: [] };
   try {
@@ -40,9 +76,10 @@ window.__result = null;
     liveStore.notify();
     ProgramVideoBridge.start();
 
-    // --- Record: phase A slide only, phase B camera cut to Program ---
-    const started = await ProgramRecorder.start('program');
-    R.steps.push('record started=' + started + ' mode=' + ProgramRecorder.mode);
+    // === Phase A: video proof, audio explicitly off (the original
+    // assertions, unchanged) ===
+    const started = await ProgramRecorder.start('program', 'off');
+    R.steps.push('A record started=' + started + ' mode=' + ProgramRecorder.mode + ' audioIncluded=' + ProgramRecorder.audioIncluded);
     await sleep(2000);
     cam.style.display = 'block';
     await sleep(800);
@@ -50,33 +87,119 @@ window.__result = null;
     await sleep(1800);
     ProgramRecorder.stop();
     await sleep(900);
-    clearInterval(srcTimer);
-    const blob = window.__blobs[window.__blobs.length - 1];
-    R.blobSize = blob ? blob.size : 0;
-    R.blobType = blob ? blob.type : '';
+    const blobA = window.__blobs[window.__blobs.length - 1];
+    R.blobSize = blobA ? blobA.size : 0;
+    R.blobType = blobA ? blobA.type : '';
     R.videoSkipped = ProgramRecorder.videoSkipped;
-    if (!blob || blob.size < 10000) throw new Error('recording blob missing/too small: ' + R.blobSize);
+    if (!blobA || blobA.size < 10000) throw new Error('recording blob missing/too small: ' + R.blobSize);
+    R.savedToServer = await saveBlob(blobA, 'recording');
+    R.phaseAOk = R.savedToServer && ProgramRecorder.audioIncluded === false;
 
-    // --- Save the recording file for out-of-page frame analysis ---
-    const saveRes = await fetch('/save-recording', { method: 'POST', body: blob });
-    R.savedToServer = saveRes.ok;
+    // === Phase B: microphone tone — the full audio path ===
+    const toneB = makeToneStream();
+    md.getUserMedia = async () => toneB.stream;
+    let mark = window.__blobs.length;
+    await ProgramRecorder.start('program', 'microphone');
+    await sleep(1300);
+    R.phaseB = {
+      audioIncluded: ProgramRecorder.audioIncluded,
+      audioState: ProgramRecorder.audioState,
+      audioLevel: Number(ProgramRecorder.audioLevel.toFixed(3))
+    };
+    await sleep(2200);
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobB = blobsSince(mark)[0];
+    R.phaseB.blobSize = blobB ? blobB.size : 0;
+    R.phaseB.saved = await saveBlob(blobB, 'recording-audio');
+    toneB.stop();
+    md.getUserMedia = realGUM;
+    R.phaseBOk = R.phaseB.audioIncluded === true && R.phaseB.audioState === 'live' && R.phaseB.audioLevel > 0.1 && R.phaseB.saved;
 
-    // --- Memory: second recording, heap sampled after warmup ---
+    // === Phase C: rollover — every part carries the audio track ===
+    const toneC = makeToneStream();
+    md.getUserMedia = async () => toneC.stream;
+    mark = window.__blobs.length;
+    await ProgramRecorder.start('program', 'microphone');
+    await sleep(1600);
+    ProgramRecorder._rolloverSegment(); // exactly what the 30-min timer fires
+    await sleep(2200);
+    ProgramRecorder.stop();
+    await sleep(1000);
+    const partsC = blobsSince(mark);
+    R.phaseC = { parts: partsC.length, audioDroppedParts: [...ProgramRecorder.audioDroppedParts] };
+    R.phaseC.saved1 = partsC.length >= 2 ? await saveBlob(partsC[0], 'recording-part01') : false;
+    R.phaseC.saved2 = partsC.length >= 2 ? await saveBlob(partsC[1], 'recording-part02') : false;
+    toneC.stop();
+    md.getUserMedia = realGUM;
+    R.phaseCOk = partsC.length >= 2 && R.phaseC.saved1 && R.phaseC.saved2;
+
+    // === Phase D: no source available — video-only, flagged ===
+    md.getUserMedia = async () => { const e = new Error('denied'); e.name = 'NotAllowedError'; throw e; };
+    mark = window.__blobs.length;
+    const startedD = await ProgramRecorder.start('live', 'microphone');
+    R.phaseD = {
+      started: startedD,
+      audioIncluded: ProgramRecorder.audioIncluded,
+      audioState: ProgramRecorder.audioState,
+      audioNotice: ProgramRecorder.audioNotice || ''
+    };
+    await sleep(1200);
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobD = blobsSince(mark)[0];
+    R.phaseD.saved = await saveBlob(blobD, 'recording-noaudio');
+    md.getUserMedia = realGUM;
+    R.phaseDOk = startedD === true && R.phaseD.audioIncluded === false &&
+      R.phaseD.audioState === 'unavailable' && R.phaseD.audioNotice.length > 10 && R.phaseD.saved;
+
+    // === Phase E: computer sound on the web (display capture) ===
+    const toneE = makeToneStream();
+    const vidCanvas = document.createElement('canvas'); vidCanvas.width = 320; vidCanvas.height = 180;
+    md.getDisplayMedia = async () => new MediaStream([
+      ...vidCanvas.captureStream(5).getVideoTracks(),
+      ...toneE.stream.getAudioTracks()
+    ]);
+    mark = window.__blobs.length;
+    await ProgramRecorder.start('live', 'system');
+    await sleep(1200);
+    R.phaseE = { audioIncluded: ProgramRecorder.audioIncluded, audioState: ProgramRecorder.audioState };
+    await sleep(1300);
+    ProgramRecorder.stop();
+    await sleep(900);
+    const blobE = blobsSince(mark)[0];
+    R.phaseE.saved = await saveBlob(blobE, 'recording-system');
+    toneE.stop();
+    if (realGDM) md.getDisplayMedia = realGDM;
+    R.phaseEOk = R.phaseE.audioIncluded === true && R.phaseE.saved;
+
+    // === Phase F: a silent source is flagged silent, not hidden ===
+    md.getUserMedia = async () => makeSilentStream();
+    await ProgramRecorder.start('live', 'microphone');
+    await sleep(3900); // past the 3 s silence window
+    R.phaseF = { audioIncluded: ProgramRecorder.audioIncluded, audioState: ProgramRecorder.audioState };
+    ProgramRecorder.stop();
+    await sleep(700);
+    md.getUserMedia = realGUM;
+    R.phaseFOk = R.phaseF.audioIncluded === true && R.phaseF.audioState === 'silent';
+
+    // === Phase G: memory — compositor recording, heap sampled ===
     cam.style.display = 'block';
     const heap = () => (performance.memory ? performance.memory.usedJSHeapSize : 0);
-    await ProgramRecorder.start('program');
+    await ProgramRecorder.start('program', 'off');
     await sleep(4000);
     const h1 = heap();
     await sleep(12000);
     const h2 = heap();
     ProgramRecorder.stop();
     await sleep(700);
+    clearInterval(srcTimer);
     R.heapStartMB = Math.round(h1 / 1048576);
     R.heapEndMB = Math.round(h2 / 1048576);
     R.heapGrowthMB = Math.round((h2 - h1) / 1048576);
     R.memoryOk = h1 > 0 && (h2 - h1) < 40 * 1048576;
 
-    R.pageOk = R.memoryOk && R.savedToServer;
+    R.pageOk = R.memoryOk && R.savedToServer && R.phaseAOk && R.phaseBOk && R.phaseCOk && R.phaseDOk && R.phaseEOk && R.phaseFOk;
     window.__result = R;
   } catch (e) {
     R.ok = false;

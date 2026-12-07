@@ -7,7 +7,7 @@
  * Env: SCRINUS_CHROME (Chromium binary), FFMPEG (ffmpeg binary,
  * default "ffmpeg" from PATH). Start server.mjs first.
  */
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -104,7 +104,48 @@ try {
       result.frameError = String((e && e.message) || e);
       result.slideOk = result.cameraOk = result.tickerOk = false;
     }
-    result.ok = !!(result.pageOk && result.slideOk && result.cameraOk && result.tickerOk);
+    // --- Audio analysis (2026-12-07): stream presence via ffprobe,
+    // tone presence via volumedetect on the extracted audio. The
+    // 440 Hz tone went in at a healthy level, so a real recording
+    // of it reads far above the digital-silence floor. ---
+    const probeAudio = (name) => {
+      const file = path.join(HERE, name);
+      const out = { hasAudio: false, mean: null, max: null };
+      try {
+        const streams = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', file], { encoding: 'utf8' });
+        out.hasAudio = streams.split('\n').some((l) => l.trim() === 'audio');
+        if (out.hasAudio) {
+          const vd = spawnSync(FF, ['-i', file, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+          const text = `${vd.stdout || ''}\n${vd.stderr || ''}`;
+          const meanM = text.match(/mean_volume:\s*(-?[\d.]+) dB/);
+          const maxM = text.match(/max_volume:\s*(-?[\d.]+) dB/);
+          out.mean = meanM ? Number(meanM[1]) : null;
+          out.max = maxM ? Number(maxM[1]) : null;
+        }
+      } catch (e) {
+        out.error = String((e && e.message) || e);
+      }
+      return out;
+    };
+    const toneOk = (p) => p.hasAudio && p.mean !== null && p.mean > -50 && p.max !== null && p.max > -20;
+    try {
+      result.audioProbe = probeAudio('recording-audio.webm');
+      result.audioFileOk = toneOk(result.audioProbe);
+      result.part1Probe = probeAudio('recording-part01.webm');
+      result.part2Probe = probeAudio('recording-part02.webm');
+      result.partsAudioOk = toneOk(result.part1Probe) && toneOk(result.part2Probe);
+      result.systemProbe = probeAudio('recording-system.webm');
+      result.systemAudioOk = toneOk(result.systemProbe);
+      result.noAudioProbe = probeAudio('recording-noaudio.webm');
+      result.noAudioFileOk = result.noAudioProbe.hasAudio === false;
+      result.videoOnlyProbe = probeAudio('recording.webm');
+      result.videoOnlyOk = result.videoOnlyProbe.hasAudio === false;
+    } catch (e) {
+      result.audioError = String((e && e.message) || e);
+      result.audioFileOk = result.partsAudioOk = result.systemAudioOk = result.noAudioFileOk = result.videoOnlyOk = false;
+    }
+    result.ok = !!(result.pageOk && result.slideOk && result.cameraOk && result.tickerOk &&
+      result.audioFileOk && result.partsAudioOk && result.systemAudioOk && result.noAudioFileOk && result.videoOnlyOk);
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.ok ? 0 : 1;
   }

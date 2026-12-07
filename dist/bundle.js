@@ -1173,7 +1173,7 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-LOH3ZSRU.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-35WAYB54.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-COSBY7SQ.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AJFEDQZ7.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-BV6O2MCE.js").then((m) => m.AnnouncementsView),
@@ -1184,7 +1184,7 @@ var VIEW_LOADERS = {
   Media: () => import("./chunks/mediaView-HXO2M63F.js").then((m) => m.MediaView),
   Sermons: () => import("./chunks/sermonsView-7BSARJW7.js").then((m) => m.SermonsView),
   "AI Center": () => import("./chunks/aiCenterView-OFHLLKKC.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-5NS4Q46T.js").then((m) => m.StreamView),
+  Stream: () => import("./chunks/streamView-TBLO6VKC.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-SJZSCVQ7.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-5CD7VWI3.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-PU5VE62F.js").then((m) => m.AnalyticsView),
