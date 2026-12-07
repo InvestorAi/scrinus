@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Scrinus WS1 Harness</title></head>
+<body style="margin:0;background:#111;">
+<div id="live-monitor-canvas" style="position:relative;width:1280px;height:720px;background:#000;overflow:hidden;">
+  <div id="live-monitor-content" style="position:absolute;inset:0;">
+    <video id="cam" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;display:none;"></video>
+  </div>
+</div>
+<script type="module">
+import { liveStore } from '/src/stores/liveStore.js';
+import { ProgramRecorder } from '/src/core/programRecorder.js';
+import { ProgramVideoBridge } from '/src/core/programVideoBridge.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+window.__blobs = [];
+const origCOU = URL.createObjectURL.bind(URL);
+URL.createObjectURL = (obj) => { if (obj instanceof Blob) window.__blobs.push(obj); return origCOU(obj); };
+window.__result = null;
+
+(async () => {
+  const R = { steps: [] };
+  try {
+    // --- Synthetic camera feed: magenta field + moving cyan block ---
+    const src = document.createElement('canvas'); src.width = 640; src.height = 360;
+    const sctx = src.getContext('2d');
+    const paintSrc = () => {
+      sctx.fillStyle = '#ff00ff'; sctx.fillRect(0, 0, 640, 360);
+      sctx.fillStyle = '#00ffff'; sctx.fillRect(Math.floor(Date.now() / 10) % 540, 140, 90, 70);
+    };
+    paintSrc();
+    const srcTimer = setInterval(paintSrc, 33);
+    const cam = document.getElementById('cam');
+    cam.srcObject = src.captureStream(30);
+    await cam.play().catch(() => {});
+
+    // --- Slide + ticker on the live store (the presentation layer) ---
+    liveStore.currentLive = { type: 'text', title: 'HARNESS SLIDE TITLE', text: 'Harness slide body text for the recording proof.' };
+    liveStore.activeTicker = { speed: 'fast', text: 'HARNESS TICKER recording proof crawl' };
+    liveStore.notify();
+    ProgramVideoBridge.start();
+
+    // --- Record: phase A slide only, phase B camera cut to Program ---
+    const started = await ProgramRecorder.start('program');
+    R.steps.push('record started=' + started + ' mode=' + ProgramRecorder.mode);
+    await sleep(2000);
+    cam.style.display = 'block';
+    await sleep(800);
+    R.steps.push('camera cut to Program; bridge descriptor=' + JSON.stringify(ProgramVideoBridge.getDescriptor()));
+    await sleep(1800);
+    ProgramRecorder.stop();
+    await sleep(900);
+    clearInterval(srcTimer);
+    const blob = window.__blobs[window.__blobs.length - 1];
+    R.blobSize = blob ? blob.size : 0;
+    R.blobType = blob ? blob.type : '';
+    R.videoSkipped = ProgramRecorder.videoSkipped;
+    if (!blob || blob.size < 10000) throw new Error('recording blob missing/too small: ' + R.blobSize);
+
+    // --- Save the recording file for out-of-page frame analysis ---
+    const saveRes = await fetch('/save-recording', { method: 'POST', body: blob });
+    R.savedToServer = saveRes.ok;
+
+    // --- Memory: second recording, heap sampled after warmup ---
+    cam.style.display = 'block';
+    const heap = () => (performance.memory ? performance.memory.usedJSHeapSize : 0);
+    await ProgramRecorder.start('program');
+    await sleep(4000);
+    const h1 = heap();
+    await sleep(12000);
+    const h2 = heap();
+    ProgramRecorder.stop();
+    await sleep(700);
+    R.heapStartMB = Math.round(h1 / 1048576);
+    R.heapEndMB = Math.round(h2 / 1048576);
+    R.heapGrowthMB = Math.round((h2 - h1) / 1048576);
+    R.memoryOk = h1 > 0 && (h2 - h1) < 40 * 1048576;
+
+    R.pageOk = R.memoryOk && R.savedToServer;
+    window.__result = R;
+  } catch (e) {
+    R.ok = false;
+    R.error = String((e && e.stack) || e);
+    window.__result = R;
+  }
+})();
+</script>
+</body>
+</html>

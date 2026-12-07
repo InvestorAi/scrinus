@@ -52,5 +52,38 @@ contextBridge.exposeInMainWorld('scrinusDesktop', {
   },
 
   /** Restart into the downloaded update (operator-initiated). */
-  installUpdate: () => ipcRenderer.invoke('scrinus:install-update')
+  installUpdate: () => ipcRenderer.invoke('scrinus:install-update'),
+
+  /* --- NDI (2026-12-07) -------------------------------------------
+   * The shell's main process hosts the network side (discovery,
+   * receivers, the "Scrinus Program" sender) — see ndi/service.js.
+   * Frames cross as JPEG bytes in both directions. */
+
+  /** { available, reason, version } for NDI on this machine. */
+  ndiStatus: () => ipcRenderer.invoke('scrinus:ndi-status'),
+
+  /** [{ name, url }] — NDI sources visible on the local network. */
+  ndiListSources: () => ipcRenderer.invoke('scrinus:ndi-list-sources'),
+
+  /** Start receiving a source for a Studio input id. */
+  ndiStartReceive: (key, sourceName) => ipcRenderer.invoke('scrinus:ndi-start-receive', { key, sourceName }),
+
+  /** Stop the receiver keyed by a Studio input id. */
+  ndiStopReceive: (key) => ipcRenderer.invoke('scrinus:ndi-stop-receive', { key }),
+
+  /**
+   * Received NDI frames: callback({ key, bytes }) with JPEG bytes.
+   * Returns an unsubscribe function.
+   */
+  onNdiFrame: (callback) => {
+    const handler = (event, payload) => callback(payload);
+    ipcRenderer.on('scrinus:ndi-frame', handler);
+    return () => ipcRenderer.removeListener('scrinus:ndi-frame', handler);
+  },
+
+  /** Turn the "Scrinus Program" NDI network source on or off. */
+  ndiSetSend: (enabled) => ipcRenderer.invoke('scrinus:ndi-set-send', { enabled }),
+
+  /** One Program frame (JPEG bytes) for the NDI send. Fire-and-forget. */
+  ndiSendFrame: (bytes, width, height) => ipcRenderer.send('scrinus:ndi-send-frame', { bytes, width, height })
 });

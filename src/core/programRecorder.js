@@ -1,31 +1,52 @@
 /**
  * SCRINUS Program Recorder — the operator CHOOSES what Record
- * captures (owner directive, 2026-12-06). Clicking Record first
- * asks, in-app (promptMode below — a small flat menu at the Record
- * button, never a browser prompt):
+ * captures (owner directive, 2026-12-06; Full Program added
+ * 2026-12-07). Clicking Record first asks, in-app (promptMode
+ * below — a small flat menu at the Record button, never a browser
+ * prompt):
  *
- *   • "Record live screen" — the PROGRAM FEED. A hidden capture
- *     surface holds the AUDIENCE OUTPUT DOCUMENT itself
- *     (buildOutputDocumentHTML — the exact document openMainWindow
- *     writes for the congregation's screen). It syncs through the
- *     same 'scrinus_display_bus' LIVE_STATE broadcasts the live
- *     store posts, so it always shows what is on air: verse stage /
- *     slide, ticker, alerts, blackouts — composed by the same code
- *     the real output window runs. Frames are painted to a canvas
- *     at the output resolution (1280x720) and canvas.captureStream
- *     feeds MediaRecorder. NO browser picker on this path, ever.
- *     (Painting reads the live document's own computed styles,
- *     geometry and text — colours, sizes and content can never
- *     drift from the output, because they ARE the output's. The
- *     browser's DOM-screenshot route, SVG foreignObject, taints
- *     any canvas it touches, so computed-style painting is the
- *     only in-page way to record this composition.)
+ *   • "Record full Program" (the default) — the FULL PROGRAM
+ *     OUTPUT: camera/media video AND the presentation layer,
+ *     composited exactly as the congregation sees them. The
+ *     capture surface is the same audience output document as the
+ *     slides-only path, built with its program-video receiver
+ *     LIVE (PV_SURFACE) and registered with the ProgramVideoBridge
+ *     as a frame target, so the surface holds the same picture
+ *     the real output window holds; the painter draws the video
+ *     layer between the slide layer and the ticker/alert overlays,
+ *     mirroring the output document's own stacking. A video
+ *     element whose pixels the browser will not let this page
+ *     read (a cross-origin feed with no CORS grant — the phone
+ *     feed in the split web deployment) is skipped frame by frame
+ *     behind a scratch-canvas taint test, never painted: the
+ *     recording keeps the slides and overlays for those frames
+ *     and `videoSkipped` says so. In the desktop app the feed is
+ *     same-origin and paints like everything else.
+ *
+ *   • "Record slides only" — the presentation layer alone (the
+ *     pre-2026-12-07 "live screen"): verse stage / slide, ticker,
+ *     alerts, blackouts, no camera picture. The lighter path, kept
+ *     for modest machines. A hidden capture surface holds the
+ *     AUDIENCE OUTPUT DOCUMENT itself (buildOutputDocumentHTML —
+ *     the exact document openMainWindow writes for the
+ *     congregation's screen). It syncs through the same
+ *     'scrinus_display_bus' LIVE_STATE broadcasts the live store
+ *     posts, so it always shows what is on air. Frames are painted
+ *     to a canvas at the output resolution (1280x720) and
+ *     canvas.captureStream feeds MediaRecorder. NO browser picker
+ *     on this path, ever. (Painting reads the live document's own
+ *     computed styles, geometry and text — colours, sizes and
+ *     content can never drift from the output, because they ARE
+ *     the output's. The browser's DOM-screenshot route, SVG
+ *     foreignObject, taints any canvas it touches, so
+ *     computed-style painting is the only in-page way to record
+ *     this composition.)
  *
  *   • "Record full screen" — the operator's whole screen via the
  *     browser's display-capture picker. The picker is expected
  *     here: the operator chose this mode knowing it opens.
  *
- * AUDIO: the live-screen path is VIDEO-ONLY, stated in the choice
+ * AUDIO: the Program paths are VIDEO-ONLY, stated in the choice
  * menu, the start toast and here. Scrinus has no program audio mix
  * to tap: the Studio's audio mixer is a state surface (faders and
  * mutes are values, not a WebAudio graph — there is no master chain
@@ -64,6 +85,7 @@ import { buildOutputDocumentHTML } from '../features/outputs/outputsView.js';
 import { DesktopBridge } from './desktopBridge.js';
 import { eventBus } from './eventBus.js';
 import { PlanService } from './plans.js';
+import { ProgramVideoBridge } from './programVideoBridge.js';
 
 export const RECORDING_WIDTH = 1280;
 export const RECORDING_HEIGHT = 720;
@@ -86,9 +108,19 @@ export class ProgramRecorder {
   static _canvas = null;
   static _ctx = null;
   static _paintTimer = null;
-  /** Which capture is running: 'live' (Program feed) | 'screen'
-   *  (full screen) | null. The views show it in the REC readout. */
+  /** Which capture is running: 'program' (full Program — video +
+   *  slides) | 'live' (slides only) | 'screen' (full screen) |
+   *  null. The views show it in the REC readout. */
   static mode = null;
+  /** Full Program mode only: true once any program-video frame
+   *  had to be skipped because the browser would not let this page
+   *  read that feed's pixels (cross-origin, no CORS grant). The
+   *  recording still holds the slides + overlays for those frames;
+   *  this flag keeps the limitation visible instead of silent. */
+  static videoSkipped = false;
+  /** Taint verdicts for surface video elements, keyed by element
+   *  (the verdict is re-tested when the element's src changes). */
+  static _pvPaintable = new WeakMap();
   /** Segment state: completed segments delivered so far, the bytes
    *  buffered in the current segment, the rollover timer, the
    *  in-flight rollover guard, and the session's file-name stamp
@@ -107,7 +139,9 @@ export class ProgramRecorder {
 
   /** Human label for the running mode, for REC readouts. */
   static modeLabel() {
-    return this.mode === 'screen' ? 'Full Screen' : 'Live Screen';
+    if (this.mode === 'screen') return 'Full Screen';
+    if (this.mode === 'live') return 'Slides Only';
+    return 'Full Program';
   }
 
   // Multi-listener state subscription: Studio and Stream both show REC
@@ -125,11 +159,13 @@ export class ProgramRecorder {
   }
 
   /**
-   * The in-app mode choice (owner, 2026-12-06): a small flat menu at
-   * the Record button — "Record live screen" (Program feed, no
-   * picker) or "Record full screen" (the browser picker opens).
-   * Resolves 'live' | 'screen' | null (dismissed). Styled inline so
-   * Studio and Stream present the identical menu.
+   * The in-app mode choice (owner, 2026-12-06; Full Program added
+   * 2026-12-07): a small flat menu at the Record button — "Record
+   * full Program" (the default: camera video + slides, no picker),
+   * "Record slides only" (the lighter presentation-layer path) or
+   * "Record full screen" (the browser picker opens).
+   * Resolves 'program' | 'live' | 'screen' | null (dismissed).
+   * Styled inline so Studio and Stream present the identical menu.
    */
   static promptMode(anchorRect) {
     return new Promise((resolve) => {
@@ -144,14 +180,18 @@ export class ProgramRecorder {
         ? Math.max(8, Math.min(anchorRect.left, window.innerWidth - width - 8))
         : Math.round(window.innerWidth / 2 - width / 2);
       const top = anchorRect
-        ? Math.max(8, anchorRect.top - 178)
-        : Math.round(window.innerHeight / 2 - 90);
+        ? Math.max(8, anchorRect.top - 252)
+        : Math.round(window.innerHeight / 2 - 126);
       card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
       card.innerHTML = `
         <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD WHAT?</div>
+        <button type="button" data-rec-mode="program" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
+          <span style="display:block;font-size:13.5px;font-weight:700;">● Record full Program</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Everything on the Program output — camera video and slides together, exactly what the congregation sees. No picker. Video only (no program audio mix yet). Long recordings save in 30-minute parts.</span>
+        </button>
         <button type="button" data-rec-mode="live" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
-          <span style="display:block;font-size:13.5px;font-weight:700;">● Record live screen</span>
-          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">The Program output — exactly what the congregation sees. No picker. Video only (no program audio mix yet). Long recordings save in 30-minute parts.</span>
+          <span style="display:block;font-size:13.5px;font-weight:700;">Record slides only</span>
+          <span style="display:block;font-size:11.5px;color:#a1a1aa;margin-top:2px;">Just the presentation layer — scriptures, songs, slides, ticker and alerts, without the camera picture. Lighter on a slow computer. Video only.</span>
         </button>
         <button type="button" data-rec-mode="screen" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;cursor:pointer;color:#f2f4f7;">
           <span style="display:block;font-size:13.5px;font-weight:700;">Record full screen</span>
@@ -170,19 +210,26 @@ export class ProgramRecorder {
   }
 
   /**
-   * Build the live-screen capture surface: the audience output
-   * document in a hidden iframe (laid out at full output size,
-   * parked offscreen) + the canvas it is painted onto.
+   * Build the capture surface: the audience output document in a
+   * hidden iframe (laid out at full output size, parked offscreen)
+   * + the canvas it is painted onto. In Full Program mode the
+   * surface document's program-video receiver is live and the
+   * surface window is registered with the ProgramVideoBridge, so
+   * the bridge pumps the same frames here that it pumps to the
+   * real output windows.
    */
-  static _buildSurface() {
+  static _buildSurface(programSurface = false) {
     this._teardownSurface();
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.setAttribute('title', 'SCRINUS Program recording surface');
     iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${RECORDING_WIDTH}px;height:${RECORDING_HEIGHT}px;border:0;pointer-events:none;`;
     document.body.appendChild(iframe);
-    iframe.srcdoc = buildOutputDocumentHTML(liveStore.getState());
+    iframe.srcdoc = buildOutputDocumentHTML(liveStore.getState(), { programSurface });
     this._iframe = iframe;
+    if (programSurface && iframe.contentWindow) {
+      ProgramVideoBridge.registerOutputWindow(iframe.contentWindow, 'recorder');
+    }
 
     this._canvas = document.createElement('canvas');
     this._canvas.width = RECORDING_WIDTH;
@@ -226,15 +273,109 @@ export class ProgramRecorder {
       const box = doc.querySelector('#slide-box');
       if (box && box.classList.contains('blackout')) return; // blackout: the congregation sees black
 
-      const stage = doc.querySelector('#screen-stage .verse-stage');
-      if (stage && doc.body.classList.contains('scripture-mode')) {
-        this._paintStage(ctx, cs, stage);
-      } else {
-        this._paintTitleText(ctx, cs, doc);
+      // Full Program mode: when the surface's program-video layer
+      // is active it REPLACES the slide layer in the real output
+      // (the document hides the slide box itself), so paint the
+      // video layer instead of the slides — then the ticker and
+      // alert overlays on top, exactly as the output stacks them.
+      const pvPainted = this.mode === 'program' && this._paintProgramVideo(ctx, cs, doc);
+      if (!pvPainted) {
+        const stage = doc.querySelector('#screen-stage .verse-stage');
+        if (stage && doc.body.classList.contains('scripture-mode')) {
+          this._paintStage(ctx, cs, stage);
+        } else {
+          this._paintTitleText(ctx, cs, doc);
+        }
       }
       this._paintTicker(ctx, cs, doc);
       this._paintAlert(ctx, cs, doc);
     } catch (e) { /* skip frame */ }
+  }
+
+  /**
+   * Full Program mode: paint the capture surface's program-video
+   * layer (the layer the bridge feeds: #pv-canvas for local
+   * compositions, #pv-img / #pv-video for direct feeds) at its own
+   * geometry, honouring its object-fit and filter. Returns true
+   * when a video layer was active and painted. A direct-feed
+   * element whose pixels this page may not read (cross-origin, no
+   * CORS grant) fails the scratch-canvas taint test and is skipped
+   * — the caller then paints the slide layer for that frame, as
+   * the pre-Full-Program recorder always did, and `videoSkipped`
+   * records that it happened.
+   */
+  static _paintProgramVideo(ctx, cs, doc) {
+    const candidates = [
+      doc.querySelector('#pv-canvas'),
+      doc.querySelector('#pv-img'),
+      doc.querySelector('#pv-video')
+    ];
+    for (const el of candidates) {
+      if (!el) continue;
+      const style = cs(el);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      // Readiness: an unloaded img / metadata-less video paints
+      // nothing this frame — treat as inactive so the slide layer
+      // shows until the feed has real pixels.
+      if (el.tagName === 'IMG' && (!el.complete || !el.naturalWidth)) continue;
+      if (el.tagName === 'VIDEO' && el.readyState < 2) continue;
+      if (el.tagName !== 'CANVAS' && !this._pvElementPaintable(el)) {
+        this.videoSkipped = true;
+        return false;
+      }
+      ctx.save();
+      try { if (style.filter && style.filter !== 'none') ctx.filter = style.filter; } catch (e) { /* older engines */ }
+      const painted = this._drawFitted(ctx, el, rect, style.objectFit || 'contain');
+      ctx.restore();
+      return painted;
+    }
+    return false;
+  }
+
+  /** Taint test for a surface feed element: draw it once onto a
+   *  scratch canvas and try to read a pixel back. A cross-origin
+   *  feed without a CORS grant makes the read throw — that element
+   *  can never be painted into the recording. Verdicts are cached
+   *  per element + src. */
+  static _pvElementPaintable(el) {
+    const src = el.currentSrc || el.src || '';
+    const cached = this._pvPaintable.get(el);
+    if (cached && cached.src === src) return cached.ok;
+    let ok = false;
+    try {
+      const scratch = document.createElement('canvas');
+      scratch.width = 4;
+      scratch.height = 4;
+      const sctx = scratch.getContext('2d');
+      sctx.drawImage(el, 0, 0, 4, 4);
+      sctx.getImageData(0, 0, 1, 1);
+      ok = true;
+    } catch (e) {
+      ok = false;
+    }
+    this._pvPaintable.set(el, { src, ok });
+    return ok;
+  }
+
+  /** Draw an image-like element into rect honouring object-fit
+   *  (cover / contain / fill), the same fit maths the Program
+   *  video bridge applies to the Studio surface. */
+  static _drawFitted(ctx, el, rect, fit) {
+    let sw = 0, sh = 0;
+    if (el.tagName === 'VIDEO') { sw = el.videoWidth; sh = el.videoHeight; }
+    else if (el.tagName === 'IMG') { sw = el.naturalWidth; sh = el.naturalHeight; }
+    else if (el.tagName === 'CANVAS') { sw = el.width; sh = el.height; }
+    if (!sw || !sh) return false;
+    if (fit === 'cover' || fit === 'contain') {
+      const scale = fit === 'cover' ? Math.max(rect.width / sw, rect.height / sh) : Math.min(rect.width / sw, rect.height / sh);
+      const cw = rect.width / scale, ch = rect.height / scale;
+      ctx.drawImage(el, (sw - cw) / 2, (sh - ch) / 2, cw, ch, rect.left, rect.top, rect.width, rect.height);
+    } else {
+      ctx.drawImage(el, 0, 0, sw, sh, rect.left, rect.top, rect.width, rect.height);
+    }
+    return true;
   }
 
   /** Build a CanvasGradient from a computed background-image value
@@ -415,17 +556,23 @@ export class ProgramRecorder {
 
   static _teardownSurface() {
     if (this._paintTimer) { clearTimeout(this._paintTimer); this._paintTimer = null; }
-    if (this._iframe) { try { this._iframe.remove(); } catch (e) { /* already gone */ } this._iframe = null; }
+    if (this._iframe) {
+      // Stop the bridge pumping frames into a surface that is gone.
+      try { ProgramVideoBridge.unregisterOutputWindow('recorder'); } catch (e) { /* bridge inert */ }
+      try { this._iframe.remove(); } catch (e) { /* already gone */ }
+      this._iframe = null;
+    }
     this._canvas = null;
     this._ctx = null;
   }
 
   /**
-   * Start recording in the given mode ('live' | 'screen'). Callers
-   * that must not interrupt the operator (auto-record on stream)
-   * pass 'live' directly — the Program feed, no picker.
+   * Start recording in the given mode ('program' | 'live' |
+   * 'screen'). Callers that must not interrupt the operator
+   * (auto-record on stream) pass 'program' directly — the full
+   * Program output, no picker.
    */
-  static async start(mode = 'live') {
+  static async start(mode = 'program') {
     if (this.isRecording) return true;
     // PLAN GATE (2026-12-06): recording is a Standard action. Throwing
     // the upgrade message lets every caller surface it through its own
@@ -437,7 +584,8 @@ export class ProgramRecorder {
     if (typeof MediaRecorder === 'undefined') {
       throw new Error('This browser cannot record (no MediaRecorder support).');
     }
-    this.mode = mode === 'screen' ? 'screen' : 'live';
+    this.mode = mode === 'screen' ? 'screen' : mode === 'live' ? 'live' : 'program';
+    this.videoSkipped = false;
     if (this.mode === 'screen') {
       if (DesktopBridge.isDesktop()) {
         // The Windows app has no browser picker: the shell lists the
@@ -463,7 +611,7 @@ export class ProgramRecorder {
         this.mode = null;
         throw new Error('This browser cannot record the Program output (no canvas capture support).');
       }
-      this._buildSurface();
+      this._buildSurface(this.mode === 'program');
       // Give the surface a first paint before the stream starts moving.
       await new Promise((r) => setTimeout(r, 120));
       this.stream = this._canvas.captureStream(30);

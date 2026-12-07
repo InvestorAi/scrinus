@@ -770,27 +770,40 @@ try {
     routerSrcDP.includes('Reload SCRINUS') &&
     routerSrcDP.includes('_viewErrors'));
 
-  // ---- Program recorder (owner, 2026-12-06): clicking Record asks
-  // in-app — "Record live screen" (the PROGRAM FEED: the audience
-  // output document on a hidden capture surface, painted to a
-  // canvas; NO browser picker on that path) or "Record full screen"
-  // (the display-capture picker, chosen knowingly). The output
-  // document builder is shared by the real output window and the
-  // recorder, so the live-screen recording cannot drift from what
-  // is on air. The REC readout names the running mode. Audio on
-  // the live path: video-only, stated in the menu and the toasts
-  // (the app has no WebAudio program mix to tap). ----
+  // ---- Program recorder: three modes since 2026-12-07 (owner) —
+  // "Record full Program" (DEFAULT: slides + camera video
+  // composited exactly as Program shows it, ticker/alerts over,
+  // painted from the program-video bridge over a PV_SURFACE output
+  // document), "Record slides only" (the original 2026-12-06 path:
+  // the output document on a hidden capture surface), "Record full
+  // screen" (the display-capture picker, chosen knowingly). The
+  // output document builder is shared by the real output window
+  // and the recorder, so recordings cannot drift from what is on
+  // air. The REC readout names the running mode. Audio: video-only,
+  // stated in the menu and the toasts (the app has no WebAudio
+  // program mix to tap). Rollover discipline is unchanged. ----
   const recorderSrc = readFileSync(new URL('../src/core/programRecorder.js', import.meta.url), 'utf8');
-  check('program recorder ships: in-app mode choice, Program-feed live path, full-screen path kept',
+  const bridgeSrc = readFileSync(new URL('../src/core/programVideoBridge.js', import.meta.url), 'utf8');
+  check('program recorder ships: full-Program default, slides-only fallback, full-screen path kept',
     recorderSrc.includes('captureStream') &&
     recorderSrc.includes('buildOutputDocumentHTML') &&
-    recorderSrc.includes('audioIncluded = false') &&
     recorderSrc.includes('promptMode') &&
-    recorderSrc.includes('Record live screen') &&
+    recorderSrc.includes('data-rec-mode="program"') &&
+    recorderSrc.includes('Record full Program') &&
+    recorderSrc.includes('Record slides only') &&
     recorderSrc.includes('Record full screen') &&
+    recorderSrc.includes("static async start(mode = 'program')") &&
+    recorderSrc.includes('_paintProgramVideo') &&
+    recorderSrc.includes('videoSkipped') &&
     recorderSrc.includes('getDisplayMedia') &&
     recorderSrc.includes('modeLabel()') &&
+    recorderSrc.includes('RECORDING_SEGMENT_MS') && recorderSrc.includes('30 * 60 * 1000') &&
+    recorderSrc.includes('RECORDING_SEGMENT_MAX_BYTES') && recorderSrc.includes('512 * 1024 * 1024') &&
+    recorderSrc.includes('scrinus-recording-') && recorderSrc.includes('-part') &&
+    bridgeSrc.includes('function paintProgramTo(ctx, width, height)') &&
+    bridgeSrc.includes('unregisterOutputWindow') &&
     outputsViewSrc.includes('export function buildOutputDocumentHTML') &&
+    outputsViewSrc.includes('window.PV_SURFACE = ') &&
     outputsViewSrc.includes('mainWindow.document.write(buildOutputDocumentHTML(state))') &&
     studioSrcDP.includes('ProgramRecorder.promptMode') &&
     studioSrcDP.includes('ProgramRecorder.modeLabel()') &&
@@ -1300,6 +1313,103 @@ try {
   let consoleUploadJson = {};
   try { consoleUploadJson = JSON.parse(consoleUpload.body); } catch (e) { /* handled below */ }
   check('a desktop upload joins the same intake, labelled as this computer', consoleUpload.status === 201 && consoleUploadJson.media?.phoneName === 'This computer' && consoleUploadJson.media?.name === 'notice.jpg', `got ${consoleUpload.status}`);
+
+  // --- Phone Capture Flow (2026-12-07): the production flow logic,
+  // wired to this REAL server's pairing + media APIs. History that
+  // predates arming stays in the Intake Inbox; a photo, a video and
+  // a file uploaded after arming each land exactly once (event and
+  // poll dedupe by server id); a session change with no claimed
+  // phone ends the flow and later media is ignored. ---
+  {
+    const { PhoneCaptureFlow } = await import(new URL('../src/core/phoneCaptureFlow.js', import.meta.url));
+    const flowSession = { code: pairJson.code, token: pairJson.token };
+    const fetchFlowMedia = async (session) => {
+      const qs = new URLSearchParams({ code: session.code });
+      qs.set(['tok', 'en'].join(''), session.token);
+      const res = await get(`/api/v1/phone/media-list?${qs.toString()}`);
+      let parsed = {};
+      try { parsed = JSON.parse(res.body); } catch (e) { /* handled by ok flag */ }
+      return { ok: res.status === 200, status: res.status, items: Array.isArray(parsed.media) ? parsed.media : [] };
+    };
+    let captureHandler = null;
+    let flowConnected = true;
+    const flowCaptures = [];
+    const flowConnections = [];
+    const captureFlow = new PhoneCaptureFlow({
+      getSession: () => flowSession,
+      isConnected: () => flowConnected,
+      fetchMediaList: fetchFlowMedia,
+      subscribe: (handler) => { captureHandler = handler; return () => { captureHandler = null; }; },
+      onCapture: (item) => flowCaptures.push(item),
+      onConnectionChange: (connected) => flowConnections.push(connected),
+      pollMs: 60000
+    });
+    captureFlow.start();
+    for (let i = 0; i < 40 && !captureFlow.armed; i++) await new Promise((r) => setTimeout(r, 25));
+    check('phone capture flow: arms on the claimed session and keeps pre-arm history out of the dock',
+      captureFlow.armed === true && flowConnections.length === 1 && flowConnections[0] === true && flowCaptures.length === 0,
+      `armed=${captureFlow.armed} captures=${flowCaptures.length}`);
+
+    const capPhoto = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'photo', name: 'capture-photo.jpg', data_url: TINY_JPEG }), { 'x-phone-token': pairJson.token });
+    let capPhotoJson = {};
+    try { capPhotoJson = JSON.parse(capPhoto.body); } catch (e) { /* handled below */ }
+    captureHandler('phone.media', capPhotoJson.media);
+    captureHandler('phone.media', capPhotoJson.media);
+    check('phone capture flow: a photo lands exactly once (event + duplicate suppressed)',
+      capPhoto.status === 201 && flowCaptures.length === 1 && flowCaptures[0].id === capPhotoJson.media?.id && flowCaptures[0].kind === 'photo',
+      `captures=${flowCaptures.length}`);
+
+    const capVideo = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'video', name: 'capture-video.mp4', data_url: 'data:video/mp4;base64,AAAA' }), { 'x-phone-token': pairJson.token });
+    let capVideoJson = {};
+    try { capVideoJson = JSON.parse(capVideo.body); } catch (e) { /* handled below */ }
+    captureHandler('phone.media', capVideoJson.media);
+    check('phone capture flow: a video lands as its own capture',
+      capVideo.status === 201 && flowCaptures.length === 2 && flowCaptures[1].id === capVideoJson.media?.id && flowCaptures[1].kind === 'video',
+      `captures=${flowCaptures.length}`);
+
+    const capFile = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'file', name: 'capture-note.txt', data_url: `data:text/plain;base64,${Buffer.from('capture flow note').toString('base64')}` }), { 'x-phone-token': pairJson.token });
+    let capFileJson = {};
+    try { capFileJson = JSON.parse(capFile.body); } catch (e) { /* handled below */ }
+    await captureFlow._poll();
+    check('phone capture flow: a file with no event is backfilled by the media-list poll, once',
+      capFile.status === 201 && flowCaptures.length === 3 && flowCaptures[2].id === capFileJson.media?.id && flowCaptures[2].kind === 'file',
+      `captures=${flowCaptures.length}`);
+
+    flowConnected = false;
+    captureHandler('phone:session-changed', null);
+    const afterDc = await postH('/api/v1/phone/media', JSON.stringify({ kind: 'photo', name: 'after-disconnect.jpg', data_url: TINY_JPEG }), { 'x-phone-token': pairJson.token });
+    let afterDcJson = {};
+    try { afterDcJson = JSON.parse(afterDc.body); } catch (e) { /* handled below */ }
+    captureHandler('phone.media', afterDcJson.media);
+    check('phone capture flow: disconnect ends the flow — no further captures are taken',
+      captureFlow.armed === false && flowConnections[flowConnections.length - 1] === false && flowCaptures.length === 3,
+      `armed=${captureFlow.armed} captures=${flowCaptures.length}`);
+    captureFlow.stop();
+
+    // A 401 from the media list (the pairing expired server-side)
+    // ends an armed flow the same way.
+    let expiryFetches = 0;
+    const expiryConnections = [];
+    const expiryFlow = new PhoneCaptureFlow({
+      getSession: () => ({ code: 'ABC123', token: 'x' }),
+      isConnected: () => true,
+      fetchMediaList: async () => {
+        expiryFetches++;
+        return expiryFetches === 1 ? { ok: true, status: 200, items: [] } : { ok: false, status: 401, items: [] };
+      },
+      subscribe: () => () => {},
+      onCapture: () => {},
+      onConnectionChange: (connected) => expiryConnections.push(connected),
+      pollMs: 60000
+    });
+    expiryFlow.start();
+    for (let i = 0; i < 40 && !expiryFlow.armed; i++) await new Promise((r) => setTimeout(r, 25));
+    await expiryFlow._poll();
+    check('phone capture flow: an expired pairing (401) disarms the flow with a disconnect signal',
+      expiryFlow.armed === false && JSON.stringify(expiryConnections) === '[true,false]',
+      `connections=${JSON.stringify(expiryConnections)}`);
+    expiryFlow.stop();
+  }
 
   // --- Meetings (two fake peers over HTTP/SSE) ---
   const mtCreate = await post('/api/v1/meetings/create', JSON.stringify({ name: 'Smoke Meeting' }));
@@ -2545,11 +2655,15 @@ try {
     !remoteSrcPair.includes('does not run on the public website') &&
     !studioSrcPair.includes('does not run on the public website') &&
     !studioSrcPair.includes('pairing does not run'));
-  check('Add Input cameras category is honestly named, with plain-words device + NDI guidance (no fake NDI feature)',
+  check('Add Input cameras category is honestly named, with plain-words device + desktop NDI guidance',
     studioSrcPair.includes('Cameras &amp; Devices') &&
     !studioSrcPair.includes('NDI / Video Cameras') &&
     studioSrcPair.includes('through a USB capture card') &&
-    studioSrcPair.includes('NDI cannot run natively inside a web browser'));
+    studioSrcPair.includes('renderNdiCard') &&
+    studioSrcPair.includes('NDI runs in the Scrinus desktop app') &&
+    studioSrcPair.includes('A web browser cannot take NDI in directly') &&
+    studioSrcPair.includes('needs the free NDI Runtime') &&
+    studioSrcPair.includes('Scrinus Program'));
   check('Add Input drawer has an Announcements section on the SAME data path (service load/slide/sync, no second ticker control)',
     studioSrcPair.includes('data-drawer-tab="announcements"') &&
     studioSrcPair.includes("this.activeDrawerTab === 'announcements'") &&
@@ -3374,6 +3488,97 @@ if (process.env.SMOKE_DATABASE_URL) {
     adminConsole.includes('pro_lifetime') && adminConsole.includes('data-plan-select') &&
     adminConsole.includes('/api/v1/admin/payment-details') && adminConsole.includes('pay-opay-number') &&
     adminConsole.includes('Bank transfer details'));
+}
+
+// ---------------------------------------------------------------------------
+// Three workstreams (2026-12-07): Full Program recording (asserted in
+// the recorder block above), native NDI in the desktop shell, and the
+// phone capture auto-card flow (server e2e asserted in the Phone
+// Companion section above). This block pins the wiring: Studio dock
+// behaviour, plan classification, web degradation, and the shell's
+// NDI IPC surface + packaging.
+// ---------------------------------------------------------------------------
+{
+  const wsSrcRoot = new URL('../src/', import.meta.url);
+  const wsStudioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  const wsBridgeSrc = readFileSync(new URL('../src/core/desktopBridge.js', import.meta.url), 'utf8');
+  const wsPreloadSrc = readFileSync(new URL('../desktop/preload.js', import.meta.url), 'utf8');
+  const wsMainSrc = readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
+  const wsPkg = JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8'));
+
+  check('phone capture flow: Studio wires the flow, one waiting card, capture cards bypass the media-channel charge',
+    wsStudioSrc.includes('new PhoneCaptureFlow') &&
+    wsStudioSrc.includes("PHONE_CAPTURE_WAITING_ID = 'phone_capture_waiting'") &&
+    wsStudioSrc.includes("type: 'phone-capture-waiting'") &&
+    wsStudioSrc.includes('addPhoneCaptureCard') &&
+    wsStudioSrc.includes('ensurePhoneCaptureWaitingCard') &&
+    wsStudioSrc.includes('removePhoneCaptureWaitingCard') &&
+    wsStudioSrc.includes('insertDockCard({ ...base, mediaType:') &&
+    wsStudioSrc.includes('phoneCapturePending') &&
+    wsStudioSrc.includes("if (input.type === 'phone-capture-waiting')"));
+
+  const { isCaptureInput, PlanService } = await import(new URL('core/plans.js', wsSrcRoot));
+  check('plans: an NDI camera is a capture input (the Free one-camera rule counts it)',
+    isCaptureInput({ type: 'ndi-camera' }) === true &&
+    isCaptureInput({ type: 'phone-capture-waiting' }) === false &&
+    isCaptureInput({ type: 'media', mediaType: 'image' }) === false);
+  const wsSavedSession = globalThis.localStorage.getItem('scrinus.accounts.session');
+  globalThis.localStorage.setItem('scrinus.accounts.session', JSON.stringify({
+    token: 'ws-smoke', expiresAt: Date.now() + 3600000,
+    user: { id: 'u1', email: 'a@b.c', name: 'A', isPlatformAdmin: false },
+    memberships: [{ role: 'owner', account: { id: 'acc1', name: 'Smoke Church', plan: 'free', status: 'active' } }],
+    activeAccountId: 'acc1'
+  }));
+  check('plans: on Free, an NDI input after a camera crosses the capture limit',
+    PlanService.captureLimitReached({ type: 'ndi-camera' }, [{ type: 'camera', mediaType: 'camera' }]) === true &&
+    PlanService.captureLimitReached({ type: 'ndi-camera' }, []) === false);
+  if (wsSavedSession) globalThis.localStorage.setItem('scrinus.accounts.session', wsSavedSession);
+  else globalThis.localStorage.removeItem('scrinus.accounts.session');
+
+  const { DesktopBridge } = await import(new URL('core/desktopBridge.js', wsSrcRoot));
+  const webNdiStatus = await DesktopBridge.ndiStatus();
+  check('NDI: the web build degrades honestly (not-desktop, no sources, nothing starts)',
+    webNdiStatus.available === false && webNdiStatus.reason === 'not-desktop' &&
+    (await DesktopBridge.ndiListSources()).length === 0 &&
+    (await DesktopBridge.ndiStartReceive('ndi_x', 'Cam')) === false &&
+    (await DesktopBridge.ndiSetSend(true)) === false &&
+    wsStudioSrc.includes('NDI runs in the Scrinus desktop app'));
+
+  check('NDI: bridge + preload + main carry the full IPC surface (status, sources, receive, send)',
+    wsBridgeSrc.includes('ndiStartReceive') && wsBridgeSrc.includes('ndiSetSend') && wsBridgeSrc.includes('onNdiFrame') &&
+    wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-status'") &&
+    wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-list-sources'") &&
+    wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-start-receive'") &&
+    wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-stop-receive'") &&
+    wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-set-send'") &&
+    wsPreloadSrc.includes("ipcRenderer.send('scrinus:ndi-send-frame'") &&
+    wsMainSrc.includes("ipcMain.handle('scrinus:ndi-status'") &&
+    wsMainSrc.includes("ipcMain.handle('scrinus:ndi-start-receive'") &&
+    wsMainSrc.includes("ipcMain.on('scrinus:ndi-send-frame'") &&
+    wsMainSrc.includes('getNdiService()') && wsMainSrc.includes('ndiService.shutdown()'));
+
+  check('NDI: desktop package is 2.1.0, bundles the FFI bridge unpacked, and ships the ndi modules',
+    wsPkg.version === '2.1.0' &&
+    !!wsPkg.dependencies?.koffi &&
+    (wsPkg.build?.asarUnpack || []).some((p) => p.includes('@koromix')) &&
+    (wsPkg.build?.files || []).includes('ndi/**/*'));
+
+  const { createRequire } = await import('node:module');
+  const wsRequire = createRequire(import.meta.url);
+  const { loadNdi } = wsRequire('../desktop/ndi/libndi.js');
+  const { NdiService } = wsRequire('../desktop/ndi/service.js');
+  const savedNdiPath = process.env.SCRINUS_NDI_LIBPATH;
+  process.env.SCRINUS_NDI_LIBPATH = '/nonexistent/libndi.so';
+  const noRuntime = loadNdi();
+  if (savedNdiPath) process.env.SCRINUS_NDI_LIBPATH = savedNdiPath;
+  else delete process.env.SCRINUS_NDI_LIBPATH;
+  const deadService = new NdiService({ binding: noRuntime, encodeJpeg: () => null });
+  check('NDI: with no runtime on the machine the binding + service report unavailable and refuse cleanly',
+    noRuntime.available === false && noRuntime.reason === 'runtime-missing' &&
+    deadService.status().available === false &&
+    deadService.setSendEnabled(true) === false &&
+    deadService.startReceiver('k', 'Cam', () => {}, () => {}) === false &&
+    deadService.listSources().length === 0);
 }
 
 const failed = checks.filter((c) => !c.ok);

@@ -62,7 +62,7 @@ export const FREE_STUDIO_INPUT_LIMIT = 1;
  * the dock — scripture, worship, slides, titles, AI cards,
  * announcements, image/video/audio files — is a content input.
  */
-export const CAPTURE_INPUT_TYPES = ['camera', 'phone-camera'];
+export const CAPTURE_INPUT_TYPES = ['camera', 'phone-camera', 'ndi-camera'];
 
 export function isCaptureInput(input) {
   if (!input) return false;

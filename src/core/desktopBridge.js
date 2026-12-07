@@ -190,6 +190,113 @@ export const DesktopBridge = {
     } catch (e) {
       return false;
     }
+  },
+
+  /* ---------------------------------------------------------------- */
+  /* NDI (desktop app only, 2026-12-07). The shell's main process     */
+  /* hosts the network side: it discovers NDI sources on the local    */
+  /* network, receives the ones the Studio asks for (forwarding the   */
+  /* picture here as JPEG frames), and publishes the Program output   */
+  /* as the "Scrinus Program" NDI source from frames this side sends. */
+  /* On the web every call is inert: status reports unavailable,      */
+  /* lists are empty, starts fail — the Studio shows its desktop      */
+  /* wording instead of dead controls.                                */
+  /* ---------------------------------------------------------------- */
+
+  /**
+   * NDI availability on this machine:
+   * { available, reason, version } — reason is 'not-desktop' on the
+   * web, 'runtime-missing' when the shell cannot load the NDI
+   * runtime, 'error' for anything else.
+   */
+  async ndiStatus() {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.ndiStatus !== 'function') {
+      return { available: false, reason: 'not-desktop', version: null };
+    }
+    try {
+      const st = await s.ndiStatus();
+      return {
+        available: !!(st && st.available),
+        reason: (st && st.reason) || 'error',
+        version: (st && st.version) || null
+      };
+    } catch (e) {
+      return { available: false, reason: 'error', version: null };
+    }
+  },
+
+  /** NDI sources currently visible on the local network:
+   *  [{ name, url }] — empty on the web / when unavailable. */
+  async ndiListSources() {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.ndiListSources !== 'function') return [];
+    try {
+      const list = await s.ndiListSources();
+      return Array.isArray(list) ? list.filter((x) => x && typeof x.name === 'string') : [];
+    } catch (e) {
+      return [];
+    }
+  },
+
+  /** Start receiving an NDI source for a Studio input. The shell
+   *  keys the receiver by the input id; frames arrive through
+   *  onNdiFrame with the same key. Resolves true when receiving. */
+  async ndiStartReceive(inputId, sourceName) {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.ndiStartReceive !== 'function') return false;
+    try {
+      return !!(await s.ndiStartReceive(inputId, sourceName));
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /** Stop receiving the source keyed by a Studio input id. */
+  async ndiStopReceive(inputId) {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.ndiStopReceive !== 'function') return false;
+    try {
+      return !!(await s.ndiStopReceive(inputId));
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /** Subscribe to received NDI frames: callback({ key, bytes })
+   *  where bytes is a Uint8Array of JPEG data. Returns an
+   *  unsubscribe function. Inert on the web. */
+  onNdiFrame(callback) {
+    const s = shell();
+    if (!s || typeof s.onNdiFrame !== 'function') return () => {};
+    try {
+      return s.onNdiFrame((frame) => { try { callback(frame); } catch (e) { /* listener */ } }) || (() => {});
+    } catch (e) {
+      return () => {};
+    }
+  },
+
+  /** Turn the "Scrinus Program" NDI network source on or off in
+   *  the shell. Resolves the shell's resulting state. */
+  async ndiSetSend(enabled) {
+    const s = shell();
+    if (!s || !s.isDesktopApp || typeof s.ndiSetSend !== 'function') return false;
+    try {
+      return !!(await s.ndiSetSend(!!enabled));
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /** Hand one Program frame (JPEG bytes) to the shell for the NDI
+   *  send. Fire-and-forget: the send pump drops ticks rather than
+   *  queue when a frame is still in flight. */
+  ndiSendFrame(bytes, width, height) {
+    const s = shell();
+    if (!s || typeof s.ndiSendFrame !== 'function') return;
+    try {
+      s.ndiSendFrame(bytes, width, height);
+    } catch (e) { /* a dropped frame is a dropped frame */ }
   }
 };
 

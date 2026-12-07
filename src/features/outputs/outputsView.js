@@ -77,9 +77,15 @@ const VERSE_STAGE_RENDER_JS = `
  * sources, a direct element feed for phone/remote sources. Slides
  * never use this layer. The host document arbitrates its other
  * layers through window.__pvBlackout / window.__pvOnApply and by
- * calling pvApply() after LIVE_STATE updates. Inert when the
- * document has no opener (the recorder's capture surface), so a
- * recording can never be hijacked by the live video path.
+ * calling pvApply() after LIVE_STATE updates. Inert in a document
+ * with no opener and no surface flag, so a stray copy of this
+ * document can never be hijacked by the live video path. The ONE
+ * deliberate exception is the Program recorder's Full Program
+ * capture surface (2026-12-07): the recorder builds its surface
+ * with PV_SURFACE set and registers the surface window with the
+ * bridge itself, so the surface receives exactly the frames the
+ * bridge pumps — the recording then holds the camera picture the
+ * congregation sees, not just the slide layer.
  */
 const PROGRAM_VIDEO_JS = `
           var pvMode = null;
@@ -109,7 +115,7 @@ const PROGRAM_VIDEO_JS = `
             [c, im, vd].forEach(function (el) { if (el) el.style.filter = f; });
             if (window.__pvOnApply) window.__pvOnApply(active);
           }
-          if (window.opener) {
+          if (window.opener || window.PV_SURFACE) {
             var pvBc = new BroadcastChannel('scrinus_display_bus');
             pvBc.onmessage = function (e) {
               if (e.data && e.data.type === 'PROGRAM_SOURCE') { pvMode = e.data.payload || null; pvApply(); }
@@ -139,7 +145,7 @@ const PROGRAM_VIDEO_JS = `
  * through the same 'scrinus_display_bus' LIVE_STATE broadcasts the
  * live store posts on every state change.
  */
-export function buildOutputDocumentHTML(state) {
+export function buildOutputDocumentHTML(state, options = {}) {
     const liveText = state.isBlackout ? '' : state.currentLive.text || state.currentLive.title || '';
 
     // Scripture renders the shared verse stage (2026-12-06 design
@@ -254,6 +260,7 @@ export function buildOutputDocumentHTML(state) {
             var box = document.getElementById('slide-box');
             if (box) box.style.visibility = active ? 'hidden' : '';
           };
+          window.PV_SURFACE = ${options.programSurface ? 'true' : 'false'};
           ${PROGRAM_VIDEO_JS}
           renderStage(lastState);
           renderOverlays(lastState);

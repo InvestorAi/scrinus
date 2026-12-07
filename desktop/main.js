@@ -25,7 +25,7 @@
  * data moves via the .scrinus file, §5.5).
  */
 
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { startEmbeddedServer } = require('./server');
@@ -164,6 +164,98 @@ function installIpc() {
       return true;
     } catch (e) {
       return false;
+    }
+  });
+
+  installNdiIpc();
+}
+
+/* ------------------------------------------------------------------ */
+/* NDI (2026-12-07)                                                    */
+/*                                                                     */
+/* The service (ndi/service.js) owns the runtime binding; this is    */
+/* the shell's side of the wire: BGRA <-> JPEG conversion through    */
+/* nativeImage (whose bitmap layout is BGRA on every platform the    */
+/* app ships on — little-endian N32) and the IPC surface the app's   */
+/* DesktopBridge speaks. The service is created lazily on the first  */
+/* NDI call, so a machine without the NDI runtime never pays for it. */
+/* ------------------------------------------------------------------ */
+
+let ndiService = null;
+let ndiSendBusy = false;
+
+function encodeNdiFrameJpeg(bgra, width, height, stride) {
+  let buf = bgra;
+  if (stride !== width * 4) {
+    // nativeImage wants tightly packed rows — repack from the
+    // frame's own stride.
+    buf = Buffer.alloc(width * 4 * height);
+    for (let y = 0; y < height; y++) {
+      bgra.copy(buf, y * width * 4, y * stride, y * stride + width * 4);
+    }
+  }
+  const img = nativeImage.createFromBitmap(buf, { width, height, scaleFactor: 1 });
+  if (img.isEmpty()) return null;
+  return img.toJPEG(68);
+}
+
+function getNdiService() {
+  if (ndiService) return ndiService;
+  const { loadNdi } = require('./ndi/libndi');
+  const { NdiService } = require('./ndi/service');
+  ndiService = new NdiService({ binding: loadNdi(), encodeJpeg: encodeNdiFrameJpeg });
+  return ndiService;
+}
+
+function installNdiIpc() {
+  ipcMain.handle('scrinus:ndi-status', () => {
+    try { return getNdiService().status(); } catch (e) { return { available: false, reason: 'error', version: null }; }
+  });
+
+  ipcMain.handle('scrinus:ndi-list-sources', () => {
+    try { return getNdiService().listSources(); } catch (e) { return []; }
+  });
+
+  ipcMain.handle('scrinus:ndi-start-receive', (event, payload) => {
+    const key = payload && payload.key;
+    const sourceName = payload && payload.sourceName;
+    if (!key || !sourceName) return false;
+    try {
+      return getNdiService().startReceiver(key, sourceName, ({ key: k, jpeg }) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('scrinus:ndi-frame', { key: k, bytes: jpeg });
+        }
+      }, () => { /* a dead receiver simply stops painting */ });
+    } catch (e) {
+      return false;
+    }
+  });
+
+  ipcMain.handle('scrinus:ndi-stop-receive', (event, payload) => {
+    const key = payload && payload.key;
+    if (!key) return false;
+    try { return getNdiService().stopReceiver(key); } catch (e) { return false; }
+  });
+
+  ipcMain.handle('scrinus:ndi-set-send', (event, payload) => {
+    try { return getNdiService().setSendEnabled(!!(payload && payload.enabled)); } catch (e) { return false; }
+  });
+
+  ipcMain.on('scrinus:ndi-send-frame', (event, payload) => {
+    // One frame at a time: a slow decode drops the frame, exactly
+    // like the renderer's pump drops ticks.
+    if (ndiSendBusy || !payload || !payload.bytes) return;
+    ndiSendBusy = true;
+    try {
+      const img = nativeImage.createFromBuffer(Buffer.from(payload.bytes));
+      if (img.isEmpty()) return;
+      const size = img.getSize();
+      const bgra = img.toBitmap();
+      getNdiService().sendFrame({ data: Buffer.from(bgra), width: size.width, height: size.height, stride: size.width * 4 });
+    } catch (e) {
+      /* a dropped frame is a dropped frame */
+    } finally {
+      ndiSendBusy = false;
     }
   });
 }
@@ -336,6 +428,13 @@ if (!gotLock) {
   }).catch((err) => {
     console.error('[SCRINUS Desktop] Boot failed:', err);
     app.exit(1);
+  });
+
+  app.on('before-quit', () => {
+    if (ndiService) {
+      try { ndiService.shutdown(); } catch (e) { /* shutting down anyway */ }
+      ndiService = null;
+    }
   });
 
   app.on('window-all-closed', () => {

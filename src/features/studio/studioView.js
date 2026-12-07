@@ -51,6 +51,11 @@ import { reverifyDetection, verifyReferenceString } from '../ai/scriptureVerific
 import { latencyTelemetry } from '../ai/latencyTelemetry.js';
 import { MicroNoteEngine } from '../ai/microNoteEngine.js';
 import { PhoneCompanion } from '../remote/phoneCompanion.js';
+import { PhoneCaptureFlow } from '../../core/phoneCaptureFlow.js';
+import { resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { NdiReceiver } from '../../core/ndiReceiver.js';
+import { NdiSendPump } from '../../core/ndiSendPump.js';
+import { DesktopBridge } from '../../core/desktopBridge.js';
 import { qrSvg } from '../../core/qrcode.js';
 import { loadAnnouncements, syncTickerText, announcementSlide } from '../announcements/announcementService.js';
 import { PlanService, isCaptureInput } from '../../core/plans.js';
@@ -90,6 +95,24 @@ export class StudioView {
   static clockInterval = null;
   static audioMeterInterval = null;
   static _eventsInitialized = false;
+
+  // Phone Capture flow (2026-12-07): while a phone is paired, its
+  // captures land in the dock as their own cards and one empty
+  // capture card waits for the next shot. The flow brain lives in
+  // core/phoneCaptureFlow.js; these statics are the Studio's side —
+  // the flow instance, the waiting card's id, the operator's
+  // dismissal of the waiting card, captures that arrived while the
+  // Studio was not on screen (drained on attach, capped), and the
+  // NDI source list behind the Cameras drawer's NDI card.
+  static phoneCaptureFlow = null;
+  static PHONE_CAPTURE_WAITING_ID = 'phone_capture_waiting';
+  static phoneCaptureWaitingDismissed = false;
+  static phoneCapturePending = [];
+  static _removingPhoneWaitingCard = false;
+  static ndiStatus = null; // { available, reason, version } from the desktop shell
+  static ndiSources = [];
+  static _ndiRefreshInFlight = false;
+  static ndiSendOn = false;
 
   // Active Broadcast Preset
   static activePreset = 'Sunday Live Service';
@@ -943,6 +966,23 @@ export class StudioView {
    * Render miniature thumbnail snippet inside input cards
    */
   static renderThumbnailSnippet(input) {
+    if (input.type === 'phone-capture-waiting') {
+      return `
+        <div class="thumb-cam-view">
+          <span class="cam-icon">📸</span>
+          <small>Phone Capture</small>
+          <span class="cam-badge cam-badge-off">WAITING FOR NEXT SHOT</span>
+        </div>
+      `;
+    }
+    if (input.type === 'ndi-camera') {
+      return `
+        <div class="thumb-cam-view">
+          <canvas data-ndi-input="${input.id}" class="thumb-cam-video" width="640" height="360"></canvas>
+          <span class="cam-badge">● NDI</span>
+        </div>
+      `;
+    }
     if (input.type === 'phone-camera') {
       const feed = PhoneCompanion.feedUrl() || input.url || '';
       const connected = PhoneCompanion.getConnected();
@@ -1061,6 +1101,9 @@ export class StudioView {
    */
   static renderPipSnippet(input) {
     if (!input) return '';
+    if (input.type === 'ndi-camera') {
+      return `<canvas data-ndi-input="${input.id}" width="640" height="360" style="width:100%;height:100%;object-fit:cover;display:block;background:#000;"></canvas>`;
+    }
     if (input.type === 'phone-camera') {
       const feed = PhoneCompanion.feedUrl() || input.url || '';
       if (feed) {
@@ -1123,6 +1166,27 @@ export class StudioView {
       // Idle monitor: a clean, empty screen. No standby write-ups are drawn
       // on the monitor surface (owner direction, 2026-12-04 Phase 6).
       return `<div class="vmix-standby-screen-view is-clean"></div>`;
+    }
+
+    if (input.type === 'phone-capture-waiting') {
+      return `
+        <div class="vmix-cam-screen-view">
+          <div class="cam-center-box">
+            <span class="cam-svg-icon">📸</span>
+            <h3>Phone Capture</h3>
+            <p>Waiting for the next shot — take a photo or video on the connected phone and it appears in the dock as its own card.</p>
+          </div>
+        </div>
+      `;
+    }
+
+    if (input.type === 'ndi-camera') {
+      return `
+        <div class="vmix-cam-screen-view">
+          <canvas data-ndi-input="${input.id}" style="width:100%;height:100%;object-fit:cover;display:block;background:#000;"></canvas>
+          <div class="screen-media-watermark">🎥 ${esc(input.title)} · NDI</div>
+        </div>
+      `;
     }
 
     if (input.type === 'phone-camera') {
@@ -1499,6 +1563,19 @@ export class StudioView {
     // recording of it) — the camera light must go off with the card.
     if (deleted.type === 'camera') CameraManager.stop(inputId);
 
+    // A deleted NDI input stops its network receiver with the card.
+    if (deleted.type === 'ndi-camera') {
+      NdiReceiver.detach(inputId);
+      DesktopBridge.ndiStopReceive(inputId);
+    }
+
+    // The operator closing the waiting capture card dismisses it
+    // until the next capture or connection reopens it; the flow's
+    // own removal at disconnect is not a dismissal.
+    if (deleted.type === 'phone-capture-waiting' && !this._removingPhoneWaitingCard) {
+      this.phoneCaptureWaitingDismissed = true;
+    }
+
     // Clean up overlays if this input was active on any overlay
     for (let num = 1; num <= 4; num++) {
       if (this.overlayInputs[num] === inputId) {
@@ -1523,20 +1600,20 @@ export class StudioView {
       inp.num = idx + 1;
     });
 
-    // Handle preview reassignment if deleted input was active
+    // Handle preview reassignment if deleted input was active. The
+    // waiting phone-capture card is a placeholder, never a routable
+    // input, so reassignment always skips it.
     if (wasPreview) {
-      if (this.inputsList.length > 0) {
-        const nextPrev = this.inputsList.find(i => !i.isLive) || this.inputsList[0];
-        this.inputsList.forEach(i => { i.isPreview = (i === nextPrev); });
-      }
+      const nextPrev = this.inputsList.find(i => !i.isLive && i.type !== 'phone-capture-waiting')
+        || this.inputsList.find(i => i.type !== 'phone-capture-waiting') || null;
+      this.inputsList.forEach(i => { i.isPreview = (i === nextPrev); });
     }
 
     // Handle live reassignment if deleted input was live
     if (wasLive) {
-      if (this.inputsList.length > 0) {
-        const nextLive = this.inputsList.find(i => !i.isPreview) || this.inputsList[0];
-        this.inputsList.forEach(i => { i.isLive = (i === nextLive); });
-      }
+      const nextLive = this.inputsList.find(i => !i.isPreview && i.type !== 'phone-capture-waiting')
+        || this.inputsList.find(i => i.type !== 'phone-capture-waiting') || null;
+      this.inputsList.forEach(i => { i.isLive = (i === nextLive); });
     }
 
     // Keep the congregation output in step with the reassignment:
@@ -1587,6 +1664,10 @@ export class StudioView {
     const num = Number(overlayNum);
     const input = this.inputsList.find(i => i.id === inputId);
     if (!input) return;
+    if (input.type === 'phone-capture-waiting') {
+      toastManager.show('That card is waiting for the next phone capture — it has nothing to overlay yet.');
+      return;
+    }
 
     if (this.overlayInputs[num] === inputId && this.activeOverlays[num]) {
       // Already active with this input -> turn OFF
@@ -2010,14 +2091,15 @@ export class StudioView {
                   <button class="btn-add-camera" data-device-id="" data-camera-mode="live">Enable &amp; Go Live ↵</button>
                 </div>
               </div>
-              <p class="dverse-text">Enable the camera connected to this computer — SCRINUS will ask for permission, and its real name and format appear once it starts. HDMI/SDI cameras appear here when they come through a USB capture card; NDI cameras come through a capture card or bridge, because a web browser cannot take NDI in directly.</p>
+              <p class="dverse-text">Enable the camera connected to this computer — SCRINUS will ask for permission, and its real name and format appear once it starts. HDMI/SDI cameras appear here when they come through a USB capture card. NDI cameras appear in the NDI card below in the desktop app; in a web browser they come through a capture card or bridge.</p>
             </div>`;
       return `
         <div class="vtab-pane-generic">
-          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">How cameras get into SCRINUS. Cameras this computer can see — USB webcams, and HDMI or SDI cameras connected through a USB capture card — appear in the list below; enable one and it becomes a live input you can preview, take to program, overlay, and ISO-record with the MultiCorder. Your phone can also join as a wireless camera — pair it with the Phone Camera card below. One honest limit: NDI cameras reach SCRINUS through a capture card or bridge, because NDI cannot run natively inside a web browser.</p>
+          <p style="color:#8fa598;font-size:12px;margin-bottom:12px;">How cameras get into SCRINUS. Cameras this computer can see — USB webcams, and HDMI or SDI cameras connected through a USB capture card — appear in the list below; enable one and it becomes a live input you can preview, take to program, overlay, and ISO-record with the MultiCorder. Your phone can also join as a wireless camera — pair it with the Phone Camera card below. ${DesktopBridge.isDesktop() ? 'NDI cameras on your network appear in the NDI card below — in the desktop app Scrinus takes NDI in natively, and can send its Program output back out as an NDI source.' : 'In the Scrinus desktop app, NDI cameras on your network also appear below and the Program output can be sent out as an NDI source; in a web browser, NDI still reaches Scrinus through a capture card or bridge.'}</p>
           <div style="display:flex;flex-direction:column;gap:8px;">
             ${deviceCards}
             ${this.renderPhoneCameraCard()}
+            ${this.renderNdiCard()}
           </div>
         </div>
       `;
@@ -2599,6 +2681,7 @@ export class StudioView {
 
     // 11. Bind live camera streams to the rendered <video> elements.
     CameraManager.bind(root);
+    NdiReceiver.bind(root);
 
     // 12. Phone pairing changes (started here, in Remote, or a phone
     // connecting) refresh the Cameras drawer card while it is open, so
@@ -2608,6 +2691,16 @@ export class StudioView {
         this.updateModalContent(document.querySelector('#scrinus-studio-workspace') || document);
       }
     });
+
+    // 13. Phone Capture flow (2026-12-07): start the flow brain once
+    // (it lives for the app session) and drain any captures that
+    // arrived while the Studio was closed.
+    this.initPhoneCaptureFlow();
+    this.syncPhoneCaptureDock(root);
+
+    // 14. NDI (desktop app): learn the shell's NDI status once so the
+    // Cameras drawer's NDI card renders its real state.
+    this.refreshNdiStatus(root);
   }
 
   /**
@@ -3137,9 +3230,11 @@ export class StudioView {
         toastManager.show('Recording stopped — the file is downloading to this device.');
         return;
       }
-      // The operator chooses what Record captures (owner, 2026-12-06):
-      // the live Program feed (no picker) or the full screen (the
-      // browser picker opens, because they chose it).
+      // The operator chooses what Record captures (owner, 2026-12-06;
+      // Full Program added 2026-12-07): the full Program output
+      // (camera + slides, no picker), slides only (the lighter path),
+      // or the full screen (the browser picker opens, because they
+      // chose it).
       const mode = await ProgramRecorder.promptMode(recBtn?.getBoundingClientRect());
       if (!mode) return;
       try {
@@ -3147,7 +3242,9 @@ export class StudioView {
         setRecUi(true);
         toastManager.show(mode === 'screen'
           ? 'Recording started — capturing your full screen.'
-          : 'Recording started — capturing the Program output, exactly what the congregation sees. Video only: Scrinus has no program audio mix yet.');
+          : mode === 'live'
+            ? 'Recording started — capturing the slides only, without the camera picture. Video only: Scrinus has no program audio mix yet.'
+            : 'Recording started — capturing the full Program output, camera and slides together, exactly what the congregation sees. Video only: Scrinus has no program audio mix yet.');
       } catch (err) {
         toastManager.show(`Recording not started: ${err.message || 'the capture could not start'}`);
       }
@@ -3177,8 +3274,8 @@ export class StudioView {
         // recording alongside the stream state.
         try {
           if (appStore.getState().settings?.autoRecordOnStream && !ProgramRecorder.isRecording) {
-            await ProgramRecorder.start('live');
-            toastManager.show('Auto-record on: recording the Program output (video only). Stop recording from the Record button.');
+            await ProgramRecorder.start('program');
+            toastManager.show('Auto-record on: recording the full Program output, camera and slides (video only). Stop recording from the Record button.');
           }
         } catch (err) { /* recording is optional; never block the stream state */ }
         this.streamSeconds = 0;
@@ -3198,11 +3295,14 @@ export class StudioView {
     });
 
     // Output Window — the honest form of the old "External / NDI" toggle.
-    // A browser cannot emit NDI; what SCRINUS genuinely offers is the
-    // program output in its own full-screen window (the Outputs surface),
-    // which capture/switcher software can take from there. (Audit §4.5.)
-    // This bottom-bar button is the real control now; the top-bar copy
-    // (and the Projector button, which opened this same window) are gone.
+    // What this button offers is the program output in its own
+    // full-screen window (the Outputs surface), which capture/switcher
+    // software can take from there. (Audit §4.5.) NDI output itself
+    // lives in the desktop app — Add Input → Cameras → NDI card, where
+    // the "Scrinus Program" network send is toggled (2026-12-07); a
+    // web browser still cannot emit NDI. This bottom-bar button is
+    // the real control now; the top-bar copy (and the Projector
+    // button, which opened this same window) are gone.
     const extBtn = root.querySelector('#btn-bottom-external');
     extBtn?.addEventListener('click', () => {
       const diag = root.querySelector('#vdiag-tag');
@@ -3722,6 +3822,11 @@ export class StudioView {
   }
 
   static stageInputToPreview(inputId, root) {
+    const target = this.inputsList.find(i => i.id === inputId);
+    if (target && target.type === 'phone-capture-waiting') {
+      toastManager.show('That card is waiting for the next phone capture — take a photo or video on the connected phone and it lands here as its own card.');
+      return;
+    }
     this.inputsList.forEach(i => {
       i.isPreview = (i.id === inputId);
     });
@@ -3734,6 +3839,11 @@ export class StudioView {
    * Send an input card directly to Program / Live (Turns Green)
    */
   static sendInputToProgram(inputId, root) {
+    const target = this.inputsList.find(i => i.id === inputId);
+    if (target && target.type === 'phone-capture-waiting') {
+      toastManager.show('That card is waiting for the next phone capture — take a photo or video on the connected phone and it lands here as its own card.');
+      return;
+    }
     this.inputsList.forEach(i => {
       i.isLive = (i.id === inputId);
     });
@@ -4007,6 +4117,7 @@ export class StudioView {
     // 5. Rebind live camera streams onto the freshly rendered <video>
     // elements (innerHTML swaps recreate them without a srcObject).
     CameraManager.bind(root);
+    NdiReceiver.bind(root);
   }
 
   /**
@@ -4021,9 +4132,13 @@ export class StudioView {
       // content swaps. (A phantom attachDrawerEvents call used to crash
       // every drawer open — removed 2026-12-04.)
       this.attachDrawerInnerEvents(root);
-      if (this.activeDrawerTab === 'cameras') this.refreshCameraDevices(root);
+      if (this.activeDrawerTab === 'cameras') {
+        this.refreshCameraDevices(root);
+        this.refreshNdiSources(root);
+      }
       if (this.activeDrawerTab === 'announcements') this.refreshDrawerAnnouncements(root);
       CameraManager.bind(root);
+    NdiReceiver.bind(root);
     }
   }
 
@@ -4128,6 +4243,384 @@ export class StudioView {
     }, root, { toPreview: mode === 'preview', toLive: mode === 'live' });
     this.closeAssetDrawer(root);
     toastManager.show({ type: 'success', title: 'Phone Camera Added', message: 'The phone feed is a Studio input now — preview it or cut it to Program like any camera.' });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Phone Capture flow (2026-12-07)                                     */
+  /*                                                                     */
+  /* While a phone is paired, every photo / video / file it sends        */
+  /* becomes its own dock card automatically, and one empty capture      */
+  /* card waits for the next shot. The flow brain (what is new, when     */
+  /* the connection ends) is core/phoneCaptureFlow.js; the methods       */
+  /* below are the dock side. Captures deliberately do NOT go through    */
+  /* upsertInputCard: that helper CHARGES one card per media channel     */
+  /* (one image card, one video card), while the owner's ruling for      */
+  /* phone captures is one card PER CAPTURE — each shot is a separate     */
+  /* moment the operator may preview, cut or overlay independently.      */
+  /* The one-card rule still governs the channels it was made for        */
+  /* (scripture, worship, slides, and media charged from the library).   */
+  /* ------------------------------------------------------------------ */
+
+  /** The Studio workspace element when the Studio is on screen. */
+  static _studioRoot() {
+    return document.querySelector('#scrinus-studio-workspace');
+  }
+
+  /** Absolute URL for a phone-media item (server origin + its path). */
+  static phoneMediaUrl(item) {
+    const raw = (item && item.url) || '';
+    if (!raw) return '';
+    if (/^(https?:|blob:|data:)/i.test(raw)) return raw;
+    return `${resolveAccountsBaseUrl()}${raw.startsWith('/') ? '' : '/'}${raw}`;
+  }
+
+  /** Create the capture flow once and start it. Called on Studio
+   *  attach; the flow itself lives for the rest of the app session
+   *  so captures taken while the operator is on another view are
+   *  held (capped) and drained when the Studio opens. */
+  static initPhoneCaptureFlow() {
+    if (this.phoneCaptureFlow) return;
+    const flow = new PhoneCaptureFlow({
+      getSession: () => PhoneCompanion.getSession(),
+      isConnected: () => !!PhoneCompanion.getConnected(),
+      fetchMediaList: async (session) => {
+        try {
+          const qs = new URLSearchParams({ code: session.code });
+          qs.set('token', session.token);
+          const res = await fetch(`${resolveAccountsBaseUrl()}/api/v1/phone/media-list?${qs.toString()}`);
+          return { ok: true, status: res.status, items: Array.isArray(data.media) ? data.media : [] };
+        } catch (e) {
+          return { ok: false, status: 0, items: [] };
+        }
+      },
+      subscribe: (handler) => {
+        const offCompanion = eventBus.on('phone:companion', (message) => {
+          if (!message) return;
+          if (message.event === 'phone.connected') handler('phone.connected', message.payload);
+          else if (message.event === 'phone.media') handler('phone.media', message.payload);
+        });
+        const offSession = eventBus.on('phone:session-changed', () => handler('phone:session-changed', null));
+        return () => { offCompanion(); offSession(); };
+      },
+      onCapture: (item) => {
+        const root = this._studioRoot();
+        if (root) {
+          this.addPhoneCaptureCard(item, root);
+          this.ensurePhoneCaptureWaitingCard(root);
+        } else {
+          this.phoneCapturePending.push(item);
+          if (this.phoneCapturePending.length > 24) this.phoneCapturePending.splice(0, this.phoneCapturePending.length - 24);
+        }
+      },
+      onConnectionChange: (connected) => {
+        const root = this._studioRoot();
+        if (connected) {
+          this.phoneCaptureWaitingDismissed = false;
+          if (root) this.ensurePhoneCaptureWaitingCard(root);
+        } else if (root) {
+          this.removePhoneCaptureWaitingCard(root);
+        }
+      }
+    });
+    this.phoneCaptureFlow = flow;
+    flow.start();
+  }
+
+  /** Drain captures held while the Studio was closed, and show the
+   *  waiting card when a phone is connected. Called on attach. */
+  static syncPhoneCaptureDock(root) {
+    if (this.phoneCapturePending.length) {
+      const pending = this.phoneCapturePending.splice(0);
+      for (const item of pending) this.addPhoneCaptureCard(item, root);
+    }
+    if (PhoneCompanion.getConnected()) this.ensurePhoneCaptureWaitingCard(root);
+  }
+
+  /**
+   * Insert a card straight into the dock — no charging, no plan
+   * gate (phone captures are media files, and content inputs are
+   * never gated). Mirrors upsertInputCard's create bookkeeping.
+   */
+  static insertDockCard(input, root) {
+    const card = {
+      id: input.id,
+      num: this.inputsList.length + 1,
+      type: input.type,
+      category: input.category || input.type,
+      title: input.title || 'Input',
+      text: input.text !== undefined ? input.text : (input.title || ''),
+      sub: input.sub || '',
+      mediaType: input.mediaType !== undefined ? input.mediaType : null,
+      imageUrl: input.imageUrl || null,
+      videoUrl: input.videoUrl || null,
+      url: input.url || null,
+      bg: input.bg || null,
+      audio: !!input.audio,
+      loop: !!input.loop,
+      isLive: false,
+      isPreview: false,
+      accent: input.accent || '#10b981',
+      phoneCapture: !!input.phoneCapture,
+      captureItemId: input.captureItemId || null,
+      phoneMediaUrl: input.phoneMediaUrl || null,
+      ndiSource: input.ndiSource || null
+    };
+    this.inputsList.push(card);
+    const grid = root?.querySelector('#vmix-inputs-grid');
+    if (grid) {
+      grid.innerHTML = this.renderInputCards();
+      this.attachInputCardsEvents(root);
+    }
+    if (root) {
+      this.refreshCategoryTabs(root);
+      this.updateMonitors(root);
+    }
+    return card;
+  }
+
+  /** One phone capture → one dock card (photo, video, or file). */
+  static addPhoneCaptureCard(item, root) {
+    if (!item || !item.id) return null;
+    const id = `phone_cap_${item.id}`;
+    if (this.inputsList.some((i) => i.id === id)) return null;
+    const url = this.phoneMediaUrl(item);
+    const mime = item.mime || '';
+    const fileName = item.fileName || '';
+    const isImage = item.kind === 'photo'
+      || (item.kind === 'file' && (mime.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(fileName)));
+    const isVideo = item.kind === 'video'
+      || (item.kind === 'file' && mime.startsWith('video/'));
+    const when = item.at ? new Date(item.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    const from = item.phoneName || 'Phone';
+    const base = {
+      id,
+      type: 'media',
+      category: 'media',
+      phoneCapture: true,
+      captureItemId: item.id,
+      accent: '#10b981'
+    };
+    let card;
+    if (isImage) {
+      card = this.insertDockCard({ ...base, mediaType: 'image', imageUrl: url, title: item.name || 'Phone photo', sub: `${from} · Photo${when ? ` · ${when}` : ''}` }, root);
+    } else if (isVideo) {
+      card = this.insertDockCard({ ...base, mediaType: 'video', videoUrl: url, title: item.name || 'Phone video', sub: `${from} · Video${when ? ` · ${when}` : ''}` }, root);
+    } else {
+      card = this.insertDockCard({ ...base, mediaType: null, phoneMediaUrl: url, title: item.name || 'Phone file', sub: `${from} · File${when ? ` · ${when}` : ''}` }, root);
+    }
+    toastManager.show({ type: 'success', title: 'Phone Capture Added', message: `“${card.title}” from ${from} is in the Studio dock — preview it or cut it like any input.` });
+    return card;
+  }
+
+  /** The one waiting empty capture card (at most one, ever). It is
+   *  a dock placeholder, not a routable input: it is never charged,
+   *  never counted as a capture input, and the Preview/Program
+   *  reassignment in deleteInput skips it. */
+  static ensurePhoneCaptureWaitingCard(root) {
+    if (this.phoneCaptureWaitingDismissed) return null;
+    if (!PhoneCompanion.getConnected()) return null;
+    const existing = this.inputsList.find((i) => i.id === this.PHONE_CAPTURE_WAITING_ID);
+    if (existing) return existing;
+    return this.insertDockCard({
+      id: this.PHONE_CAPTURE_WAITING_ID,
+      type: 'phone-capture-waiting',
+      category: 'media',
+      title: 'Phone Capture',
+      text: '',
+      sub: 'Waiting for the next shot…',
+      mediaType: null,
+      accent: '#53c8e8'
+    }, root);
+  }
+
+  /** Remove the waiting card (pairing ended). Captures stay. */
+  static removePhoneCaptureWaitingCard(root) {
+    if (!this.inputsList.some((i) => i.id === this.PHONE_CAPTURE_WAITING_ID)) return;
+    this._removingPhoneWaitingCard = true;
+    try {
+      this.deleteInput(this.PHONE_CAPTURE_WAITING_ID, root || this._studioRoot() || document);
+    } finally {
+      this._removingPhoneWaitingCard = false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* NDI (2026-12-07) — desktop app only. The shell discovers and        */
+  /* receives NDI network sources and publishes the Program output;      */
+  /* this side renders the card, the inputs and the send toggle. On      */
+  /* the web the card explains the desktop route — no dead controls.     */
+  /* ------------------------------------------------------------------ */
+
+  /** Stable input id for an NDI source name (the same source always
+   *  charges the same card; the shell keys its receiver by this id). */
+  static ndiInputIdFor(sourceName) {
+    const s = String(sourceName || '');
+    let h = 0;
+    for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+    return `ndi_${(h >>> 0).toString(36)}`;
+  }
+
+  /** Learn the shell's NDI status (desktop), then its source list. */
+  static async refreshNdiStatus(root) {
+    if (!DesktopBridge.isDesktop()) {
+      this.ndiStatus = { available: false, reason: 'not-desktop', version: null };
+      return;
+    }
+    try {
+      this.ndiStatus = await DesktopBridge.ndiStatus();
+    } catch (e) {
+      this.ndiStatus = { available: false, reason: 'error', version: null };
+    }
+    if (this.ndiStatus && this.ndiStatus.available) this.refreshNdiSources(root);
+    else if (this.activeDrawerTab === 'cameras' && root?.querySelector?.('.vmodal-content-area')) {
+      this.updateModalContent(root);
+    }
+  }
+
+  /** Refresh the discovered-source list behind the NDI card. */
+  static async refreshNdiSources(root) {
+    if (this._ndiRefreshInFlight || !this.ndiStatus?.available) return;
+    this._ndiRefreshInFlight = true;
+    try {
+      const list = await DesktopBridge.ndiListSources();
+      const signature = (arr) => (arr || []).map((s) => s.name).join(';');
+      const changed = signature(list) !== signature(this.ndiSources);
+      this.ndiSources = Array.isArray(list) ? list : [];
+      if (changed && this.activeDrawerTab === 'cameras' && root?.querySelector?.('.vmodal-content-area')) {
+        this.updateModalContent(root);
+      }
+    } catch (e) {
+      /* keep the last list — discovery is retried on the next open */
+    } finally {
+      this._ndiRefreshInFlight = false;
+    }
+  }
+
+  /** The NDI card for the Cameras drawer tab. */
+  static renderNdiCard() {
+    if (!DesktopBridge.isDesktop()) {
+      return `
+      <div class="drawer-verse-card ndi-card">
+        <div class="dverse-head">
+          <span class="dverse-badge">🎥 NDI</span>
+        </div>
+        <p class="dverse-text">NDI runs in the Scrinus desktop app: there, cameras that send NDI over your church network appear here as inputs you can preview and cut like any camera, and the Program output can be sent out as an NDI source for OBS, vMix or another computer. A web browser cannot take NDI in directly — on the web, an NDI camera still reaches Scrinus through a capture card or bridge.</p>
+      </div>`;
+    }
+    const st = this.ndiStatus;
+    if (!st) {
+      return `
+      <div class="drawer-verse-card ndi-card">
+        <div class="dverse-head"><span class="dverse-badge">🎥 NDI</span></div>
+        <p class="dverse-text">Checking NDI on this computer…</p>
+      </div>`;
+    }
+    if (!st.available) {
+      return `
+      <div class="drawer-verse-card ndi-card">
+        <div class="dverse-head">
+          <span class="dverse-badge">🎥 NDI</span>
+          <div class="dverse-btns">
+            <button class="btn-ndi-recheck" type="button">Check Again</button>
+          </div>
+        </div>
+        <p class="dverse-text">NDI is not running on this computer yet. It needs the free NDI Runtime installed — the same runtime every NDI camera and production tool uses. Once it is installed, Scrinus finds it on its own; tap Check Again after installing.</p>
+      </div>`;
+    }
+    const rows = (this.ndiSources || []).map((src) => {
+      const id = this.ndiInputIdFor(src.name);
+      const inDock = this.inputsList.some((i) => i.id === id);
+      return `
+            <div class="drawer-verse-card">
+              <div class="dverse-head">
+                <span class="dverse-badge">🎥 ${esc(src.name)}</span>
+                <div class="dverse-btns">
+                  ${inDock
+                    ? '<span class="dverse-text" style="margin:0;">In the dock ✓</span>'
+                    : `<button class="btn-add-ndi" data-ndi-source="${esc(src.name)}" data-ndi-mode="add">Add NDI Input</button>
+                       <button class="btn-add-ndi" data-ndi-source="${esc(src.name)}" data-ndi-mode="preview">Add &amp; Preview</button>
+                       <button class="btn-add-ndi" data-ndi-source="${esc(src.name)}" data-ndi-mode="live">Add &amp; Go Live ↵</button>`}
+                </div>
+              </div>
+              <p class="dverse-text">An NDI source on this network${src.url ? ` · ${esc(src.url)}` : ''}.</p>
+            </div>`;
+    }).join('');
+    const sendNote = this.ndiSendOn
+      ? (NdiSendPump.skipReason() || 'Sending the Program picture out now.')
+      : 'Off — no NDI source is being published.';
+    return `
+      <div class="drawer-verse-card ndi-card">
+        <div class="dverse-head">
+          <span class="dverse-badge">🎥 NDI Sources ${PlanService.badgeHtml('studio_multi_input')}</span>
+          <div class="dverse-btns">
+            <button class="btn-ndi-refresh" type="button">Refresh</button>
+          </div>
+        </div>
+        <p class="dverse-text">Cameras and tools sending NDI on this network. Add one and it behaves like any camera — preview, cut, overlay. ${st.version ? `NDI ${esc(st.version)}.` : ''}</p>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          ${rows || '<p class="dverse-text" style="margin:0;">No NDI sources found on this network yet. Start the camera or sender, give it a few seconds, then tap Refresh.</p>'}
+        </div>
+        <div class="dverse-head" style="margin-top:12px;">
+          <span class="dverse-badge">📤 Program Out (NDI) ${PlanService.badgeHtml('streaming')}</span>
+          <div class="dverse-btns">
+            <button class="btn-ndi-send-toggle" type="button">${this.ndiSendOn ? 'Stop Sending' : 'Send Program over NDI'}</button>
+          </div>
+        </div>
+        <p class="dverse-text">Publishes this Studio's Program output on the network as “Scrinus Program”, so OBS, vMix or another computer can take it as a source. ${esc(sendNote)}</p>
+      </div>`;
+  }
+
+  /**
+   * Add an NDI network source as a Studio input. The receiver in
+   * the shell starts first — the card is created only when the
+   * source is really being received, never as a placeholder.
+   */
+  static async addNdiInput(root, sourceName, mode = 'add') {
+    if (!DesktopBridge.isDesktop()) {
+      toastManager.show({ type: 'warning', title: 'Desktop App Needed', message: 'NDI inputs run in the Scrinus desktop app — a web browser cannot take NDI in directly.' });
+      return;
+    }
+    const id = this.ndiInputIdFor(sourceName);
+    const item = {
+      id,
+      title: sourceName,
+      text: sourceName,
+      sub: 'NDI · network source',
+      type: 'ndi-camera',
+      mediaType: 'camera',
+      category: 'cameras',
+      audio: false,
+      ndiSource: sourceName
+    };
+    const alreadyInDock = this.inputsList.some((i) => i.id === id);
+    if (!alreadyInDock && PlanService.captureLimitReached(item, this.inputsList)) {
+      if (!PlanService.requireFeature('studio_multi_input', 'add another camera to the Studio')) return;
+    }
+    if (!alreadyInDock) {
+      const started = await DesktopBridge.ndiStartReceive(id, sourceName);
+      if (!started) {
+        toastManager.show({ type: 'danger', title: 'NDI Source Not Started', message: `Scrinus could not start receiving “${sourceName}”. Check it is still on the network, then try again.` });
+        return;
+      }
+      NdiReceiver.attach(id);
+    }
+    this.addInput(item, root, { toPreview: mode === 'preview', toLive: mode === 'live' });
+    this.closeAssetDrawer(root);
+    toastManager.show({ type: 'success', title: 'NDI Input Added', message: `“${sourceName}” is a Studio input now — preview it or cut it to Program like any camera.` });
+  }
+
+  /** Toggle the "Scrinus Program" NDI network send. */
+  static async setNdiSend(root, enabled) {
+    if (enabled && !PlanService.requireFeature('streaming', 'send the Program output over the network')) return;
+    const on = await DesktopBridge.ndiSetSend(!!enabled);
+    this.ndiSendOn = !!on && !!enabled;
+    NdiSendPump.setEnabled(this.ndiSendOn);
+    if (this.activeDrawerTab === 'cameras' && root?.querySelector?.('.vmodal-content-area')) {
+      this.updateModalContent(root);
+    }
+    toastManager.show(this.ndiSendOn
+      ? { type: 'success', title: 'NDI Send On', message: '“Scrinus Program” is on the network now — OBS, vMix and other computers can take it as a source.' }
+      : { type: 'info', title: 'NDI Send Off', message: 'The “Scrinus Program” network source is off.' });
   }
 
   /**
@@ -4273,6 +4766,27 @@ export class StudioView {
       btn.addEventListener('click', () => {
         this.addPhoneCameraInput(root, btn.dataset.phoneMode || 'add');
       });
+    });
+
+    // NDI (Cameras drawer tab, desktop app): add a discovered source,
+    // refresh discovery, re-check the runtime, toggle the Program send.
+    root.querySelectorAll('.btn-add-ndi').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.addNdiInput(root, btn.dataset.ndiSource || '', btn.dataset.ndiMode || 'add');
+      });
+    });
+    root.querySelector('.btn-ndi-refresh')?.addEventListener('click', () => {
+      this.ndiSources = [];
+      this.refreshNdiSources(root).then(() => {
+        if (this.activeDrawerTab === 'cameras') this.updateModalContent(root);
+      });
+    });
+    root.querySelector('.btn-ndi-recheck')?.addEventListener('click', () => {
+      this.ndiStatus = null;
+      this.refreshNdiStatus(root);
+    });
+    root.querySelector('.btn-ndi-send-toggle')?.addEventListener('click', () => {
+      this.setNdiSend(root, !this.ndiSendOn);
     });
 
     // Announcements pane (drawer): the SAME actions the Announcements

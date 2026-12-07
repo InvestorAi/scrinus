@@ -181,22 +181,19 @@ function fittedDraw(ctx, el, dx, dy, dw, dh) {
   return true;
 }
 
-async function paintAndSend(found) {
+/**
+ * Paint a discovered composition (main raster + PiP, element rects
+ * and object-fit mirrored from the Program surface) onto any canvas
+ * context at W×H. Shared by the output-window pump below and by
+ * paintProgramTo (the NDI Program send and any other consumer that
+ * needs the composited Program picture). Returns true when at least
+ * one element actually painted.
+ */
+function paintComposition(ctx, W, H, found) {
   const surface = found.surface;
-  if (!surface) return;
+  if (!surface) return false;
   const sRect = surface.getBoundingClientRect();
-  if (sRect.width < 10 || sRect.height < 10) return;
-  const W = Math.round(BASE_W * (lowRes ? 0.75 : 1));
-  const H = Math.max(360, Math.round(W * (sRect.height / sRect.width)));
-  if (!pumpCanvas) {
-    pumpCanvas = document.createElement('canvas');
-    pumpCtx = pumpCanvas.getContext('2d');
-  }
-  if (pumpCanvas.width !== W || pumpCanvas.height !== H) {
-    pumpCanvas.width = W;
-    pumpCanvas.height = H;
-  }
-  const ctx = pumpCtx;
+  if (sRect.width < 10 || sRect.height < 10) return false;
   const dest = (el) => {
     const r = el.getBoundingClientRect();
     return {
@@ -221,10 +218,9 @@ async function paintAndSend(found) {
       if (paintOne(el)) painted = true;
     } catch (err) {
       // A raster that taints despite classification (defensive): never
-      // let it poison the shared pump canvas again; reset and repaint
-      // the elements that came before it.
+      // let it poison the canvas again; reset and repaint the
+      // elements that came before it.
       unpaintable.add(el);
-      pumpCanvas.width = W;
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, W, H);
       painted = false;
@@ -234,6 +230,25 @@ async function paintAndSend(found) {
       }
     }
   }
+  return painted;
+}
+
+async function paintAndSend(found) {
+  const surface = found.surface;
+  if (!surface) return;
+  const sRect = surface.getBoundingClientRect();
+  if (sRect.width < 10 || sRect.height < 10) return;
+  const W = Math.round(BASE_W * (lowRes ? 0.75 : 1));
+  const H = Math.max(360, Math.round(W * (sRect.height / sRect.width)));
+  if (!pumpCanvas) {
+    pumpCanvas = document.createElement('canvas');
+    pumpCtx = pumpCanvas.getContext('2d');
+  }
+  if (pumpCanvas.width !== W || pumpCanvas.height !== H) {
+    pumpCanvas.width = W;
+    pumpCanvas.height = H;
+  }
+  const painted = paintComposition(pumpCtx, W, H, found);
   if (!painted) return;
   stats.width = W;
   stats.height = H;
@@ -330,4 +345,41 @@ function registerOutputWindow(win, role) {
   broadcastSource();
 }
 
-export const ProgramVideoBridge = { start, registerOutputWindow, stats };
+function unregisterOutputWindow(role) {
+  targets.delete(role);
+}
+
+/** The current Program source descriptor ({ kind: 'frames' } |
+ *  { kind: 'url', media, url } | null), as last broadcast. */
+function getDescriptor() {
+  return descriptor;
+}
+
+/**
+ * Paint the current composited Program picture (the frames-kind
+ * composition: local camera/media rasters + PiP, exactly what the
+ * output windows receive) onto a caller-provided canvas context at
+ * width×height. Returns true when a composition was painted.
+ * URL-kind sources (phone/remote feeds) are display-only — their
+ * pixels are not readable here — so this returns false for them and
+ * the caller decides honestly what to do (the NDI send pump counts
+ * and reports those frames instead of faking them).
+ */
+function paintProgramTo(ctx, width, height) {
+  if (!ctx || !width || !height) return false;
+  const found = discover();
+  if (!found.descriptor || found.descriptor.kind !== 'frames' || !found.paint.length) return false;
+  let frozen = false;
+  try { frozen = !!liveStore.getState().isFrozen; } catch (e) {}
+  if (frozen) return false;
+  return paintComposition(ctx, width, height, found);
+}
+
+export const ProgramVideoBridge = {
+  start,
+  registerOutputWindow,
+  unregisterOutputWindow,
+  getDescriptor,
+  paintProgramTo,
+  stats
+};
