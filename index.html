@@ -101,8 +101,9 @@
   .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
   .wordmark .logo-lockup{flex:none;height:46px;width:auto;display:block}
   /* Logo theme swap — exactly one lockup per theme. These selectors are
-     (0,3,0) on purpose: they must beat the (0,2,0) layout rules
-     (.wordmark .logo-lockup / .hero-mark .logo-lockup, both display:block).
+     (0,3,0) on purpose: they must beat the (0,2,0) layout rule
+     (.wordmark .logo-lockup, display:block). The header is the only
+     lockup image left — the hero lockup is text (see .hero-name).
      A bare .logo-light{display:none} is only (0,1,0) and lost to them, so
      both lockups rendered in dark mode. data-theme is always present on
      <html> (hardcoded "dark"; the head script corrects it pre-paint), so
@@ -116,7 +117,7 @@
   .nav-links{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:22px;align-items:center}
   .nav-links a{color:var(--muted);text-decoration:none;font-size:14.5px;font-weight:500}
   .nav-links a:hover{color:var(--text)}
-  .nav-actions{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
+  .nav-actions{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:nowrap}
   .nav-actions a.nav-signin{color:var(--text);font-weight:600}
   .hero-account-link{color:#38bdf8;font-weight:600;text-decoration:none}
   .hero-account-link:hover{text-decoration:underline}
@@ -150,6 +151,9 @@
     radial-gradient(560px 380px at 55% 115%, rgba(180,92,255,.10), transparent 65%), var(--bg)}
   .hero-inner{position:relative;z-index:2}
   .hero-grid{display:grid;grid-template-columns:1.04fr .96fr;gap:clamp(30px,4.5vw,58px);align-items:center}
+  /* Hero text column is centred (owner, 2026-12-07): headline, lede, notes
+     and the CTA row all centre within the column on every screen size. */
+  .hero-grid>div:first-child{text-align:center}
   /* Aurora — large, heavily blurred colour fields in the logo's blue→purple
      range that drift and breathe slowly behind the hero content */
   .aurora{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;opacity:var(--aurora-op)}
@@ -178,10 +182,13 @@
     animation-delay:var(--p-delay,0s),0s;will-change:transform,opacity}
   @keyframes dustRise{0%{transform:translate3d(0,0,0);opacity:0}9%{opacity:var(--p-op,.8)}82%{opacity:var(--p-op,.8)}100%{transform:translate3d(var(--p-x,10px),-108vh,0);opacity:0}}
   @keyframes dustTwinkle{from{filter:brightness(.7)}to{filter:brightness(1.35)}}
+  /* Hero lockup is TEXT only (owner, 2026-12-07): the emblem graphic was
+     removed from the hero — the name and tagline stay, set in type. */
   .hero-mark{margin-bottom:24px}
-  .hero-mark .logo-lockup{width:min(350px,76vw);height:auto;display:block;filter:drop-shadow(0 16px 38px rgba(56,130,246,.28))}
+  .hero-name{display:block;font-family:var(--font-display);font-weight:800;font-size:clamp(46px,8vw,60px);line-height:1.04;letter-spacing:.01em;color:var(--text)}
+  .hero-tag{display:block;margin-top:9px;font-family:var(--font-display);font-weight:600;font-size:clamp(12.5px,2.4vw,15.5px);letter-spacing:.3em;color:var(--muted)}
   /* Kinetic headline entrance — lines rise in sequence on load */
-  .hero h1{font-size:clamp(38px,5.6vw,64px);line-height:1.06;font-weight:800;letter-spacing:-.015em;max-width:12.5em}
+  .hero h1{font-size:clamp(38px,5.6vw,64px);line-height:1.06;font-weight:800;letter-spacing:-.015em;max-width:12.5em;margin-inline:auto}
   .h-line{display:block;overflow:hidden;padding-bottom:.09em;margin-bottom:-.09em}
   .h-line>span{display:inline-block;animation:lineRise .95s cubic-bezier(.19,.7,.22,1) both}
   .h-line:nth-child(2)>span{animation-delay:.14s}
@@ -190,10 +197,10 @@
   /* Rotating word in the headline */
   .rotator{display:inline-block;position:relative;vertical-align:bottom;transition:opacity .32s ease,transform .32s ease}
   .rotator.flip{opacity:0;transform:translateY(10px)}
-  .hero p.lede{margin:20px 0 28px;font-size:clamp(16px,1.7vw,19px);color:var(--muted);max-width:36rem;animation:fadeUp 1s .3s cubic-bezier(.19,.7,.22,1) both}
-  .hero-cta{display:flex;gap:14px;flex-wrap:wrap;animation:fadeUp 1s .44s cubic-bezier(.19,.7,.22,1) both}
+  .hero p.lede{margin:20px auto 28px;font-size:clamp(16px,1.7vw,19px);color:var(--muted);max-width:36rem;animation:fadeUp 1s .3s cubic-bezier(.19,.7,.22,1) both}
+  .hero-cta{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;animation:fadeUp 1s .44s cubic-bezier(.19,.7,.22,1) both}
   .hero-cta .btn{padding:15px 28px;font-size:16.5px;border-radius:13px}
-  .hero-note{margin-top:16px;font-size:13.5px;color:var(--muted2);max-width:34rem;animation:fadeUp 1s .56s cubic-bezier(.19,.7,.22,1) both}
+  .hero-note{margin-top:16px;margin-left:auto;margin-right:auto;font-size:13.5px;color:var(--muted2);max-width:34rem;animation:fadeUp 1s .56s cubic-bezier(.19,.7,.22,1) both}
   @keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 
   /* The hero "live screen" mock — cycles verse / lyric / welcome slides */
@@ -297,21 +304,23 @@
   .cta-final p{color:var(--muted);margin:14px auto 28px;max-width:36rem;font-size:16.5px}
   .cta-final .hero-cta{justify-content:center;animation:none}
   footer{border-top:1px solid var(--line);background:var(--bg2);padding:54px 0 0;color:var(--muted2);font-size:14.5px}
-  .foot-grid{display:grid;grid-template-columns:1.7fr 1fr 1fr;gap:38px;padding-bottom:42px}
-  .foot-brand .brand-row{display:flex;align-items:center;gap:11px}
+  /* Footer is centre-aligned throughout (owner, 2026-12-07): lockup, text
+     and both link columns centre on mobile and desktop alike. */
+  .foot-grid{display:grid;grid-template-columns:1.7fr 1fr 1fr;gap:38px;padding-bottom:42px;text-align:center;justify-items:center}
+  .foot-brand .brand-row{display:flex;align-items:center;justify-content:center;gap:11px}
   .foot-brand .logo-mark{height:32px;width:auto;flex:none;display:block}
   .foot-brand .brand-name{font-family:var(--font-display);font-weight:800;font-size:20px;letter-spacing:.05em;color:var(--text)}
   .foot-brand .brand-tag{margin-top:12px;font-family:var(--font-display);font-weight:600;font-size:14px;letter-spacing:.08em;
     background:linear-gradient(92deg,var(--g1),var(--g2),var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .foot-brand .brand-line{margin-top:9px;color:var(--muted);max-width:34ch;line-height:1.55}
+  .foot-brand .brand-line{margin-top:9px;margin-left:auto;margin-right:auto;color:var(--muted);max-width:34ch;line-height:1.55}
   .foot-col h4{font-family:var(--font-display);font-size:12.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text);margin-bottom:13px}
-  .foot-col a{display:block;width:fit-content;padding:4.5px 0;color:var(--muted);text-decoration:none}
+  .foot-col a{display:block;width:fit-content;margin-left:auto;margin-right:auto;padding:4.5px 0;color:var(--muted);text-decoration:none}
   .foot-col a:hover{color:var(--text)}
   .foot-col p{color:var(--muted);line-height:1.55}
   .foot-col p a{display:inline;padding:0;color:var(--accent);word-break:break-all}
   footer a{color:var(--muted);text-decoration:none}
   footer a:hover{color:var(--text)}
-  .foot-bottom{border-top:1px solid var(--line);padding:20px 0 26px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13.5px}
+  .foot-bottom{border-top:1px solid var(--line);padding:20px 0 26px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:center;font-size:13.5px;text-align:center}
   @media (max-width:900px){.foot-grid{grid-template-columns:1fr 1fr}}
   @media (max-width:540px){.foot-grid{grid-template-columns:1fr}}
 
@@ -333,6 +342,15 @@
     .hero-cta .btn,.premium-cta .btn{flex:1 1 100%}
     .nav-links{display:none}
     .nav-actions a.nav-signin{display:none}
+    /* Header on ONE row (owner, 2026-12-07): logo, theme toggle, Go to Meet
+       and Launch App share a single line — the lockup and buttons shrink
+       so all four fit a ~360px phone without wrapping or overflow. */
+    header .wrap{padding:0 12px}
+    .nav{gap:10px;min-height:56px;padding:6px 0}
+    .wordmark .logo-lockup{height:29px}
+    .nav-actions{gap:8px}
+    .nav-actions .btn-sm{padding:8px 10px;font-size:13px;white-space:nowrap}
+    .theme-toggle{width:34px;height:34px;margin-left:0}
   }
 
   /* glow-form-system (2026-12-04) — the same design language as the
@@ -391,8 +409,8 @@
       <div class="hero-grid">
         <div>
           <div class="hero-mark">
-            <img class="logo-lockup logo-dark" src="/assets/scrinus-lockup-white.png" alt="SCRINUS — Present • Meet • Worship" />
-            <img class="logo-lockup logo-light" src="/assets/scrinus-lockup-transparent.png" alt="SCRINUS — Present • Meet • Worship" />
+            <span class="hero-name">Scrinus</span>
+            <span class="hero-tag">Present &bull; Meet &bull; Worship</span>
           </div>
           <h1>
             <span class="h-line"><span>The pastor speaks the verse.</span></span>
