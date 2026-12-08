@@ -6998,10 +6998,10 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
-  background-size: cover;
-  background-position: center;
-  background-color: #060709;
-  background-color: #05080e;
+  /* Plain black (owner, 2026-12-08): no backdrop scene is painted
+     behind staged/live inputs — the monitors add nothing around
+     the content. */
+  background-color: #000;
 }
 
 .vmix-canvas-content {
@@ -7058,8 +7058,9 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   justify-content: center;
   height: 100%;
   width: 100%;
-  background: radial-gradient(circle, #131519 0%, #060708 100%);
-  background: radial-gradient(circle, #101a29 0%, #05080e 100%);
+  /* Plain black (owner, 2026-12-08): the camera/media screen adds
+     no scene of its own behind the input. */
+  background: #000;
 }
 
 .cam-center-box {
@@ -9901,8 +9902,9 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   align-items: center;
   justify-content: center;
   position: relative;
-  background: radial-gradient(circle at center, #131519 0%, #070809 100%);
-  background: radial-gradient(circle at center, #101a29 0%, #05080e 100%);
+  /* Plain black (owner, 2026-12-08): the empty monitor carries no
+     scene either — same no-backdrop rule as the staged/live states. */
+  background: #000;
 }
 
 .standby-center-box {
@@ -13053,7 +13055,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 
 /* ---- Idle monitors: clean, quiet, empty (Phase 6) ---- */
 .vmix-standby-screen-view.is-clean {
-  background: #04060a;
+  background: #000;
   width: 100%;
   height: 100%;
 }

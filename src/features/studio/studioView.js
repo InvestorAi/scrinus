@@ -286,14 +286,16 @@ export class StudioView {
   static activeSongKey = '';
   static activeVerseLayout = 'full'; // 'full' | 'lt' | 'stage'
 
-  // Default Broadcast Theme
-  static activeTheme = {
-    id: 'theme_nebula',
-    name: 'Deep Nebula Blue',
-    bg: 'linear-gradient(135deg, #09131d 0%, #102538 50%, #081119 100%)',
-    textColor: '#ffffff',
-    accentColor: '#38bdf8'
-  };
+  // NO BROADCAST BACKDROP (owner, 2026-12-08: "remove that
+  // background that appears with every input when it's being staged
+  // live"). The old "Deep Nebula Blue" Broadcast Theme painted a
+  // gradient scene on both monitor canvases, so every staged/live
+  // input — scripture, picture, camera, announcement — sat inside
+  // that environment. It is removed entirely: the Preview and
+  // Program monitors are plain black, and an input shows exactly
+  // as it is, with nothing around it. (The VERSE theme a scripture
+  // carries is the content's own design — BibleView/verseStage —
+  // and is untouched.)
 
   // Broadcast Presets List
   static presetsList = [
@@ -518,7 +520,7 @@ export class StudioView {
               </div>
 
               <!-- Strict 16:9 Widescreen Viewport -->
-              <div class="vmix-screen-canvas" id="preview-monitor-canvas" style="background: ${this.activeTheme.bg};">
+              <div class="vmix-screen-canvas" id="preview-monitor-canvas" style="background:#000;">
                 <div class="vmix-bounding-frame">
                   <span class="vhandle tl"></span>
                   <span class="vhandle tr"></span>
@@ -592,7 +594,7 @@ export class StudioView {
               </div>
 
               <!-- Strict 16:9 Widescreen Viewport -->
-              <div class="vmix-screen-canvas" id="live-monitor-canvas" style="background: ${this.isBlackout ? '#000000' : this.activeTheme.bg};">
+              <div class="vmix-screen-canvas" id="live-monitor-canvas" style="background:#000000;">
                 <div class="vmix-canvas-content" id="live-monitor-content" style="opacity: ${this.isBlackout ? 0 : 1};">
                   ${this.renderScreenContent(liveInput, liveText, liveSub, true)}
                 </div>
@@ -1259,7 +1261,7 @@ export class StudioView {
       }
 
       return `
-        <div class="vmix-cam-screen-view" style="background: ${input.bg || (isImg ? 'radial-gradient(circle at center, #0c2d3a 0%, #030e13 100%)' : 'radial-gradient(circle at center, #082026 0%, #030a0d 100%)')};">
+        <div class="vmix-cam-screen-view">
           <div class="cam-center-box">
             <span class="cam-svg-icon" style="color:${isImg ? '#10b981' : '#06b6d4'}; font-size:40px;">${isImg ? '🖼' : '🎬'}</span>
             <h3 style="margin:10px 0 4px 0;font-size:18px;color:#fff;">${esc(input.title)}</h3>
@@ -4086,7 +4088,7 @@ export class StudioView {
 
     // Handle Blackout visually
     if (lCanvas) {
-      lCanvas.style.background = this.isBlackout ? '#000000' : this.activeTheme.bg;
+      lCanvas.style.background = '#000000';
       // Output configuration (Program Output settings modal): aspect ratio
       // and colour grade genuinely applied to the program monitor.
       lCanvas.style.aspectRatio = this.outputAspect.replace(':', ' / ');

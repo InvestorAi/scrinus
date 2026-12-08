@@ -3478,6 +3478,17 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('outputs: sweep — no other text content type gets a scene backdrop either: the output documents branch ONLY on scripture (designed verse stage) / announcement / standby, never on song, title or countdown, so songs, title/text slides and notices all render through the same bare title/text path on black',
     !outputsSrcStage.includes("=== 'song'") && !outputsSrcStage.includes("=== 'title'") &&
     !outputsSrcStage.includes("=== 'countdown'") && !outputsSrcStage.includes("=== 'notice'"));
+  const stylesSrcBackdrop = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  check('studio monitors: NO universal backdrop behind staged/live inputs (owner: "remove that background that appears with every input when it\'s being staged live") — the Broadcast Theme gradient is removed entirely: StudioView carries no activeTheme and never paints it (both monitor canvases render on plain black and the live update repaints black), the media placeholder in the monitors paints no gradient scene, the camera/media screen CSS is plain black and the monitor canvas CSS base is black; the verse theme a scripture carries is the content\'s own design (verseStage.js) and is untouched',
+    !studioSrcStage.includes('this.activeTheme') && !studioSrcStage.includes('theme_nebula') &&
+    !studioSrcStage.includes('linear-gradient(135deg, #09131d') &&
+    studioSrcStage.includes('id="preview-monitor-canvas" style="background:#000;"') &&
+    studioSrcStage.includes('id="live-monitor-canvas" style="background:#000000;"') &&
+    studioSrcStage.includes("lCanvas.style.background = '#000000';") &&
+    !studioSrcStage.includes('vmix-cam-screen-view" style="background:') &&
+    !stylesSrcBackdrop.includes('#101a29 0%, #05080e 100%') &&
+    !stylesSrcBackdrop.includes('background-color: #05080e;') &&
+    stylesSrcBackdrop.includes('background-color: #000;'));
   check('desktop: package publishes updates via GitHub Releases on the public repo, NSIS per-user installer',
     desktopPkg.build?.publish?.[0]?.provider === 'github' &&
     desktopPkg.build?.publish?.[0]?.owner === 'InvestorAi' &&
