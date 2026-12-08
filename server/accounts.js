@@ -37,7 +37,7 @@
  */
 
 const crypto = require('crypto');
-const { sendMail, mailerConfigured } = require('./mailer');
+const { sendMail, mailerConfigured, buildTestEmail } = require('./mailer');
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const AUTH_WINDOW_MS = 5 * 60 * 1000;
@@ -1074,10 +1074,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (req.method === 'POST' && pathname === '/api/v1/admin/mailer/test') {
         const result = await sendMail({
           to: user.email,
-          subject: 'Scrinus email is connected',
-          text:
-            'This is a test email from Scrinus, sent through Strasend. ' +
-            'If you are reading this in your inbox, Scrinus email sending works.',
+          ...buildTestEmail(),
         });
         return json(res, 200, { ok: true, ...result }), true;
       }

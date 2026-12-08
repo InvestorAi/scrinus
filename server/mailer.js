@@ -107,10 +107,65 @@ async function sendMail(message, opts = {}) {
   }
 }
 
+/**
+ * Scrinus-branded email shell.
+ *
+ * Tokens from Scrinus's own surfaces (web/landing.html): deep violet
+ * ground #080710, panel #12101F, the blue → violet → purple brand
+ * gradient (#38B6FF → #7C5CFF → #B45CFF), Plus Jakarta Sans display
+ * type with Inter body fallbacks, and the "Present • Meet • Worship"
+ * tagline. Table layout + inline CSS only, and the header is a text
+ * lockup, so the email reads as Scrinus with images blocked.
+ */
+function scrinusEmailHtml({ title, bodyHtml }) {
+  const fontDisplay = `'Plus Jakarta Sans','Avenir Next','Segoe UI',system-ui,-apple-system,sans-serif`;
+  const fontBody = `'Inter','Segoe UI',system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif`;
+  const titleHtml = title
+    ? `<div style="font-family:${fontDisplay};font-size:19px;font-weight:800;margin:0 0 14px;color:#F1F0FB">${title}</div>`
+    : '';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="color-scheme" content="dark"><meta name="supported-color-schemes" content="dark"></head><body style="margin:0;padding:0;background:#080710">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#080710;padding:24px 0">
+<tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#12101F;border:1px solid #26224A;border-radius:16px;overflow:hidden">
+<tr><td style="height:4px;background:linear-gradient(90deg,#38B6FF,#7C5CFF,#B45CFF);font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="padding:20px 28px">
+<span style="font-family:${fontDisplay};font-size:21px;font-weight:800;letter-spacing:2.5px;color:#ffffff">SCRINUS</span>
+<div style="font-family:${fontDisplay};font-size:10px;font-weight:700;letter-spacing:2.4px;color:#A78BFA;margin-top:7px">PRESENT &bull; MEET &bull; WORSHIP</div>
+</td></tr>
+<tr><td style="padding:28px;font-family:${fontBody};color:#F1F0FB;font-size:15px;line-height:1.65">
+${titleHtml}${bodyHtml}
+</td></tr>
+<tr><td style="padding:16px 28px;background:#0C0A1C;font-family:${fontBody};font-size:12.5px;color:#A9A4C8">
+Scrinus — Present • Meet • Worship
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body></html>`;
+}
+
+/** The mailer test email (subject/text unchanged; HTML wears the brand). */
+function buildTestEmail() {
+  return {
+    subject: 'Scrinus email is connected',
+    text:
+      'This is a test email from Scrinus, sent through Strasend. ' +
+      'If you are reading this in your inbox, Scrinus email sending works.',
+    html: scrinusEmailHtml({
+      title: 'Email is connected',
+      bodyHtml:
+        '<p>This is a test email from Scrinus, sent through Strasend.</p>' +
+        '<p>If you are reading this in your inbox, Scrinus email sending works.</p>',
+    }),
+  };
+}
+
 module.exports = {
   sendMail,
   mailerConfigured,
   resolveMailerConfig,
+  scrinusEmailHtml,
+  buildTestEmail,
   DEFAULT_API_URL,
   DEFAULT_FROM_EMAIL,
 };
