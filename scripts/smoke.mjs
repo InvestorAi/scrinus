@@ -469,6 +469,12 @@ try {
   const gateViewSrc = readFileSync(new URL('../src/features/accounts/accountGateView.js', import.meta.url), 'utf8');
   check('gate device-only choice clears a stale #account link (cannot bounce back to the gate)',
     gateViewSrc.includes("AccountsClient.setMode('device')") && gateViewSrc.includes('history.replaceState'));
+  check('gate probe separates "server says off" from "server unreachable" (no false switched-off banner)',
+    gateViewSrc.includes('} else if (s.error) {') &&
+    gateViewSrc.includes('Could not reach the accounts server') &&
+    gateViewSrc.includes('Reaching the accounts server… it may be waking up'));
+  check('gate probe retries through a waking accounts server with backoff',
+    gateViewSrc.includes('PROBE_RETRY_DELAYS_MS') && gateViewSrc.includes('probeAccountsServer(attempt + 1)'));
 
   // ---- Broadcast bar REVERSAL (owner, 2026-12-04): the relocated strip
   // was removed from Church Studio + Present — it duplicated their

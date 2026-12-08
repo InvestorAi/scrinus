@@ -139,19 +139,41 @@ export class AccountGateView {
       });
     });
 
-    // Honest server probe: if hosted accounts are not configured on the
-    // resolved server, say so and point at device mode instead of letting
-    // the forms fail mysteriously.
-    AccountsClient.status().then((s) => {
-      if (!status) return;
-      if (s.configured) {
-        status.textContent = 'Accounts server connected. Your library will sync to this church account.';
-        status.classList.add('is-ok');
-      } else {
-        status.textContent = 'Hosted accounts are not switched on for SCRINUS yet — sign-in is unavailable right now. You can still run everything on this device below.';
-        status.classList.add('is-warn');
-      }
-    });
+    // Honest server probe, with three distinct outcomes — the banner
+    // must never confuse them:
+    //   1. configured        → the server answered and accounts are on.
+    //   2. answered "off"    → the server answered configured:false;
+    //      only THIS earns the "not switched on" wording.
+    //   3. unreachable       → the probe itself failed (network error,
+    //      HTTP error, cold-starting host). The hosted server sleeps
+    //      when idle and can take the better part of a minute to wake,
+    //      so this gets a connection message and automatic retries —
+    //      an earlier build showed outcome 2's wording for outcome 3,
+    //      telling operators accounts were off when the server was
+    //      simply still waking (owner's church laptop, 2026-12-08).
+    const PROBE_RETRY_DELAYS_MS = [4000, 8000, 15000, 30000, 60000];
+    const probeAccountsServer = (attempt) => {
+      AccountsClient.status().then((s) => {
+        if (!status) return;
+        if (s.configured) {
+          status.textContent = 'Accounts server connected. Your library will sync to this church account.';
+          status.classList.add('is-ok');
+          status.classList.remove('is-warn');
+        } else if (s.error) {
+          status.classList.add('is-warn');
+          if (attempt < PROBE_RETRY_DELAYS_MS.length) {
+            status.textContent = 'Reaching the accounts server… it may be waking up — this can take a minute on a slow connection. You can still run everything on this device below.';
+            setTimeout(() => probeAccountsServer(attempt + 1), PROBE_RETRY_DELAYS_MS[attempt]);
+          } else {
+            status.textContent = 'Could not reach the accounts server — check this computer\'s internet connection. You can still run everything on this device below.';
+          }
+        } else {
+          status.textContent = 'Hosted accounts are not switched on for SCRINUS yet — sign-in is unavailable right now. You can still run everything on this device below.';
+          status.classList.add('is-warn');
+        }
+      });
+    };
+    probeAccountsServer(0);
 
     const finishSignIn = async () => {
       AccountSync.applyIdentity();
