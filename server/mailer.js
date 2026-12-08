@@ -114,8 +114,13 @@ async function sendMail(message, opts = {}) {
  * ground #080710, panel #12101F, the blue → violet → purple brand
  * gradient (#38B6FF → #7C5CFF → #B45CFF), Plus Jakarta Sans display
  * type with Inter body fallbacks, and the "Present • Meet • Worship"
- * tagline. Table layout + inline CSS only, and the header is a text
- * lockup, so the email reads as Scrinus with images blocked.
+ * tagline. Table layout + inline CSS only. The header carries the
+ * REAL Scrinus lockup artwork — the official white lockup served by
+ * the Scrinus web app itself (web/public/assets, live at
+ * scrinus.vercel.app/assets/scrinus-lockup-white.png) — never a text
+ * substitute; the artwork already carries the "Present • Meet •
+ * Worship" line, and its styled alt text is the images-blocked
+ * fallback.
  */
 function scrinusEmailHtml({ title, bodyHtml }) {
   const fontDisplay = `'Plus Jakarta Sans','Avenir Next','Segoe UI',system-ui,-apple-system,sans-serif`;
@@ -129,8 +134,7 @@ function scrinusEmailHtml({ title, bodyHtml }) {
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#12101F;border:1px solid #26224A;border-radius:16px;overflow:hidden">
 <tr><td style="height:4px;background:linear-gradient(90deg,#38B6FF,#7C5CFF,#B45CFF);font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="padding:20px 28px">
-<span style="font-family:${fontDisplay};font-size:21px;font-weight:800;letter-spacing:2.5px;color:#ffffff">SCRINUS</span>
-<div style="font-family:${fontDisplay};font-size:10px;font-weight:700;letter-spacing:2.4px;color:#A78BFA;margin-top:7px">PRESENT &bull; MEET &bull; WORSHIP</div>
+<img src="https://scrinus.vercel.app/assets/scrinus-lockup-white.png" width="170" height="50" alt="Scrinus" style="display:block;border:0;outline:none;text-decoration:none;width:170px;height:50px;font-family:${fontDisplay};font-size:21px;font-weight:800;letter-spacing:2.5px;color:#ffffff">
 </td></tr>
 <tr><td style="padding:28px;font-family:${fontBody};color:#F1F0FB;font-size:15px;line-height:1.65">
 ${titleHtml}${bodyHtml}
