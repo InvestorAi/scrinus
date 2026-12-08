@@ -5,7 +5,7 @@
  * must never serve .git, sources, scripts, server code or config files).
  * Zero dependencies. Usage: npm run smoke
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -3449,6 +3449,16 @@ if (process.env.SMOKE_DATABASE_URL) {
     updateNoticeSrcD.includes('downloadUpdate') && updateNoticeSrcD.includes("'Restart'") &&
     updateNoticeSrcD.includes('Downloading update') &&
     !updateNoticeSrcD.includes('restart by itself'));
+  check('desktop: updates announce themselves with a Windows system notification (owner, 2026-12-08) — the shell raises a toast when an update is FOUND (title + version, pointing at the in-app Update click) and another when the download is READY (pointing at the Restart click), deduped to one toast per state per version, and the toast click only raises the window (focus helper) — no download or install path is reachable from the notification wiring',
+    desktopMainSrc.includes('Notification') && desktopMainSrc.includes('new Notification({ title, body })') &&
+    desktopMainSrc.includes("'Scrinus update available'") && desktopMainSrc.includes("'Scrinus update ready'") &&
+    desktopMainSrc.includes('click Update in the notice') && desktopMainSrc.includes('click Restart in the notice') &&
+    desktopMainSrc.includes('notifiedUpdateStates') && desktopMainSrc.includes("toast.on('click', focusMainWindow)") &&
+    desktopMainSrc.includes('setAppUserModelId'));
+  const notifHarness = spawnSync(process.execPath, [path.join(root, 'desktop/scripts/test-update-notifications.js')], { encoding: 'utf8', timeout: 60000 });
+  check('desktop: update-notification harness — the real main.js, driven through found -> dedupe -> click-raises-window -> ready -> dedupe, constructs both versioned toasts and never downloads or installs from a notification',
+    notifHarness.status === 0 && (notifHarness.stdout || '').includes('ALL PASS'),
+    `status=${notifHarness.status} out=${(notifHarness.stdout || '').split('\n').filter((l) => l.startsWith('FAIL')).join(' | ')} err=${(notifHarness.stderr || '').slice(0, 200)}`);
   const studioSrcStage = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
   const liveStoreSrcStage = readFileSync(new URL('../src/stores/liveStore.js', import.meta.url), 'utf8');
   check('studio: exactly ONE Stage Display control in the bottom bar (opens the window, carries the power segment); a recovered session always starts with the stage display ON',

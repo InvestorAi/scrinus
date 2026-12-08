@@ -25,10 +25,18 @@
  * data moves via the .scrinus file, §5.5).
  */
 
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen, nativeImage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { startEmbeddedServer } = require('./server');
+
+// Windows toast notifications (update announcements) are attributed
+// through the AppUserModelID — it must match the shortcut AUMID
+// electron-builder stamps from build.appId, or toasts from a
+// packaged install can silently never appear.
+if (process.platform === 'win32') {
+  try { app.setAppUserModelId('com.brandavox.scrinus'); } catch (e) { /* attribution falls back to the shortcut */ }
+}
 
 // Self-test runs get an isolated, throwaway profile so the boot
 // check never touches the operator's real data.
@@ -395,15 +403,52 @@ function initAutoUpdate() {
   const sendUpdate = (channel, payload) => {
     if (mainWindow) mainWindow.webContents.send(channel, payload);
   };
+  // The update also announces itself at the OS level (owner
+  // request, 2026-12-08): a Windows toast when an update is FOUND
+  // and another when it is DOWNLOADED and waiting — the in-app
+  // pinned notice is easy to miss when the window sits minimized
+  // or behind the service. The toast only ever RAISES the app: it
+  // never downloads, installs or restarts anything (the click-only
+  // rule above is unchanged — those stay on the notice's own
+  // Update / Restart buttons). One toast per state per version, so
+  // the 6-hourly re-check never nags twice about the same update.
+  const focusMainWindow = () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    if (!mainWindow.isVisible()) mainWindow.show();
+    mainWindow.focus();
+  };
+  const notifiedUpdateStates = { available: null, ready: null };
+  const notifyUpdate = (state, version, title, body) => {
+    const key = version || '(unknown)';
+    if (notifiedUpdateStates[state] === key) return;
+    notifiedUpdateStates[state] = key;
+    try {
+      if (!Notification.isSupported()) return;
+      const toast = new Notification({ title, body });
+      toast.on('click', focusMainWindow);
+      toast.show();
+    } catch (e) { /* a failed toast must never disturb the service */ }
+  };
   autoUpdater.on('update-available', (info) => {
-    sendUpdate('scrinus:update-available', { version: (info && info.version) || null });
+    const version = (info && info.version) || null;
+    sendUpdate('scrinus:update-available', { version });
+    notifyUpdate('available', version, 'Scrinus update available',
+      version
+        ? `Scrinus ${version} is ready to download. Open Scrinus and click Update in the notice to get it.`
+        : 'A new Scrinus version is ready to download. Open Scrinus and click Update in the notice to get it.');
   });
   autoUpdater.on('download-progress', (progress) => {
     const raw = (progress && progress.percent) || 0;
     sendUpdate('scrinus:update-progress', { percent: Math.max(0, Math.min(100, Math.round(raw))) });
   });
   autoUpdater.on('update-downloaded', (info) => {
-    sendUpdate('scrinus:update-ready', { version: (info && info.version) || null });
+    const version = (info && info.version) || null;
+    sendUpdate('scrinus:update-ready', { version });
+    notifyUpdate('ready', version, 'Scrinus update ready',
+      version
+        ? `Scrinus ${version} has been downloaded and is waiting. Open Scrinus and click Restart in the notice to install it.`
+        : 'Your Scrinus update has been downloaded and is waiting. Open Scrinus and click Restart in the notice to install it.');
   });
   autoUpdater.on('error', (err) => {
     // Offline or no release published yet: stay silent in the app;
