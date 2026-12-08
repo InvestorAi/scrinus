@@ -184,6 +184,21 @@ function installIpc() {
     }
   });
 
+  // The ONLY way a download starts: the operator clicked Update in
+  // the pinned notice (autoDownload is off — see initAutoUpdate).
+  // Resolves true once the update is downloaded (the renderer also
+  // gets the 'update-downloaded' signal); false when there is
+  // nothing to download or the download failed.
+  ipcMain.handle('scrinus:download-update', async () => {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      await autoUpdater.downloadUpdate();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  });
+
   installNdiIpc();
 }
 
@@ -361,10 +376,18 @@ function initAutoUpdate() {
   } catch (e) {
     return;
   }
-  autoUpdater.autoDownload = true;
-  // A downloaded update also applies on the next ordinary quit —
-  // the operator is told it is ready and chooses when to restart.
-  autoUpdater.autoInstallOnAppQuit = true;
+  // The operator drives every step from the pinned notice (owner
+  // rule, 2026-12-08): the shell only CHECKS on its own. Nothing
+  // downloads until the operator clicks Update, and nothing
+  // installs until they click Restart in the notice — the app must
+  // never quit, restart or install on its own while they work.
+  // (autoDownload/autoInstallOnAppQuit were both true up to 2.3.2:
+  // a background-downloaded update installed itself — and
+  // relaunched the app — whenever the app happened to quit, which
+  // is what closed the app on the operator mid sign-in during the
+  // 2.3.2 rollout.)
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
   // The app pins an update notice on its opening screen from the
   // moment an update is known about until the operator takes it
   // (owner request, 2026-12-08), so every stage is forwarded to the
@@ -385,7 +408,10 @@ function initAutoUpdate() {
   autoUpdater.on('error', (err) => {
     // Offline or no release published yet: stay silent in the app;
     // the service must never be interrupted by an update check.
+    // The notice only reacts to an error while a download it
+    // started is in flight (it falls back to offering Update).
     console.warn('[SCRINUS Desktop] Update check failed:', err && err.message);
+    sendUpdate('scrinus:update-error', { message: (err && err.message) || null });
   });
   const check = () => { autoUpdater.checkForUpdates().catch(() => {}); };
   setTimeout(check, 8000);

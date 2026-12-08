@@ -3442,6 +3442,13 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('desktop: preload exposes exactly the scrinusDesktop bridge',
     desktopPreloadSrc.includes("exposeInMainWorld('scrinusDesktop'") &&
     desktopPreloadSrc.includes('armLoopback') && desktopPreloadSrc.includes('saveRecording'));
+  check('desktop: updates are click-only — shell never auto-downloads or installs on quit, download starts at the Update click, install only at the Restart click',
+    desktopMainSrc.includes('autoDownload = false') && desktopMainSrc.includes('autoInstallOnAppQuit = false') &&
+    desktopMainSrc.includes('scrinus:download-update') &&
+    desktopPreloadSrc.includes('downloadUpdate') &&
+    updateNoticeSrcD.includes('downloadUpdate') && updateNoticeSrcD.includes("'Restart'") &&
+    updateNoticeSrcD.includes('Downloading update') &&
+    !updateNoticeSrcD.includes('restart by itself'));
   check('desktop: package publishes updates via GitHub Releases on the public repo, NSIS per-user installer',
     desktopPkg.build?.publish?.[0]?.provider === 'github' &&
     desktopPkg.build?.publish?.[0]?.owner === 'InvestorAi' &&

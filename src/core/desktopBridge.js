@@ -197,11 +197,13 @@ export const DesktopBridge = {
 
   /**
    * Subscribe to the auto-update lifecycle for the pinned update
-   * notice: "available" (a new version exists; the shell downloads
-   * it in the background), "progress" (download percentage) and
-   * "ready" (downloaded; installing is the operator's click, never
-   * forced and never mid-service). Callbacks receive { version } /
-   * { percent } payloads. On the web all three are inert.
+   * notice: "available" (a new version exists; nothing downloads
+   * until the operator clicks Update), "progress" (download
+   * percentage, only ever after that click), "ready" (downloaded;
+   * the notice then waits for the operator's Restart click —
+   * installing is never automatic) and "error" (a check/download
+   * failed). Callbacks receive { version } / { percent } payloads.
+   * On the web all four are inert.
    */
   onUpdateAvailable(callback) {
     const s = shell();
@@ -226,7 +228,7 @@ export const DesktopBridge = {
   /**
    * Subscribe to "an update has downloaded and is ready to install".
    * The callback receives { version } and fires at most once per
-   * session; installing is always the operator's choice.
+   * session; installing is always the operator's Restart click.
    */
   onUpdateReady(callback) {
     const s = shell();
@@ -238,7 +240,34 @@ export const DesktopBridge = {
     }
   },
 
-  /** Restart into the downloaded update (operator-initiated only). */
+  /** Subscribe to update errors; the notice only reacts mid-download. */
+  onUpdateError(callback) {
+    const s = shell();
+    if (!s || typeof s.onUpdateError !== 'function') return () => {};
+    try {
+      return s.onUpdateError((payload) => { try { callback(payload || {}); } catch (e) { /* listener */ } }) || (() => {});
+    } catch (e) {
+      return () => {};
+    }
+  },
+
+  /**
+   * Start downloading the offered update (the operator clicked
+   * Update in the pinned notice — the shell never downloads on its
+   * own). Resolves true once the update is downloaded, false when
+   * there is nothing to download or the download failed.
+   */
+  async downloadUpdate() {
+    const s = shell();
+    if (!s || typeof s.downloadUpdate !== 'function') return false;
+    try {
+      return !!(await s.downloadUpdate());
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /** Restart into the downloaded update (operator's Restart click only). */
   async installUpdate() {
     const s = shell();
     if (!s || typeof s.installUpdate !== 'function') return false;

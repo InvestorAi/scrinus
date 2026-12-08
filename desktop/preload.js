@@ -49,8 +49,10 @@ contextBridge.exposeInMainWorld('scrinusDesktop', {
   /**
    * Update lifecycle signals for the pinned update notice. Each
    * callback receives a small payload ({ version } / { percent }).
-   * Each returns an unsubscribe function. Installing is always the
-   * operator's choice (installUpdate), never forced.
+   * Each returns an unsubscribe function. Every step is the
+   * operator's click: downloadUpdate starts the download (nothing
+   * downloads on its own), installUpdate restarts into a downloaded
+   * update. Nothing is ever forced.
    */
   onUpdateAvailable: (callback) => {
     const handler = (event, payload) => callback(payload || {});
@@ -71,7 +73,17 @@ contextBridge.exposeInMainWorld('scrinusDesktop', {
     return () => ipcRenderer.removeListener('scrinus:update-ready', handler);
   },
 
-  /** Restart into the downloaded update (operator-initiated). */
+  /** Fires when an update check/download errors (the notice only reacts mid-download). */
+  onUpdateError: (callback) => {
+    const handler = (event, payload) => callback(payload || {});
+    ipcRenderer.on('scrinus:update-error', handler);
+    return () => ipcRenderer.removeListener('scrinus:update-error', handler);
+  },
+
+  /** Start downloading the offered update (operator clicked Update). Resolves true once downloaded. */
+  downloadUpdate: () => ipcRenderer.invoke('scrinus:download-update'),
+
+  /** Restart into the downloaded update (operator clicked Restart in the notice). */
   installUpdate: () => ipcRenderer.invoke('scrinus:install-update'),
 
   /* --- NDI (2026-12-07) -------------------------------------------

@@ -1,32 +1,43 @@
 /**
- * Desktop update notice (owner request, 2026-12-08).
+ * Desktop update notice (owner requests, 2026-12-08).
  *
  * When the Windows shell finds a new Scrinus version, the operator
- * must not have to hear about it from a toast that fades away. This
- * module pins a slim bar across the top of the app — over the very
- * first screen the app opens on (sign-in / registration) and every
- * screen after it — from the moment the update is known about until
- * the operator acts on it:
+ * must not have to hear about it from a toast that fades away — and
+ * the app must NEVER quit, restart or install on its own while
+ * they work. This module pins a slim bar across the top of the
+ * app — over the very first screen the app opens on (sign-in /
+ * registration) and every screen after it — and walks the exact
+ * sequence the owner specified, one operator click per step:
  *
- *   available   "A new version of Scrinus (vX.Y.Z) is available."
- *               [ Update ]
- *   downloading (only after the click; the shell downloads in the
- *               background either way) "Downloading Scrinus vX.Y.Z…"
- *   ready       "Scrinus vX.Y.Z has downloaded and is ready."
- *               [ Update — Restart Now ]
- *   installing  "Updating Scrinus — the app is restarting…"
- *   updated     (next launch, once the new build is really running)
- *               "✓ Updated — you're now running Scrinus vX.Y.Z."
- *               [ Done ]
+ *   available   "Update available. A new version of Scrinus
+ *               (vX.Y.Z) is ready to download…"   [ Update ]
+ *               (sticks until clicked; nothing has downloaded yet)
+ *   downloading "Downloading update… Scrinus vX.Y.Z — NN% —
+ *               keep working as normal; nothing restarts until
+ *               you say so."   (button disabled; live percentage)
+ *   ready       "Updated — ready to restart. Scrinus vX.Y.Z has
+ *               finished downloading…"   [ Restart ]
+ *               (waits here indefinitely — NO auto-install, no
+ *               auto-restart; if the operator quits the app by
+ *               hand, the next launch re-offers this same state)
+ *   installing  "Updating Scrinus — the app is restarting into
+ *               version vX.Y.Z."   (only ever from the Restart
+ *               click, via the shell's quitAndInstall)
+ *   updated     (next launch, once the new build is really
+ *               running) "✓ Updated. You're now running Scrinus
+ *               vX.Y.Z."   [ Done ]
  *
  * There is deliberately NO dismiss/close on the pre-update states:
- * the notice sticks until the update is taken. If the app restarts
- * without the update landing, the shell re-offers it and the bar
- * returns. The "Updated" state is the one acknowledgement — the
- * operator's Update click in the previous session is recorded by
- * the shell (markUpdateRequested), and this launch only shows the
- * confirmation when the RUNNING version really is that version or
- * newer, so the app never claims an update it did not land.
+ * the notice sticks until the update is taken. The shell backs
+ * this up: it checks for updates on its own but downloads only
+ * when this notice asks (the Update click) and never installs on
+ * quit (autoInstallOnAppQuit is off) — the Restart click above is
+ * the only road to an install. The "Updated" state is the one
+ * acknowledgement: the operator's Update click is recorded by the
+ * shell (markUpdateRequested, re-recorded at the Restart click),
+ * and a launch only shows the confirmation when the RUNNING
+ * version really is that version or newer, so the app never
+ * claims an update it did not land.
  *
  * On the web this module is a complete no-op: the shell bridge is
  * absent, getLaunchInfo reports not-desktop, nothing renders, ever.
@@ -51,11 +62,11 @@ function compareVersions(a, b) {
 
 const state = {
   phase: 'hidden', // hidden | available | downloading | ready | installing | updated
-  version: null, // version being offered / installed
+  version: null, // version being offered / downloaded / installed
   runningVersion: null,
   percent: 0,
   downloaded: false,
-  installRequested: false,
+  downloadFailed: false, // last download attempt failed — the available state says so
   stashedAvailable: null // an even newer offer that arrived while "Updated" was showing
 };
 
@@ -98,19 +109,21 @@ function render() {
   buttonEl.style.opacity = '1';
   buttonEl.style.cursor = 'pointer';
   if (state.phase === 'available') {
-    textEl.innerHTML = `<strong>Scrinus update available.</strong> A new version of Scrinus (${v}) is ready for this computer.`;
+    textEl.innerHTML = state.downloadFailed
+      ? `<strong>Update available.</strong> The download of Scrinus (${v}) didn't finish — check the connection, then try again.`
+      : `<strong>Update available.</strong> A new version of Scrinus (${v}) is ready to download for this computer.`;
     buttonEl.textContent = 'Update';
     buttonEl.style.display = '';
   } else if (state.phase === 'downloading') {
-    textEl.innerHTML = `<strong>Updating Scrinus…</strong> Downloading version ${v} — ${state.percent}% — the app will restart by itself to finish.`;
+    textEl.innerHTML = `<strong>Downloading update…</strong> Scrinus ${v} — ${state.percent}% — keep working as normal; nothing restarts until you say so.`;
     buttonEl.textContent = 'Downloading…';
     buttonEl.disabled = true;
     buttonEl.style.opacity = '0.65';
     buttonEl.style.cursor = 'default';
     buttonEl.style.display = '';
   } else if (state.phase === 'ready') {
-    textEl.innerHTML = `<strong>Scrinus ${v} has downloaded</strong> and is ready to install. Restarting applies it — pick your moment, nothing is forced.`;
-    buttonEl.textContent = 'Update — Restart Now';
+    textEl.innerHTML = `<strong>Updated — ready to restart.</strong> Scrinus ${v} has finished downloading. Restart to apply it — it will wait here until you click.`;
+    buttonEl.textContent = 'Restart';
     buttonEl.style.display = '';
   } else if (state.phase === 'installing') {
     textEl.innerHTML = `<strong>Updating Scrinus…</strong> The app is restarting into version ${v}.`;
@@ -129,8 +142,29 @@ async function installNow() {
   if (!ok) {
     // The shell refused (should not happen once an update is
     // downloaded) — fall back to the ready state so the operator
-    // can try the click again rather than staring at a dead bar.
+    // can try the Restart click again rather than staring at a
+    // dead bar.
     state.phase = 'ready';
+    render();
+  }
+}
+
+async function startDownload() {
+  // Record the intent BEFORE anything else: this is what lets a
+  // later launch prove the update landed and show "Updated".
+  if (state.version) await DesktopBridge.markUpdateRequested(state.version);
+  state.phase = 'downloading';
+  state.percent = 0;
+  state.downloadFailed = false;
+  render();
+  const ok = await DesktopBridge.downloadUpdate();
+  // The download promise resolves once the update is downloaded —
+  // by then the ready signal has normally already moved the bar.
+  // Only a failure while STILL in the downloading phase falls back
+  // to offering Update again.
+  if (!ok && state.phase === 'downloading') {
+    state.phase = 'available';
+    state.downloadFailed = true;
     render();
   }
 }
@@ -142,7 +176,6 @@ async function onNoticeButton() {
     await DesktopBridge.clearUpdatePending();
     const stashed = state.stashedAvailable;
     state.phase = 'hidden';
-    state.installRequested = false;
     state.downloaded = false;
     state.stashedAvailable = null;
     render();
@@ -153,17 +186,16 @@ async function onNoticeButton() {
     }
     return;
   }
-  if (state.phase !== 'available' && state.phase !== 'ready') return;
-  // Record the intent BEFORE anything else: this is what lets the
-  // next launch prove the update landed and show "Updated".
-  if (state.version) await DesktopBridge.markUpdateRequested(state.version);
-  state.installRequested = true;
-  if (state.downloaded) {
+  if (state.phase === 'available') {
+    startDownload();
+    return;
+  }
+  if (state.phase === 'ready') {
+    // The ONLY road to an install: this Restart click. Refresh the
+    // shell's pending marker for this exact version first, then
+    // hand over to the shell's quit-and-install.
+    if (state.version) await DesktopBridge.markUpdateRequested(state.version);
     installNow();
-  } else {
-    state.phase = 'downloading';
-    state.percent = 0;
-    render();
   }
 }
 
@@ -176,10 +208,11 @@ export async function initUpdateNotice() {
   if (!info.isDesktop) return false;
   state.runningVersion = info.version;
 
-  // Post-update confirmation: a previous session's Update click left
-  // the pending marker with the shell. Only believe it when the
-  // running version really is that version or newer — otherwise the
-  // update did not land and the bar below will offer it again.
+  // Post-update confirmation: a previous session's Update/Restart
+  // clicks left the pending marker with the shell. Only believe it
+  // when the running version really is that version or newer —
+  // otherwise the update did not land (e.g. the operator quit by
+  // hand at the ready state) and the bar below will offer it again.
   if (info.pendingUpdateVersion && info.version
       && compareVersions(info.version, info.pendingUpdateVersion) >= 0) {
     state.phase = 'updated';
@@ -197,30 +230,48 @@ export async function initUpdateNotice() {
       }
       return;
     }
-    if (state.phase === 'installing') return;
+    // Mid-flight states govern themselves: a (re-)check while a
+    // download is running or a downloaded update is waiting for its
+    // Restart click must not clobber the bar or its version.
+    if (state.phase === 'downloading' || state.phase === 'ready' || state.phase === 'installing') return;
+    if (state.phase === 'available' && state.version
+        && compareVersions(version, state.version) <= 0) return;
     state.version = version;
-    if (state.phase === 'hidden') state.phase = 'available';
+    state.downloadFailed = false;
+    state.phase = 'available';
     render();
   });
 
   DesktopBridge.onUpdateProgress(({ percent }) => {
+    // Progress only ever follows the operator's Update click (the
+    // shell does not download on its own). A stray progress signal
+    // in any other phase changes nothing on screen.
+    if (state.phase !== 'downloading') return;
     if (typeof percent === 'number') state.percent = percent;
-    if (state.installRequested && !state.downloaded) {
-      state.phase = 'downloading';
-      render();
-    }
+    render();
   });
 
   DesktopBridge.onUpdateReady(({ version }) => {
     if (version) state.version = version;
     state.downloaded = true;
     if (state.phase === 'updated' || state.phase === 'installing') return;
-    if (state.installRequested) {
-      installNow();
-    } else {
-      state.phase = 'ready';
-      render();
-    }
+    // The download has finished — the bar now WAITS at the
+    // "Updated — ready to restart" state for the operator's
+    // Restart click. Never install from here: an earlier build
+    // auto-installed at exactly this moment when an Update click
+    // was on record, and the app quit on the operator mid-work.
+    state.phase = 'ready';
+    render();
+  });
+
+  DesktopBridge.onUpdateError(() => {
+    // A failed download returns the bar to the Update offer with
+    // the failure stated; errors at any other time (e.g. an
+    // offline check at boot) are not the operator's problem.
+    if (state.phase !== 'downloading') return;
+    state.phase = 'available';
+    state.downloadFailed = true;
+    render();
   });
 
   return true;
