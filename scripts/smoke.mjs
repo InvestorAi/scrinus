@@ -3546,6 +3546,19 @@ if (process.env.SMOKE_DATABASE_URL) {
     adminConsole.includes('pro_lifetime') && adminConsole.includes('data-plan-select') &&
     adminConsole.includes('/api/v1/admin/payment-details') && adminConsole.includes('pay-opay-number') &&
     adminConsole.includes('Bank transfer details'));
+  check('mailer: Super Admin console carries the mailer card in Integrations (status pill + test button)',
+    adminConsole.includes('id="mailer-card"') && adminConsole.includes('id="mailer-status"') &&
+    adminConsole.includes('id="mailer-test-btn"') && adminConsole.includes('Send test email') &&
+    adminConsole.includes('id="section-integrations"') &&
+    adminConsole.indexOf('id="mailer-card"') > adminConsole.indexOf('id="section-integrations"'));
+  check('mailer: console card is wired to the gated mailer routes through the Bearer api() helper',
+    adminConsole.includes("api('/api/v1/admin/mailer')") &&
+    adminConsole.includes("api('/api/v1/admin/mailer/test', { method: 'POST'") &&
+    adminConsole.includes('loadMailer();') && adminConsole.includes("'Bearer ' + token"));
+  check('mailer: console card renders state as plain words only (Connected / Not configured, no key surface)',
+    adminConsole.includes("'Connected' : 'Not configured'") &&
+    !adminConsole.includes('STRASEND_API_KEY') &&
+    adminConsole.includes('mailer-result'));
 }
 
 // ---------------------------------------------------------------------------

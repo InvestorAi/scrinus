@@ -340,6 +340,18 @@
       </form>
     </div>
 
+    <div class="card" id="mailer-card">
+      <h2>Integrations — Email</h2>
+      <p class="note">Scrinus's own email sending runs through Strasend, the platform's email service. The connection is set on the server itself, so there is nothing to type here — this card only shows whether it is live, never the key. The test below proves the whole path: it sends one email to your own platform admin address.</p>
+      <div class="int-head">
+        <h3>Strasend mailer</h3>
+        <span class="int-status" id="mailer-status">Checking…</span>
+      </div>
+      <div style="margin-top:18px"><button class="primary" type="button" id="mailer-test-btn">Send test email</button></div>
+      <div class="error" id="mailer-error"></div>
+      <p class="note" id="mailer-result" style="display:none"></p>
+    </div>
+
     </div>
   </section>
 </main>
@@ -414,6 +426,7 @@
       loadIntegrations();
       loadMeetingRelay();
       loadControlAccess();
+      loadMailer();
       var list = await api('/api/v1/admin/accounts');
       var body = el('accounts-body');
       if (!list.accounts.length) {
@@ -722,6 +735,56 @@
   });
   el('access-clear').addEventListener('click', async function () {
     await patchAccess({ clear: true }, el('access-clear'));
+  });
+
+  // Strasend mailer: boolean state only — the server never returns
+  // the key, so the card shows Connected / Not configured and nothing
+  // else. The test send carries no address from here: the route sends
+  // to the platform admin's own address, so the button can only ever
+  // mail the owner.
+  var mailerLoaded = false;
+  function paintMailer(state) {
+    var pill = el('mailer-status');
+    var configured = !!(state && state.configured);
+    pill.textContent = !state ? 'Unknown' : configured ? 'Connected' : 'Not configured';
+    pill.classList.toggle('on', configured);
+  }
+  async function loadMailer(force) {
+    if (mailerLoaded && !force) return;
+    try {
+      var res = await api('/api/v1/admin/mailer');
+      paintMailer(res);
+      mailerLoaded = true;
+    } catch (e) {
+      el('mailer-error').textContent = 'Could not load the mailer state: ' + e.message;
+    }
+  }
+  el('mailer-test-btn').addEventListener('click', async function () {
+    var btn = el('mailer-test-btn');
+    el('mailer-error').textContent = '';
+    var result = el('mailer-result');
+    result.style.display = 'none';
+    btn.disabled = true;
+    try {
+      var res = await api('/api/v1/admin/mailer/test', { method: 'POST', body: JSON.stringify({}) });
+      result.style.display = '';
+      if (res.sent) {
+        result.textContent = 'Test email sent — check your inbox for “Scrinus email is connected”.';
+        paintMailer({ configured: true });
+      } else if (res.reason === 'not_configured') {
+        result.textContent = 'Not sent — the mailer is not configured on the server yet.';
+        paintMailer({ configured: false });
+      } else if (res.reason === 'provider_refused') {
+        result.textContent = 'Not sent — the email service refused the message.';
+      } else if (res.reason === 'network_error') {
+        result.textContent = 'Not sent — the email service could not be reached.';
+      } else {
+        result.textContent = 'Not sent — the test could not be completed.';
+      }
+    } catch (e) {
+      el('mailer-error').textContent = 'The test send failed: ' + e.message;
+    }
+    btn.disabled = false;
   });
 
   el('pay-form').addEventListener('submit', async function (ev) {
