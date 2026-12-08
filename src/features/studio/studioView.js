@@ -569,7 +569,7 @@ export class StudioView {
               <button class="voverlay-btn ${this.activeOverlays[1] ? 'active' : ''}" data-overlay="1" title="Overlay 1: Lower Third Title">1</button>
               <button class="voverlay-btn ${this.activeOverlays[2] ? 'active' : ''}" data-overlay="2" title="Overlay 2: Picture-in-Picture PIP">2</button>
               <button class="voverlay-btn ${this.activeOverlays[3] ? 'active' : ''}" data-overlay="3" title="Overlay 3: Scripture Pill">3</button>
-              <button class="voverlay-btn ${this.activeOverlays[4] ? 'active' : ''}" data-overlay="4" title="Overlay 4: Service Clock">4</button>
+              <button class="voverlay-btn ${this.activeOverlays[4] ? 'active' : ''}" data-overlay="4" title="Overlay 4: Clock">4</button>
             </div>
 
             <!-- Digital Green Studio Clock -->

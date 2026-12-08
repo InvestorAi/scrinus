@@ -3525,6 +3525,14 @@ if (process.env.SMOKE_DATABASE_URL) {
     !outputsPageSrc.includes('stage-clock-ticker') && !outputsPageSrc.includes('sim-next-val') && !outputsPageSrc.includes('sim-clock-val') &&
     outputsPageSrc.includes('id="sim-stage-clock"') && outputsPageSrc.includes('stageClockStaged') &&
     outputsSrcStage.includes("simClockCard.style.display = liveStore.getState().stageClockStaged"));
+  // Studio overlay naming (owner approved, 2026-12-08): the Program
+  // monitor's clock overlay drops the "Service Clock" wording like
+  // everything else — the button is titled "Overlay 4: Clock",
+  // matching its siblings (Lower Third Title / Picture-in-Picture
+  // PIP / Scripture Pill). The feature itself is unchanged.
+  check('studio: the Program-monitor clock overlay button is titled "Overlay 4: Clock" — no "Service Clock" wording remains on the overlay button',
+    studioSrcStage.includes('title="Overlay 4: Clock"') &&
+    !studioSrcStage.includes('Overlay 4: Service Clock'));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&
