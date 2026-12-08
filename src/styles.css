@@ -3287,21 +3287,17 @@ h3 {
 
 /* Confidence Monitor Simulator compactness (owner, 2026-12-04): keeps
    its monitor-like shape but hugs its content — no cavernous notes
-   area, tighter clock/countdown proportions. */
+   area. Aligned with the Stage Display cleanup (owner, 2026-12-08):
+   the simulator carries no baked clock or queue sketch — what is
+   staged is what shows, and the time appears only as the staged
+   Clock card, mirrored from the real Stage Display. */
 .stage-monitor-sim {
   background: #090e11;
   color: #fff;
   padding: 16px 18px;
   border-radius: 5px;
   border-color: #1a262a;
-}
-
-.stage-sim-top {
-  display: flex;
-  justify-content: space-between;
-  border-bottom: 1px solid #1a262a;
-  padding-bottom: 10px;
-  margin-bottom: 12px;
+  position: relative;
 }
 
 .sim-label {
@@ -3309,15 +3305,6 @@ h3 {
   color: #728488;
   display: block;
   margin-bottom: 4px;
-}
-
-.stage-sim-time strong {
-  font: 700 20px 'DM Mono', monospace;
-}
-
-.stage-sim-countdown strong {
-  font: 700 26px 'DM Mono', monospace;
-  color: #df654e;
 }
 
 .stage-notes-box {
@@ -3330,15 +3317,25 @@ h3 {
   color: #e5eded;
 }
 
-.stage-sim-bottom {
-  margin-top: 12px;
-  border-top: 1px solid #1a262a;
-  padding-top: 10px;
+/* The staged Clock card, mirrored from the real Stage Display: its
+   own card element in the top-right corner of the simulator, present
+   only while the operator has the Clock card staged. */
+.sim-stage-clock {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: #101c26;
+  border: 2px solid #33505f;
+  border-radius: 16px;
+  padding: 8px 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  text-align: center;
 }
 
-.stage-next-preview p {
-  color: #8c9fa3;
-  font-size: 12px;
+.sim-stage-clock span {
+  font: 700 20px 'DM Mono', monospace;
+  color: #ffffff;
+  letter-spacing: 0.02em;
 }
 
 /* ==========================================================================

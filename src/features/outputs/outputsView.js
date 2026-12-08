@@ -370,7 +370,6 @@ export class OutputsView {
               <span class="eyebrow">PHYSICAL & VIRTUAL OUTPUTS</span>
               <h3>Active Screen Matrix</h3>
             </div>
-            <span class="offline-label"><i></i> Hardware Sync Active</span>
           </div>
 
           <div class="screens-table-wrap">
@@ -499,31 +498,22 @@ export class OutputsView {
               <span class="eyebrow">CONFIDENCE MONITOR SIMULATOR</span>
               <h3>What the Pastor Sees on Stage</h3>
             </div>
-            <span class="time-clock-display" id="stage-clock-ticker">--:--:--</span>
           </div>
 
           <div class="stage-monitor-sim panel" id="stage-monitor-sim">
-            <div class="stage-sim-top">
-              <div class="stage-sim-time">
-                <span class="sim-label">SERVICE CLOCK</span>
-                <strong id="sim-clock-val">--:--</strong>
-              </div>
-              <div class="stage-sim-countdown">
-                <span class="sim-label">REMAINING TIME</span>
-                <strong class="timer-warning">—</strong>
-              </div>
-            </div>
             <div class="stage-sim-main">
               <span class="sim-label">PRESENTER NOTES</span>
               <div class="stage-notes-box" id="sim-notes-val">
                 ${liveStore.getState().currentLive.type === 'standby' ? '' : esc(liveStore.getState().currentLive.speakerNotes || liveStore.getState().currentLive.text || '')}
               </div>
             </div>
-            <div class="stage-sim-bottom">
-              <div class="stage-next-preview">
-                <span class="sim-label">NEXT SLIDE IN QUEUE</span>
-                <p id="sim-next-val">${esc(liveStore.getState().currentPreview.title || '')}</p>
-              </div>
+            <!-- The time reaches this screen ONLY as the staged Clock
+                 card (owner, 2026-12-08): the simulator mirrors the real
+                 Stage Display — the card shows while the operator has it
+                 staged from the Studio dock, as content in its own card,
+                 never as baked clock/queue chrome. -->
+            <div class="sim-stage-clock" id="sim-stage-clock" style="display:${liveStore.getState().stageClockStaged ? 'block' : 'none'};">
+              <span id="sim-stage-clock-time">--:--:--</span>
             </div>
           </div>
         </div>
@@ -626,15 +616,21 @@ export class OutputsView {
       });
     });
 
-    // Clock update ticker
-    const clockVal = container.querySelector('#sim-clock-val');
-    const clockTicker = container.querySelector('#stage-clock-ticker');
-    const updateTime = () => {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString();
-      if (clockVal) clockVal.textContent = timeStr;
-      if (clockTicker) clockTicker.textContent = timeStr;
+    // Simulator Clock card ticker: the time exists in the simulator
+    // ONLY inside the staged Clock card, mirroring the real Stage
+    // Display (owner, 2026-12-08). The card's visibility follows
+    // liveStore.stageClockStaged; the 1s ticker feeds its time.
+    const simClockCard = container.querySelector('#sim-stage-clock');
+    const simClockTime = container.querySelector('#sim-stage-clock-time');
+    const refreshSimClock = () => {
+      if (simClockCard) simClockCard.style.display = liveStore.getState().stageClockStaged ? '' : 'none';
     };
+    const updateTime = () => {
+      if (simClockTime) simClockTime.textContent = new Date().toLocaleTimeString();
+    };
+    if (OutputsView._simClockUnsub) OutputsView._simClockUnsub();
+    OutputsView._simClockUnsub = liveStore.subscribe(refreshSimClock);
+    refreshSimClock();
     // One clock ticker only: the interval handle was previously dropped,
     // so every visit to Outputs leaked another 1s interval pinning the
     // detached DOM (audit 2026-12-04).

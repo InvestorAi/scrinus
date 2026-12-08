@@ -3511,6 +3511,19 @@ if (process.env.SMOKE_DATABASE_URL) {
     studioSrcStage.includes('renderClockCard()') && studioSrcStage.includes('data-clock-card') &&
     studioSrcStage.includes('toggleStageClock(root)') && studioSrcStage.includes('data-clock-action="toggle-stage"') &&
     studioSrcStage.includes("clockCardEl.classList.contains('is-preview')"));
+  // Outputs PAGE alignment (owner approved, 2026-12-08): the page
+  // itself drops the same baked chrome the stage document lost — no
+  // sync-status label on the routing matrix, and the confidence
+  // monitor simulator sketches no service clock and no next-slide
+  // box; the time reaches the simulator only as the staged Clock
+  // card, mirrored from liveStore.stageClockStaged.
+  const outputsPageSrc = outputsSrcStage.slice(outputsSrcStage.indexOf('static render()'), outputsSrcStage.indexOf('static attachEvents'));
+  check('outputs page: no baked sync label on the routing matrix and the simulator carries no sketched clock/queue chrome — the Clock card is reflected only while staged',
+    !outputsPageSrc.includes('Hardware Sync Active') &&
+    !outputsPageSrc.includes('SERVICE CLOCK') && !outputsPageSrc.includes('NEXT SLIDE IN QUEUE') &&
+    !outputsPageSrc.includes('stage-clock-ticker') && !outputsPageSrc.includes('sim-next-val') && !outputsPageSrc.includes('sim-clock-val') &&
+    outputsPageSrc.includes('id="sim-stage-clock"') && outputsPageSrc.includes('stageClockStaged') &&
+    outputsSrcStage.includes("simClockCard.style.display = liveStore.getState().stageClockStaged"));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&
