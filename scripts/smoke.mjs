@@ -3468,6 +3468,16 @@ if (process.env.SMOKE_DATABASE_URL) {
     !outputsSrcStage.includes('padding:6vw') && !outputsSrcStage.includes('max-width:1400px') &&
     !outputsSrcStage.includes('background:#0a0f12; color:#fff; font-family:sans-serif') &&
     !outputsSrcStage.includes('object-fit:contain') && outputsSrcStage.includes('object-fit:cover'));
+  const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
+  check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
+    announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&
+    (outputsSrcStage.split('radial-gradient').length - 1) === 1 && !outputsSrcStage.includes('linear-gradient') &&
+    outputsSrcStage.includes("stage.style.background = t.bg || 'radial-gradient") &&
+    outputsSrcStage.includes('body.announcement-mode #screen-eyebrow { display:block; }') &&
+    outputsSrcStage.includes('.notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }'));
+  check('outputs: sweep — no other text content type gets a scene backdrop either: the output documents branch ONLY on scripture (designed verse stage) / announcement / standby, never on song, title or countdown, so songs, title/text slides and notices all render through the same bare title/text path on black',
+    !outputsSrcStage.includes("=== 'song'") && !outputsSrcStage.includes("=== 'title'") &&
+    !outputsSrcStage.includes("=== 'countdown'") && !outputsSrcStage.includes("=== 'notice'"));
   check('desktop: package publishes updates via GitHub Releases on the public repo, NSIS per-user installer',
     desktopPkg.build?.publish?.[0]?.provider === 'github' &&
     desktopPkg.build?.publish?.[0]?.owner === 'InvestorAi' &&

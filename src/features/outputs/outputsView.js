@@ -220,6 +220,15 @@ export function buildOutputDocumentHTML(state, options = {}) {
           body.scripture-mode #screen-title, body.scripture-mode #screen-text { display:none; }
           ${VERSE_STAGE_CSS}
           #screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
+          /* Announcements (owner, 2026-12-08: "remove that background
+             entirely"): the announcement text renders on plain black
+             exactly as typed — NO scene background of any kind behind
+             it: no gradient, no glow, no backdrop. The eyebrow is a
+             text label only and carries no fill. The same holds for
+             every non-scripture text content (songs, titles, notices):
+             all of it renders through this same bare title/text path.
+             The only designed background in this document is the
+             scripture verse stage's own (content-level, below). */
           body.announcement-mode #screen-eyebrow { display:block; }
           /* Program video layer: the live Program picture (camera /
              media) pumped from the Studio — beneath the ticker and
