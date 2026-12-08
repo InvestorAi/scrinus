@@ -3520,6 +3520,7 @@ if (process.env.SMOKE_DATABASE_URL) {
   const outputsPageSrc = outputsSrcStage.slice(outputsSrcStage.indexOf('static render()'), outputsSrcStage.indexOf('static attachEvents'));
   check('outputs page: no baked sync label on the routing matrix and the simulator carries no sketched clock/queue chrome — the Clock card is reflected only while staged',
     !outputsPageSrc.includes('Hardware Sync Active') &&
+    !outputsPageSrc.includes('Service Clock + Next Slide') &&
     !outputsPageSrc.includes('SERVICE CLOCK') && !outputsPageSrc.includes('NEXT SLIDE IN QUEUE') &&
     !outputsPageSrc.includes('stage-clock-ticker') && !outputsPageSrc.includes('sim-next-val') && !outputsPageSrc.includes('sim-clock-val') &&
     outputsPageSrc.includes('id="sim-stage-clock"') && outputsPageSrc.includes('stageClockStaged') &&

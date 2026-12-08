@@ -405,7 +405,7 @@ export class OutputsView {
                   <td>1920x1080 (16:9)</td>
                   <td>
                     <select class="output-route-select" data-screen="stage">
-                      <option selected>Speaker Notes + Service Clock + Next Slide</option>
+                      <option selected>Speaker Notes</option>
                       <option>Auditorium Mirror</option>
                       <option>Sermon Outline Only</option>
                     </select>
