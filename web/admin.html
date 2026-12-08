@@ -340,6 +340,28 @@
       </form>
     </div>
 
+    <div class="card" id="transfer-card">
+      <h2>Integrations — Key transfer to Strasend</h2>
+      <p class="note">Strasend needs this platform's Groq and OCR.Space keys for its document features. Instead of showing or copying a saved key anywhere, Strasend's server can fetch exactly those two keys directly from this server, server-to-server, when it presents the transfer key below. Set one transfer key here, then save the SAME key in Strasend's admin console (Integrations → “Scrinus key-transfer credential”) and use its “Import keys from Scrinus” button. The transfer key is stored on the server only and never shown again; the provider keys themselves are never displayed, and every transfer attempt is recorded below with its time and outcome — never a value.</p>
+      <form id="transfer-form">
+        <div class="int-head">
+          <h3>Transfer key</h3>
+          <span class="int-status" id="transfer-status">Checking…</span>
+        </div>
+        <label>Transfer key <span class="password-field"><input id="transfer-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <div class="int-actions">
+          <button type="button" class="danger" id="transfer-clear">Remove transfer key</button>
+        </div>
+        <div style="margin-top:18px"><button class="primary" type="submit" id="transfer-save-btn">Save transfer key</button></div>
+        <div class="error" id="transfer-error"></div>
+        <p class="note" id="transfer-saved" style="display:none">Saved. The server applies it straight away.</p>
+        <div class="int-head" style="margin-top:18px">
+          <h3>Transfer record</h3>
+        </div>
+        <p class="note" id="transfer-audit">No transfers recorded yet.</p>
+      </form>
+    </div>
+
     <div class="card" id="mailer-card">
       <h2>Integrations — Email</h2>
       <p class="note">Scrinus's own email sending runs through Strasend, the platform's email service. The connection is set on the server itself, so there is nothing to type here — this card only shows whether it is live, never the key. The test below proves the whole path: it sends one email to your own platform admin address.</p>
@@ -426,6 +448,7 @@
       loadIntegrations();
       loadMeetingRelay();
       loadControlAccess();
+      loadKeyTransfer();
       loadMailer();
       var list = await api('/api/v1/admin/accounts');
       var body = el('accounts-body');
@@ -735,6 +758,68 @@
   });
   el('access-clear').addEventListener('click', async function () {
     await patchAccess({ clear: true }, el('access-clear'));
+  });
+
+  // Key transfer credential: state only (configured + the transfer
+  // audit). The credential is write-only, exactly like the control
+  // key; the audit shows times, provider names and outcomes — the
+  // provider key values never reach this page at all.
+  var transferLoaded = false;
+  function paintTransfer(state) {
+    var pill = el('transfer-status');
+    var configured = !!(state && state.configured);
+    pill.textContent = !state ? 'Unknown' : configured ? 'Configured' : 'Not configured';
+    pill.classList.toggle('on', configured);
+    var input = el('transfer-key');
+    input.value = '';
+    input.placeholder = configured ? 'Key saved — type a new one to replace it' : 'No key saved — paste a key';
+    var audit = (state && state.audit) || [];
+    var auditEl = el('transfer-audit');
+    if (!audit.length) {
+      auditEl.textContent = 'No transfers recorded yet.';
+    } else {
+      auditEl.textContent = audit.slice().reverse().map(function (entry) {
+        var keys = (entry.keys || []).join(', ') || '—';
+        return entry.at + ' · keys: ' + keys + ' · ' + entry.outcome;
+      }).join('\n');
+      auditEl.style.whiteSpace = 'pre-line';
+    }
+  }
+  async function loadKeyTransfer(force) {
+    if (transferLoaded && !force) return;
+    try {
+      var res = await api('/api/v1/admin/key-transfer-access');
+      paintTransfer(res.transfer || {});
+      transferLoaded = true;
+    } catch (e) {
+      el('transfer-error').textContent = 'Could not load the key transfer state: ' + e.message;
+    }
+  }
+  async function patchTransfer(body, btn) {
+    el('transfer-error').textContent = '';
+    el('transfer-saved').style.display = 'none';
+    if (btn) btn.disabled = true;
+    try {
+      var res = await api('/api/v1/admin/key-transfer-access', { method: 'PATCH', body: JSON.stringify(body) });
+      paintTransfer(res.transfer || {});
+      transferLoaded = true;
+      el('transfer-saved').style.display = '';
+    } catch (e) {
+      el('transfer-error').textContent = 'That change failed: ' + e.message;
+    }
+    if (btn) btn.disabled = false;
+  }
+  el('transfer-form').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    var key = el('transfer-key').value.trim();
+    if (!key) {
+      el('transfer-error').textContent = 'Type a key first — an empty field leaves the saved key unchanged.';
+      return;
+    }
+    await patchTransfer({ transferKey: key }, el('transfer-save-btn'));
+  });
+  el('transfer-clear').addEventListener('click', async function () {
+    await patchTransfer({ clear: true }, el('transfer-clear'));
   });
 
   // Strasend mailer: boolean state only — the server never returns

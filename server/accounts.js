@@ -419,6 +419,107 @@ async function refreshPlatformControlKey() {
   }
 }
 
+// Server-to-server key transfer to Strasend (owner-approved
+// 2026-12-08): the owner's Groq and OCR.Space platform keys already
+// live here (AI integrations above). Strasend needs the same two keys,
+// and the owner refused any reveal/copy surface — so the ONLY way a
+// value leaves this store is this dedicated transfer channel: a
+// write-only transfer key the platform owner sets in the Super Admin
+// console, presented by Strasend's server in a header over TLS, for an
+// allowlist of exactly two providers. The release route answers the
+// authenticated server caller and nothing else; no console route, log
+// line or audit entry ever carries a value — the audit records only
+// when a transfer was attempted, which providers moved, and the
+// outcome. The transfer key follows the control-key discipline:
+// console-stored, cached in memory, never pre-filled, never shown
+// back, state reads report configured state only.
+const KEY_TRANSFER_KEY = 'key_transfer';
+const KEY_TRANSFER_AUDIT_KEY = 'key_transfer_audit';
+const KEY_TRANSFER_PROVIDERS = ['groq', 'ocrspace'];
+const KEY_TRANSFER_OUTCOMES = ['success', 'partial', 'auth_failed', 'refused'];
+let platformTransferKeyCache = '';
+function sanitiseKeyTransfer(input) {
+  return { transferKey: String((input && input.transferKey) || '').trim().slice(0, 512) };
+}
+async function readKeyTransfer() {
+  const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [KEY_TRANSFER_KEY]);
+  return sanitiseKeyTransfer(rows[0]?.value);
+}
+/** The console-set transfer key ('' when none). Synchronous — cache only. */
+function getPlatformTransferKey() {
+  return platformTransferKeyCache || '';
+}
+async function refreshPlatformTransferKey() {
+  if (state !== 'ready' || !pool) { platformTransferKeyCache = ''; return; }
+  try {
+    const transfer = await readKeyTransfer();
+    platformTransferKeyCache = transfer.transferKey || '';
+  } catch (err) {
+    console.error('[SCRINUS Accounts] key transfer read failed:', err.message);
+  }
+}
+function sanitiseKeyTransferAudit(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const entry of input) {
+    if (!entry || typeof entry !== 'object') continue;
+    const keys = Array.isArray(entry.keys)
+      ? entry.keys.map((k) => String(k || '')).filter((k) => KEY_TRANSFER_PROVIDERS.includes(k)).slice(0, 2)
+      : [];
+    out.push({
+      at: String(entry.at || '').slice(0, 40),
+      keys,
+      outcome: KEY_TRANSFER_OUTCOMES.includes(entry.outcome) ? entry.outcome : 'refused'
+    });
+  }
+  return out.slice(-50);
+}
+async function readKeyTransferAudit() {
+  const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [KEY_TRANSFER_AUDIT_KEY]);
+  return sanitiseKeyTransferAudit(rows[0]?.value);
+}
+/** Append one audit event (timestamp, provider names, outcome — never
+ *  a value). Best-effort: an audit write failure never breaks or
+ *  blocks a transfer decision the caller already made. */
+async function appendKeyTransferAudit(entry) {
+  try {
+    const audit = await readKeyTransferAudit();
+    audit.push({
+      at: new Date().toISOString(),
+      keys: Array.isArray(entry.keys) ? entry.keys.filter((k) => KEY_TRANSFER_PROVIDERS.includes(k)) : [],
+      outcome: KEY_TRANSFER_OUTCOMES.includes(entry.outcome) ? entry.outcome : 'refused'
+    });
+    await pool.query(
+      `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [KEY_TRANSFER_AUDIT_KEY, JSON.stringify(audit.slice(-50))]
+    );
+  } catch (err) {
+    console.error('[SCRINUS Accounts] key transfer audit write failed:', err.message);
+  }
+}
+/** Timing-safe string comparison for the transfer credential. */
+function transferKeyEqual(a, b) {
+  const ba = Buffer.from(String(a ?? ''));
+  const bb = Buffer.from(String(b ?? ''));
+  return ba.length > 0 && ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
+}
+// Dedicated throttle for the release route (separate from the auth
+// throttle so Strasend's imports never eat the login budget): a
+// legitimate importer calls rarely; anything chatty is refused.
+const transferAttempts = new Map();
+function transferThrottle(ip) {
+  const now = Date.now();
+  const entry = transferAttempts.get(ip) || { count: 0, windowStart: now };
+  if (now - entry.windowStart > AUTH_WINDOW_MS) {
+    entry.count = 0;
+    entry.windowStart = now;
+  }
+  entry.count += 1;
+  transferAttempts.set(ip, entry);
+  return entry.count > 30;
+}
+
 // Per-church stream destination keys (sweep, 2026-12-06; placement
 // reversed by the owner later the same day). The shape is a fixed
 // whitelist of destination ids, each { key, rtmp }: the key is the
@@ -566,6 +667,7 @@ async function initAccounts() {
     await bootstrapPlatformAdmin();
     state = 'ready';
     await refreshPlatformControlKey();
+    await refreshPlatformTransferKey();
     console.log('[SCRINUS Accounts] Accounts API ready (database connected, migrations applied).');
   } catch (err) {
     state = 'error';
@@ -794,6 +896,41 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
       const session = await createSession(user.id);
       return json(res, 200, { ...(await mePayload(user)), session }), true;
+    }
+
+    // ---- Server-to-server key transfer release (Strasend) ----------------
+    // Authenticated by the dedicated transfer key alone — the calling
+    // server holds no platform session. This route is the single
+    // designed exit for the allowlisted platform keys; it runs before
+    // the session gate below on purpose and refuses everything else.
+    if (req.method === 'POST' && pathname === '/api/v1/admin/key-transfer/release') {
+      if (transferThrottle(clientIp(req))) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      }
+      const storedTransferKey = getPlatformTransferKey();
+      const providedTransferKey = String(req.headers['x-scrinus-transfer-key'] || '');
+      if (!storedTransferKey || !transferKeyEqual(providedTransferKey, storedTransferKey)) {
+        await appendKeyTransferAudit({ keys: [], outcome: 'auth_failed' });
+        return json(res, 401, { ok: false, error: 'transfer_key_required' }), true;
+      }
+      const body = await readBody(req);
+      const requested = Array.isArray(body.keys) ? body.keys.map((k) => String(k || '')) : [];
+      if (!requested.length || requested.some((k) => !KEY_TRANSFER_PROVIDERS.includes(k))) {
+        await appendKeyTransferAudit({ keys: requested, outcome: 'refused' });
+        return json(res, 400, { ok: false, error: 'keys_not_allowlisted' }), true;
+      }
+      const keys = {};
+      const missing = [];
+      for (const provider of requested) {
+        const value = await getPlatformAiKey(provider);
+        if (value) keys[provider] = value;
+        else missing.push(provider);
+      }
+      await appendKeyTransferAudit({
+        keys: Object.keys(keys),
+        outcome: missing.length ? 'partial' : 'success'
+      });
+      return json(res, 200, { ok: true, keys, missing }), true;
     }
 
     // ---- Everything below needs a session ----------------------------------
@@ -1200,6 +1337,36 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         );
         await refreshPlatformControlKey();
         return json(res, 200, { ok: true, access: await controlAccessState() }), true;
+      }
+
+      // Key transfer credential (Strasend import): the platform owner
+      // sets the one credential Strasend's server must present to
+      // receive the Groq + OCR.Space platform keys server-to-server.
+      // Reads report state + the transfer audit (timestamps, provider
+      // names, outcomes) only; the credential is never returned or
+      // logged, and the provider key values never pass through here —
+      // they move only on the release route above.
+      const keyTransferState = async () => ({
+        configured: !!getPlatformTransferKey(),
+        audit: await readKeyTransferAudit()
+      });
+      if (req.method === 'GET' && pathname === '/api/v1/admin/key-transfer-access') {
+        return json(res, 200, { ok: true, transfer: await keyTransferState() }), true;
+      }
+      if (req.method === 'PATCH' && pathname === '/api/v1/admin/key-transfer-access') {
+        const body = await readBody(req);
+        let next = await readKeyTransfer();
+        if (typeof body.transferKey === 'string' && body.transferKey.trim()) {
+          next = { transferKey: body.transferKey.trim().slice(0, 512) };
+        }
+        if (body.clear === true) next = { transferKey: '' };
+        await pool.query(
+          `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+          [KEY_TRANSFER_KEY, JSON.stringify(next)]
+        );
+        await refreshPlatformTransferKey();
+        return json(res, 200, { ok: true, transfer: await keyTransferState() }), true;
       }
 
       // Per-church stream destination keys are NOT managed here: on

@@ -2958,13 +2958,14 @@ try {
 // 403 proof, admin plan/status ops, suspension effects and logout.
 if (process.env.SMOKE_DATABASE_URL) {
   const DB_PORT = 8933;
-  const req = (method, path, { token, body } = {}) => new Promise((resolve, reject) => {
+  const req = (method, path, { token, body, headers } = {}) => new Promise((resolve, reject) => {
     const payload = body === undefined ? null : JSON.stringify(body);
     const r = http.request({
       host: '127.0.0.1', port: DB_PORT, path, method,
       headers: {
         ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {})
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(headers || {})
       }
     }, (res) => {
       let data = '';
@@ -3086,6 +3087,49 @@ if (process.env.SMOKE_DATABASE_URL) {
       check('accounts DB: mailer test send reports not_configured while the key is unset',
         mailerTest.status === 200 && mailerTest.json?.sent === false && mailerTest.json?.reason === 'not_configured',
         `got ${mailerTest.status}/${mailerTest.json?.reason}`);
+      // Key transfer to Strasend (owner-approved 2026-12-08): the
+      // platform owner sets a dedicated transfer key; Strasend's
+      // server presents it to receive ONLY the groq + ocrspace
+      // platform keys, server-to-server. Values move only on that one
+      // authenticated route — every other surface stays boolean-only.
+      const ktSetKeys = await req('PATCH', '/api/v1/admin/integrations', { token: paToken, body: { groqApiKey: 'smoke-groq-value-1', ocrSpaceApiKey: 'smoke-ocr-value-1' } });
+      check('accounts DB: key transfer — platform keys set for the transfer proof; values never returned',
+        ktSetKeys.status === 200 && ktSetKeys.json?.integrations?.groq?.configured === true && ktSetKeys.json?.integrations?.ocrspace?.configured === true && !(ktSetKeys.body || '').includes('smoke-groq-value-1'),
+        `got ${ktSetKeys.status}`);
+      const ktState0 = await req('GET', '/api/v1/admin/key-transfer-access', { token: paToken });
+      check('accounts DB: key transfer — state starts unconfigured with an empty audit',
+        ktState0.status === 200 && ktState0.json?.transfer?.configured === false && Array.isArray(ktState0.json?.transfer?.audit) && ktState0.json.transfer.audit.length === 0,
+        `got ${ktState0.status}`);
+      const ktOwnerRefused = await req('GET', '/api/v1/admin/key-transfer-access', { token: aToken });
+      check('accounts DB: ELEVATION proof — church owner refused at key-transfer state (403)', ktOwnerRefused.status === 403, `got ${ktOwnerRefused.status}`);
+      const ktSet = await req('PATCH', '/api/v1/admin/key-transfer-access', { token: paToken, body: { transferKey: 'smoke-transfer-key-1' } });
+      check('accounts DB: key transfer — platform admin sets the transfer key; the value is never returned',
+        ktSet.status === 200 && ktSet.json?.transfer?.configured === true && !(ktSet.body || '').includes('smoke-transfer-key-1'),
+        `got ${ktSet.status}`);
+      const ktNoKey = await req('POST', '/api/v1/admin/key-transfer/release', { body: { keys: ['groq', 'ocrspace'] } });
+      const ktWrongKey = await req('POST', '/api/v1/admin/key-transfer/release', { headers: { 'x-scrinus-transfer-key': 'wrong-key' }, body: { keys: ['groq', 'ocrspace'] } });
+      check('accounts DB: key transfer — release refuses missing and wrong credentials (401, no values)',
+        ktNoKey.status === 401 && ktWrongKey.status === 401 && !(ktWrongKey.body || '').includes('smoke-groq-value-1'),
+        `got ${ktNoKey.status}/${ktWrongKey.status}`);
+      const ktBadAsk = await req('POST', '/api/v1/admin/key-transfer/release', { headers: { 'x-scrinus-transfer-key': 'smoke-transfer-key-1' }, body: { keys: ['gemini'] } });
+      check('accounts DB: key transfer — a non-allowlisted provider is refused (400)',
+        ktBadAsk.status === 400 && ktBadAsk.json?.error === 'keys_not_allowlisted' && !(ktBadAsk.body || '').includes('smoke-groq-value-1'),
+        `got ${ktBadAsk.status}`);
+      const ktRelease = await req('POST', '/api/v1/admin/key-transfer/release', { headers: { 'x-scrinus-transfer-key': 'smoke-transfer-key-1' }, body: { keys: ['groq', 'ocrspace'] } });
+      check('accounts DB: key transfer — the authenticated server caller receives exactly the allowlisted keys',
+        ktRelease.status === 200 && ktRelease.json?.keys?.groq === 'smoke-groq-value-1' && ktRelease.json?.keys?.ocrspace === 'smoke-ocr-value-1' && ktRelease.json?.keys?.gemini === undefined && ktRelease.json?.keys?.assemblyai === undefined,
+        `got ${ktRelease.status}`);
+      const ktState1 = await req('GET', '/api/v1/admin/key-transfer-access', { token: paToken });
+      const ktAudit = ktState1.json?.transfer?.audit || [];
+      const ktSuccess = ktAudit.find((e) => e.outcome === 'success');
+      check('accounts DB: key transfer — the audit records attempts (time, key names, outcomes) and never a value',
+        ktState1.status === 200 && ktAudit.some((e) => e.outcome === 'auth_failed') && !!ktSuccess && ktSuccess.keys.includes('groq') && ktSuccess.keys.includes('ocrspace') && !(ktState1.body || '').includes('smoke-groq-value-1') && !(ktState1.body || '').includes('smoke-transfer-key-1'),
+        `got ${ktState1.status}`);
+      const ktClear = await req('PATCH', '/api/v1/admin/key-transfer-access', { token: paToken, body: { clear: true } });
+      const ktAfterClear = await req('POST', '/api/v1/admin/key-transfer/release', { headers: { 'x-scrinus-transfer-key': 'smoke-transfer-key-1' }, body: { keys: ['groq'] } });
+      check('accounts DB: key transfer — clearing the credential closes the channel (401)',
+        ktClear.status === 200 && ktClear.json?.transfer?.configured === false && ktAfterClear.status === 401,
+        `got ${ktAfterClear.status}`);
       // ELEVATION proof, team path: a member created with the highest
       // team-grantable role ('admin') is a church Admin — isPlatformAdmin
       // stays false and the platform routes still refuse them. (Added
@@ -3559,6 +3603,14 @@ if (process.env.SMOKE_DATABASE_URL) {
     adminConsole.includes("'Connected' : 'Not configured'") &&
     !adminConsole.includes('STRASEND_API_KEY') &&
     adminConsole.includes('mailer-result'));
+  check('key transfer: Super Admin console carries the transfer card in Integrations (write-only field + audit surface)',
+    adminConsole.includes('id="transfer-card"') && adminConsole.includes('id="transfer-key"') &&
+    adminConsole.includes('id="transfer-status"') && adminConsole.includes('id="transfer-audit"') &&
+    adminConsole.includes("api('/api/v1/admin/key-transfer-access')") &&
+    adminConsole.includes('loadKeyTransfer();') &&
+    adminConsole.indexOf('id="transfer-card"') > adminConsole.indexOf('id="section-integrations"'));
+  check('key transfer: console never renders a released key value (no release-route call from the page at all)',
+    !adminConsole.includes('key-transfer/release'));
 }
 
 // ---------------------------------------------------------------------------
