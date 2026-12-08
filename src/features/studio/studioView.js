@@ -450,7 +450,7 @@ export class StudioView {
             </div>
             <div class="slim-live-status ${shellOnAir ? 'is-onair' : 'is-standby'}" title="Output status">
               <span class="slim-live-dot"></span>
-              ${shellOnAir ? 'ON AIR' : 'STANDBY'}
+              <span class="slim-live-label">${shellOnAir ? 'ON AIR' : 'STANDBY'}</span>
             </div>
             <div class="vmix-preset-pill" id="btn-vmix-preset-trigger" title="Active Broadcast Preset: Click to switch">
               <span id="vmix-preset-label">✦ ${this.activePreset}</span>
@@ -863,9 +863,9 @@ export class StudioView {
           </div>
 
           <div class="vbottom-telemetry">
-            <span>${this.inputsList.length} input${this.inputsList.length === 1 ? '' : 's'}</span>
-            <span>PVW: ${previewInput ? esc(previewInput.title) : '—'}</span>
-            <span>PGM: ${liveInput ? esc(liveInput.title) : '—'}</span>
+            <span id="vtelemetry-inputs">${this.inputsList.length} input${this.inputsList.length === 1 ? '' : 's'}</span>
+            <span id="vtelemetry-pvw">PVW: ${previewInput ? esc(previewInput.title) : '—'}</span>
+            <span id="vtelemetry-pgm">PGM: ${liveInput ? esc(liveInput.title) : '—'}</span>
             <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${activeDestCount} ON AIR` : (this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED')}</span>
           </div>
         </footer>
@@ -2720,6 +2720,15 @@ export class StudioView {
     this.startClockTimer(root);
     this.startAudioMeters(root);
 
+    // Header status chip + bottom telemetry follow liveStore however
+    // the live state changed (Bible staging, copilot, undo, session
+    // restore — not only the Studio's own buttons): the same
+    // subscribe-and-mirror pattern OutputsView uses for its alert
+    // status and simulator clock card, with the same unsub guard.
+    if (this._statusUnsub) this._statusUnsub();
+    this._statusUnsub = liveStore.subscribe(() => this.refreshStatusMirrors(root));
+    this.refreshStatusMirrors(root);
+
     // 0. Scrinus Bible modal & the built-in AI panel
     this.attachBibleShowModalEvents(root);
     this.attachAISuitePanelEvents(root);
@@ -3170,8 +3179,14 @@ export class StudioView {
         this.sendInputToProgram(inputId, root);
       });
 
-      // Explicit "Preview" Button on card
-      card.querySelector('[data-action="stage"]')?.addEventListener('click', (e) => {
+      // Explicit "Preview" Button on card. The selector MUST be
+      // scoped to the actions row: the thumbnail above carries the
+      // same data-action="stage", and an unscoped querySelector
+      // returns it first (document order) — so this listener used to
+      // land on the thumbnail (double-binding it) and the labelled
+      // Preview button itself never got one (QA sweep, 2026-12-08:
+      // the button was dead while the thumbnail staged fine).
+      card.querySelector('.vicard-actions [data-action="stage"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         this.stageInputToPreview(inputId, root);
       });
@@ -4083,6 +4098,40 @@ export class StudioView {
   }
 
   /**
+   * Header status chip + bottom telemetry mirrors (QA sweep,
+   * 2026-12-08: both were baked at render() and never refreshed —
+   * the chip still read STANDBY while Program was ON AIR, and the
+   * telemetry read "0 inputs · PVW: — · PGM: —" over a full dock).
+   * The chip follows the exact rule render() uses — ON AIR while
+   * liveStore carries a non-standby live slide — and the telemetry
+   * reads the same inputsList render() reads. Called from
+   * updateMonitors (every Studio-driven staging/cut/add/delete) and
+   * from the liveStore subscription in attachEvents, so the mirrors
+   * stay true however the state changed (Bible staging, copilot,
+   * undo, session restore).
+   */
+  static refreshStatusMirrors(root) {
+    if (!root || !root.querySelector) return;
+    const chip = root.querySelector('.slim-live-status');
+    if (chip) {
+      const st = liveStore.getState();
+      const onAir = !!(st.currentLive && st.currentLive.type !== 'standby');
+      chip.classList.toggle('is-onair', onAir);
+      chip.classList.toggle('is-standby', !onAir);
+      const label = chip.querySelector('.slim-live-label');
+      if (label) label.textContent = onAir ? 'ON AIR' : 'STANDBY';
+    }
+    const previewInput = this.inputsList.find(i => i.isPreview) || null;
+    const liveInput = this.inputsList.find(i => i.isLive) || null;
+    const inputsEl = root.querySelector('#vtelemetry-inputs');
+    if (inputsEl) inputsEl.textContent = `${this.inputsList.length} input${this.inputsList.length === 1 ? '' : 's'}`;
+    const pvwEl = root.querySelector('#vtelemetry-pvw');
+    if (pvwEl) pvwEl.textContent = `PVW: ${previewInput ? previewInput.title : '—'}`;
+    const pgmEl = root.querySelector('#vtelemetry-pgm');
+    if (pgmEl) pgmEl.textContent = `PGM: ${liveInput ? liveInput.title : '—'}`;
+  }
+
+  /**
    * Sync the Program-canvas ticker + alert mirrors and the Program
    * footer's Ticker button with liveStore (the same state the audience
    * output window renders from). Display only — controls live in the
@@ -4215,6 +4264,10 @@ export class StudioView {
     // Ticker + alert mirrors on the Program canvas (same liveStore state
     // the audience output window renders).
     this.refreshProgramOverlays(root);
+
+    // Header status chip + bottom telemetry mirrors (same refresh
+    // pass as the monitors, so they can never disagree with them).
+    this.refreshStatusMirrors(root);
 
     // Overlay 1: Lower Third
     const ol1Input = this.inputsList.find(i => i.id === this.overlayInputs[1]) || liveInput;

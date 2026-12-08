@@ -447,6 +447,24 @@ export class ProgramRecorder {
   }
 
   /**
+   * Fit a Record menu card fully inside the viewport. The menus
+   * open above the Record button with a GUESSED card height; the
+   * audio menu's real height (long copy, the cleanup toggle, the
+   * meter and status, then Start + Cancel at its foot) is far
+   * taller than the guess, so on a 1080px screen the card ran past
+   * the bottom edge and "● Start recording" landed off-screen,
+   * unreachable by mouse (QA sweep, 2026-12-08: Start measured at
+   * y=1116 in a 1080px viewport). Once the card is in the DOM its
+   * height is real — measure it and clamp the top so the whole
+   * card fits; the card's own max-height + scroll (set in its
+   * inline style) covers a viewport shorter than the card itself.
+   */
+  static _fitCardToViewport(card, top) {
+    const maxTop = Math.max(8, window.innerHeight - card.offsetHeight - 8);
+    card.style.top = `${Math.max(8, Math.min(top, maxTop))}px`;
+  }
+
+  /**
    * The Record audio menu (2026-12-07): a small flat menu in the
    * same visual language as promptMode, shown after the mode is
    * chosen (Program paths only). The operator picks the sound
@@ -475,7 +493,7 @@ export class ProgramRecorder {
       const top = anchorRect
         ? Math.max(8, anchorRect.top - 392)
         : Math.round(window.innerHeight / 2 - 196);
-      card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
+      card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;max-height:calc(100vh - 16px);overflow-y:auto;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
       card.innerHTML = `
         <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD AUDIO FROM?</div>
         <button type="button" data-audio-choice="system" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
@@ -505,6 +523,7 @@ export class ProgramRecorder {
       `;
       wrap.appendChild(card);
       document.body.appendChild(wrap);
+      this._fitCardToViewport(card, top);
       const fill = card.querySelector('#scrinus-rec-audio-meter-fill');
       const status = card.querySelector('#scrinus-rec-audio-status');
       const paintSelection = () => {
@@ -531,6 +550,11 @@ export class ProgramRecorder {
         if (this.audioCleanupFallback && (this.audioState === 'live' || this.audioState === 'silent')) {
           status.textContent += ' Sound cleanup could not start on this device, so the sound is recorded as it comes.';
         }
+        // The status text is the one part of this card that can
+        // still GROW after the initial fit (it wraps to more lines
+        // as the preview settles) — re-fit on every paint so the
+        // card's foot can never creep back off-screen.
+        this._fitCardToViewport(card, parseFloat(card.style.top) || top);
       };
       const cleanupStateEl = card.querySelector('#scrinus-rec-audio-cleanup-state');
       const cleanupBtn = card.querySelector('[data-audio-cleanup]');
@@ -607,7 +631,7 @@ export class ProgramRecorder {
       const top = anchorRect
         ? Math.max(8, anchorRect.top - 252)
         : Math.round(window.innerHeight / 2 - 126);
-      card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
+      card.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${width}px;max-height:calc(100vh - 16px);overflow-y:auto;background:#252529;border:1px solid #3a3a40;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,0.6);padding:12px;color:#f2f4f7;font-family:inherit;box-sizing:border-box;`;
       card.innerHTML = `
         <div style="font-size:12px;font-weight:800;letter-spacing:0.06em;color:#c9ced4;margin:2px 4px 10px;">RECORD WHAT?</div>
         <button type="button" data-rec-mode="program" style="display:block;width:100%;text-align:left;background:#1e1e22;border:1px solid #3a3a40;border-radius:6px;padding:10px 12px;margin-bottom:8px;cursor:pointer;color:#f2f4f7;">
@@ -626,6 +650,7 @@ export class ProgramRecorder {
       `;
       wrap.appendChild(card);
       document.body.appendChild(wrap);
+      this._fitCardToViewport(card, top);
       const done = (val) => { wrap.remove(); resolve(val); };
       wrap.addEventListener('click', (e) => { if (e.target === wrap) done(null); });
       card.querySelectorAll('[data-rec-mode]').forEach((btn) => {

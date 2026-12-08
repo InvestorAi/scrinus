@@ -3549,6 +3549,26 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('studio: the Program-monitor clock overlay button is titled "Overlay 4: Clock" — no "Service Clock" wording remains on the overlay button',
     studioSrcStage.includes('title="Overlay 4: Clock"') &&
     !studioSrcStage.includes('Overlay 4: Service Clock'));
+  // Studio QA sweep fixes (owner: "Fix all", 2026-12-08). The sweep
+  // tested 84 controls live: 80 worked, 4 were partial — each fix
+  // below locks one of the four.
+  check('studio: the card Preview BUTTON carries its own listener (QA fix 1, 2026-12-08) — the binding is scoped to the actions row, because the thumbnail shares data-action="stage" and an unscoped querySelector returns the thumbnail first, leaving the labelled button dead',
+    studioSrcStage.includes("card.querySelector('.vicard-actions [data-action=\"stage\"]')") &&
+    !studioSrcStage.includes("card.querySelector('[data-action=\"stage\"]')"));
+  const recorderSrcQa = readFileSync(new URL('../src/core/programRecorder.js', import.meta.url), 'utf8');
+  check('recorder: the Record menus are fitted to the viewport (QA fix 2, 2026-12-08) — promptMode and promptAudio both measure the rendered card and clamp it fully inside the viewport instead of trusting a guessed height, and the card carries a max-height + own-scroll guard for shorter screens',
+    recorderSrcQa.includes('static _fitCardToViewport(card, top)') &&
+    (recorderSrcQa.split('this._fitCardToViewport(card, top);').length - 1) === 2 &&
+    recorderSrcQa.includes('this._fitCardToViewport(card, parseFloat(card.style.top) || top);') &&
+    recorderSrcQa.includes('window.innerHeight - card.offsetHeight') &&
+    (recorderSrcQa.split('max-height:calc(100vh - 16px);overflow-y:auto').length - 1) === 2);
+  check('studio: the header status chip and bottom telemetry are live mirrors, not render-time bakes (QA fixes 3+4, 2026-12-08) — refreshStatusMirrors reads liveStore for the chip with render\u2019s own rule and inputsList for the counts, updateMonitors refreshes them with the monitors, the telemetry spans carry ids, and a liveStore subscription in attachEvents keeps them true however the state changed',
+    studioSrcStage.includes('static refreshStatusMirrors(root)') &&
+    studioSrcStage.includes("st.currentLive && st.currentLive.type !== 'standby'") &&
+    studioSrcStage.includes('class="slim-live-label"') &&
+    studioSrcStage.includes('id="vtelemetry-inputs"') && studioSrcStage.includes('id="vtelemetry-pvw"') && studioSrcStage.includes('id="vtelemetry-pgm"') &&
+    studioSrcStage.includes('this.refreshStatusMirrors(root);') &&
+    studioSrcStage.includes('liveStore.subscribe(() => this.refreshStatusMirrors(root))'));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&
