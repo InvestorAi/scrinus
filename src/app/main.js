@@ -125,20 +125,15 @@ async function bootstrap() {
   // on the installed app's first launch, offer the .scrinus backup
   // import / sign-in / start-fresh choice exactly once. The bridge
   // is absent on the web, where this is a complete no-op. Also wire
-  // the auto-update "ready" signal here: a downloaded update is
-  // offered, never forced (and never mid-service — installing is
-  // the operator's click, on their timing).
+  // the auto-update notice here: a pinned bar on the app's opening
+  // screen that stays until the operator clicks Update, and shows
+  // the "Updated" confirmation after the restart it causes
+  // (owner request, 2026-12-08 — replaces the old fading toast).
   try {
     const { maybeShowDesktopWelcome } = await import('./desktopWelcome.js');
     await maybeShowDesktopWelcome();
-    const { DesktopBridge } = await import('../core/desktopBridge.js');
-    DesktopBridge.onUpdateReady(() => {
-      eventBus.emit('toast:notify', {
-        type: 'info',
-        title: 'Scrinus Update Ready',
-        message: 'A new version of Scrinus has downloaded. Restart the app when ready to apply it — nothing is forced.'
-      });
-    });
+    const { initUpdateNotice } = await import('./updateNotice.js');
+    await initUpdateNotice();
   } catch (err) {
     console.warn('[SCRINUS Desktop] Desktop shell extras unavailable:', err);
   }

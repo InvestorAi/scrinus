@@ -3426,8 +3426,11 @@ if (process.env.SMOKE_DATABASE_URL) {
     adminSrcD.includes('sa-btn-export-scrinus') && adminSrcD.includes('sa-file-import-scrinus') &&
     adminSrcD.includes('exportDataBackup') && adminSrcD.includes('Platform service keys are never included'));
   const mainSrcD = readFileSync(new URL('../src/app/main.js', import.meta.url), 'utf8');
-  check('desktop: boot offers the first-run welcome + update-ready signal (desktop only)',
-    mainSrcD.includes('maybeShowDesktopWelcome') && mainSrcD.includes('DesktopBridge.onUpdateReady'));
+  const updateNoticeSrcD = readFileSync(new URL('../src/app/updateNotice.js', import.meta.url), 'utf8');
+  check('desktop: boot offers the first-run welcome + pinned update notice (desktop only)',
+    mainSrcD.includes('maybeShowDesktopWelcome') && mainSrcD.includes('initUpdateNotice') &&
+    updateNoticeSrcD.includes('onUpdateAvailable') && updateNoticeSrcD.includes('onUpdateReady') &&
+    updateNoticeSrcD.includes('markUpdateRequested') && updateNoticeSrcD.includes('clearUpdatePending'));
 
   const desktopMainSrc = readFileSync(new URL('../desktop/main.js', import.meta.url), 'utf8');
   const desktopPreloadSrc = readFileSync(new URL('../desktop/preload.js', import.meta.url), 'utf8');
@@ -3681,8 +3684,8 @@ if (process.env.SMOKE_DATABASE_URL) {
     wsMainSrc.includes("ipcMain.on('scrinus:ndi-send-frame'") &&
     wsMainSrc.includes('getNdiService()') && wsMainSrc.includes('ndiService.shutdown()'));
 
-  check('NDI: desktop package is 2.3.0, bundles the FFI bridge unpacked, and ships the ndi modules',
-    wsPkg.version === '2.3.0' &&
+  check('NDI: desktop package (2.3.0+, the NDI release line) bundles the FFI bridge unpacked, and ships the ndi modules',
+    (() => { const p = String(wsPkg.version || '').split('.').map((n) => parseInt(n, 10) || 0); return p[0] > 2 || (p[0] === 2 && p[1] >= 3); })() &&
     !!wsPkg.dependencies?.koffi &&
     (wsPkg.build?.asarUnpack || []).some((p) => p.includes('@koromix')) &&
     (wsPkg.build?.files || []).includes('ndi/**/*'));

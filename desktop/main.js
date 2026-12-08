@@ -109,8 +109,25 @@ function installDisplayMediaHandler() {
 function installIpc() {
   ipcMain.handle('scrinus:get-launch-info', () => ({
     firstRun: !readState().welcomed,
-    version: app.getVersion()
+    version: app.getVersion(),
+    // The version the operator chose to install in a previous session
+    // (set when they click Update in the pinned notice). The app
+    // compares it against the running version at boot to show the
+    // "Updated" confirmation once the new build is actually running.
+    pendingUpdateVersion: readState().pendingUpdateVersion || null
   }));
+
+  ipcMain.handle('scrinus:mark-update-requested', (event, version) => {
+    const v = typeof version === 'string' && version.trim() ? version.trim() : null;
+    if (!v) return false;
+    writeState({ pendingUpdateVersion: v, pendingUpdateAt: new Date().toISOString() });
+    return true;
+  });
+
+  ipcMain.handle('scrinus:clear-update-pending', () => {
+    writeState({ pendingUpdateVersion: null, pendingUpdateAt: null });
+    return true;
+  });
 
   ipcMain.handle('scrinus:mark-welcomed', () => {
     writeState({ welcomed: true, welcomedAt: new Date().toISOString() });
@@ -348,8 +365,22 @@ function initAutoUpdate() {
   // A downloaded update also applies on the next ordinary quit —
   // the operator is told it is ready and chooses when to restart.
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('update-downloaded', () => {
-    if (mainWindow) mainWindow.webContents.send('scrinus:update-ready');
+  // The app pins an update notice on its opening screen from the
+  // moment an update is known about until the operator takes it
+  // (owner request, 2026-12-08), so every stage is forwarded to the
+  // renderer with the version attached — not just the finish.
+  const sendUpdate = (channel, payload) => {
+    if (mainWindow) mainWindow.webContents.send(channel, payload);
+  };
+  autoUpdater.on('update-available', (info) => {
+    sendUpdate('scrinus:update-available', { version: (info && info.version) || null });
+  });
+  autoUpdater.on('download-progress', (progress) => {
+    const raw = (progress && progress.percent) || 0;
+    sendUpdate('scrinus:update-progress', { percent: Math.max(0, Math.min(100, Math.round(raw))) });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    sendUpdate('scrinus:update-ready', { version: (info && info.version) || null });
   });
   autoUpdater.on('error', (err) => {
     // Offline or no release published yet: stay silent in the app;

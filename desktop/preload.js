@@ -14,11 +14,17 @@ contextBridge.exposeInMainWorld('scrinusDesktop', {
   /** Marker the renderer checks before offering desktop features. */
   isDesktopApp: true,
 
-  /** { firstRun, version } — drives the one-time welcome/import. */
+  /** { firstRun, version, pendingUpdateVersion } — drives the one-time welcome/import and the post-update "Updated" confirmation. */
   getLaunchInfo: () => ipcRenderer.invoke('scrinus:get-launch-info'),
 
   /** Record that the first-run welcome has been shown. */
   markWelcomed: () => ipcRenderer.invoke('scrinus:mark-welcomed'),
+
+  /** Record the version the operator clicked Update for, so the next launch can prove the update landed. */
+  markUpdateRequested: (version) => ipcRenderer.invoke('scrinus:mark-update-requested', version),
+
+  /** Clear the pending-update marker once the "Updated" confirmation has been acknowledged. */
+  clearUpdatePending: () => ipcRenderer.invoke('scrinus:clear-update-pending'),
 
   /**
    * Arm the one-shot loopback answer: the NEXT display-media request
@@ -41,12 +47,26 @@ contextBridge.exposeInMainWorld('scrinusDesktop', {
   saveRecording: (name, bytes) => ipcRenderer.invoke('scrinus:save-recording', { name, bytes }),
 
   /**
-   * Fires when an auto-update has downloaded and is ready. Returns
-   * an unsubscribe function. Installing is always the operator's
-   * choice (installUpdate), never forced.
+   * Update lifecycle signals for the pinned update notice. Each
+   * callback receives a small payload ({ version } / { percent }).
+   * Each returns an unsubscribe function. Installing is always the
+   * operator's choice (installUpdate), never forced.
    */
+  onUpdateAvailable: (callback) => {
+    const handler = (event, payload) => callback(payload || {});
+    ipcRenderer.on('scrinus:update-available', handler);
+    return () => ipcRenderer.removeListener('scrinus:update-available', handler);
+  },
+
+  onUpdateProgress: (callback) => {
+    const handler = (event, payload) => callback(payload || {});
+    ipcRenderer.on('scrinus:update-progress', handler);
+    return () => ipcRenderer.removeListener('scrinus:update-progress', handler);
+  },
+
+  /** Fires when an auto-update has downloaded and is ready to install. */
   onUpdateReady: (callback) => {
-    const handler = () => callback();
+    const handler = (event, payload) => callback(payload || {});
     ipcRenderer.on('scrinus:update-ready', handler);
     return () => ipcRenderer.removeListener('scrinus:update-ready', handler);
   },

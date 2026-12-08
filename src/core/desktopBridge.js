@@ -21,7 +21,8 @@
  * - Record-to-disk through the native save dialog (default folder:
  *   Videos/Scrinus Recordings).
  * - First-run launch info (so the app can offer the .scrinus backup
- *   import exactly once) and the auto-update "ready" signal.
+ *   import exactly once) and the auto-update lifecycle signals that
+ *   drive the pinned update notice.
  */
 
 function shell() {
@@ -40,23 +41,24 @@ export const DesktopBridge = {
   },
 
   /**
-   * Launch facts from the shell: { isDesktop, firstRun, version }.
-   * On the web: { isDesktop: false, firstRun: false, version: null }.
+   * Launch facts from the shell: { isDesktop, firstRun, version,
+   * pendingUpdateVersion }. On the web: isDesktop false, rest null.
    */
   async getLaunchInfo() {
     const s = shell();
     if (!s || !s.isDesktopApp || typeof s.getLaunchInfo !== 'function') {
-      return { isDesktop: false, firstRun: false, version: null };
+      return { isDesktop: false, firstRun: false, version: null, pendingUpdateVersion: null };
     }
     try {
       const info = await s.getLaunchInfo();
       return {
         isDesktop: true,
         firstRun: !!(info && info.firstRun),
-        version: (info && info.version) || null
+        version: (info && info.version) || null,
+        pendingUpdateVersion: (info && info.pendingUpdateVersion) || null
       };
     } catch (e) {
-      return { isDesktop: true, firstRun: false, version: null };
+      return { isDesktop: true, firstRun: false, version: null, pendingUpdateVersion: null };
     }
   },
 
@@ -81,6 +83,34 @@ export const DesktopBridge = {
     if (!s || typeof s.markWelcomed !== 'function') return false;
     try {
       await s.markWelcomed();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /**
+   * Record the version the operator clicked Update for. The shell
+   * keeps it across the restart the install causes, so the next
+   * launch can show the "Updated" confirmation (see updateNotice).
+   */
+  async markUpdateRequested(version) {
+    const s = shell();
+    if (!s || typeof s.markUpdateRequested !== 'function' || !version) return false;
+    try {
+      await s.markUpdateRequested(version);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  },
+
+  /** Clear the pending-update marker (Updated notice acknowledged). */
+  async clearUpdatePending() {
+    const s = shell();
+    if (!s || typeof s.clearUpdatePending !== 'function') return false;
+    try {
+      await s.clearUpdatePending();
       return true;
     } catch (e) {
       return false;
@@ -166,15 +196,43 @@ export const DesktopBridge = {
   },
 
   /**
+   * Subscribe to the auto-update lifecycle for the pinned update
+   * notice: "available" (a new version exists; the shell downloads
+   * it in the background), "progress" (download percentage) and
+   * "ready" (downloaded; installing is the operator's click, never
+   * forced and never mid-service). Callbacks receive { version } /
+   * { percent } payloads. On the web all three are inert.
+   */
+  onUpdateAvailable(callback) {
+    const s = shell();
+    if (!s || typeof s.onUpdateAvailable !== 'function') return () => {};
+    try {
+      return s.onUpdateAvailable((payload) => { try { callback(payload || {}); } catch (e) { /* listener */ } }) || (() => {});
+    } catch (e) {
+      return () => {};
+    }
+  },
+
+  onUpdateProgress(callback) {
+    const s = shell();
+    if (!s || typeof s.onUpdateProgress !== 'function') return () => {};
+    try {
+      return s.onUpdateProgress((payload) => { try { callback(payload || {}); } catch (e) { /* listener */ } }) || (() => {});
+    } catch (e) {
+      return () => {};
+    }
+  },
+
+  /**
    * Subscribe to "an update has downloaded and is ready to install".
-   * The callback fires at most once per session; installing is always
-   * the operator's choice (never forced, never mid-service).
+   * The callback receives { version } and fires at most once per
+   * session; installing is always the operator's choice.
    */
   onUpdateReady(callback) {
     const s = shell();
     if (!s || typeof s.onUpdateReady !== 'function') return () => {};
     try {
-      return s.onUpdateReady(() => { try { callback(); } catch (e) { /* listener */ } }) || (() => {});
+      return s.onUpdateReady((payload) => { try { callback(payload || {}); } catch (e) { /* listener */ } }) || (() => {});
     } catch (e) {
       return () => {};
     }
