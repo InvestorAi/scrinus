@@ -17141,3 +17141,54 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 .plan-transfer-on-request { color: #f5c451 !important; }
 .plan-meeting-cap-note { color: #f5c451; margin: 6px 0 0; }
+
+/* ================================================================
+   DOCK CAPACITY 2026-12-08 (owner): "The dock shouldn't be
+   occupied, as the dock can be designed to take as many" cards as
+   a production needs. The dock is a LIBRARY, not a strip:
+   - Cards hold ONE natural size (200px wide, their 16:11 height)
+     at every window width. The grid no longer stretches cards to
+     divide the row (the old repeat(auto-fill, minmax(178px, 1fr))
+     made the first row always span the full width, so the dock
+     read as a fixed strip that was "full" the moment one row
+     existed — and at wide windows the cards ballooned).
+   - Extra cards wrap into more rows INSIDE the dock. The dock
+     region is the scroller: it keeps the tier height it is given,
+     scrolls vertically on its own, and shows a real scrollbar in
+     the flat charcoal palette (the global 5px / 25%-opacity blue
+     sliver was invisible against this theme, so rows below the
+     fold were clipped with no cue at all).
+   - overscroll-behavior: contain stops wheel/trackpad scrolling
+     at the dock's edge — it no longer chains into the workspace
+     scroller and drags the monitors and master bar away.
+   - Monitors tier, transition column, audio mixer and master bar
+     are untouched; the console neither grows nor squeezes. Only
+     the dock's own scroll region absorbs the card count — 6 cards
+     or 60, the layout around it does not move.
+   ================================================================ */
+.scrinus-studio-workspace .vmix-inputs-grid {
+  grid-template-columns: repeat(auto-fill, 200px);
+  justify-content: start;
+  align-content: start;
+}
+.scrinus-studio-workspace .vmix-inputs-area {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a52 transparent;
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar-thumb {
+  background: #3a3a40;
+  border: 2px solid #1e1e22;
+  border-radius: 6px;
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar-thumb:hover {
+  background: #5a5a63;
+}

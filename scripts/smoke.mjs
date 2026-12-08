@@ -3511,6 +3511,22 @@ if (process.env.SMOKE_DATABASE_URL) {
     studioSrcStage.includes('renderClockCard()') && studioSrcStage.includes('data-clock-card') &&
     studioSrcStage.includes('toggleStageClock(root)') && studioSrcStage.includes('data-clock-action="toggle-stage"') &&
     studioSrcStage.includes("clockCardEl.classList.contains('is-preview')"));
+  // Dock capacity (owner, 2026-12-08): "The dock shouldn't be
+  // occupied, as the dock can be designed to take as many" cards as
+  // a production needs. The DOCK CAPACITY block at the end of
+  // src/styles.css pins the elastic model: cards hold one natural
+  // fixed size and wrap into rows inside the dock, and the dock
+  // region is the scroller — its own visible scrollbar, and
+  // overscroll containment so dock scrolling never chains into the
+  // workspace scroller.
+  const stylesSrcDock = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const dockBlock = stylesSrcDock.slice(stylesSrcDock.indexOf('DOCK CAPACITY 2026-12-08'));
+  check('studio: the input dock is elastic capacity (owner, 2026-12-08) — cards keep one natural fixed size and wrap into rows inside the dock (no 1fr row-stretch in the winning rule), and the dock area is its own contained scroller with a visible scrollbar',
+    dockBlock.includes('.scrinus-studio-workspace .vmix-inputs-grid') &&
+    dockBlock.includes('grid-template-columns: repeat(auto-fill, 200px)') &&
+    dockBlock.includes('.scrinus-studio-workspace .vmix-inputs-area') &&
+    dockBlock.includes('overscroll-behavior: contain') &&
+    dockBlock.includes('.vmix-inputs-area::-webkit-scrollbar'));
   // Outputs PAGE alignment (owner approved, 2026-12-08): the page
   // itself drops the same baked chrome the stage document lost — no
   // sync-status label on the routing matrix, and the confidence
