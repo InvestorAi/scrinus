@@ -37,6 +37,12 @@ class LiveStore {
     this.isFrozen = false;
     this.isLogo = false;
     this.isEmergency = false;
+    // Stage Display power (owner request, 2026-12-08): when true, the
+    // stage/confidence display blanks its content immediately, whatever
+    // is staged or live; its clock + queue chrome stay. The audience
+    // (main) output is NOT affected — this is the stage screen's own
+    // on/off switch, carried on the same LIVE_STATE broadcast.
+    this.isStageDisplayOff = false;
 
     // V2: Lower Third Overlay & Countdown Timer State
     this.activeLowerThird = null; // { type: 'speaker'|'scripture'|'event', title: string, subtitle: string }
@@ -81,6 +87,7 @@ class LiveStore {
       isFrozen: this.isFrozen,
       isLogo: this.isLogo,
       isEmergency: this.isEmergency,
+      isStageDisplayOff: this.isStageDisplayOff,
       queuedItems: this.queuedItems,
       activeLowerThird: this.activeLowerThird,
       activeCountdown: this.activeCountdown,
@@ -234,6 +241,7 @@ class LiveStore {
       isFrozen: this.isFrozen,
       isLogo: this.isLogo,
       isEmergency: this.isEmergency,
+      isStageDisplayOff: this.isStageDisplayOff,
       activeLowerThird: this.activeLowerThird,
       activeCountdown: this.activeCountdown,
       activeTicker: this.activeTicker,
@@ -325,6 +333,27 @@ class LiveStore {
       resource: 'Live Output'
     });
     this.notify();
+  }
+
+  // Stage Display power switch. Turning the stage display OFF is a
+  // hide control — it must always work, so it is never permission
+  // gated. Turning it back ON puts content in front of people again,
+  // so it is gated like other live-content actions.
+  setStageDisplayOff(off) {
+    const next = !!off;
+    if (next === this.isStageDisplayOff) return;
+    if (!next && !requirePermission('can_control_live', 'turn the stage display on')) return;
+    this._pushHistory();
+    this.isStageDisplayOff = next;
+    AuditLogger.log({
+      action: next ? 'STAGE_DISPLAY_OFF' : 'STAGE_DISPLAY_ON',
+      resource: 'Stage Display'
+    });
+    this.notify();
+  }
+
+  toggleStageDisplay() {
+    this.setStageDisplayOff(!this.isStageDisplayOff);
   }
 
   triggerEmergency() {

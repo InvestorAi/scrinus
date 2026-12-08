@@ -146,7 +146,13 @@ const PROGRAM_VIDEO_JS = `
  * live store posts on every state change.
  */
 export function buildOutputDocumentHTML(state, options = {}) {
-    const liveText = state.isBlackout ? '' : state.currentLive.text || state.currentLive.title || '';
+    // Clear Screen (liveStore.isClear) blanks the content exactly like
+    // blackout does — the output documents previously never read
+    // isClear at all, so the Clear action (Studio button, keyboard C,
+    // command palette, remote) changed nothing on the real screen
+    // (owner fault report, 2026-12-08).
+    const screenBlank = state.isBlackout || state.isClear;
+    const liveText = screenBlank ? '' : state.currentLive.text || state.currentLive.title || '';
 
     // Scripture renders the shared verse stage (2026-12-06 design
     // pass): the theme snapshot + layout ride the live payload, so the
@@ -200,9 +206,9 @@ export function buildOutputDocumentHTML(state, options = {}) {
         </style>
       </head>
       <body class="${state.currentLive.type === 'scripture' ? 'scripture-mode' : ''} ${state.currentLive.type === 'announcement' ? 'announcement-mode' : ''}">
-        <div class="slide-box ${state.isBlackout ? 'blackout' : ''}" id="slide-box">
+        <div class="slide-box ${screenBlank ? 'blackout' : ''}" id="slide-box">
           <div id="screen-eyebrow">ANNOUNCEMENT</div>
-          <h1 id="screen-title">${state.isBlackout ? '' : esc(state.currentLive.title || '')}</h1>
+          <h1 id="screen-title">${screenBlank ? '' : esc(state.currentLive.title || '')}</h1>
           <p id="screen-text">${esc(liveText)}</p>
           <div id="screen-stage">${initialStageHTML}</div>
         </div>
@@ -220,7 +226,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
             const tickerBar = document.getElementById('ticker-bar');
             const track = document.getElementById('ticker-track');
             const t = s.activeTicker;
-            if (t && t.text && !s.isBlackout) {
+            if (t && t.text && !s.isBlackout && !s.isClear) {
               tickerBar.style.display = 'block';
               if (track.dataset.text !== t.text || track.dataset.speed !== (t.speed || 'normal')) {
                 track.dataset.text = t.text;
@@ -243,7 +249,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
             }
             const alertEl = document.getElementById('alert-overlay');
             const a = s.activeAlert;
-            if (a && a.text && !s.isBlackout && (!a.expiresAt || a.expiresAt > Date.now())) {
+            if (a && a.text && !s.isBlackout && !s.isClear && (!a.expiresAt || a.expiresAt > Date.now())) {
               alertEl.style.display = 'flex';
               document.getElementById('alert-text').textContent = a.text;
             } else {
@@ -255,7 +261,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
           // designed stage from the payload's theme snapshot.
           ${VERSE_STAGE_RENDER_JS}
           function renderStage(s) { renderVerseStageInto(document.getElementById('screen-stage'), s); }
-          window.__pvBlackout = function () { return !!(lastState && lastState.isBlackout); };
+          window.__pvBlackout = function () { return !!(lastState && (lastState.isBlackout || lastState.isClear)); };
           window.__pvOnApply = function (active) {
             var box = document.getElementById('slide-box');
             if (box) box.style.visibility = active ? 'hidden' : '';
@@ -275,7 +281,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
               const box = document.getElementById('slide-box');
               const titleEl = document.getElementById('screen-title');
               const textEl = document.getElementById('screen-text');
-              if (s.isBlackout) {
+              if (s.isBlackout || s.isClear) {
                 box.classList.add('blackout');
               } else {
                 box.classList.remove('blackout');
@@ -627,6 +633,12 @@ export class OutputsView {
              clock header and next-in-queue footer never move. */
           #pv-canvas, #pv-img, #pv-video { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:3; }
           #stage-verse { display:none; position:absolute; inset:0; z-index:2; }
+          /* Content blanking on the stage screen: Clear Screen
+             (isClear) and the Stage Display power switch
+             (isStageDisplayOff) hide every content layer; the clock
+             header and next-in-queue footer are chrome and stay. */
+          body.stage-blank .stage-main > * { display:none !important; }
+          body.stage-blank #stage-title { visibility:hidden; }
           ${VERSE_STAGE_CSS}
           .bottom { border-top:2px solid #222e33; padding-top:12px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
         </style>
@@ -635,7 +647,7 @@ export class OutputsView {
         <div class="top">
           <div>
             <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
-            <div><strong id="stage-title" style="font-size:24px;">${esc(state.currentLive.title || '')}</strong></div>
+            <div><strong id="stage-title" style="font-size:24px;">${state.isStageDisplayOff ? '' : esc(state.currentLive.title || '')}</strong></div>
           </div>
           <div class="clock" id="clock">--:--:--</div>
         </div>
@@ -660,17 +672,22 @@ export class OutputsView {
           // presenter notes — the clock header and next-in-queue
           // footer are untouched either way.
           var stageLast = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
-          window.__pvBlackout = function () { return !!(stageLast && stageLast.isBlackout); };
+          window.__pvBlackout = function () { return !!(stageLast && (stageLast.isBlackout || stageLast.isClear || stageLast.isStageDisplayOff)); };
           window.__pvOnApply = function () { applyStageLayers(); };
           function applyStageLayers() {
             var pv = pvIsActive();
             var s = stageLast;
+            // Clear Screen / Stage Display OFF: no content layers at
+            // all — the congregation-side content is gone from this
+            // screen until the operator restores it.
+            var blank = !!(s && (s.isClear || s.isStageDisplayOff));
+            document.body.classList.toggle('stage-blank', blank);
             var isScripture = !!(s && s.currentLive && s.currentLive.type === 'scripture' && !s.isBlackout);
             var verseHost = document.getElementById('stage-verse');
             var notesEl = document.getElementById('notes');
-            if (verseHost) verseHost.style.display = (!pv && isScripture) ? 'block' : 'none';
-            if (notesEl) notesEl.style.display = (!pv && !isScripture) ? '' : 'none';
-            if (!pv && isScripture) renderVerseStageInto(verseHost, s);
+            if (verseHost) verseHost.style.display = (!blank && !pv && isScripture) ? 'block' : 'none';
+            if (notesEl) notesEl.style.display = (!blank && !pv && !isScripture) ? '' : 'none';
+            if (!blank && !pv && isScripture) renderVerseStageInto(verseHost, s);
           }
           ${VERSE_STAGE_RENDER_JS}
           ${PROGRAM_VIDEO_JS}
@@ -685,7 +702,7 @@ export class OutputsView {
               const titleEl = document.getElementById('stage-title');
               const notesEl = document.getElementById('notes');
               const nextEl = document.getElementById('stage-next');
-              if (titleEl) titleEl.textContent = s.currentLive?.title || '';
+              if (titleEl) titleEl.textContent = s.isStageDisplayOff ? '' : (s.currentLive?.title || '');
               if (notesEl) notesEl.textContent = s.currentLive?.type === 'standby' ? '' : (s.currentLive?.speakerNotes || s.currentLive?.text || '');
               if (nextEl) nextEl.textContent = s.currentPreview?.title ? 'Next in queue: ' + s.currentPreview.title : '';
               pvApply();

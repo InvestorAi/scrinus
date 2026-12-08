@@ -849,6 +849,9 @@ export class StudioView {
             <button class="vaction-btn" id="btn-bottom-stage">
               <span>🖥</span> Stage Display ${PlanService.badgeHtml('stage_display')}
             </button>
+            <button class="vaction-btn ${liveStore.getState().isStageDisplayOff ? '' : 'active-cyan'}" id="btn-bottom-stage-power" title="Stage Display power: when Off, the stage screen blanks immediately — no staged or live content shows on it (clock and queue stay). The main output is not affected.">
+              <span>⏻</span> Stage Display: <span id="stage-power-state">${liveStore.getState().isStageDisplayOff ? 'Off' : 'On'}</span>
+            </button>
             <!-- Projector REMOVED (owner, 2026-12-05: "Remove all
                  duplicates") — it opened the same audience window as
                  Output Window above, which stays. -->
@@ -3396,6 +3399,20 @@ export class StudioView {
       if (win) toastManager.show('Stage Confidence Display Launched');
     });
 
+    // Stage Display power switch (owner request, 2026-12-08): blanks
+    // or restores the stage screen immediately via liveStore — the
+    // stage window honours isStageDisplayOff on the same LIVE_STATE
+    // broadcast as every other live state. The button's own label is
+    // re-synced in refreshProgramOverlays with the other liveStore
+    // mirrors, so it stays true however the state changed.
+    root.querySelector('#btn-bottom-stage-power')?.addEventListener('click', () => {
+      liveStore.toggleStageDisplay();
+      this.refreshProgramOverlays(root);
+      toastManager.show(liveStore.getState().isStageDisplayOff
+        ? 'Stage Display Off — the stage screen is blank'
+        : 'Stage Display On — the stage screen is showing again');
+    });
+
     // Projector listener REMOVED with its button (owner, 2026-12-05):
     // it opened the same audience window as Output Window above.
 
@@ -3987,6 +4004,14 @@ export class StudioView {
   static refreshProgramOverlays(root) {
     if (!root || !root.querySelector) return;
     const state = liveStore.getState();
+    // Stage Display power switch mirror (bottom bar): label + active
+    // state follow liveStore, however the flag was changed.
+    const stagePowerBtn = root.querySelector('#btn-bottom-stage-power');
+    if (stagePowerBtn) {
+      stagePowerBtn.classList.toggle('active-cyan', !state.isStageDisplayOff);
+      const stateEl = stagePowerBtn.querySelector('#stage-power-state');
+      if (stateEl) stateEl.textContent = state.isStageDisplayOff ? 'Off' : 'On';
+    }
     const tickerBtn = root.querySelector('#btn-live-ticker');
     if (tickerBtn) tickerBtn.classList.toggle('active-ticker', !!state.activeTicker);
     const speedSel = root.querySelector('#ticker-speed-select');
