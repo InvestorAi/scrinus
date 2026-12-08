@@ -7778,6 +7778,28 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   color: #cbd5e1;
 }
 
+/* ---- Studio Clock card thumbnail (Stage Display clock, owner 2026-12-08) ---- */
+.thumb-clock-view {
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.thumb-clock-view .thumb-clock-time {
+  font-size: 20px;
+  font-weight: 800;
+  font-family: 'DM Mono', monospace;
+  color: #ffffff;
+  display: block;
+  letter-spacing: 0.02em;
+}
+
+.thumb-clock-view small {
+  font-size: 8px;
+  display: block;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
 .cam-badge {
   font-size: 7px;
   font-weight: 800;

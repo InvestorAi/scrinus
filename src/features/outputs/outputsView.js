@@ -134,8 +134,8 @@ const PROGRAM_VIDEO_JS = `
             // pumped only to windows the bridge has REGISTERED, and
             // registration happens in the app window that opened this
             // one. If that app window reloads while this output stays
-            // open, this document keeps following the bus (clock, queue,
-            // power all update) but no frames ever arrive — the stage
+            // open, this document keeps following the bus (content,
+            // power, all state updates) but no frames ever arrive — the stage
             // sits on an empty video layer while the operator's toggles
             // all appear to work. So: while a frames source is live and
             // no frame has arrived for a while, re-request the source
@@ -666,60 +666,55 @@ export class OutputsView {
         <style>
           /* FULL-BLEED RULE (owner, 2026-12-08): the output adds
              NOTHING of its own around content — no backdrop wash, no
-             border/frame, no padding box. Content fills the whole
-             area between the clock header and the queue footer, edge
-             to edge, exactly as it is; the empty state is plain
-             black. The header/footer keep only their own inset so
-             the clock and queue text stay readable. */
-          body { background:#000; color:#fff; font-family:sans-serif; margin:0; padding:0; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; user-select:none; }
-          .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding:12px 16px; }
-          .clock { font-size:42px; font-weight:bold; color:#df654e; font-family:monospace; }
-          .live-badge { display:inline-block; background:#df654e; color:#fff; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:4px; margin-bottom:4px; }
-          .stage-main { flex:1; position:relative; margin:0; min-height:0; }
+             border/frame, no padding box, and NO CHROME AT ALL: no
+             on-air header, no title line, no next-in-queue footer,
+             no sync status, and no baked-in clock. What is staged is
+             what shows, filling the whole screen exactly as it is;
+             the empty state is plain black. The ONE element the
+             screen can add is the Clock card, and only while the
+             operator has that card staged from the Studio dock — it
+             renders as its own distinct card, never as chrome. */
+          body { background:#000; color:#fff; font-family:sans-serif; margin:0; padding:0; box-sizing:border-box; height:100vh; user-select:none; overflow:hidden; }
+          .stage-main { position:fixed; inset:0; margin:0; }
           .notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }
           /* Program layers in the main area: the live Program picture
-             (camera/media) or the verse stage, above the notes. The
-             clock header and next-in-queue footer never move. */
+             (camera/media) or the verse stage, above the notes. */
           #pv-canvas, #pv-img, #pv-video { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:3; }
           #stage-verse { display:none; position:absolute; inset:0; z-index:2; }
+          /* The staged Clock card: its own card element in the
+             top-right corner, shown only while the Clock card is
+             staged (liveStore.stageClockStaged). Solid card styling
+             of its own — it borrows no backdrop from the output. */
+          #stage-clock { display:none; position:absolute; top:28px; right:28px; z-index:6; background:#101c26; border:2px solid #33505f; border-radius:16px; padding:16px 26px; box-shadow:0 10px 30px rgba(0,0,0,0.55); text-align:center; }
+          #stage-clock-time { font-size:44px; font-weight:bold; color:#ffffff; font-family:monospace; letter-spacing:0.02em; }
           /* Content blanking on the stage screen: Clear Screen
              (isClear) and the Stage Display power switch
-             (isStageDisplayOff) hide every content layer; the clock
-             header and next-in-queue footer are chrome and stay. */
+             (isStageDisplayOff) hide every content layer, the
+             staged Clock card included. */
           body.stage-blank .stage-main > * { display:none !important; }
-          body.stage-blank #stage-title { visibility:hidden; }
           ${VERSE_STAGE_CSS}
-          .bottom { border-top:2px solid #222e33; padding:12px 16px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
         </style>
       </head>
       <body>
-        <div class="top">
-          <div>
-            <span class="live-badge">ON-AIR STAGE CONFIDENCE</span>
-            <div><strong id="stage-title" style="font-size:24px;">${state.isStageDisplayOff ? '' : esc(state.currentLive.title || '')}</strong></div>
-          </div>
-          <div class="clock" id="clock">--:--:--</div>
-        </div>
         <div class="stage-main">
           <canvas id="pv-canvas"></canvas>
           <img id="pv-img" alt="" />
           <video id="pv-video" autoplay muted playsinline loop></video>
           <div id="stage-verse"></div>
           <div class="notes" id="notes">${esc(notes)}</div>
-        </div>
-        <div class="bottom">
-          <span id="stage-next">${state.currentPreview.title ? `Next in queue: ${esc(state.currentPreview.title)}` : ''}</span>
-          <span style="color:#3d8a6b;">● Hardware Sync Active</span>
+          <div id="stage-clock"><span id="stage-clock-time">--:--:--</span></div>
         </div>
         <script>
-          const updateClock = () => { document.getElementById('clock').textContent = new Date().toLocaleTimeString(); };
+          // The clock ticker feeds ONLY the staged Clock card — the
+          // time exists on this screen solely as that card's content.
+          const updateClock = () => { const el = document.getElementById('stage-clock-time'); if (el) el.textContent = new Date().toLocaleTimeString(); };
           setInterval(updateClock, 1000);
           updateClock();
 
           // Main-area arbitration: the live Program picture (video
           // layer) wins, then the verse stage for scripture, then the
-          // presenter notes — the clock header and next-in-queue
-          // footer are untouched either way.
+          // presenter notes. The staged Clock card rides above the
+          // content layers as its own element.
           var stageLast = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
           window.PV_SURFACE = 'stage';
           window.__pvBlackout = function () { return !!(stageLast && (stageLast.isBlackout || stageLast.isClear || stageLast.isStageDisplayOff)); };
@@ -738,6 +733,12 @@ export class OutputsView {
             if (verseHost) verseHost.style.display = (!blank && !pv && isScripture) ? 'block' : 'none';
             if (notesEl) notesEl.style.display = (!blank && !pv && !isScripture) ? '' : 'none';
             if (!blank && !pv && isScripture) renderVerseStageInto(verseHost, s);
+            // The Clock card shows only while it is staged, and
+            // hides with everything else under Blackout / Clear /
+            // Stage Display Off — the staged flag itself is untouched
+            // by those switches, so the card returns when they lift.
+            var clockEl = document.getElementById('stage-clock');
+            if (clockEl) clockEl.style.display = (!blank && !(s && s.isBlackout) && !!(s && s.stageClockStaged)) ? 'block' : 'none';
           }
           ${VERSE_STAGE_RENDER_JS}
           ${PROGRAM_VIDEO_JS}
@@ -749,12 +750,8 @@ export class OutputsView {
             if (e.data && e.data.type === 'LIVE_STATE') {
               const s = e.data.payload;
               stageLast = s;
-              const titleEl = document.getElementById('stage-title');
               const notesEl = document.getElementById('notes');
-              const nextEl = document.getElementById('stage-next');
-              if (titleEl) titleEl.textContent = s.isStageDisplayOff ? '' : (s.currentLive?.title || '');
               if (notesEl) notesEl.textContent = s.currentLive?.type === 'standby' ? '' : (s.currentLive?.speakerNotes || s.currentLive?.text || '');
-              if (nextEl) nextEl.textContent = s.currentPreview?.title ? 'Next in queue: ' + s.currentPreview.title : '';
               pvApply();
               applyStageLayers();
             }
@@ -792,7 +789,7 @@ export class OutputsView {
  * bridge then calls this handler, which looks the EXISTING window up
  * by its fixed name and — only when the returned window really holds
  * an output document (pv-canvas marker; the stage also carries its
- * queue line) — registers it as-is. The document is never rewritten
+ * clock card element) — registers it as-is. The document is never rewritten
  * and no new window is ever created for display: a probe that comes
  * back blank was created by the probe itself and is closed again.
  */
@@ -804,7 +801,7 @@ ProgramVideoBridge.setOutputAdoptionHandler((role) => {
   try {
     const doc = win.document;
     const isOutput = !!(doc && doc.getElementById && doc.getElementById('pv-canvas')
-      && (role !== 'stage' || doc.getElementById('stage-next')));
+      && (role !== 'stage' || doc.getElementById('stage-clock')));
     if (isOutput) {
       ProgramVideoBridge.registerOutputWindow(win, role);
     } else if (doc && doc.URL === 'about:blank' && !doc.body?.children.length) {

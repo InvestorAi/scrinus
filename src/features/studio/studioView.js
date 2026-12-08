@@ -848,7 +848,7 @@ export class StudioView {
             <button class="vaction-btn ${this.isExternalActive ? 'active-cyan' : ''}" id="btn-bottom-external" title="Open the program output in its own full-screen window">
               <span>🖥</span> Output Window
             </button>
-            <button class="vaction-btn" id="btn-bottom-stage" title="Stage Display: click to open the stage/confidence display window. The switch at the right of this button is its power — On: the stage screen shows staged and live content; Off: it blanks immediately (clock and queue stay). The main output is not affected.">
+            <button class="vaction-btn" id="btn-bottom-stage" title="Stage Display: click to open the stage/confidence display window. The switch at the right of this button is its power — On: the stage screen shows staged and live content; Off: it blanks immediately. The main output is not affected.">
               <span>🖥</span> Stage Display ${PlanService.badgeHtml('stage_display')} <span id="stage-power-state" class="stage-power-seg ${liveStore.getState().isStageDisplayOff ? '' : 'on'}" title="Stage Display power — click to turn it ${liveStore.getState().isStageDisplayOff ? 'On' : 'Off'}">⏻ ${liveStore.getState().isStageDisplayOff ? 'Off' : 'On'}</span>
             </button>
             <!-- Projector REMOVED (owner, 2026-12-05: "Remove all
@@ -909,6 +909,14 @@ export class StudioView {
       ? this.inputsList
       : this.inputsList.filter(i => i.category === filter || (filter === 'media' && (i.category === 'media' || i.type === 'media' || i.type === 'image' || i.type === 'video' || i.mediaType === 'image' || i.mediaType === 'video')));
 
+    // The built-in Clock card (owner, 2026-12-08) rides at the end
+    // of the full dock ('all'): a permanent card that stages the
+    // time onto the Stage Display. It is NOT an inputsList entry —
+    // it carries no slide and never touches Preview/Program routing,
+    // numbering or plan gates; its staged state lives in
+    // liveStore.stageClockStaged.
+    const clockCard = filter === 'all' ? this.renderClockCard() : '';
+
     if (cards.length === 0) {
       return `
         <div class="vmix-inputs-empty-state">
@@ -926,7 +934,7 @@ export class StudioView {
                its guidance text stay; the bottom master bar's
                "+ Add Input" is the single surviving control. -->
         </div>
-      `;
+      ` + clockCard;
     }
 
     return cards.map(input => {
@@ -970,7 +978,69 @@ export class StudioView {
           </div>
         </div>
       `;
-    }).join('');
+    }).join('') + clockCard;
+  }
+
+  /**
+   * The built-in Clock card for the input dock (owner, 2026-12-08):
+   * the Stage Display's time as a normal stageable card. Its
+   * thumbnail shows the live time (ticked by startClockTimer); its
+   * one action stages or unstages the clock on the Stage Display
+   * via liveStore.stageClockStaged. While staged it wears the same
+   * orange staged styling as a Preview card, with an ON STAGE badge.
+   */
+  static renderClockCard() {
+    const staged = !!liveStore.getState().stageClockStaged;
+    return `
+      <div class="vmix-input-card vmix-clock-card ${staged ? 'is-preview' : ''}" data-clock-card="1">
+        <!-- Input Header Bar -->
+        <div class="vicard-header ${staged ? 'preview-head' : ''}">
+          <div class="vicard-title-wrap">
+            <span class="vicard-num">🕐</span>
+            <span class="vicard-title" title="Clock">Clock</span>
+          </div>
+          <div class="vicard-header-actions"></div>
+        </div>
+
+        <!-- Input 16:9 Thumbnail -->
+        <div class="vicard-thumbnail" data-clock-action="toggle-stage" title="Stage the clock on the Stage Display — or remove it">
+          <div class="vthumb-content type-clock">
+            <div class="thumb-clock-view">
+              <span class="thumb-clock-time" data-clock-time>--:--:--</span>
+              <small>Stage Display clock</small>
+            </div>
+          </div>
+          ${staged ? '<span class="vthumb-badge orange">ON STAGE</span>' : ''}
+        </div>
+
+        <!-- Input Action Controls -->
+        <div class="vicard-actions">
+          <button class="vic-btn preview-btn ${staged ? 'active-prev' : ''}" data-clock-action="toggle-stage" title="Stage the clock on the Stage Display — or remove it">${staged ? 'On Stage — Remove' : 'Stage'}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Stage / unstage the built-in Clock card. The staged state lives
+   * in liveStore and rides the display bus to the Stage Display like
+   * every other live state; the dock is re-rendered afterwards so
+   * the card's badge and button tell the truth.
+   */
+  static toggleStageClock(root) {
+    const wasStaged = !!liveStore.getState().stageClockStaged;
+    liveStore.toggleStageClock();
+    const staged = !!liveStore.getState().stageClockStaged;
+    const grid = root?.querySelector('#vmix-inputs-grid');
+    if (grid) {
+      grid.innerHTML = this.renderInputCards();
+      this.attachInputCardsEvents(root);
+    }
+    if (staged !== wasStaged) {
+      toastManager.show(staged
+        ? 'Clock staged — the time is showing on the Stage Display'
+        : 'Clock removed — no time shows on the Stage Display');
+    }
   }
 
   /**
@@ -3072,6 +3142,19 @@ export class StudioView {
     // master bar's "+ Add Input" serves the empty state too.
 
     root.querySelectorAll('.vmix-input-card').forEach(card => {
+      // The built-in Clock card is not an inputsList entry: its one
+      // action stages/unstages the time on the Stage Display. It
+      // must never fall through to the Preview/Program handlers.
+      if (card.hasAttribute('data-clock-card')) {
+        card.querySelectorAll('[data-clock-action="toggle-stage"]').forEach(el => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.toggleStageClock(root);
+          });
+        });
+        return;
+      }
+
       const inputId = card.dataset.inputId;
       const input = this.inputsList.find(i => i.id === inputId);
 
@@ -4016,6 +4099,18 @@ export class StudioView {
       stageSeg.textContent = state.isStageDisplayOff ? '⏻ Off' : '⏻ On';
       stageSeg.classList.toggle('on', !state.isStageDisplayOff);
       stageSeg.title = `Stage Display power — click to turn it ${state.isStageDisplayOff ? 'On' : 'Off'}`;
+    }
+    // Clock card mirror: the dock card's staged styling follows
+    // liveStore however the flag changed (its own toggle re-renders
+    // already; this catches undo and session restore) — re-render
+    // the grid only when the card on screen disagrees with the store.
+    const clockCardEl = root.querySelector('[data-clock-card]');
+    if (clockCardEl && clockCardEl.classList.contains('is-preview') !== !!state.stageClockStaged) {
+      const grid = root.querySelector('#vmix-inputs-grid');
+      if (grid) {
+        grid.innerHTML = this.renderInputCards();
+        this.attachInputCardsEvents(root);
+      }
     }
     const tickerBtn = root.querySelector('#btn-live-ticker');
     if (tickerBtn) tickerBtn.classList.toggle('active-ticker', !!state.activeTicker);
@@ -5341,6 +5436,8 @@ export class StudioView {
       const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true });
       if (clockEl) clockEl.textContent = timeStr;
       if (clockOverlay) clockOverlay.textContent = `SERVICE ${timeStr}`;
+      // The dock Clock card's thumbnail shows the live time too.
+      root.querySelectorAll('[data-clock-time]').forEach(el => { el.textContent = timeStr; });
     };
 
     updateClock();

@@ -3484,6 +3484,33 @@ if (process.env.SMOKE_DATABASE_URL) {
     !outputsSrcStage.includes('padding:6vw') && !outputsSrcStage.includes('max-width:1400px') &&
     !outputsSrcStage.includes('background:#0a0f12; color:#fff; font-family:sans-serif') &&
     !outputsSrcStage.includes('object-fit:contain') && outputsSrcStage.includes('object-fit:cover'));
+  // Stage Display cleanup (owner, 2026-12-08, after reviewing a live
+  // screenshot): the stage document loses ALL of its chrome — the
+  // on-air header and the title under it, the next-in-queue footer,
+  // the sync line — and the clock stops being baked-in chrome: it
+  // becomes its own stageable card in the Studio dock.
+  const stageDocSrc = outputsSrcStage.slice(outputsSrcStage.indexOf('static openStageWindow'), outputsSrcStage.indexOf('static openMainWindow'));
+  check('outputs: stage document carries NO chrome (owner, 2026-12-08) — no on-air header, no title line under it, no next-in-queue footer, no sync line; the staged content fills the whole screen',
+    !stageDocSrc.includes('ON-AIR STAGE CONFIDENCE') && !stageDocSrc.includes('Next in queue') &&
+    !stageDocSrc.includes('Hardware Sync Active') && !stageDocSrc.includes('stage-next') &&
+    !stageDocSrc.includes('stage-title') && stageDocSrc.includes('position:fixed; inset:0'));
+  check('outputs: the stage clock exists ONLY as the staged Clock card — the stage document renders its own clock card element, shown exactly while liveStore.stageClockStaged is set; the orphan re-adoption marker follows the clock card',
+    stageDocSrc.includes('id="stage-clock"') && stageDocSrc.includes('s.stageClockStaged') &&
+    outputsSrcStage.includes("doc.getElementById('stage-clock')") && !outputsSrcStage.includes("doc.getElementById('stage-next')"));
+  const { liveStore: liveStoreClock } = await import(new URL('../src/stores/liveStore.js', import.meta.url));
+  check('liveStore: the stage clock staged flag defaults off, rides getState and the undo/recovery snapshot, and toggles through its setter',
+    liveStoreSrcStage.includes('this.stageClockStaged = false') && liveStoreSrcStage.includes('stageClockStaged: this.stageClockStaged') &&
+    liveStoreSrcStage.includes('setStageClockStaged') && (() => {
+      const before = liveStoreClock.getState().stageClockStaged;
+      liveStoreClock.setStageClockStaged(true);
+      const on = liveStoreClock.getState().stageClockStaged === true;
+      liveStoreClock.setStageClockStaged(false);
+      return before === false && on && liveStoreClock.getState().stageClockStaged === false;
+    })());
+  check('studio: the dock carries a built-in Clock card (owner, 2026-12-08) — rendered with the full dock beside the input cards, bound to its own stage toggle (never the Preview/Program handlers), and mirrored from liveStore',
+    studioSrcStage.includes('renderClockCard()') && studioSrcStage.includes('data-clock-card') &&
+    studioSrcStage.includes('toggleStageClock(root)') && studioSrcStage.includes('data-clock-action="toggle-stage"') &&
+    studioSrcStage.includes("clockCardEl.classList.contains('is-preview')"));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&

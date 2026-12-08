@@ -39,10 +39,21 @@ class LiveStore {
     this.isEmergency = false;
     // Stage Display power (owner request, 2026-12-08): when true, the
     // stage/confidence display blanks its content immediately, whatever
-    // is staged or live; its clock + queue chrome stay. The audience
-    // (main) output is NOT affected — this is the stage screen's own
-    // on/off switch, carried on the same LIVE_STATE broadcast.
+    // is staged or live. The audience (main) output is NOT affected —
+    // this is the stage screen's own on/off switch, carried on the
+    // same LIVE_STATE broadcast.
     this.isStageDisplayOff = false;
+
+    // Stage Display clock (owner ruling, 2026-12-08): the time is NOT
+    // baked into the stage screen's chrome — the stage document
+    // carries no header, no queue line and no sync line at all. The
+    // clock is its own stageable card in the Studio dock: this flag is
+    // set while the operator has the Clock card staged, and only then
+    // does the time appear on the stage screen, as the clock card's
+    // own element. Unstage the card and no time shows. Clear,
+    // Blackout and Stage Display Off hide it like any staged content;
+    // the staged flag itself survives them.
+    this.stageClockStaged = false;
 
     // V2: Lower Third Overlay & Countdown Timer State
     this.activeLowerThird = null; // { type: 'speaker'|'scripture'|'event', title: string, subtitle: string }
@@ -88,6 +99,7 @@ class LiveStore {
       isLogo: this.isLogo,
       isEmergency: this.isEmergency,
       isStageDisplayOff: this.isStageDisplayOff,
+      stageClockStaged: this.stageClockStaged,
       queuedItems: this.queuedItems,
       activeLowerThird: this.activeLowerThird,
       activeCountdown: this.activeCountdown,
@@ -249,6 +261,7 @@ class LiveStore {
       isLogo: this.isLogo,
       isEmergency: this.isEmergency,
       isStageDisplayOff: this.isStageDisplayOff,
+      stageClockStaged: this.stageClockStaged,
       activeLowerThird: this.activeLowerThird,
       activeCountdown: this.activeCountdown,
       activeTicker: this.activeTicker,
@@ -361,6 +374,30 @@ class LiveStore {
 
   toggleStageDisplay() {
     this.setStageDisplayOff(!this.isStageDisplayOff);
+  }
+
+  // Stage Display Clock card staging. Staging the clock puts the
+  // time in front of people on the stage screen, so it is gated like
+  // other live-content actions; unstaging it only ever removes
+  // content, so it is never gated (same rule as the Stage Display
+  // power switch above). Returns whether the staged state now
+  // matches the request, so callers can report honestly.
+  setStageClockStaged(staged) {
+    const next = !!staged;
+    if (next === this.stageClockStaged) return true;
+    if (next && !requirePermission('can_control_live', 'stage the clock on the stage display')) return false;
+    this._pushHistory();
+    this.stageClockStaged = next;
+    AuditLogger.log({
+      action: next ? 'STAGE_CLOCK_STAGED' : 'STAGE_CLOCK_UNSTAGED',
+      resource: 'Stage Display'
+    });
+    this.notify();
+    return true;
+  }
+
+  toggleStageClock() {
+    return this.setStageClockStaged(!this.stageClockStaged);
   }
 
   triggerEmergency() {
