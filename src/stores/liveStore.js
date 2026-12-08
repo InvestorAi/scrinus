@@ -137,6 +137,13 @@ class LiveStore {
       if (Date.now() - saved.savedAt > 12 * 60 * 60 * 1000) return; // stale: a previous day's service
       Object.assign(this, saved.state);
       this.recoveredSessionAt = saved.savedAt;
+      // Stage Display power never resurrects across sessions (owner
+      // ruling, 2026-12-08): a recovered session starts with the
+      // stage display ON — "off" only ever comes from an explicit
+      // toggle in THIS session, so an operator opening the app for
+      // a service never finds the stage screen silently blanked by
+      // a previous session's switch.
+      this.isStageDisplayOff = false;
       // A restored alert whose time already ran out must not resurrect;
       // a still-valid timed alert re-arms its dismiss timer.
       if (this.activeAlert) {

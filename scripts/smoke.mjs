@@ -3449,6 +3449,25 @@ if (process.env.SMOKE_DATABASE_URL) {
     updateNoticeSrcD.includes('downloadUpdate') && updateNoticeSrcD.includes("'Restart'") &&
     updateNoticeSrcD.includes('Downloading update') &&
     !updateNoticeSrcD.includes('restart by itself'));
+  const studioSrcStage = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
+  const liveStoreSrcStage = readFileSync(new URL('../src/stores/liveStore.js', import.meta.url), 'utf8');
+  check('studio: exactly ONE Stage Display control in the bottom bar (opens the window, carries the power segment); a recovered session always starts with the stage display ON',
+    studioSrcStage.includes('id="btn-bottom-stage"') && !studioSrcStage.includes('btn-bottom-stage-power') &&
+    studioSrcStage.includes('id="stage-power-state"') && studioSrcStage.includes('stopPropagation') &&
+    liveStoreSrcStage.includes('Stage Display power never resurrects across sessions') &&
+    liveStoreSrcStage.includes('this.isStageDisplayOff = false'));
+  const outputsSrcStage = readFileSync(new URL('../src/features/outputs/outputsView.js', import.meta.url), 'utf8');
+  const bridgeSrcStage = readFileSync(new URL('../src/core/programVideoBridge.js', import.meta.url), 'utf8');
+  check('outputs: stage window mirrors the live Program camera (bridge frames layer in the stage doc) and an orphaned output window is re-adopted — watchdog re-request carries the surface role, bridge re-registers the EXISTING window, document never rewritten',
+    outputsSrcStage.includes("window.PV_SURFACE = 'stage'") &&
+    outputsSrcStage.includes('pvLastFrameAt') && outputsSrcStage.includes('PROGRAM_SOURCE_REQUEST') &&
+    outputsSrcStage.includes('setOutputAdoptionHandler') &&
+    bridgeSrcStage.includes('setOutputAdoptionHandler') && bridgeSrcStage.includes("role === 'stage'"));
+  check('outputs: FULL-BLEED — output documents add no backdrop, frame or padding box around content (plain black bodies, content edge to edge, video layer covers); the verse stage keeps its own designed background',
+    outputsSrcStage.includes('body { background:#000;') && !outputsSrcStage.includes('background:#0d1417') &&
+    !outputsSrcStage.includes('padding:6vw') && !outputsSrcStage.includes('max-width:1400px') &&
+    !outputsSrcStage.includes('background:#0a0f12; color:#fff; font-family:sans-serif') &&
+    !outputsSrcStage.includes('object-fit:contain') && outputsSrcStage.includes('object-fit:cover'));
   check('desktop: package publishes updates via GitHub Releases on the public repo, NSIS per-user installer',
     desktopPkg.build?.publish?.[0]?.provider === 'github' &&
     desktopPkg.build?.publish?.[0]?.owner === 'InvestorAi' &&

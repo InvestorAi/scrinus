@@ -63,12 +63,35 @@ const stats = {
   transferFallback: false
 };
 
+let adoptionHandler = null;
+
+/**
+ * Register the app-side handler that re-adopts an EXISTING output
+ * window (stage/main) when an output document reports a live frames
+ * source but this bridge holds no live window for its role — the
+ * orphan case: the app window reloaded while the output stayed open,
+ * so the output follows the bus but receives no pumped frames.
+ * OutputsView installs this; the bridge never opens windows itself.
+ */
+function setOutputAdoptionHandler(fn) {
+  adoptionHandler = typeof fn === 'function' ? fn : null;
+}
+
 function ensureBus() {
   if (bus || typeof BroadcastChannel === 'undefined') return bus;
   try {
     bus = new BroadcastChannel(BUS_NAME);
     bus.onmessage = (e) => {
-      if (e.data && e.data.type === 'PROGRAM_SOURCE_REQUEST') broadcastSource();
+      if (e.data && e.data.type === 'PROGRAM_SOURCE_REQUEST') {
+        broadcastSource();
+        const role = e.data.payload && e.data.payload.role;
+        if ((role === 'stage' || role === 'main') && adoptionHandler) {
+          const t = targets.get(role);
+          if (!t || !t.win || t.win.closed) {
+            try { adoptionHandler(role); } catch (err) { /* adoption is best-effort */ }
+          }
+        }
+      }
     };
   } catch (e) { /* display bus unavailable — bridge stays inert */ }
   return bus;
@@ -379,6 +402,7 @@ export const ProgramVideoBridge = {
   start,
   registerOutputWindow,
   unregisterOutputWindow,
+  setOutputAdoptionHandler,
   getDescriptor,
   paintProgramTo,
   stats

@@ -117,13 +117,39 @@ const PROGRAM_VIDEO_JS = `
           }
           if (window.opener || window.PV_SURFACE) {
             var pvBc = new BroadcastChannel('scrinus_display_bus');
-            pvBc.onmessage = function (e) {
-              if (e.data && e.data.type === 'PROGRAM_SOURCE') { pvMode = e.data.payload || null; pvApply(); }
+            var pvLastFrameAt = 0;
+            var pvRequest = function () {
+              try { pvBc.postMessage({ type: 'PROGRAM_SOURCE_REQUEST', payload: { role: window.PV_SURFACE || '' } }); } catch (e) {}
             };
-            try { pvBc.postMessage({ type: 'PROGRAM_SOURCE_REQUEST' }); } catch (e) {}
+            pvBc.onmessage = function (e) {
+              if (e.data && e.data.type === 'PROGRAM_SOURCE') {
+                var next = e.data.payload || null;
+                if (next && next.kind === 'frames' && !(pvMode && pvMode.kind === 'frames')) pvLastFrameAt = Date.now();
+                pvMode = next;
+                pvApply();
+              }
+            };
+            pvRequest();
+            // Orphan recovery (owner live test, 2026-12-08): frames are
+            // pumped only to windows the bridge has REGISTERED, and
+            // registration happens in the app window that opened this
+            // one. If that app window reloads while this output stays
+            // open, this document keeps following the bus (clock, queue,
+            // power all update) but no frames ever arrive — the stage
+            // sits on an empty video layer while the operator's toggles
+            // all appear to work. So: while a frames source is live and
+            // no frame has arrived for a while, re-request the source
+            // WITH this surface's role — the bridge answers, and when
+            // it holds no live window for the role it asks the app to
+            // re-adopt this existing window (never a rewrite, never a
+            // new window) and the pump resumes.
+            setInterval(function () {
+              if (pvMode && pvMode.kind === 'frames' && Date.now() - pvLastFrameAt > 2500) pvRequest();
+            }, 1500);
             window.addEventListener('message', function (e) {
               var d = e.data;
               if (!d || d.type !== 'SCRINUS_PROGRAM_FRAME' || !d.bitmap) return;
+              pvLastFrameAt = Date.now();
               var c = document.getElementById('pv-canvas');
               if (!c) return;
               var bmp = d.bitmap;
@@ -174,8 +200,15 @@ export function buildOutputDocumentHTML(state, options = {}) {
       <head>
         <title>SCRINUS Live Output (Auditorium Projection)</title>
         <style>
-          body { background:#0d1417; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:6vw; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
-          .slide-box { max-width:1400px; margin:0 auto; transition:opacity 0.25s ease; }
+          /* FULL-BLEED RULE (owner, 2026-12-08): the output adds
+             NOTHING of its own around content — no backdrop wash, no
+             border/frame, no padding box. Slides, images and video
+             render edge to edge exactly as they are; the empty state
+             is plain black. (Scripture's verse stage was already
+             fixed inset-0 and keeps its own designed background —
+             that background is the content's, not the output's.) */
+          body { background:#000; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:0; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
+          .slide-box { width:100%; margin:0; transition:opacity 0.25s ease; }
           h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
           p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
           .blackout { opacity:0 !important; }
@@ -191,7 +224,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
           /* Program video layer: the live Program picture (camera /
              media) pumped from the Studio — beneath the ticker and
              alert overlays, above the slide surface. */
-          #pv-canvas, #pv-img, #pv-video { display:none; position:fixed; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:4; }
+          #pv-canvas, #pv-img, #pv-video { display:none; position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:4; }
           /* Footer ticker: scrolling crawl fed only by church-entered
              announcements flagged for the ticker (liveStore.activeTicker). */
           #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
@@ -266,7 +299,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
             var box = document.getElementById('slide-box');
             if (box) box.style.visibility = active ? 'hidden' : '';
           };
-          window.PV_SURFACE = ${options.programSurface ? 'true' : 'false'};
+          window.PV_SURFACE = ${options.programSurface ? "'recorder'" : "'main'"};
           ${PROGRAM_VIDEO_JS}
           renderStage(lastState);
           renderOverlays(lastState);
@@ -622,16 +655,23 @@ export class OutputsView {
       <head>
         <title>SCRINUS Stage Display (Live Foldback)</title>
         <style>
-          body { background:#0a0f12; color:#fff; font-family:sans-serif; margin:0; padding:24px; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; user-select:none; }
-          .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding-bottom:12px; }
+          /* FULL-BLEED RULE (owner, 2026-12-08): the output adds
+             NOTHING of its own around content — no backdrop wash, no
+             border/frame, no padding box. Content fills the whole
+             area between the clock header and the queue footer, edge
+             to edge, exactly as it is; the empty state is plain
+             black. The header/footer keep only their own inset so
+             the clock and queue text stay readable. */
+          body { background:#000; color:#fff; font-family:sans-serif; margin:0; padding:0; box-sizing:border-box; height:100vh; display:flex; flex-direction:column; user-select:none; }
+          .top { display:flex; justify-content:space-between; border-bottom:2px solid #222e33; padding:12px 16px; }
           .clock { font-size:42px; font-weight:bold; color:#df654e; font-family:monospace; }
           .live-badge { display:inline-block; background:#df654e; color:#fff; font-size:11px; font-weight:bold; padding:2px 8px; border-radius:4px; margin-bottom:4px; }
-          .stage-main { flex:1; position:relative; margin:24px 0; min-height:0; }
+          .stage-main { flex:1; position:relative; margin:0; min-height:0; }
           .notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }
           /* Program layers in the main area: the live Program picture
              (camera/media) or the verse stage, above the notes. The
              clock header and next-in-queue footer never move. */
-          #pv-canvas, #pv-img, #pv-video { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; z-index:3; }
+          #pv-canvas, #pv-img, #pv-video { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:3; }
           #stage-verse { display:none; position:absolute; inset:0; z-index:2; }
           /* Content blanking on the stage screen: Clear Screen
              (isClear) and the Stage Display power switch
@@ -640,7 +680,7 @@ export class OutputsView {
           body.stage-blank .stage-main > * { display:none !important; }
           body.stage-blank #stage-title { visibility:hidden; }
           ${VERSE_STAGE_CSS}
-          .bottom { border-top:2px solid #222e33; padding-top:12px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
+          .bottom { border-top:2px solid #222e33; padding:12px 16px; font-size:20px; color:#889598; display:flex; justify-content:space-between; }
         </style>
       </head>
       <body>
@@ -672,6 +712,7 @@ export class OutputsView {
           // presenter notes — the clock header and next-in-queue
           // footer are untouched either way.
           var stageLast = ${JSON.stringify(state).replace(/<\//g, '<\\/')};
+          window.PV_SURFACE = 'stage';
           window.__pvBlackout = function () { return !!(stageLast && (stageLast.isBlackout || stageLast.isClear || stageLast.isStageDisplayOff)); };
           window.__pvOnApply = function () { applyStageLayers(); };
           function applyStageLayers() {
@@ -732,4 +773,34 @@ export class OutputsView {
     return mainWindow;
   }
 }
+
+/**
+ * Orphan re-adoption (owner live test, 2026-12-08): if the app window
+ * reloads while an output window stays open, the bridge in the fresh
+ * app instance has never registered that window, so it would follow
+ * the bus forever without receiving pumped camera frames. The output
+ * document's watchdog re-requests its source WITH its role; the
+ * bridge then calls this handler, which looks the EXISTING window up
+ * by its fixed name and — only when the returned window really holds
+ * an output document (pv-canvas marker; the stage also carries its
+ * queue line) — registers it as-is. The document is never rewritten
+ * and no new window is ever created for display: a probe that comes
+ * back blank was created by the probe itself and is closed again.
+ */
+ProgramVideoBridge.setOutputAdoptionHandler((role) => {
+  const name = role === 'stage' ? 'ScrinusStageDisplay' : 'ScrinusMainAuditoriumScreen';
+  let win = null;
+  try { win = window.open('', name); } catch (e) { /* popups unavailable */ }
+  if (!win) return;
+  try {
+    const doc = win.document;
+    const isOutput = !!(doc && doc.getElementById && doc.getElementById('pv-canvas')
+      && (role !== 'stage' || doc.getElementById('stage-next')));
+    if (isOutput) {
+      ProgramVideoBridge.registerOutputWindow(win, role);
+    } else if (doc && doc.URL === 'about:blank' && !doc.body?.children.length) {
+      win.close();
+    }
+  } catch (e) { /* window gone or foreign — nothing to adopt */ }
+});
 
