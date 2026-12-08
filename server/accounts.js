@@ -37,6 +37,7 @@
  */
 
 const crypto = require('crypto');
+const { sendMail, mailerConfigured } = require('./mailer');
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const AUTH_WINDOW_MS = 5 * 60 * 1000;
@@ -1058,6 +1059,27 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           [PAYMENT_DETAILS_KEY, JSON.stringify(details)]
         );
         return json(res, 200, { ok: true, details }), true;
+      }
+
+      // Strasend mailer (2026-12-08): Scrinus's transactional email
+      // runs through Strasend (the owner's own platform) behind the
+      // STRASEND_API_KEY env. Platform-admin only, like every other
+      // integration surface: the status route reports a BOOLEAN only
+      // (the key is never returned), and the test route sends one
+      // test email to the platform admin's OWN address so the wiring
+      // can be proven end-to-end without touching any church flow.
+      if (req.method === 'GET' && pathname === '/api/v1/admin/mailer') {
+        return json(res, 200, { ok: true, configured: mailerConfigured() }), true;
+      }
+      if (req.method === 'POST' && pathname === '/api/v1/admin/mailer/test') {
+        const result = await sendMail({
+          to: user.email,
+          subject: 'Scrinus email is connected',
+          text:
+            'This is a test email from Scrinus, sent through Strasend. ' +
+            'If you are reading this in your inbox, Scrinus email sending works.',
+        });
+        return json(res, 200, { ok: true, ...result }), true;
       }
 
       // AI service integrations (platform keys): the platform owner

@@ -131,6 +131,51 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
 }
 
+// Strasend mailer unit checks (2026-12-08): the mailer module itself,
+// exercised directly with a stub fetch — config resolution, the
+// unconfigured no-op (Scrinus's behaviour until STRASEND_API_KEY is
+// set in production), and the exact request shape Strasend expects.
+{
+  const { createRequire } = await import('node:module');
+  const require2 = createRequire(import.meta.url);
+  const mailer = require2('../server/mailer.js');
+  check('mailer: unconfigured without STRASEND_API_KEY', mailer.mailerConfigured({}) === false && mailer.resolveMailerConfig({}) === null);
+  check('mailer: configured with a key, defaults applied',
+    mailer.mailerConfigured({ STRASEND_API_KEY: 'smoke-dummy-key' }) === true &&
+    mailer.resolveMailerConfig({ STRASEND_API_KEY: 'smoke-dummy-key' }).fromEmail === 'scrinus@strasend.brandavox.com' &&
+    mailer.resolveMailerConfig({ STRASEND_API_KEY: 'smoke-dummy-key' }).apiUrl === 'https://strasend.onrender.com');
+  let fetchCalled = false;
+  const unconfigured = await mailer.sendMail(
+    { to: 'a@b.test', subject: 'Hi', text: 'body' },
+    { env: {}, fetchImpl: async () => { fetchCalled = true; throw new Error('must not be called'); } },
+  );
+  check('mailer: unconfigured send is a no-op (not_configured, no fetch)', unconfigured.sent === false && unconfigured.reason === 'not_configured' && fetchCalled === false);
+  let seen = null;
+  const sent = await mailer.sendMail(
+    { to: 'church@smoke.test', subject: 'Test', text: 'body' },
+    {
+      env: { STRASEND_API_KEY: 'smoke-dummy-key' },
+      fetchImpl: async (url, init) => {
+        seen = { url, init };
+        return { ok: true, status: 200, json: async () => ({ id: 'msg_smoke_1' }) };
+      },
+    },
+  );
+  const sentBody = seen ? JSON.parse(seen.init.body) : {};
+  check('mailer: configured send posts to Strasend /send with X-Api-Key and the platform identity',
+    sent.sent === true && sent.id === 'msg_smoke_1' &&
+    seen.url === 'https://strasend.onrender.com/send' &&
+    seen.init.headers['X-Api-Key'] === 'smoke-dummy-key' &&
+    sentBody.from === 'Scrinus <scrinus@strasend.brandavox.com>' &&
+    sentBody.to === 'church@smoke.test',
+    `got sent=${sent.sent}`);
+  const refused = await mailer.sendMail(
+    { to: 'a@b.test', subject: 'Hi', text: 'body' },
+    { env: { STRASEND_API_KEY: 'smoke-dummy-key' }, fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({}) }) },
+  );
+  check('mailer: a Strasend refusal is reported, never thrown', refused.sent === false && refused.reason === 'provider_refused' && refused.status === 403);
+}
+
 const server = spawn(process.execPath, ['server.js'], {
   cwd: root,
   env: { ...process.env, PORT: String(PORT) },
@@ -3028,6 +3073,19 @@ if (process.env.SMOKE_DATABASE_URL) {
       check('accounts DB: ELEVATION proof — church owner cannot PATCH their own plan via the platform route (403)', selfPremium.status === 403, `got ${selfPremium.status}`);
       const stats = await req('GET', '/api/v1/admin/stats', { token: paToken });
       check('accounts DB: platform stats count users + accounts', stats.status === 200 && stats.json?.accounts === 2 && stats.json?.users >= 4, `got ${stats.status}`);
+      // Strasend mailer admin surface (2026-12-08): platform-admin
+      // only, boolean status only, and with no STRASEND_API_KEY in
+      // this suite's env the test send is an honest not_configured.
+      const mailerState = await req('GET', '/api/v1/admin/mailer', { token: paToken });
+      check('accounts DB: mailer status is platform-admin only and boolean-only',
+        mailerState.status === 200 && mailerState.json?.configured === false && !JSON.stringify(mailerState.json).includes('STRASEND_API_KEY'),
+        `got ${mailerState.status}`);
+      const mailerForOwner = await req('GET', '/api/v1/admin/mailer', { token: aToken });
+      check('accounts DB: ELEVATION proof — church owner refused at the mailer status route (403)', mailerForOwner.status === 403, `got ${mailerForOwner.status}`);
+      const mailerTest = await req('POST', '/api/v1/admin/mailer/test', { token: paToken });
+      check('accounts DB: mailer test send reports not_configured while the key is unset',
+        mailerTest.status === 200 && mailerTest.json?.sent === false && mailerTest.json?.reason === 'not_configured',
+        `got ${mailerTest.status}/${mailerTest.json?.reason}`);
       // ELEVATION proof, team path: a member created with the highest
       // team-grantable role ('admin') is a church Admin — isPlatformAdmin
       // stays false and the platform routes still refuse them. (Added
