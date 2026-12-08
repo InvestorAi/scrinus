@@ -932,6 +932,7 @@ try {
   check('P1: AI relays enforce the Pro plan server-side (plan_required 403)', pentestServerSrc.includes('relayProPlanAllowed') && pentestServerSrc.includes("error: 'plan_required'") && pentestAccountsSrc.includes('getCallerMaxPlanRank'));
   check('P2: console channel is identity-bound (stream tokens, pairing, pending responses)', pentestServerSrc.includes('consoleCallerIdentity') && pentestServerSrc.includes('console_binding_mismatch') && pentestServerSrc.includes('apiStreamIdentity'));
   check('P4: streaming token relay clamps TTL to the upstream 600s cap and neutralises upstream errors', pentestServerSrc.includes('Math.min(600, Math.max(60') && pentestServerSrc.includes("error: 'streaming_token_failed'"));
+  check('Sweep 2026-12-08: transcribe + generate relays neutralise upstream failure bodies (success still passes through)', pentestServerSrc.includes("error: 'transcription_failed'") && pentestServerSrc.includes("error: 'generation_failed'"));
   const healthSec = JSON.parse((await get('/api/v1/health')).body);
   check('public health is minimal: { ok: true } only, no operational state (E5)', healthSec.ok === true && !('control_auth' in healthSec) && !('console_connected' in healthSec) && !('accounts' in healthSec));
   const adminStatusOpen = JSON.parse((await get('/api/v1/admin/status')).body);

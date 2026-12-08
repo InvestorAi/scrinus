@@ -1857,8 +1857,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // Admin console) and supplied by the server — the client presents
     // its church account session instead and never holds a provider
     // key. The platform key is NEVER logged, and neither is the audio.
-    // The provider's status passes through verbatim, so a rejected
-    // platform key reaches the app as the provider's own 401.
+    // Success bodies pass through; upstream failures are neutralised
+    // (security sweep 2026-12-08 — see the handler below).
     if (req.method === 'POST' && pathname === '/api/v1/ai/transcribe') {
       if (rateLimited(req, 'ai-transcribe', 120)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many transcription chunks — wait a moment and try again.' });
       if (!(await relayCallerAuthorized(req))) {
@@ -1896,6 +1896,17 @@ async function handleApi(req, res, pathname, parsedUrl) {
         });
       } catch (err) {
         return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach the transcription service. Try again in a moment.' });
+      }
+      // Security sweep (2026-12-08): a SUCCESS body passes through (it
+      // is the caller's own transcript), but an upstream FAILURE no
+      // longer passes through verbatim — the provider's error body
+      // names its internals and, on a rejected platform key, the
+      // provider's own 401 reached church clients. Same neutral-error
+      // discipline the streaming-token relay got in pentest P4: log
+      // the status server-side, answer with the relay's own words.
+      if (!upstream.ok) {
+        console.error('[SCRINUS API] transcription upstream answered', upstream.status);
+        return apiJson(res, 502, { ok: false, error: 'transcription_failed', message: 'Transcription could not be completed. Try again in a moment.' });
       }
       const upstreamBody = await upstream.text().catch(() => '');
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
@@ -2019,6 +2030,14 @@ async function handleApi(req, res, pathname, parsedUrl) {
         });
       } catch (err) {
         return apiJson(res, 502, { ok: false, error: 'relay_upstream_unreachable', message: 'The Scrinus server could not reach the AI service. Try again in a moment.' });
+      }
+      // Security sweep (2026-12-08): success bodies pass through (the
+      // generated answer is the payload), but upstream failures are
+      // neutralised like the streaming-token relay (pentest P4) — the
+      // provider's error body never crosses to a church client.
+      if (!upstream.ok) {
+        console.error('[SCRINUS API] generation upstream answered', upstream.status);
+        return apiJson(res, 502, { ok: false, error: 'generation_failed', message: 'The AI service could not answer. Try again in a moment.' });
       }
       const upstreamBody = await upstream.text().catch(() => '');
       res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
