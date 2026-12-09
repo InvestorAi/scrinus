@@ -7,6 +7,7 @@
 import { eventBus } from '../core/eventBus.js';
 import { AuditLogger } from '../core/auditLogger.js';
 import { requirePermission } from '../core/permissions.js';
+import { ChurchLogo } from '../core/churchLogo.js';
 
 class LiveStore {
   constructor() {
@@ -259,6 +260,12 @@ class LiveStore {
       isClear: this.isClear,
       isFrozen: this.isFrozen,
       isLogo: this.isLogo,
+      // The church logo artwork rides the LIVE_STATE payload so the
+      // output documents (separate windows that only ever see this
+      // state) can draw the ◆ Logo bug in their corner while isLogo
+      // is on. The artwork itself is owned by the church profile —
+      // ChurchLogo reads it live; nothing is duplicated here.
+      churchLogoUrl: ChurchLogo.getUrl(),
       isEmergency: this.isEmergency,
       isStageDisplayOff: this.isStageDisplayOff,
       stageClockStaged: this.stageClockStaged,

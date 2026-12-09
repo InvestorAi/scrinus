@@ -35,6 +35,7 @@ import { AIPresentationBuilder } from '../ai/aiPresentationBuilder.js';
 import { timerWidget } from '../tools/timerWidget.js';
 import { toastManager } from '../../components/toast.js';
 import { ProgramRecorder } from '../../core/programRecorder.js';
+import { ChurchLogo } from '../../core/churchLogo.js';
 import { CameraManager } from './cameraManager.js';
 import { pendingStudioInputs } from '../../core/pendingStudioInputs.js';
 import { OutputsView } from '../outputs/outputsView.js';
@@ -623,6 +624,14 @@ export class StudioView {
                 <div class="vmix-watermark-overlay" id="vmix-watermark-overlay" style="display: ${this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && appStore.getState().church?.branding?.showWatermark !== false && (appStore.getState().church?.branding?.watermark || appStore.getState().church?.name) ? 'block' : 'none'};">
                   ✦ ${appStore.getState().church?.branding?.watermark || appStore.getState().church?.name || ''}
                 </div>
+
+                <!-- Church Logo Bug on Program (the ◆ Logo footer switch):
+                     the church's own logo artwork (Church → Visual
+                     Identity) in the top-right corner, proportional
+                     scale only. Sibling of the canvas content — the
+                     Program video bridge paints it onto the pumped
+                     composition itself (core/churchLogo.js). -->
+                <img class="vmix-logo-overlay" id="vmix-logo-overlay" alt="" ${ChurchLogo.hasLogo() ? `src="${esc(ChurchLogo.getUrl())}"` : ''} style="display: ${liveStore.getState().isLogo && !this.isClear && !this.isBlackout && ChurchLogo.hasLogo() ? 'block' : 'none'};" />
 
                 <!-- Overlay 3: Scripture / Reference Pill Overlay -->
                 <div class="vmix-ref-overlay" id="vmix-ref-overlay" style="display: ${this.activeOverlays[3] && !this.isClear && !this.isBlackout ? 'block' : 'none'};">
@@ -2967,7 +2976,15 @@ export class StudioView {
     root.querySelector('#btn-live-logo')?.addEventListener('click', () => {
       liveStore.toggleLogo();
       this.updateMonitors(root);
-      toastManager.show(liveStore.getState().isLogo ? '◆ Logo Screen On Air' : 'Logo Screen Released');
+      if (!liveStore.getState().isLogo) {
+        toastManager.show('Logo Screen Released');
+      } else if (ChurchLogo.hasLogo()) {
+        toastManager.show('◆ Logo Screen On Air');
+      } else {
+        // The switch is on but there is nothing to show — say so
+        // plainly instead of claiming the logo is on air.
+        toastManager.show({ type: 'warning', title: 'No Logo Set Yet', message: 'The logo switch is on, but this church has no logo yet. Add one in Church → Visual Identity and it will appear on the live screen.' });
+      }
     });
 
     // Footer ticker (the ONE ticker control home — Program footer). The
@@ -4298,6 +4315,16 @@ export class StudioView {
       const showWm = this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && wmChurch?.branding?.showWatermark !== false && !!(wmChurch?.branding?.watermark || wmChurch?.name);
       wmOverlay.style.display = showWm ? 'block' : 'none';
       if (showWm) wmOverlay.textContent = `✦ ${wmChurch.branding?.watermark || wmChurch.name}`;
+    }
+
+    // Church Logo Bug (the ◆ Logo footer switch): the church's own
+    // logo artwork in the Program corner while the switch is on.
+    const logoOverlay = root.querySelector('#vmix-logo-overlay');
+    if (logoOverlay) {
+      const logoUrl = ChurchLogo.getUrl();
+      if (logoUrl && logoOverlay.getAttribute('src') !== logoUrl) logoOverlay.src = logoUrl;
+      const showLogo = !!liveStore.getState().isLogo && !this.isClear && !this.isBlackout && !!logoUrl;
+      logoOverlay.style.display = showLogo ? 'block' : 'none';
     }
 
     // Overlay 3: Scripture / Reference Floating Tag

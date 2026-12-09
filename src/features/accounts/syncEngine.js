@@ -83,7 +83,15 @@ function stripHeavyFields(row) {
 
 async function snapshotStore(storeKey) {
   if (storeKey === SETTINGS_STORE) {
-    return { appSettings: { ...appStore.getState().settings } };
+    // The church branding rides the settings store: it is the
+    // church-profile data the account carries (colours, watermark —
+    // and the church logo artwork), small JSON that belongs with the
+    // operator settings in the account profile. The server treats
+    // the payload as opaque, so no server change is needed.
+    return {
+      appSettings: { ...appStore.getState().settings },
+      churchBranding: { ...(appStore.getState().church.branding || {}) }
+    };
   }
   const rows = await db.getAll(storeKey);
   return storeKey === TABLE_NAMES.MEDIA_ASSETS ? rows.map(stripHeavyFields) : rows;
@@ -97,6 +105,18 @@ async function applyStore(storeKey, payload) {
   if (storeKey === SETTINGS_STORE) {
     if (payload && typeof payload === 'object' && payload.appSettings) {
       appStore.setSettings(payload.appSettings);
+    }
+    // Church branding from the account profile. Applied by direct
+    // assignment + notify (the applyIdentity pattern) — setChurch
+    // would raise a "Church Updated" toast for a background sync.
+    // A payload without the field (an older app version pushed it)
+    // leaves this device's branding exactly as it is.
+    if (payload && typeof payload === 'object' && payload.churchBranding && typeof payload.churchBranding === 'object') {
+      appStore.church = {
+        ...appStore.church,
+        branding: { ...(appStore.church.branding || {}), ...payload.churchBranding }
+      };
+      appStore.notify();
     }
     return;
   }

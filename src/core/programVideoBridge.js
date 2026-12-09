@@ -29,6 +29,7 @@
  */
 
 import { liveStore } from '../stores/liveStore.js';
+import { ChurchLogo } from './churchLogo.js';
 
 const BUS_NAME = 'scrinus_display_bus';
 const FRAME_MSG = 'SCRINUS_PROGRAM_FRAME';
@@ -252,6 +253,18 @@ function paintComposition(ctx, W, H, found) {
         try { if (paintOne(prev)) painted = true; } catch (e2) {}
       }
     }
+  }
+  // Church logo bug (◆ Logo switch): painted onto the composition
+  // itself — it is an overlay, not a Program raster, so discover()
+  // never classifies it; drawing it here is what carries it into
+  // the pumped output frames, recordings of the video composition
+  // and the NDI Program send. Hidden under Blackout / Clear like
+  // every other Program overlay.
+  if (painted) {
+    try {
+      const st = liveStore.getState();
+      if (st.isLogo && !st.isBlackout && !st.isClear) ChurchLogo.drawOnto(ctx, W, H);
+    } catch (e) { /* the bug must never break the composition */ }
   }
   return painted;
 }

@@ -234,6 +234,11 @@ export function buildOutputDocumentHTML(state, options = {}) {
              media) pumped from the Studio — beneath the ticker and
              alert overlays, above the slide surface. */
           #pv-canvas, #pv-img, #pv-video { display:none; position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:4; }
+          /* Church logo bug (◆ Logo switch): the church's own logo
+             artwork in the top-right corner, above the slide and
+             video layers, below the ticker and alert. Proportional
+             scale only — the artwork is never stretched. */
+          #logo-overlay { display:none; position:fixed; top:3%; right:2.5%; max-width:17%; max-height:16%; width:auto; height:auto; z-index:15; pointer-events:none; }
           /* Footer ticker: scrolling crawl fed only by church-entered
              announcements flagged for the ticker (liveStore.activeTicker). */
           #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
@@ -257,6 +262,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
         <canvas id="pv-canvas"></canvas>
         <img id="pv-img" alt="" />
         <video id="pv-video" autoplay muted playsinline loop></video>
+        <img id="logo-overlay" alt="" />
         <div id="alert-overlay"><span class="alert-badge">PLEASE NOTE</span><span id="alert-text"></span></div>
         <div id="ticker-bar"><div id="ticker-track"></div></div>
         <script>
@@ -297,6 +303,21 @@ export function buildOutputDocumentHTML(state, options = {}) {
             } else {
               alertEl.style.display = 'none';
             }
+            // Church logo bug: shown while the ◆ Logo switch is on
+            // and the church has a logo set; hidden under Blackout /
+            // Clear like every other Program overlay. The artwork
+            // URL rides the LIVE_STATE payload (churchLogoUrl).
+            // While a pumped video composition holds Program the
+            // frames already carry the bug (the bridge paints it),
+            // so this document's own overlay stands down — the logo
+            // must never draw twice.
+            const logoEl = document.getElementById('logo-overlay');
+            if (logoEl) {
+              const lg = s.churchLogoUrl || '';
+              if (lg && logoEl.getAttribute('src') !== lg) logoEl.src = lg;
+              const pvFrames = (typeof pvMode !== 'undefined') && pvMode && pvMode.kind === 'frames' && pvIsActive();
+              logoEl.style.display = (s.isLogo && lg && !s.isBlackout && !s.isClear && !pvFrames) ? 'block' : 'none';
+            }
           }
           // Verse stage rebuild: the shared renderer (mirrors
           // verseStageHTML in the app) re-renders the identical
@@ -307,6 +328,9 @@ export function buildOutputDocumentHTML(state, options = {}) {
           window.__pvOnApply = function (active) {
             var box = document.getElementById('slide-box');
             if (box) box.style.visibility = active ? 'hidden' : '';
+            // The logo overlay's stand-down rule depends on whether
+            // the pumped frames hold Program — re-evaluate it here.
+            renderOverlays(lastState);
           };
           window.PV_SURFACE = ${options.programSurface ? "'recorder'" : "'main'"};
           ${PROGRAM_VIDEO_JS}
@@ -683,6 +707,13 @@ export class OutputsView {
              of its own — it borrows no backdrop from the output. */
           #stage-clock { display:none; position:absolute; top:28px; right:28px; z-index:6; background:#101c26; border:2px solid #33505f; border-radius:16px; padding:16px 26px; box-shadow:0 10px 30px rgba(0,0,0,0.55); text-align:center; }
           #stage-clock-time { font-size:44px; font-weight:bold; color:#ffffff; font-family:monospace; letter-spacing:0.02em; }
+          /* Church logo bug (◆ Logo switch): the church's own logo
+             artwork in the top-right corner, proportional scale
+             only. The corner is shared with the staged Clock card —
+             while the card is shown the bug drops below it rather
+             than covering it. */
+          #stage-logo { display:none; position:absolute; top:28px; right:28px; max-width:15%; max-height:15%; width:auto; height:auto; z-index:7; pointer-events:none; }
+          #stage-logo.below-clock { top:136px; }
           /* Content blanking on the stage screen: Clear Screen
              (isClear) and the Stage Display power switch
              (isStageDisplayOff) hide every content layer, the
@@ -698,6 +729,7 @@ export class OutputsView {
           <video id="pv-video" autoplay muted playsinline loop></video>
           <div id="stage-verse"></div>
           <div class="notes" id="notes">${esc(notes)}</div>
+          <img id="stage-logo" alt="" />
           <div id="stage-clock"><span id="stage-clock-time">--:--:--</span></div>
         </div>
         <script>
@@ -734,7 +766,24 @@ export class OutputsView {
             // Stage Display Off — the staged flag itself is untouched
             // by those switches, so the card returns when they lift.
             var clockEl = document.getElementById('stage-clock');
-            if (clockEl) clockEl.style.display = (!blank && !(s && s.isBlackout) && !!(s && s.stageClockStaged)) ? 'block' : 'none';
+            var clockShown = (!blank && !(s && s.isBlackout) && !!(s && s.stageClockStaged));
+            if (clockEl) clockEl.style.display = clockShown ? 'block' : 'none';
+            // Church logo bug: mirrors the audience output (shown
+            // while ◆ Logo is on and a logo is set; hidden under
+            // Blackout / Clear / Stage Display Off). While a pumped
+            // video composition holds the main area the frames
+            // already carry the bug, so this element stands down;
+            // while the Clock card shares its corner it drops
+            // below the card.
+            var logoEl = document.getElementById('stage-logo');
+            if (logoEl) {
+              var lg = (s && s.churchLogoUrl) || '';
+              if (lg && logoEl.getAttribute('src') !== lg) logoEl.src = lg;
+              var pvFrames = pv && pvMode && pvMode.kind === 'frames';
+              var showLogo = !blank && !(s && s.isBlackout) && !!(s && s.isLogo) && !!lg && !pvFrames;
+              logoEl.style.display = showLogo ? 'block' : 'none';
+              logoEl.classList.toggle('below-clock', showLogo && clockShown);
+            }
           }
           ${VERSE_STAGE_RENDER_JS}
           ${PROGRAM_VIDEO_JS}

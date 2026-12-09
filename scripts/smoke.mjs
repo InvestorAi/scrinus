@@ -3569,6 +3569,46 @@ if (process.env.SMOKE_DATABASE_URL) {
     studioSrcStage.includes('id="vtelemetry-inputs"') && studioSrcStage.includes('id="vtelemetry-pvw"') && studioSrcStage.includes('id="vtelemetry-pgm"') &&
     studioSrcStage.includes('this.refreshStatusMirrors(root);') &&
     studioSrcStage.includes('liveStore.subscribe(() => this.refreshStatusMirrors(root))'));
+  // Church Logo bug (live-proof gap, 2026-12-09): the ◆ Logo toggle
+  // lit up and toasted "On Air" but NO renderer drew a logo and the
+  // app had no logo setting at all. The fix wires the toggle to the
+  // church's own artwork end to end — profile setting, Studio
+  // monitor, both output documents, and the Program video bridge.
+  const churchLogoSrc = readFileSync(new URL('../src/core/churchLogo.js', import.meta.url), 'utf8');
+  const liveStoreSrcLogo = readFileSync(new URL('../src/stores/liveStore.js', import.meta.url), 'utf8');
+  const churchViewSrcLogo = readFileSync(new URL('../src/features/church/churchView.js', import.meta.url), 'utf8');
+  const appStoreSrcLogo = readFileSync(new URL('../src/stores/appStore.js', import.meta.url), 'utf8');
+  const bridgeSrcLogo = readFileSync(new URL('../src/core/programVideoBridge.js', import.meta.url), 'utf8');
+  const syncSrcLogo = readFileSync(new URL('../src/features/accounts/syncEngine.js', import.meta.url), 'utf8');
+  check('logo: the church logo lives in the church profile (branding.logoDataUrl, default empty) and ChurchLogo reads it live from appStore — no second copy of the setting — with one proportional draw (contain box, never upscaled) shared by the canvas surfaces',
+    appStoreSrcLogo.includes("logoDataUrl: ''") &&
+    churchLogoSrc.includes('branding?.logoDataUrl') &&
+    churchLogoSrc.includes('drawOnto(ctx, W, H)') &&
+    churchLogoSrc.includes('Math.min(boxW / nw, boxH / nh, 1)') &&
+    churchLogoSrc.includes('processFile(file)'));
+  check('logo: the setting lives in Church → Visual Identity — upload (PNG/JPG/SVG) applies immediately over the merged branding, with preview and a remove control',
+    churchViewSrcLogo.includes('id="brand-logo-file"') &&
+    churchViewSrcLogo.includes('accept="image/png,image/jpeg,image/svg+xml"') &&
+    churchViewSrcLogo.includes('id="brand-logo-remove"') &&
+    churchViewSrcLogo.includes('class="brand-logo-preview"') &&
+    churchViewSrcLogo.includes('logoDataUrl: result.dataUrl') &&
+    churchViewSrcLogo.includes("logoDataUrl: ''"));
+  check('logo: LIVE_STATE carries the artwork (churchLogoUrl from ChurchLogo.getUrl) so the output documents — which only ever see live state — can draw the bug',
+    liveStoreSrcLogo.includes('churchLogoUrl: ChurchLogo.getUrl()'));
+  check('logo: the Studio Program monitor renders the bug (top-right overlay img, refreshed in updateMonitors beside the watermark) and the footer toggle toasts honestly — "On Air" only when a logo is set, a plain no-logo message otherwise',
+    studioSrcStage.includes('id="vmix-logo-overlay"') &&
+    studioSrcStage.includes("root.querySelector('#vmix-logo-overlay')") &&
+    studioSrcStage.includes('No Logo Set Yet') &&
+    studioSrcStage.includes('ChurchLogo.hasLogo()'));
+  check('logo: both output documents draw the bug — audience #logo-overlay from renderOverlays with the pumped-frames stand-down (frames already carry it, never drawn twice), stage #stage-logo dropping below the staged Clock card — and the bridge paints it into the composition so recordings, streams and the NDI send carry it',
+    outputsSrcStage.includes('id="logo-overlay"') &&
+    outputsSrcStage.includes('id="stage-logo"') &&
+    outputsSrcStage.includes('below-clock') &&
+    outputsSrcStage.includes("pvMode.kind === 'frames'") &&
+    bridgeSrcLogo.includes('ChurchLogo.drawOnto(ctx, W, H)'));
+  check('logo: the account profile carries the branding (the settings sync store snapshots and applies churchBranding; a payload without the field leaves device branding untouched)',
+    syncSrcLogo.includes('churchBranding: { ...(appStore.getState().church.branding || {}) }') &&
+    syncSrcLogo.includes('payload.churchBranding'));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&

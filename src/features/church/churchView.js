@@ -7,6 +7,7 @@ import { appStore } from '../../stores/appStore.js';
 import { esc } from '../../core/html.js';
 import { eventBus } from '../../core/eventBus.js';
 import { Modal } from '../../components/modal.js';
+import { ChurchLogo } from '../../core/churchLogo.js';
 
 export class ChurchView {
   static render() {
@@ -152,6 +153,27 @@ export class ChurchView {
                   <input id="brand-watermark" value="${esc(church.branding.watermark || '')}" />
                 </label>
               </div>
+
+              <!-- Church Logo: the artwork the Studio's ◆ Logo switch
+                   puts in the corner of the live screen. Applied the
+                   moment it is picked (like the campus list), not
+                   held for the profile Save button. -->
+              <div class="brand-logo-block">
+                <span class="eyebrow">CHURCH LOGO</span>
+                <div class="brand-logo-preview">
+                  ${church.branding.logoDataUrl
+                    ? `<img src="${esc(church.branding.logoDataUrl)}" alt="Church logo" />`
+                    : '<span class="brand-logo-empty">No logo set yet</span>'}
+                </div>
+                <p class="brand-logo-hint">Shown in the top-right corner of the live screen while the Studio's ◆ Logo switch is on. A PNG with a transparent background works best.</p>
+                <div class="brand-logo-actions">
+                  <label class="secondary-button small brand-logo-upload">
+                    ${church.branding.logoDataUrl ? 'Replace Logo' : 'Upload Logo'}
+                    <input type="file" id="brand-logo-file" accept="image/png,image/jpeg,image/svg+xml" hidden />
+                  </label>
+                  ${church.branding.logoDataUrl ? '<button class="secondary-button small" id="brand-logo-remove">Remove</button>' : ''}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -196,6 +218,29 @@ export class ChurchView {
           watermark
         }
       });
+    });
+
+    // Church logo upload / remove: applies immediately (the campus
+    // list pattern), merging over the current branding so the other
+    // tokens edited in this form are never disturbed.
+    container.querySelector('#brand-logo-file')?.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const result = await ChurchLogo.processFile(file);
+      if (result.error) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Logo Not Saved', message: result.error });
+        return;
+      }
+      const current = appStore.getState().church;
+      appStore.setChurch({ branding: { ...(current.branding || {}), logoDataUrl: result.dataUrl } });
+      eventBus.emit('view:refresh');
+    });
+
+    container.querySelector('#brand-logo-remove')?.addEventListener('click', () => {
+      const current = appStore.getState().church;
+      appStore.setChurch({ branding: { ...(current.branding || {}), logoDataUrl: '' } });
+      eventBus.emit('view:refresh');
     });
 
     container.querySelector('#ch-btn-add-campus')?.addEventListener('click', () => {

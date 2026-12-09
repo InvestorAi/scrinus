@@ -38,7 +38,11 @@ const initialChurch = {
     secondaryColor: '#0a1f3d',
     accentColor: '#53c8e8',
     font: 'Manrope',
-    watermark: ''
+    watermark: '',
+    // The church's logo artwork (data URL, set in Church → Visual
+    // Identity). Drawn as the corner bug on every Program surface
+    // while the Studio's ◆ Logo switch is on (core/churchLogo.js).
+    logoDataUrl: ''
   },
   campuses: []
 };

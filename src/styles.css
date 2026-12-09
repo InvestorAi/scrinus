@@ -4056,6 +4056,59 @@ h3 {
   border-radius: 4px;
 }
 
+/* Church Logo setting (Church → Visual Identity): preview sits on a
+   plain dark tile so transparent and white artwork stays visible —
+   the tile is the settings surface, never part of the artwork. */
+.brand-logo-block {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.brand-logo-preview {
+  margin-top: 10px;
+  background: #101c26;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  min-height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.brand-logo-preview img {
+  max-width: 180px;
+  max-height: 84px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.brand-logo-empty {
+  font: 10px 'DM Mono', monospace;
+  color: #8fa5ad;
+  letter-spacing: 0.08em;
+}
+
+.brand-logo-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #637578;
+}
+
+.brand-logo-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.brand-logo-upload {
+  cursor: pointer;
+}
+
 /* Onboarding */
 /* Auth screens scroll (owner finding, 2026-12-06): the app shell sets
    body { overflow: hidden }, and the gate / onboarding render straight
@@ -6111,6 +6164,22 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   backdrop-filter: blur(6px);
   backdrop-filter: blur(8px);
   z-index: 10;
+  pointer-events: none;
+}
+
+/* Church Logo Bug on the Program monitor (◆ Logo switch): the
+   church's own artwork, top-right corner, proportional scale only —
+   no frame, no backdrop, nothing added around the artwork. */
+.vmix-logo-overlay {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  max-width: 17%;
+  max-height: 16%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  z-index: 11;
   pointer-events: none;
 }
 
