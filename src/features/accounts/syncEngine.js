@@ -30,6 +30,7 @@ import { db } from '../../database/db.js';
 import { TABLE_NAMES } from '../../database/schema.js';
 import { appStore } from '../../stores/appStore.js';
 import { AccountsClient, ACCOUNT_ROLE_TO_APP_ROLE } from './accountsClient.js';
+import { sanitiseLogoDataUrl } from '../../core/svgSanitise.js';
 
 const META_KEY = 'scrinus.accounts.syncMeta';
 const SYNCED_TABLES = [
@@ -113,9 +114,17 @@ async function applyStore(storeKey, payload) {
     // A payload without the field (an older app version pushed it)
     // leaves this device's branding exactly as it is.
     if (payload && typeof payload === 'object' && payload.churchBranding && typeof payload.churchBranding === 'object') {
+      const incomingBranding = { ...payload.churchBranding };
+      // The logo is the one branding field that can carry active
+      // content, and it can arrive from any client — validate and
+      // (for SVG) sanitise it before it is applied; anything that
+      // fails is dropped to "no logo" rather than stored.
+      if ('logoDataUrl' in incomingBranding) {
+        incomingBranding.logoDataUrl = sanitiseLogoDataUrl(incomingBranding.logoDataUrl);
+      }
       appStore.church = {
         ...appStore.church,
-        branding: { ...(appStore.church.branding || {}), ...payload.churchBranding }
+        branding: { ...(appStore.church.branding || {}), ...incomingBranding }
       };
       appStore.notify();
     }

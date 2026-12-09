@@ -19,6 +19,7 @@
  */
 
 import { appStore } from '../stores/appStore.js';
+import { sanitiseSvgText, svgTextToDataUrl } from './svgSanitise.js';
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const MAX_DIMENSION = 512;
@@ -165,8 +166,11 @@ export const ChurchLogo = {
   /**
    * Turn a picked file into the stored data URL. Raster artwork is
    * re-encoded as PNG at a broadcast-sane size (max 512px on the
-   * long side, transparency preserved); SVG is stored as picked.
-   * Resolves { dataUrl } or { error } with plain user wording.
+   * long side, transparency preserved); SVG is sanitised (allowlist
+   * rebuild — see svgSanitise.js) before it is stored, because the
+   * artwork syncs to the church's other devices and is drawn onto
+   * the outputs. Resolves { dataUrl } or { error } with plain user
+   * wording.
    */
   processFile(file) {
     return new Promise((resolve) => {
@@ -179,9 +183,15 @@ export const ChurchLogo = {
       }
       if (file.type === 'image/svg+xml') {
         const reader = new FileReader();
-        reader.onload = () => resolve({ dataUrl: String(reader.result || '') });
+        reader.onload = () => {
+          const clean = sanitiseSvgText(String(reader.result || ''));
+          if (!clean) {
+            return resolve({ error: 'That SVG file could not be used — please pick another logo file.' });
+          }
+          resolve({ dataUrl: svgTextToDataUrl(clean) });
+        };
         reader.onerror = () => resolve({ error: 'That file could not be read — please try another logo file.' });
-        reader.readAsDataURL(file);
+        reader.readAsText(file);
         return;
       }
       const objectUrl = URL.createObjectURL(file);

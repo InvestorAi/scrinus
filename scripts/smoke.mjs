@@ -10,6 +10,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { sanitiseSvgText, sanitiseLogoDataUrl, svgTextToDataUrl } from '../src/core/svgSanitise.js';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 8931;
@@ -3609,6 +3610,55 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('logo: the account profile carries the branding (the settings sync store snapshots and applies churchBranding; a payload without the field leaves device branding untouched)',
     syncSrcLogo.includes('churchBranding: { ...(appStore.getState().church.branding || {}) }') &&
     syncSrcLogo.includes('payload.churchBranding'));
+  // SVG logo sanitisation (S2-1): SVG artwork is active content, so
+  // the upload path sanitises what is picked and the sync apply path
+  // validates/sanitises what arrives — a hostile logo (script,
+  // handlers, external references) is neutralised on both paths and
+  // a clean logo survives with its artwork intact.
+  check('logo sanitiser: the upload path sanitises SVG artwork and the sync apply path validates the synced logo before applying it',
+    churchLogoSrc.includes('sanitiseSvgText') &&
+    churchLogoSrc.includes('svgTextToDataUrl') &&
+    syncSrcLogo.includes('sanitiseLogoDataUrl'));
+  const cleanLogoSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><linearGradient id="g1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient></defs><path d="M1 2h22v20H1z" fill="url(#g1)"/><text x="4" y="20" font-size="6">Grace Church</text></svg>';
+  const cleanedLogoSvg = sanitiseSvgText(cleanLogoSvg);
+  check('logo sanitiser: a clean SVG logo survives with artwork, gradient and viewBox intact',
+    cleanedLogoSvg !== null &&
+    cleanedLogoSvg.includes('viewBox="0 0 24 24"') &&
+    cleanedLogoSvg.includes('<linearGradient') &&
+    cleanedLogoSvg.includes('fill="url(#g1)"') &&
+    cleanedLogoSvg.includes('Grace Church'));
+  const hostileLogoSvg = '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><rect width="10" height="10" onclick="alert(3)"/><image href="https://evil.example/x.png"/><use href="https://evil.example/s.svg#p"/><use href="java&#115;cript:alert(4)"/><foreignObject><p>boom</p></foreignObject><path d="M0 0h9" style="fill:url(https://evil.example/p)"/><text>Hi</text></svg>';
+  const cleanedHostileLogo = sanitiseSvgText(hostileLogoSvg);
+  check('logo sanitiser: a hostile SVG is neutralised (script, event handlers, style, external and entity-encoded references gone; benign artwork kept)',
+    cleanedHostileLogo !== null &&
+    !cleanedHostileLogo.includes('<script') &&
+    !cleanedHostileLogo.includes('onclick') &&
+    !cleanedHostileLogo.includes('onload') &&
+    !cleanedHostileLogo.includes('style=') &&
+    !cleanedHostileLogo.includes('evil.example') &&
+    !cleanedHostileLogo.toLowerCase().includes('javascript:') &&
+    !cleanedHostileLogo.includes('<image') &&
+    !cleanedHostileLogo.includes('<foreignObject') &&
+    cleanedHostileLogo.includes('<rect') &&
+    cleanedHostileLogo.includes('Hi'));
+  check('logo sanitiser: non-SVG, malformed and unbalanced input is rejected (fail closed)',
+    sanitiseSvgText('<html><body>x</body></html>') === null &&
+    sanitiseSvgText('<svg><rect></svg>') === null &&
+    sanitiseSvgText('<svg><rect width=5/></svg>') === null &&
+    sanitiseSvgText('not an image') === null);
+  const hostileLogoUrl = svgTextToDataUrl(hostileLogoSvg);
+  const appliedHostileUrl = sanitiseLogoDataUrl(hostileLogoUrl);
+  const appliedHostileText = appliedHostileUrl.startsWith('data:image/svg+xml;base64,')
+    ? Buffer.from(appliedHostileUrl.split(',')[1], 'base64').toString('utf8')
+    : '';
+  check('logo sanitiser: the sync apply path drops external URLs and non-image data URLs to no-logo, keeps a clean SVG data URL, and sanitises a hostile one on receipt',
+    sanitiseLogoDataUrl('https://evil.example/logo.svg') === '' &&
+    sanitiseLogoDataUrl('data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==') === '' &&
+    sanitiseLogoDataUrl('') === '' &&
+    sanitiseLogoDataUrl(svgTextToDataUrl(cleanLogoSvg)).startsWith('data:image/svg+xml;base64,') &&
+    appliedHostileText !== '' &&
+    !appliedHostileText.includes('evil.example') &&
+    !appliedHostileText.includes('<script'));
   const cardTransformSrc = readFileSync(new URL('../src/core/cardTransform.js', import.meta.url), 'utf8');
   check('logo placement: the bug position is user-controlled — four corners or free (X/Y), with size + edge-padding settings on the church branding, one placement maths (boxFor / domCssText) shared by the canvas and DOM surfaces, the full settings riding LIVE_STATE (churchLogo), and the controls (corner select, size/padding sliders, X/Y, drag preview) in Church → Visual Identity',
     appStoreSrcLogo.includes("logoPos: 'top-right'") &&
