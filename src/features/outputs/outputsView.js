@@ -443,13 +443,13 @@ export function buildOutputDocumentHTML(state, options = {}) {
           .comp-grid.layout-twos { grid-template-columns:1fr 1fr; grid-template-rows:1fr; grid-template-areas:'z0 z1'; }
           .comp-grid.layout-threes { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z0 z2'; }
           .comp-grid.layout-more { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z2 z3'; }
-          .comp-zone { position:relative; overflow:hidden; background:#000; }
+          .comp-zone { position:relative; overflow:hidden; }
           .comp-zone-inner { position:absolute; inset:0; }
           .comp-zone-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4%; container-type:inline-size; }
           .comp-zone-eyebrow { font-size:4cqw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:0.6em; }
           .comp-zone-title { font-size:9cqw; font-weight:800; letter-spacing:-0.02em; line-height:1.15; color:#fff; }
           .comp-zone-body { font-size:6.5cqw; font-weight:500; line-height:1.4; color:#d2dedc; white-space:pre-wrap; }
-          .comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; font-size:14px; font-weight:600; text-align:center; padding:4%; }
+          .comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; background:#05080a; font-size:14px; font-weight:600; text-align:center; padding:4%; }
           .comp-overlay-box { z-index:8; }
           /* Footer ticker: scrolling crawl fed only by church-entered
              announcements flagged for the ticker (liveStore.activeTicker). */
@@ -959,13 +959,13 @@ export class OutputsView {
           .comp-grid.layout-twos { grid-template-columns:1fr 1fr; grid-template-rows:1fr; grid-template-areas:'z0 z1'; }
           .comp-grid.layout-threes { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z0 z2'; }
           .comp-grid.layout-more { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z2 z3'; }
-          .comp-zone { position:relative; overflow:hidden; background:#000; }
+          .comp-zone { position:relative; overflow:hidden; }
           .comp-zone-inner { position:absolute; inset:0; }
           .comp-zone-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4%; container-type:inline-size; }
           .comp-zone-eyebrow { font-size:4cqw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:0.6em; }
           .comp-zone-title { font-size:9cqw; font-weight:800; letter-spacing:-0.02em; line-height:1.15; color:#fff; }
           .comp-zone-body { font-size:6.5cqw; font-weight:500; line-height:1.4; color:#d2dedc; white-space:pre-wrap; }
-          .comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; font-size:14px; font-weight:600; text-align:center; padding:4%; }
+          .comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; background:#05080a; font-size:14px; font-weight:600; text-align:center; padding:4%; }
           .comp-overlay-box { z-index:8; }
           /* Content blanking on the stage screen: Clear Screen
              (isClear) and the Stage Display power switch
