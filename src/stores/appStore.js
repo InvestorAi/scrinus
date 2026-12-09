@@ -42,8 +42,19 @@ const initialChurch = {
     // The church's logo artwork (data URL, set in Church → Visual
     // Identity). Drawn as the corner bug on every Program surface
     // while the Studio's ◆ Logo switch is on (core/churchLogo.js).
-    logoDataUrl: ''
+    // Placement (owner spec, 2026-12-09): any corner or free,
+    // with size + edge-padding controls — see core/churchLogo.js.
+    logoDataUrl: '',
+    logoPos: 'top-right',
+    logoX: 50,
+    logoY: 50,
+    logoSize: 100,
+    logoPad: 2.5
   },
+  // Per-input-card output transforms (zoom / padding / position),
+  // keyed by input card id — set from each card's Input Settings
+  // (core/cardTransform.js).
+  cardTransforms: {},
   campuses: []
 };
 

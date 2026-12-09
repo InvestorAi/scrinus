@@ -87,6 +87,201 @@ const VERSE_STAGE_RENDER_JS = `
  * bridge pumps — the recording then holds the camera picture the
  * congregation sees, not just the slide layer.
  */
+/**
+ * Composition + logo-placement renderer shared by the output
+ * documents (JS source, interpolated into their inline scripts).
+ * Mirrors the app-side geometry in core/cardTransform.js and
+ * core/churchLogo.js — the documents are standalone and cannot
+ * import those modules. Renders the layout zones + the overlay on
+ * live from the LIVE_STATE composition payload, and positions the
+ * logo bug from the payload's churchLogo settings.
+ */
+const OUTPUT_COMPOSITION_JS = `
+          function compNormT(t) {
+            t = t || {};
+            function cl(v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+            return {
+              zoom: cl(t.zoom, 30, 200, 100),
+              pad: cl(t.pad, 0, 40, 0),
+              pos: ['center', 'top-left', 'top-right', 'bottom-left', 'bottom-right', 'free'].indexOf(t.pos) >= 0 ? t.pos : 'center',
+              x: cl(t.x, 0, 100, 50),
+              y: cl(t.y, 0, 100, 50)
+            };
+          }
+          function compIsDefaultT(t) { var n = compNormT(t); return n.zoom === 100 && n.pad === 0 && n.pos === 'center'; }
+          function compState(s) {
+            var c = s && s.composition;
+            if (!c || !c.zones) return null;
+            return c;
+          }
+          function compositionIsActive(s) {
+            var c = compState(s);
+            if (!c) return false;
+            if (c.layout && c.layout !== 'single') return true;
+            if (c.overlay) return true;
+            var z0 = c.zones && c.zones[0];
+            return !!(z0 && !compIsDefaultT(z0.transform));
+          }
+          function zoneInnerCssText(t) {
+            var n = compNormT(t);
+            if (n.zoom === 100 && n.pad === 0) return '';
+            return 'position:absolute; inset:' + n.pad + '%; transform:scale(' + (n.zoom / 100) + '); transform-origin:center center;';
+          }
+          function overlayBoxCssText(t) {
+            var n = compNormT(t);
+            var w = Math.min(95, 40 * n.zoom / 100);
+            var base = 'position:absolute; width:' + w + '%;';
+            if (n.pos === 'free') return base + ' left:' + n.x + '%; top:' + n.y + '%; transform:translate(-50%,-50%);';
+            if (n.pos === 'top-left') return base + ' left:' + n.pad + '%; top:' + n.pad + '%;';
+            if (n.pos === 'top-right') return base + ' right:' + n.pad + '%; top:' + n.pad + '%;';
+            if (n.pos === 'bottom-left') return base + ' left:' + n.pad + '%; bottom:' + n.pad + '%;';
+            if (n.pos === 'bottom-right') return base + ' right:' + n.pad + '%; bottom:' + n.pad + '%;';
+            return base + ' left:50%; top:50%; transform:translate(-50%,-50%);';
+          }
+          // Position a logo bug element from the payload settings
+          // (corner presets inset by pad %, or a free centre point),
+          // width-driven with a height cap fitted from the artwork's
+          // own aspect — proportional scale only, never stretched.
+          // dropPx shifts a top-right bug down (the stage Clock card
+          // shares that corner while it is staged).
+          function applyLogoPlacement(el, settings, dropPx) {
+            if (!el || !settings) return;
+            var size = Math.min(250, Math.max(40, Number(settings.size) || 100));
+            var pad = Math.min(15, Math.max(0, Number(settings.pad == null ? 2.5 : settings.pad)));
+            var pos = settings.pos || 'top-right';
+            var widthPct = Math.min(60, 17 * size / 100);
+            el.style.width = widthPct + '%';
+            el.style.height = 'auto';
+            el.style.maxWidth = 'none';
+            el.style.maxHeight = 'none';
+            el.style.left = 'auto'; el.style.right = 'auto'; el.style.top = 'auto'; el.style.bottom = 'auto';
+            el.style.transform = 'none';
+            if (el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+              var vw = window.innerWidth || 1280;
+              var vh = window.innerHeight || 720;
+              var hPx = (vw * widthPct / 100) * (el.naturalHeight / el.naturalWidth);
+              var capPx = vh * 0.16 * size / 100;
+              if (hPx > capPx) { el.style.height = capPx + 'px'; el.style.width = 'auto'; }
+            }
+            if (pos === 'free') {
+              el.style.left = (Number(settings.x) || 50) + '%';
+              el.style.top = (Number(settings.y) || 50) + '%';
+              el.style.transform = 'translate(-50%,-50%)';
+            } else if (pos === 'top-left') {
+              el.style.left = pad + '%'; el.style.top = pad + '%';
+            } else if (pos === 'bottom-left') {
+              el.style.left = pad + '%'; el.style.bottom = pad + '%';
+            } else if (pos === 'bottom-right') {
+              el.style.right = pad + '%'; el.style.bottom = pad + '%';
+            } else {
+              el.style.right = pad + '%';
+              el.style.top = dropPx ? dropPx + 'px' : pad + '%';
+            }
+          }
+          function zoneContentEl(item, framesActive) {
+            var wrap = document.createElement('div');
+            wrap.style.cssText = 'position:absolute; inset:0; overflow:hidden;';
+            if (!item) return wrap;
+            var slide = item.slide;
+            if (slide && slide.type === 'scripture') {
+              var vh = document.createElement('div');
+              vh.style.cssText = 'position:absolute; inset:0;';
+              wrap.appendChild(vh);
+              renderVerseStageInto(vh, { currentLive: slide });
+              return wrap;
+            }
+            if (slide) {
+              var tb = document.createElement('div');
+              tb.className = 'comp-zone-text';
+              if (slide.type === 'announcement') {
+                var eb = document.createElement('div');
+                eb.className = 'comp-zone-eyebrow';
+                eb.textContent = 'ANNOUNCEMENT';
+                tb.appendChild(eb);
+              }
+              if (slide.title) { var h = document.createElement('div'); h.className = 'comp-zone-title'; h.textContent = slide.title; tb.appendChild(h); }
+              if (slide.text) { var p = document.createElement('div'); p.className = 'comp-zone-body'; p.textContent = slide.text; tb.appendChild(p); }
+              wrap.appendChild(tb);
+              return wrap;
+            }
+            var mediaUrl = item.imageUrl || item.videoUrl || item.url || '';
+            var isVideo = item.type === 'video' || item.mediaType === 'video' || !!item.videoUrl;
+            var isImage = item.type === 'image' || item.mediaType === 'image' || !!item.imageUrl;
+            if (item.frameCarried && framesActive) return wrap;
+            if (item.type === 'phone-camera' && item.url) {
+              var fimg = document.createElement('img');
+              fimg.src = item.url;
+              fimg.style.cssText = 'width:100%; height:100%; object-fit:cover; display:block;';
+              wrap.appendChild(fimg);
+              return wrap;
+            }
+            if (isImage && mediaUrl) {
+              var im = document.createElement('img');
+              im.src = mediaUrl;
+              im.style.cssText = 'width:100%; height:100%; object-fit:cover; display:block;';
+              wrap.appendChild(im);
+              return wrap;
+            }
+            if (isVideo && mediaUrl) {
+              var vd = document.createElement('video');
+              vd.src = mediaUrl;
+              vd.autoplay = true; vd.muted = true; vd.loop = true; vd.playsInline = true;
+              vd.style.cssText = 'width:100%; height:100%; object-fit:cover; display:block;';
+              wrap.appendChild(vd);
+              var pr = vd.play(); if (pr && pr.catch) pr.catch(function () {});
+              return wrap;
+            }
+            var ph = document.createElement('div');
+            ph.className = 'comp-zone-placeholder';
+            ph.textContent = item.title || '';
+            wrap.appendChild(ph);
+            return wrap;
+          }
+          // Render the composition (zones grid + overlay) into host.
+          // Returns true when the composition is active. Frames from
+          // the bridge show through the zones whose items they
+          // carry; the document renders the rest itself.
+          function renderCompositionInto(host, s, framesActive) {
+            if (!host) return false;
+            var active = compositionIsActive(s) && !s.isBlackout && !s.isClear && !s.isStageDisplayOff;
+            if (!active) { host.style.display = 'none'; host.innerHTML = ''; return false; }
+            var c = compState(s);
+            var layout = c.layout || 'single';
+            var count = { single: 1, twos: 2, threes: 3, more: 4 }[layout] || 1;
+            host.style.display = 'block';
+            host.innerHTML = '';
+            var grid = document.createElement('div');
+            grid.className = 'comp-grid layout-' + layout;
+            for (var i = 0; i < count; i++) {
+              var item = c.zones[i] || null;
+              var zone = document.createElement('div');
+              zone.className = 'comp-zone';
+              zone.style.gridArea = 'z' + i;
+              var inner = document.createElement('div');
+              inner.className = 'comp-zone-inner';
+              var css = item ? zoneInnerCssText(item.transform) : '';
+              if (css) inner.style.cssText = css;
+              inner.appendChild(zoneContentEl(item, framesActive));
+              zone.appendChild(inner);
+              grid.appendChild(zone);
+            }
+            host.appendChild(grid);
+            if (c.overlay) {
+              var anyZoneFrames = false;
+              for (var j = 0; j < count; j++) { if (c.zones[j] && c.zones[j].frameCarried) anyZoneFrames = true; }
+              var carried = framesActive && c.overlay.frameCarried && anyZoneFrames;
+              if (!carried) {
+                var box = document.createElement('div');
+                box.className = 'comp-overlay-box';
+                box.style.cssText = overlayBoxCssText(c.overlay.transform);
+                box.appendChild(zoneContentEl(c.overlay, framesActive));
+                host.appendChild(box);
+              }
+            }
+            return true;
+          }
+`;
+
 const PROGRAM_VIDEO_JS = `
           var pvMode = null;
           function pvIsActive() {
@@ -239,6 +434,23 @@ export function buildOutputDocumentHTML(state, options = {}) {
              video layers, below the ticker and alert. Proportional
              scale only — the artwork is never stretched. */
           #logo-overlay { display:none; position:fixed; top:3%; right:2.5%; max-width:17%; max-height:16%; width:auto; height:auto; z-index:15; pointer-events:none; }
+          /* Layout composition (zones + overlay on live): rendered
+             from the LIVE_STATE composition payload; the grid
+             geometry matches the Studio Program monitor exactly. */
+          #composition { display:none; position:fixed; inset:0; z-index:6; }
+          .comp-grid { position:absolute; inset:0; display:grid; gap:0; }
+          .comp-grid.layout-single { grid-template-columns:1fr; grid-template-rows:1fr; grid-template-areas:'z0'; }
+          .comp-grid.layout-twos { grid-template-columns:1fr 1fr; grid-template-rows:1fr; grid-template-areas:'z0 z1'; }
+          .comp-grid.layout-threes { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z0 z2'; }
+          .comp-grid.layout-more { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z2 z3'; }
+          .comp-zone { position:relative; overflow:hidden; background:#000; }
+          .comp-zone-inner { position:absolute; inset:0; }
+          .comp-zone-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4%; container-type:inline-size; }
+          .comp-zone-eyebrow { font-size:4cqw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:0.6em; }
+          .comp-zone-title { font-size:9cqw; font-weight:800; letter-spacing:-0.02em; line-height:1.15; color:#fff; }
+          .comp-zone-body { font-size:6.5cqw; font-weight:500; line-height:1.4; color:#d2dedc; white-space:pre-wrap; }
+          .comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; font-size:14px; font-weight:600; text-align:center; padding:4%; }
+          .comp-overlay-box { z-index:8; }
           /* Footer ticker: scrolling crawl fed only by church-entered
              announcements flagged for the ticker (liveStore.activeTicker). */
           #ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
@@ -259,6 +471,7 @@ export function buildOutputDocumentHTML(state, options = {}) {
           <p id="screen-text">${esc(liveText)}</p>
           <div id="screen-stage">${initialStageHTML}</div>
         </div>
+        <div id="composition"></div>
         <canvas id="pv-canvas"></canvas>
         <img id="pv-img" alt="" />
         <video id="pv-video" autoplay muted playsinline loop></video>
@@ -313,16 +526,39 @@ export function buildOutputDocumentHTML(state, options = {}) {
             // must never draw twice.
             const logoEl = document.getElementById('logo-overlay');
             if (logoEl) {
-              const lg = s.churchLogoUrl || '';
+              const lgSet = s.churchLogo || null;
+              const lg = (lgSet && lgSet.url) || s.churchLogoUrl || '';
               if (lg && logoEl.getAttribute('src') !== lg) logoEl.src = lg;
               const pvFrames = (typeof pvMode !== 'undefined') && pvMode && pvMode.kind === 'frames' && pvIsActive();
-              logoEl.style.display = (s.isLogo && lg && !s.isBlackout && !s.isClear && !pvFrames) ? 'block' : 'none';
+              const showLogo = !!(s.isLogo && lg && !s.isBlackout && !s.isClear && !pvFrames);
+              logoEl.style.display = showLogo ? 'block' : 'none';
+              if (showLogo) applyLogoPlacement(logoEl, lgSet || { pos: 'top-right', size: 100, pad: 2.5 }, 0);
+            }
+            // Layout composition (zones + overlay on live): while a
+            // composition is active it owns the screen — the legacy
+            // slide box and verse stage stand down (the pumped
+            // frames, when flowing, show through the zones the
+            // bridge carries).
+            const compHost = document.getElementById('composition');
+            if (compHost) {
+              const framesActive = (typeof pvMode !== 'undefined') && pvMode && pvMode.kind === 'frames' && pvIsActive();
+              const compActive = renderCompositionInto(compHost, s, framesActive);
+              const sbox = document.getElementById('slide-box');
+              const sstage = document.getElementById('screen-stage');
+              if (compActive) {
+                if (sbox) sbox.style.visibility = 'hidden';
+                if (sstage) sstage.style.display = 'none';
+              } else {
+                if (sbox && !(typeof pvIsActive === 'function' && pvIsActive())) sbox.style.visibility = '';
+                if (sstage) sstage.style.display = '';
+              }
             }
           }
           // Verse stage rebuild: the shared renderer (mirrors
           // verseStageHTML in the app) re-renders the identical
           // designed stage from the payload's theme snapshot.
           ${VERSE_STAGE_RENDER_JS}
+          ${OUTPUT_COMPOSITION_JS}
           function renderStage(s) { renderVerseStageInto(document.getElementById('screen-stage'), s); }
           window.__pvBlackout = function () { return !!(lastState && (lastState.isBlackout || lastState.isClear)); };
           window.__pvOnApply = function (active) {
@@ -714,6 +950,23 @@ export class OutputsView {
              than covering it. */
           #stage-logo { display:none; position:absolute; top:28px; right:28px; max-width:15%; max-height:15%; width:auto; height:auto; z-index:7; pointer-events:none; }
           #stage-logo.below-clock { top:136px; }
+          /* Layout composition (zones + overlay on live), rendered
+             from the LIVE_STATE composition payload — same grid
+             geometry as the audience output and the Studio. */
+          #stage-composition { display:none; position:absolute; inset:0; z-index:4; }
+          .comp-grid { position:absolute; inset:0; display:grid; gap:0; }
+          .comp-grid.layout-single { grid-template-columns:1fr; grid-template-rows:1fr; grid-template-areas:'z0'; }
+          .comp-grid.layout-twos { grid-template-columns:1fr 1fr; grid-template-rows:1fr; grid-template-areas:'z0 z1'; }
+          .comp-grid.layout-threes { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z0 z2'; }
+          .comp-grid.layout-more { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z2 z3'; }
+          .comp-zone { position:relative; overflow:hidden; background:#000; }
+          .comp-zone-inner { position:absolute; inset:0; }
+          .comp-zone-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4%; container-type:inline-size; }
+          .comp-zone-eyebrow { font-size:4cqw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:0.6em; }
+          .comp-zone-title { font-size:9cqw; font-weight:800; letter-spacing:-0.02em; line-height:1.15; color:#fff; }
+          .comp-zone-body { font-size:6.5cqw; font-weight:500; line-height:1.4; color:#d2dedc; white-space:pre-wrap; }
+          .comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; font-size:14px; font-weight:600; text-align:center; padding:4%; }
+          .comp-overlay-box { z-index:8; }
           /* Content blanking on the stage screen: Clear Screen
              (isClear) and the Stage Display power switch
              (isStageDisplayOff) hide every content layer, the
@@ -728,6 +981,7 @@ export class OutputsView {
           <img id="pv-img" alt="" />
           <video id="pv-video" autoplay muted playsinline loop></video>
           <div id="stage-verse"></div>
+          <div id="stage-composition"></div>
           <div class="notes" id="notes">${esc(notes)}</div>
           <img id="stage-logo" alt="" />
           <div id="stage-clock"><span id="stage-clock-time">--:--:--</span></div>
@@ -758,9 +1012,17 @@ export class OutputsView {
             var isScripture = !!(s && s.currentLive && s.currentLive.type === 'scripture' && !s.isBlackout);
             var verseHost = document.getElementById('stage-verse');
             var notesEl = document.getElementById('notes');
-            if (verseHost) verseHost.style.display = (!blank && !pv && isScripture) ? 'block' : 'none';
-            if (notesEl) notesEl.style.display = (!blank && !pv && !isScripture) ? '' : 'none';
-            if (!blank && !pv && isScripture) renderVerseStageInto(verseHost, s);
+            // Layout composition: while a composition is active it
+            // owns the main area (the presenter sees the exact
+            // arrangement going out) — verse stage and notes stand
+            // down. Pumped frames show through the carried zones.
+            var compHost = document.getElementById('stage-composition');
+            var compFrames = pv && pvMode && pvMode.kind === 'frames';
+            var compActive = false;
+            if (compHost) compActive = !blank && renderCompositionInto(compHost, s || {}, compFrames);
+            if (verseHost) verseHost.style.display = (!blank && !pv && !compActive && isScripture) ? 'block' : 'none';
+            if (notesEl) notesEl.style.display = (!blank && !pv && !compActive && !isScripture) ? '' : 'none';
+            if (!blank && !pv && !compActive && isScripture) renderVerseStageInto(verseHost, s);
             // The Clock card shows only while it is staged, and
             // hides with everything else under Blackout / Clear /
             // Stage Display Off — the staged flag itself is untouched
@@ -777,15 +1039,17 @@ export class OutputsView {
             // below the card.
             var logoEl = document.getElementById('stage-logo');
             if (logoEl) {
-              var lg = (s && s.churchLogoUrl) || '';
+              var lgSet = (s && s.churchLogo) || null;
+              var lg = (lgSet && lgSet.url) || (s && s.churchLogoUrl) || '';
               if (lg && logoEl.getAttribute('src') !== lg) logoEl.src = lg;
               var pvFrames = pv && pvMode && pvMode.kind === 'frames';
               var showLogo = !blank && !(s && s.isBlackout) && !!(s && s.isLogo) && !!lg && !pvFrames;
               logoEl.style.display = showLogo ? 'block' : 'none';
-              logoEl.classList.toggle('below-clock', showLogo && clockShown);
+              if (showLogo) applyLogoPlacement(logoEl, lgSet || { pos: 'top-right', size: 100, pad: 2.5 }, clockShown ? 136 : 0);
             }
           }
           ${VERSE_STAGE_RENDER_JS}
+          ${OUTPUT_COMPOSITION_JS}
           ${PROGRAM_VIDEO_JS}
           applyStageLayers();
 

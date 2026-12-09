@@ -90,7 +90,8 @@ async function snapshotStore(storeKey) {
     // the payload as opaque, so no server change is needed.
     return {
       appSettings: { ...appStore.getState().settings },
-      churchBranding: { ...(appStore.getState().church.branding || {}) }
+      churchBranding: { ...(appStore.getState().church.branding || {}) },
+      churchCardTransforms: { ...(appStore.getState().church.cardTransforms || {}) }
     };
   }
   const rows = await db.getAll(storeKey);
@@ -115,6 +116,16 @@ async function applyStore(storeKey, payload) {
       appStore.church = {
         ...appStore.church,
         branding: { ...(appStore.church.branding || {}), ...payload.churchBranding }
+      };
+      appStore.notify();
+    }
+    // Per-card output transforms ride the same store, merged per
+    // card so a device that has only some cards set never wipes
+    // the transforms another device saved.
+    if (payload && typeof payload === 'object' && payload.churchCardTransforms && typeof payload.churchCardTransforms === 'object') {
+      appStore.church = {
+        ...appStore.church,
+        cardTransforms: { ...(appStore.church.cardTransforms || {}), ...payload.churchCardTransforms }
       };
       appStore.notify();
     }

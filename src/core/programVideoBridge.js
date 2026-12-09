@@ -154,18 +154,37 @@ function discover() {
   if (!surface || !content) return { descriptor: null, paint: [], surface: null };
   const rasterIn = (root) => Array.from(root.querySelectorAll('video, img, canvas'))
     .filter((el) => isShown(el, surface));
-  const mainEls = rasterIn(content);
+  const allContentEls = rasterIn(content);
+  // Composition overlay rasters (the input layered over the live
+  // input) are painted on top of the main composition but are never
+  // the main source themselves.
+  const overlayEls = allContentEls.filter((el) => el.closest('[data-live-overlay]'));
+  const mainEls = allContentEls.filter((el) => !el.closest('[data-live-overlay]'));
   const pipRoot = surface.querySelector('#vpip-content');
   const pipEls = pipRoot ? rasterIn(pipRoot) : [];
-  const main = mainEls[0] || null;
+  let main = mainEls[0] || null;
+  let cls = main ? classify(main) : null;
+  // Multi-zone layouts: a remote (URL-kind) feed cannot be the
+  // frame source for the whole composition — prefer any paintable
+  // raster as the frame source; with none, there is no frame feed
+  // and the output documents render the zones themselves.
+  let layoutActive = false;
+  try {
+    const c = liveStore.getState().composition;
+    layoutActive = !!(c && c.layout && c.layout !== 'single');
+  } catch (e) {}
+  if (layoutActive && main && cls && cls.mode === 'url') {
+    const alt = mainEls.find((el) => { const c2 = classify(el); return c2 && c2.mode === 'frames'; });
+    if (alt) { main = alt; cls = classify(main); }
+    else return { descriptor: null, paint: [], surface };
+  }
   if (!main) return { descriptor: null, paint: [], surface };
-  const cls = classify(main);
   if (!cls) return { descriptor: null, paint: [], surface };
   if (cls.mode === 'url') {
     return { descriptor: { kind: 'url', media: cls.media, url: cls.url }, paint: [], surface };
   }
   const paint = [];
-  for (const el of [...mainEls, ...pipEls]) {
+  for (const el of [...mainEls, ...pipEls, ...overlayEls]) {
     if (unpaintable.has(el)) continue;
     const c = classify(el);
     if (c && c.mode === 'frames') paint.push(el);

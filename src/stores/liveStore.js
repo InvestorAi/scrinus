@@ -68,6 +68,18 @@ class LiveStore {
     this.activeAlert = null; // { text: string, preset: string, expiresAt: number|null } | null
     this._alertTimer = null;
 
+    // Studio output composition (owner spec, 2026-12-09): layout
+    // templates + an overlay layered on the live input. zones[0]
+    // always mirrors the input that is live (currentLive's source);
+    // zones[1..3] hold the extra inputs for TWOS / THREES / MORE.
+    // Each zone / the overlay is a composition item (see
+    // StudioView.compositionItemFor): the input's render fields, its
+    // slide payload (or null for capture/media feeds), whether the
+    // Program video bridge paints it, and its per-card transform.
+    // 'single' with no overlay is exactly the pre-composition
+    // behaviour — every surface falls back to the legacy path.
+    this.composition = { layout: 'single', zones: [null, null, null, null], overlay: null };
+
     this.emergencySlide = {
       type: 'emergency',
       title: 'Service Will Resume Shortly',
@@ -105,7 +117,8 @@ class LiveStore {
       activeLowerThird: this.activeLowerThird,
       activeCountdown: this.activeCountdown,
       activeTicker: this.activeTicker,
-      activeAlert: this.activeAlert
+      activeAlert: this.activeAlert,
+      composition: this.composition
     };
     try {
       return structuredClone(snap);
@@ -157,6 +170,12 @@ class LiveStore {
       // a service never finds the stage screen silently blanked by
       // a previous session's switch.
       this.isStageDisplayOff = false;
+      // Sessions saved before the composition system have no
+      // composition field — coerce back to the single-layout
+      // default rather than resurrecting a malformed shape.
+      if (!this.composition || !Array.isArray(this.composition.zones)) {
+        this.composition = { layout: 'single', zones: [null, null, null, null], overlay: null };
+      }
       // A restored alert whose time already ran out must not resurrect;
       // a still-valid timed alert re-arms its dismiss timer.
       if (this.activeAlert) {
@@ -266,6 +285,11 @@ class LiveStore {
       // is on. The artwork itself is owned by the church profile —
       // ChurchLogo reads it live; nothing is duplicated here.
       churchLogoUrl: ChurchLogo.getUrl(),
+      // Full logo placement settings for the output documents
+      // (corner / free position, size, edge padding) — same source
+      // as churchLogoUrl; the documents position the bug from this.
+      churchLogo: ChurchLogo.settings(),
+      composition: this.composition,
       isEmergency: this.isEmergency,
       isStageDisplayOff: this.isStageDisplayOff,
       stageClockStaged: this.stageClockStaged,
@@ -514,6 +538,91 @@ class LiveStore {
 
   clearCountdown() {
     this.activeCountdown = null;
+    this.notify();
+  }
+
+  // --- Studio output composition (layouts + overlay on live) ------
+  // Putting a layout / zone / overlay in front of people is gated
+  // like goLive; clearing a zone or the overlay only ever removes
+  // content, so it is never gated (same rule as the ticker).
+
+  _compositionShape() {
+    const c = this.composition && typeof this.composition === 'object'
+      ? this.composition
+      : { layout: 'single', zones: [null, null, null, null], overlay: null };
+    const zones = Array.isArray(c.zones) ? c.zones.slice(0, 4) : [];
+    while (zones.length < 4) zones.push(null);
+    return {
+      layout: ['single', 'twos', 'threes', 'more'].includes(c.layout) ? c.layout : 'single',
+      zones,
+      overlay: c.overlay || null
+    };
+  }
+
+  /** Switch the layout template, keeping the zones already filled. */
+  setLayout(layout) {
+    if (!['single', 'twos', 'threes', 'more'].includes(layout)) return;
+    const current = this._compositionShape();
+    if (current.layout === layout) return;
+    if (!requirePermission('can_control_live', 'change the output layout')) return;
+    this._pushHistory();
+    this.composition = { ...current, layout };
+    AuditLogger.log({
+      action: 'LAYOUT_CHANGED',
+      resource: 'Live Output',
+      details: `Layout template set to ${layout}.`
+    });
+    this.notify();
+  }
+
+  /** Fill (or clear, with null) one zone. Index 0 is the main zone. */
+  setZoneItem(index, item) {
+    if (!Number.isInteger(index) || index < 0 || index > 3) return;
+    if (item && !requirePermission('can_control_live', 'fill an output zone')) return;
+    this._pushHistory();
+    const next = this._compositionShape();
+    next.zones[index] = item || null;
+    this.composition = next;
+    AuditLogger.log({
+      action: item ? 'LAYOUT_ZONE_SET' : 'LAYOUT_ZONE_CLEARED',
+      resource: 'Live Output',
+      details: item ? `Zone ${index + 1}: ${item.title || item.type || 'Input'}` : `Zone ${index + 1} cleared.`
+    });
+    this.notify();
+  }
+
+  /** Mirror the input that just went live into zone 0. */
+  setMainCompositionItem(item) {
+    const next = this._compositionShape();
+    next.zones[0] = item || null;
+    this.composition = next;
+    this.notify();
+  }
+
+  /** Layer an input over the live input (or clear it with null). */
+  setLiveOverlay(item) {
+    if (item && !requirePermission('can_control_live', 'overlay an input on the live screen')) return;
+    this._pushHistory();
+    const next = this._compositionShape();
+    next.overlay = item || null;
+    this.composition = next;
+    AuditLogger.log({
+      action: item ? 'LIVE_OVERLAY_SET' : 'LIVE_OVERLAY_CLEARED',
+      resource: 'Live Output',
+      details: item ? (item.title || item.type || 'Input') : ''
+    });
+    this.notify();
+  }
+
+  /** Replace the whole composition (transform refresh path). */
+  setComposition(composition) {
+    if (!composition || typeof composition !== 'object') return;
+    this.composition = {
+      layout: ['single', 'twos', 'threes', 'more'].includes(composition.layout) ? composition.layout : 'single',
+      zones: Array.isArray(composition.zones) ? composition.zones.slice(0, 4) : [null, null, null, null],
+      overlay: composition.overlay || null
+    };
+    while (this.composition.zones.length < 4) this.composition.zones.push(null);
     this.notify();
   }
 }

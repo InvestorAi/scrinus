@@ -3584,7 +3584,7 @@ if (process.env.SMOKE_DATABASE_URL) {
     appStoreSrcLogo.includes("logoDataUrl: ''") &&
     churchLogoSrc.includes('branding?.logoDataUrl') &&
     churchLogoSrc.includes('drawOnto(ctx, W, H)') &&
-    churchLogoSrc.includes('Math.min(boxW / nw, boxH / nh, 1)') &&
+    churchLogoSrc.includes('Math.min(boxW / naturalW, boxH / naturalH, 1)') &&
     churchLogoSrc.includes('processFile(file)'));
   check('logo: the setting lives in Church → Visual Identity — upload (PNG/JPG/SVG) applies immediately over the merged branding, with preview and a remove control',
     churchViewSrcLogo.includes('id="brand-logo-file"') &&
@@ -3609,6 +3609,44 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('logo: the account profile carries the branding (the settings sync store snapshots and applies churchBranding; a payload without the field leaves device branding untouched)',
     syncSrcLogo.includes('churchBranding: { ...(appStore.getState().church.branding || {}) }') &&
     syncSrcLogo.includes('payload.churchBranding'));
+  const cardTransformSrc = readFileSync(new URL('../src/core/cardTransform.js', import.meta.url), 'utf8');
+  check('logo placement: the bug position is user-controlled — four corners or free (X/Y), with size + edge-padding settings on the church branding, one placement maths (boxFor / domCssText) shared by the canvas and DOM surfaces, the full settings riding LIVE_STATE (churchLogo), and the controls (corner select, size/padding sliders, X/Y, drag preview) in Church → Visual Identity',
+    appStoreSrcLogo.includes("logoPos: 'top-right'") &&
+    churchLogoSrc.includes('boxFor(W, H, naturalW, naturalH)') &&
+    churchLogoSrc.includes('domCssText()') &&
+    liveStoreSrcLogo.includes('churchLogo: ChurchLogo.settings()') &&
+    churchViewSrcLogo.includes('id="brand-logo-pos"') &&
+    churchViewSrcLogo.includes('id="brand-logo-stage"') &&
+    churchViewSrcLogo.includes('id="brand-logo-size"') &&
+    churchViewSrcLogo.includes('id="brand-logo-x"'));
+  check('composition: liveStore carries the output composition (layout template + four zones + the overlay on live) in its state, snapshot and session restore, with gated setters — setting content needs can_control_live, clearing never does',
+    liveStoreSrcLogo.includes("this.composition = { layout: 'single'") &&
+    liveStoreSrcLogo.includes('composition: this.composition') &&
+    liveStoreSrcLogo.includes('setLayout(layout)') &&
+    liveStoreSrcLogo.includes('setZoneItem(index, item)') &&
+    liveStoreSrcLogo.includes('setLiveOverlay(item)') &&
+    liveStoreSrcLogo.includes('setMainCompositionItem(item)'));
+  check('transforms: per-card output transforms (zoom / padding / position) persist on the church profile (cardTransforms), are edited in each card\u2019s Input Settings alongside Zone 1-4 + Overlay on Live placement actions, ride the account sync store, and are rebuilt into the live composition on save (refreshComposition)',
+    appStoreSrcLogo.includes('cardTransforms: {}') &&
+    cardTransformSrc.includes('overlayBoxCss(t)') &&
+    cardTransformSrc.includes('zoneInnerCss(t)') &&
+    studioSrcStage.includes('CardTransform.setForCard(inp.id') &&
+    studioSrcStage.includes('data-place-zone') &&
+    studioSrcStage.includes('data-place-overlay') &&
+    studioSrcStage.includes('refreshComposition()') &&
+    syncSrcLogo.includes('churchCardTransforms'));
+  check('layouts: the Program monitor renders the composition (zones grid + data-live-overlay layer) through renderCompositionHTML, the layout strip (Single / Twos / Threes / More) sits in the transition column, layout and zone changes run through the existing transition fade (transitionComposition), and the video bridge paints overlay rasters on top while never letting a remote feed become a multi-zone frame source',
+    studioSrcStage.includes('renderCompositionHTML(liveInput)') &&
+    studioSrcStage.includes('data-live-overlay') &&
+    studioSrcStage.includes('data-layout="twos"') &&
+    studioSrcStage.includes('transitionComposition(root') &&
+    bridgeSrcLogo.includes("el.closest('[data-live-overlay]')") &&
+    bridgeSrcLogo.includes('layoutActive'));
+  check('layouts: both output documents render the composition from the payload (audience #composition, stage #stage-composition) with the shared OUTPUT_COMPOSITION_JS renderer — zones fall back to their own media when the bridge carries no frames for them, the overlay stands down when the frames carry it, and the logo bug is placed from the payload settings (applyLogoPlacement)',
+    outputsSrcStage.includes('id="composition"') &&
+    outputsSrcStage.includes('id="stage-composition"') &&
+    outputsSrcStage.includes('renderCompositionInto') &&
+    outputsSrcStage.includes('applyLogoPlacement'));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&

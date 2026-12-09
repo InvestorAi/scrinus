@@ -36,6 +36,7 @@ import { timerWidget } from '../tools/timerWidget.js';
 import { toastManager } from '../../components/toast.js';
 import { ProgramRecorder } from '../../core/programRecorder.js';
 import { ChurchLogo } from '../../core/churchLogo.js';
+import { CardTransform, isDefaultTransform } from '../../core/cardTransform.js';
 import { CameraManager } from './cameraManager.js';
 import { pendingStudioInputs } from '../../core/pendingStudioInputs.js';
 import { OutputsView } from '../outputs/outputsView.js';
@@ -573,6 +574,17 @@ export class StudioView {
               <button class="voverlay-btn ${this.activeOverlays[4] ? 'active' : ''}" data-overlay="4" title="Overlay 4: Clock">4</button>
             </div>
 
+            <!-- Layout Templates (Single / Twos / Threes / More) -->
+            <div class="vmix-layout-buttons">
+              <span class="vmix-layout-label">Layout</span>
+              <div class="vmix-layout-row">
+                <button class="vlayout-btn ${this.compositionState().layout === 'single' ? 'active' : ''}" data-layout="single" title="Single — one input full screen">Single</button>
+                <button class="vlayout-btn ${this.compositionState().layout === 'twos' ? 'active' : ''}" data-layout="twos" title="Twos — two zones side by side">Twos</button>
+                <button class="vlayout-btn ${this.compositionState().layout === 'threes' ? 'active' : ''}" data-layout="threes" title="Threes — three zones">Threes</button>
+                <button class="vlayout-btn ${this.compositionState().layout === 'more' ? 'active' : ''}" data-layout="more" title="More — four zones">More</button>
+              </div>
+            </div>
+
             <!-- Digital Green Studio Clock -->
             <div class="vmix-digital-clock" id="vmix-studio-clock">
               11:12:05 AM
@@ -972,6 +984,7 @@ export class StudioView {
             </div>
             ${isPreview ? '<span class="vthumb-badge orange">PREVIEW</span>' : ''}
             ${isLive ? '<span class="vthumb-badge green">LIVE</span>' : ''}
+            ${(() => { const c = this.compositionState(); const zi = c.zones.findIndex(z => z && z.inputId === input.id); const badges = []; if (zi > 0) badges.push(`<span class="vthumb-badge zone">ZONE ${zi + 1}</span>`); if (c.overlay && c.overlay.inputId === input.id) badges.push('<span class="vthumb-badge overlay">OVERLAY</span>'); return badges.join(''); })()}
           </div>
 
           <!-- Input Action Controls (Preview, Live, Quick, Audio, and 1, 2, 3 Overlays) -->
@@ -1672,6 +1685,16 @@ export class StudioView {
         this.overlayInputs[num] = null;
         this.activeOverlays[num] = false;
       }
+    }
+
+    // Clean up the output composition: a deleted card leaves any
+    // layout zone it filled and stops being the live overlay.
+    {
+      const comp = this.compositionState();
+      comp.zones.forEach((zoneItem, zi) => {
+        if (zoneItem && zoneItem.inputId === inputId) liveStore.setZoneItem(zi, null);
+      });
+      if (comp.overlay && comp.overlay.inputId === inputId) liveStore.setLiveOverlay(null);
     }
 
     // Remove from array
@@ -3049,6 +3072,17 @@ export class StudioView {
       this.executeTransition('fly', root);
     });
 
+    // Layout Templates — switching runs through the same fade the
+    // transition buttons apply to the Program content.
+    root.querySelectorAll('[data-layout]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const layout = btn.dataset.layout;
+        if (this.compositionState().layout === layout) return;
+        this.transitionComposition(root, () => liveStore.setLayout(layout));
+        toastManager.show(layout === 'single' ? 'Layout: Single' : `Layout: ${layout.charAt(0).toUpperCase() + layout.slice(1)}`);
+      });
+    });
+
     // T-Bar
     const tbar = root.querySelector('#vmix-tbar');
     const tbarReadout = root.querySelector('#tbar-percent');
@@ -3880,6 +3914,48 @@ export class StudioView {
             <option value="ai" ${inp.category === 'ai' ? 'selected' : ''}>AI Captures</option>
           </select>
         </div>
+        ${(() => { const t = CardTransform.forCard(inp.id); const posOpt = (v, label) => `<option value="${v}" ${t.pos === v ? 'selected' : ''}>${label}</option>`; return `
+        <div class="vmodal-field-group">
+          <label>Output Size &amp; Position</label>
+          <div class="tfm-row">
+            <label class="tfm-cell">Zoom %
+              <input type="number" class="vmodal-input" id="inp-edit-tf-zoom" min="30" max="200" step="5" value="${t.zoom}" />
+            </label>
+            <label class="tfm-cell">Padding %
+              <input type="number" class="vmodal-input" id="inp-edit-tf-pad" min="0" max="40" step="1" value="${t.pad}" />
+            </label>
+            <label class="tfm-cell">Position
+              <select class="vmodal-select" id="inp-edit-tf-pos">
+                ${posOpt('center', 'Centre')}
+                ${posOpt('top-left', 'Top Left')}
+                ${posOpt('top-right', 'Top Right')}
+                ${posOpt('bottom-left', 'Bottom Left')}
+                ${posOpt('bottom-right', 'Bottom Right')}
+                ${posOpt('free', 'Free (X / Y)')}
+              </select>
+            </label>
+          </div>
+          <div class="tfm-row">
+            <label class="tfm-cell">Free X %
+              <input type="number" class="vmodal-input" id="inp-edit-tf-x" min="0" max="100" step="1" value="${t.x}" />
+            </label>
+            <label class="tfm-cell">Free Y %
+              <input type="number" class="vmodal-input" id="inp-edit-tf-y" min="0" max="100" step="1" value="${t.y}" />
+            </label>
+          </div>
+          <small class="tfm-hint">Zoom and padding apply wherever this card shows. Position is used when the card is layered over the live input.</small>
+        </div>
+        <div class="vmodal-field-group">
+          <label>Place on Program</label>
+          <div class="tfm-row" id="inp-edit-place-row">
+            <button type="button" class="mini-tool-btn" data-place-zone="0">Zone 1 · Main</button>
+            <button type="button" class="mini-tool-btn" data-place-zone="1">Zone 2</button>
+            <button type="button" class="mini-tool-btn" data-place-zone="2">Zone 3</button>
+            <button type="button" class="mini-tool-btn" data-place-zone="3">Zone 4</button>
+            <button type="button" class="mini-tool-btn" data-place-overlay="1">Overlay on Live</button>
+          </div>
+          <small class="tfm-hint" id="inp-edit-place-state">${this.placementDescription(inp.id)}</small>
+        </div>`; })()}
         <div class="vmodal-actions-row" style="justify-content: space-between;">
           <button class="mini-tool-btn danger" id="btn-delete-from-edit-modal">Delete Input</button>
           <div style="display:flex;gap:6px;">
@@ -3898,11 +3974,50 @@ export class StudioView {
         this.deleteInput(inp.id, root);
       });
 
+      // Placement actions (zones / overlay on live) act immediately,
+      // through the same transition fade as layout switches.
+      body.querySelectorAll('[data-place-zone]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const zoneIndex = Number(btn.dataset.placeZone);
+          this.closeModal('input_settings', root);
+          if (zoneIndex === 0) {
+            this.sendInputToProgram(inp.id, root);
+            return;
+          }
+          const neededLayout = zoneIndex === 1 ? 'twos' : zoneIndex === 2 ? 'threes' : 'more';
+          this.transitionComposition(root, () => {
+            if (this.compositionState().layout !== neededLayout) liveStore.setLayout(neededLayout);
+            liveStore.setZoneItem(zoneIndex, this.compositionItemFor(inp));
+          });
+          toastManager.show(`Placed in Zone ${zoneIndex + 1}`);
+        });
+      });
+      body.querySelector('[data-place-overlay]')?.addEventListener('click', () => {
+        const isOverlay = this.compositionState().overlay?.inputId === inp.id;
+        this.closeModal('input_settings', root);
+        this.transitionComposition(root, () => {
+          liveStore.setLiveOverlay(isOverlay ? null : this.compositionItemFor(inp));
+        });
+        toastManager.show(isOverlay ? 'Overlay removed' : 'Layered over the live input');
+      });
+
       root.querySelector('#btn-save-edit-inp')?.addEventListener('click', () => {
         inp.title = root.querySelector('#inp-edit-title')?.value || inp.title;
         inp.sub = root.querySelector('#inp-edit-sub')?.value || inp.sub;
         inp.text = root.querySelector('#inp-edit-text')?.value || inp.text;
         inp.category = root.querySelector('#inp-edit-category')?.value || inp.category;
+
+        // Per-card output transform (zoom / padding / position),
+        // persisted on the church profile and re-applied to any
+        // composition slot this card currently fills.
+        CardTransform.setForCard(inp.id, {
+          zoom: Number(root.querySelector('#inp-edit-tf-zoom')?.value),
+          pad: Number(root.querySelector('#inp-edit-tf-pad')?.value),
+          pos: root.querySelector('#inp-edit-tf-pos')?.value || 'center',
+          x: Number(root.querySelector('#inp-edit-tf-x')?.value),
+          y: Number(root.querySelector('#inp-edit-tf-y')?.value)
+        });
+        this.refreshComposition();
 
         this.closeModal('input_settings', root);
         this.updateMonitors(root);
@@ -3941,6 +4056,154 @@ export class StudioView {
       sub: 'Announcement',
       accent: '#f5b83d'
     }, root, options);
+  }
+
+  /**
+   * Whether the Program video bridge paints this input's raster
+   * into the output frames (local camera / NDI / local media), as
+   * opposed to the output documents rendering it themselves from a
+   * remote URL (phone-companion feeds, hosted media). Mirrors the
+   * bridge's own source classification.
+   */
+  static inputFrameCarried(input) {
+    if (!input) return false;
+    if (input.type === 'camera' || input.type === 'ndi-camera') return true;
+    if (input.type === 'phone-camera') return false;
+    const url = input.imageUrl || input.videoUrl || input.url || '';
+    if (!url) return false;
+    if (url.startsWith('data:') || url.startsWith('blob:')) return true;
+    try {
+      const parsed = new URL(url, window.location.href);
+      return parsed.origin === window.location.origin;
+    } catch (e) {
+      return !/^https?:\/\//i.test(url);
+    }
+  }
+
+  /**
+   * Build the composition item for an input card: everything the
+   * layout zones and the live overlay need on every surface — the
+   * input's own render fields (the Program monitor renders zones
+   * straight from these), its slide payload for the output
+   * documents (null for capture/media feeds), whether the video
+   * bridge paints its raster, and its saved per-card transform.
+   */
+  static compositionItemFor(input) {
+    if (!input) return null;
+    return {
+      inputId: input.id,
+      type: input.type || 'generic',
+      category: input.category || '',
+      title: input.title || '',
+      text: input.text || '',
+      sub: input.sub || '',
+      mediaType: input.mediaType || '',
+      imageUrl: input.imageUrl || '',
+      videoUrl: input.videoUrl || '',
+      url: input.url || '',
+      bg: input.bg || '',
+      slide: this.slideForInput(input),
+      frameCarried: this.inputFrameCarried(input),
+      transform: CardTransform.forCard(input.id)
+    };
+  }
+
+  /** Plain-words description of where a card currently sits. */
+  static placementDescription(inputId) {
+    const c = this.compositionState();
+    const parts = [];
+    const zi = c.zones.findIndex(z => z && z.inputId === inputId);
+    if (zi === 0) parts.push('This card is the main (live) input.');
+    else if (zi > 0) parts.push(`This card is in Zone ${zi + 1}.`);
+    if (c.overlay && c.overlay.inputId === inputId) parts.push('It is also layered over the live input.');
+    return parts.length ? parts.join(' ') : 'Not placed in a zone or overlay right now. Use Live for the main screen, or pick a zone / overlay here.';
+  }
+
+  /** The liveStore composition, normalised (defaults when unset). */
+  static compositionState() {
+    const c = liveStore.getState().composition;
+    if (c && Array.isArray(c.zones)) return c;
+    return { layout: 'single', zones: [null, null, null, null], overlay: null };
+  }
+
+  /** True when the Program output needs the composition renderer. */
+  static compositionActive() {
+    const c = this.compositionState();
+    if (c.layout !== 'single' || c.overlay) return true;
+    const liveInput = this.inputsList.find(i => i.isLive);
+    return !!(liveInput && !isDefaultTransform(CardTransform.forCard(liveInput.id)));
+  }
+
+  /**
+   * Rebuild the occupied composition slots from the current cards
+   * (after a card edit or a transform save) so every surface picks
+   * up the new content/settings without changing what is placed
+   * where.
+   */
+  static refreshComposition() {
+    const c = this.compositionState();
+    const rebuild = (item) => {
+      if (!item) return null;
+      const input = this.inputsList.find(i => i.id === item.inputId);
+      return input ? this.compositionItemFor(input) : item;
+    };
+    liveStore.setComposition({
+      layout: c.layout,
+      zones: c.zones.map(rebuild),
+      overlay: rebuild(c.overlay)
+    });
+  }
+
+  /**
+   * Run a composition change through the Studio's existing
+   * transition mechanism (the same fade the Fade/Merge/Wipe buttons
+   * apply to #live-monitor-content): fade the Program content out,
+   * apply the change at the midpoint, fade back in.
+   */
+  static transitionComposition(root, applyFn) {
+    const progContent = root ? root.querySelector('#live-monitor-content') : null;
+    const durInput = root ? root.querySelector('#fade-duration-input') : null;
+    const dur = durInput ? Number(durInput.value) || 500 : 500;
+    if (!progContent) { applyFn(); return; }
+    progContent.style.transition = `opacity ${dur / 2}ms ease`;
+    progContent.style.opacity = '0.2';
+    setTimeout(() => {
+      applyFn();
+      this.updateMonitors(root);
+      progContent.style.opacity = '1';
+    }, dur / 2);
+  }
+
+  /**
+   * Render the Program composition: the layout zones grid plus the
+   * optional overlay layered on top. Zone content renders through
+   * the same renderScreenContent the single layout uses, so
+   * cameras, scriptures and media look identical inside a zone;
+   * each zone's inner box carries the card's saved transform
+   * (padding inset + zoom). The overlay box sits inside the
+   * Program content element (marked data-live-overlay) so the
+   * Program video bridge paints it into output frames.
+   */
+  static renderCompositionHTML(liveInput) {
+    const comp = this.compositionState();
+    const zoneCount = { single: 1, twos: 2, threes: 3, more: 4 }[comp.layout] || 1;
+    const zones = [];
+    for (let i = 0; i < zoneCount; i++) {
+      let item = comp.zones[i];
+      if (!item && i === 0 && liveInput) item = this.compositionItemFor(liveInput);
+      const input = item ? (this.inputsList.find(x => x.id === item.inputId) || item) : null;
+      const innerCss = item ? CardTransform.zoneInnerCss(item.transform) : '';
+      const content = input
+        ? this.renderScreenContent(input, input.text || '', input.sub || '', true)
+        : '<div class="comp-zone-empty"></div>';
+      zones.push(`<div class="comp-zone" data-zone="${i}" style="grid-area:z${i};"><div class="comp-zone-inner"${innerCss ? ` style="${innerCss}"` : ''}>${content}</div></div>`);
+    }
+    let overlayHtml = '';
+    if (comp.overlay) {
+      const oInput = this.inputsList.find(x => x.id === comp.overlay.inputId) || comp.overlay;
+      overlayHtml = `<div class="comp-overlay" data-live-overlay style="${CardTransform.overlayBoxCss(comp.overlay.transform)}">${this.renderScreenContent(oInput, oInput.text || '', oInput.sub || '', true)}</div>`;
+    }
+    return `<div class="vmix-composition layout-${comp.layout}">${zones.join('')}</div>${overlayHtml}`;
   }
 
   /**
@@ -4007,12 +4270,15 @@ export class StudioView {
   static syncInputToLiveStore(input, toLive) {
     const slide = this.slideForInput(input);
     if (slide) {
-      if (toLive) liveStore.goLive(slide, 'Studio');
-      else liveStore.setPreview(slide, 'Studio');
+      if (toLive) {
+        liveStore.goLive(slide, 'Studio');
+        liveStore.setMainCompositionItem(this.compositionItemFor(input));
+      } else liveStore.setPreview(slide, 'Studio');
       return;
     }
     if (toLive && input) {
       liveStore.goLive({ type: 'standby', title: '', subtitle: '', text: '', speakerNotes: '' }, 'Studio');
+      liveStore.setMainCompositionItem(this.compositionItemFor(input));
     }
   }
 
@@ -4261,7 +4527,19 @@ export class StudioView {
     }
     if (lContent) {
       lContent.style.opacity = this.isBlackout ? '0' : '1';
-      lContent.innerHTML = this.renderScreenContent(liveInput, liveInput ? liveInput.text : '', liveInput ? liveInput.sub : '', true);
+      if (this.compositionActive()) {
+        lContent.innerHTML = this.renderCompositionHTML(liveInput);
+      } else {
+        lContent.innerHTML = this.renderScreenContent(liveInput, liveInput ? liveInput.text : '', liveInput ? liveInput.sub : '', true);
+      }
+    }
+
+    // Layout template buttons mirror the live composition layout.
+    {
+      const activeLayout = this.compositionState().layout;
+      root.querySelectorAll('[data-layout]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.layout === activeLayout);
+      });
     }
     if (blackoutBtn) {
       blackoutBtn.classList.toggle('active-blackout', this.isBlackout);
@@ -4324,7 +4602,7 @@ export class StudioView {
       const logoUrl = ChurchLogo.getUrl();
       if (logoUrl && logoOverlay.getAttribute('src') !== logoUrl) logoOverlay.src = logoUrl;
       const showLogo = !!liveStore.getState().isLogo && !this.isClear && !this.isBlackout && !!logoUrl;
-      logoOverlay.style.display = showLogo ? 'block' : 'none';
+      logoOverlay.style.cssText = `${ChurchLogo.domCssText()} display:${showLogo ? 'block' : 'none'};`;
     }
 
     // Overlay 3: Scripture / Reference Floating Tag

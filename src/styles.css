@@ -4109,6 +4109,61 @@ h3 {
   cursor: pointer;
 }
 
+/* Logo placement: a 16:9 position preview the operator can drag,
+   plus the corner / size / padding / free X-Y controls. Flat
+   settings styling — the stage is a placement surface, never part
+   of the artwork. */
+.brand-logo-place {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.brand-logo-stage {
+  position: relative;
+  margin-top: 10px;
+  aspect-ratio: 16 / 9;
+  background: #0a141d;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.brand-logo-stage:active {
+  cursor: grabbing;
+}
+
+.brand-logo-stage img {
+  pointer-events: none;
+}
+
+.brand-logo-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.brand-logo-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #637578;
+}
+
+.brand-logo-controls select,
+.brand-logo-controls input[type='number'] {
+  width: 100%;
+}
+
+.brand-logo-controls input[type='range'] {
+  width: 100%;
+  accent-color: #1686c9;
+}
+
 /* Onboarding */
 /* Auth screens scroll (owner finding, 2026-12-06): the app shell sets
    body { overflow: hidden }, and the gate / onboarding render straight
@@ -6183,6 +6238,133 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   pointer-events: none;
 }
 
+/* Layout composition on the Program monitor: the zones grid fills
+   the Program content exactly; zone geometry matches the output
+   documents so the operator's monitor is the output. The overlay
+   box (the input layered over the live input) sits above the grid
+   inside the content, positioned by the card's transform. */
+.vmix-composition {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 0;
+}
+
+.vmix-composition.layout-single {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: 'z0';
+}
+
+.vmix-composition.layout-twos {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: 'z0 z1';
+}
+
+.vmix-composition.layout-threes {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'z0 z1' 'z0 z2';
+}
+
+.vmix-composition.layout-more {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'z0 z1' 'z2 z3';
+}
+
+.comp-zone {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  min-width: 0;
+  min-height: 0;
+}
+
+.comp-zone-inner {
+  position: absolute;
+  inset: 0;
+}
+
+.comp-zone-empty {
+  position: absolute;
+  inset: 0;
+  background: #05080a;
+}
+
+.comp-overlay {
+  z-index: 5;
+}
+
+/* Layout template buttons in the transition column: same flat
+   charcoal treatment as the transition buttons. */
+.vmix-layout-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.vmix-layout-label {
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: 0.14em;
+  color: #8fa5ad;
+  text-align: center;
+}
+
+.vmix-layout-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.vlayout-btn {
+  background: #1a2b38;
+  border: 1px solid #33505f;
+  color: #c8d6da;
+  font: 600 10px 'Inter', sans-serif;
+  padding: 5px 2px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.vlayout-btn:hover {
+  background: #22394c;
+}
+
+.vlayout-btn.active {
+  background: #1686c9;
+  border-color: #1686c9;
+  color: #fff;
+}
+
+/* Input Settings: per-card transform + placement rows. */
+.tfm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.tfm-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: #8fa5ad;
+  flex: 1;
+  min-width: 90px;
+}
+
+.tfm-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #637578;
+}
+
 .vmix-ref-overlay {
   position: absolute;
   top: 10px;
@@ -7975,6 +8157,25 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   color: #ffffff;
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
   box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
+}
+
+/* Composition placement badges on input cards (layout zone /
+   layered over the live input) — bottom edge, clear of the
+   PREVIEW / LIVE badge in the top corner. */
+.vthumb-badge.zone {
+  top: auto;
+  right: auto;
+  bottom: 4px;
+  left: 4px;
+  background: #1686c9;
+  color: #ffffff;
+}
+
+.vthumb-badge.overlay {
+  top: auto;
+  bottom: 4px;
+  background: #7c5cd6;
+  color: #ffffff;
 }
 
 /* Input Actions Footer */
