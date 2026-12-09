@@ -8,6 +8,7 @@ import { esc } from '../../core/html.js';
 import { eventBus } from '../../core/eventBus.js';
 import { Modal } from '../../components/modal.js';
 import { ChurchLogo } from '../../core/churchLogo.js';
+import { liveStore } from '../../stores/liveStore.js';
 
 export class ChurchView {
   static render() {
@@ -279,6 +280,9 @@ export class ChurchView {
       const saveLogoSettings = (patch) => {
         const current = appStore.getState().church;
         appStore.setChurch({ branding: { ...(current.branding || {}), ...patch } });
+        // The placement rides the LIVE_STATE payload — rebroadcast
+        // so open output windows move the bug immediately.
+        try { liveStore.notify(); } catch (e) { /* outputs refresh on the next live change */ }
       };
       const stage = container.querySelector('#brand-logo-stage');
       const stageImg = container.querySelector('#brand-logo-stage-img');

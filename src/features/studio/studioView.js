@@ -4395,6 +4395,18 @@ export class StudioView {
    */
   static refreshStatusMirrors(root) {
     if (!root || !root.querySelector) return;
+    // The logo bug follows liveStore like the chip does, so a
+    // placement change made in Church → Visual Identity lands on
+    // the Program monitor with the broadcast it triggers, not at
+    // the next staging action.
+    const logoEl = root.querySelector('#vmix-logo-overlay');
+    if (logoEl) {
+      const logoUrl = ChurchLogo.getUrl();
+      if (logoUrl && logoEl.getAttribute('src') !== logoUrl) logoEl.src = logoUrl;
+      const stNow = liveStore.getState();
+      const showLogo = !!stNow.isLogo && !this.isClear && !this.isBlackout && !!logoUrl;
+      logoEl.style.cssText = `${ChurchLogo.domCssText()} display:${showLogo ? 'block' : 'none'};`;
+    }
     const chip = root.querySelector('.slim-live-status');
     if (chip) {
       const st = liveStore.getState();
