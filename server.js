@@ -2193,6 +2193,12 @@ function handleRequest(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // CSP in report-only on the broadcast server: LAN installs and
+  // cross-origin meeting servers make an enforcing policy risky without
+  // field testing; the public Vercel site enforces the same policy.
+  // unsafe-inline stays for the inline boot scripts/styles.
+  res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()');
   // Pentest P5 (2026-12-06): HSTS on HTTPS responses only — the public
   // deployment terminates TLS at its proxy (x-forwarded-proto), while
   // LAN installs serve plain HTTP and must not be pinned to HTTPS.
