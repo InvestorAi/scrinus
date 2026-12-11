@@ -130,6 +130,13 @@ fs.writeFileSync(path.join(distDir, 'meet.html'), meetHtml, 'utf8');
 
 // Public site files at the root (robots, sitemap and the plain site
 // description): mirror them into dist/ so every host serves the same set.
+// RFC 9116 security contact: mirror .well-known/security.txt into dist/.
+const wellKnownSrc = path.join(rootDir, '.well-known', 'security.txt');
+if (fs.existsSync(wellKnownSrc)) {
+  fs.mkdirSync(path.join(distDir, '.well-known'), { recursive: true });
+  fs.copyFileSync(wellKnownSrc, path.join(distDir, '.well-known', 'security.txt'));
+}
+
 for (const file of ['robots.txt', 'sitemap.xml', 'llms.txt']) {
   const srcPath = path.join(rootDir, file);
   if (fs.existsSync(srcPath)) {
