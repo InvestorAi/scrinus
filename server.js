@@ -12,6 +12,9 @@ const crypto = require('crypto');
 // Hosted accounts (churches, team memberships, cloud sync, platform admin).
 // Optional infrastructure: fully inert when DATABASE_URL is not set. See
 // server/accounts.js for the design notes.
+const { initSentry, captureError } = require('./server/sentry');
+initSentry();
+
 const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getCallerMaxPlanRank, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey } = require('./server/accounts');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
@@ -2247,6 +2250,7 @@ function handleRequest(req, res) {
     // handleApi is async: an unhandled rejection here would take the
     // process down the same way. Contain it to this request.
     handleApi(req, res, pathname, parsedUrl).catch((err) => {
+      captureError(err);
       console.error('[scrinus] handleApi error:', err);
       if (!res.headersSent) {
         try {

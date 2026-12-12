@@ -25,6 +25,7 @@
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "@sentry/node": "^11.27.0",
     "pg": "^8.23.1"
   }
 }
