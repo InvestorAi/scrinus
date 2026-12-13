@@ -54,7 +54,7 @@
   },
   "description": "SCRINUS \u2014 AI Church Presentation & Ministry OS for Windows (Brandavox Ltd)",
   "devDependencies": {
-    "electron": "^39.2.0",
+    "electron": "^42.11.16",
     "electron-builder": "^26.0.0",
     "png-to-ico": "^3.0.1"
   },
