@@ -264,37 +264,37 @@
       <p class="note">The platform's own service keys — transcription, AI features and photo-to-text for every church run on these keys, supplied by the server. Churches never hold a provider key, and no church admin can see this section. A key you save here is stored on the server only: this page shows whether each provider is configured, never the key itself, and the fields are never pre-filled. Type a new key to replace one; leave a field empty to keep what is saved.</p>
       <form id="int-form">
         <div class="int-head">
-          <h3>Groq (speech transcription)</h3>
+          <h3>Speech transcription</h3>
           <span class="int-status" id="int-groq-status">Checking…</span>
         </div>
-        <label>Groq API key <span class="password-field"><input id="int-groq-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <label>Transcription API key <span class="password-field"><input id="int-groq-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
         <div class="int-actions">
-          <button type="button" class="danger" id="int-groq-remove">Remove Groq key</button>
+          <button type="button" class="danger" id="int-groq-remove">Remove transcription key</button>
         </div>
         <div class="int-head">
-          <h3>AssemblyAI (live streaming transcription)</h3>
+          <h3>Live streaming transcription</h3>
           <span class="int-status" id="int-assemblyai-status">Checking…</span>
         </div>
-        <label>AssemblyAI API key <span class="password-field"><input id="int-assemblyai-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <label>Streaming transcription API key <span class="password-field"><input id="int-assemblyai-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
         <div class="int-actions">
-          <button type="button" class="danger" id="int-assemblyai-remove">Remove AssemblyAI key</button>
+          <button type="button" class="danger" id="int-assemblyai-remove">Remove streaming key</button>
         </div>
         <div class="int-head">
-          <h3>Gemini (AI summaries, Copilot, translation)</h3>
+          <h3>AI generation (summaries, Copilot, translation)</h3>
           <span class="int-status" id="int-gemini-status">Checking…</span>
         </div>
-        <label>Gemini API key <span class="password-field"><input id="int-gemini-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <label>Generation API key <span class="password-field"><input id="int-gemini-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
         <label>Generation model <input id="int-gemini-model" type="text" autocomplete="off" placeholder="Server default" /></label>
         <div class="int-actions">
-          <button type="button" class="danger" id="int-gemini-remove">Remove Gemini key</button>
+          <button type="button" class="danger" id="int-gemini-remove">Remove generation key</button>
         </div>
         <div class="int-head">
-          <h3>OCR.Space (photo-to-text fallback)</h3>
+          <h3>Photo-to-text fallback</h3>
           <span class="int-status" id="int-ocrspace-status">Checking…</span>
         </div>
-        <label>OCR.Space API key <span class="password-field"><input id="int-ocrspace-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
+        <label>Photo-to-text API key <span class="password-field"><input id="int-ocrspace-key" type="password" autocomplete="off" placeholder="No key saved — paste a key" /><button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button></span></label>
         <div class="int-actions">
-          <button type="button" class="danger" id="int-ocrspace-remove">Remove OCR.Space key</button>
+          <button type="button" class="danger" id="int-ocrspace-remove">Remove photo-to-text key</button>
         </div>
         <div style="margin-top:18px"><button class="primary" type="submit" id="int-save-btn">Save integration keys</button></div>
         <div class="error" id="int-error"></div>
@@ -341,8 +341,8 @@
     </div>
 
     <div class="card" id="transfer-card">
-      <h2>Integrations — Key transfer to Strasend</h2>
-      <p class="note">Strasend needs this platform's Groq and OCR.Space keys for its document features. Instead of showing or copying a saved key anywhere, Strasend's server can fetch exactly those two keys directly from this server, server-to-server, when it presents the transfer key below. Set one transfer key here, then save the SAME key in Strasend's admin console (Integrations → “Scrinus key-transfer credential”) and use its “Import keys from Scrinus” button. The transfer key is stored on the server only and never shown again; the provider keys themselves are never displayed, and every transfer attempt is recorded below with its time and outcome — never a value.</p>
+      <h2>Integrations — Key transfer</h2>
+      <p class="note">The platform's email service needs this platform's transcription and photo-to-text keys for its document features. Instead of showing or copying a saved key anywhere, its server can fetch exactly those two keys directly from this server, server-to-server, when it presents the transfer key below. Set one transfer key here, then save the SAME key in that service's admin console (Integrations → “Scrinus key-transfer credential”) and use its “Import keys from Scrinus” button. The transfer key is stored on the server only and never shown again; the provider keys themselves are never displayed, and every transfer attempt is recorded below with its time and outcome — never a value.</p>
       <form id="transfer-form">
         <div class="int-head">
           <h3>Transfer key</h3>
@@ -364,9 +364,9 @@
 
     <div class="card" id="mailer-card">
       <h2>Integrations — Email</h2>
-      <p class="note">Scrinus's own email sending runs through Strasend, the platform's email service. The connection is set on the server itself, so there is nothing to type here — this card only shows whether it is live, never the key. The test below proves the whole path: it sends one email to your own platform admin address.</p>
+      <p class="note">Scrinus's own email sending runs through the platform's email service. The connection is set on the server itself, so there is nothing to type here — this card only shows whether it is live, never the key. The test below proves the whole path: it sends one email to your own platform admin address.</p>
       <div class="int-head">
-        <h3>Strasend mailer</h3>
+        <h3>Platform mailer</h3>
         <span class="int-status" id="mailer-status">Checking…</span>
       </div>
       <div style="margin-top:18px"><button class="primary" type="button" id="mailer-test-btn">Send test email</button></div>
@@ -822,7 +822,7 @@
     await patchTransfer({ clear: true }, el('transfer-clear'));
   });
 
-  // Strasend mailer: boolean state only — the server never returns
+  // Platform mailer: boolean state only — the server never returns
   // the key, so the card shows Connected / Not configured and nothing
   // else. The test send carries no address from here: the route sends
   // to the platform admin's own address, so the button can only ever

@@ -25,7 +25,7 @@
  * data moves via the .scrinus file, §5.5).
  */
 
-const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, session, desktopCapturer, ipcMain, dialog, screen, nativeImage, Notification, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { startEmbeddedServer } = require('./server');
@@ -48,6 +48,22 @@ if (process.env.SCRINUS_DESKTOP_SELFTEST === '1') {
 
 let mainWindow = null;
 let embedded = null;
+
+// IPC trust boundary (security audit 2026-12-13, M5): bridge calls are
+// honoured only from the embedded app's own origin. A page that somehow
+// navigates elsewhere inherits no desktop powers.
+function isTrustedSender(event) {
+  try {
+    const url = event && event.senderFrame && event.senderFrame.url;
+    return !!embedded && !!url && url.startsWith(embedded.url + '/');
+  } catch (e) { return false; }
+}
+function handleTrusted(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isTrustedSender(event)) return null;
+    return fn(event, ...args);
+  });
+}
 
 /* ------------------------------------------------------------------ */
 /* Small state file (welcome marker only — never app data)            */
@@ -142,12 +158,12 @@ function installIpc() {
     return true;
   });
 
-  ipcMain.handle('scrinus:arm-loopback', () => {
+  handleTrusted('scrinus:arm-loopback', () => {
     loopbackArmedUntil = Date.now() + 8000;
     return true;
   });
 
-  ipcMain.handle('scrinus:list-sources', async () => {
+  handleTrusted('scrinus:list-sources', async () => {
     const sources = await desktopCapturer.getSources({
       types: ['screen', 'window'],
       thumbnailSize: { width: 288, height: 176 }
@@ -159,13 +175,13 @@ function installIpc() {
     }));
   });
 
-  ipcMain.handle('scrinus:select-source', (event, sourceId) => {
+  handleTrusted('scrinus:select-source', (event, sourceId) => {
     selectedSourceId = typeof sourceId === 'string' ? sourceId : null;
     selectedAt = Date.now();
     return !!selectedSourceId;
   });
 
-  ipcMain.handle('scrinus:save-recording', async (event, payload) => {
+  handleTrusted('scrinus:save-recording', async (event, payload) => {
     const rawName = (payload && payload.name) || 'scrinus-recording.webm';
     const safeName = path.basename(String(rawName)).replace(/[<>:"/\\|?*\x00-\x1f]/g, '-');
     const recordingsDir = path.join(app.getPath('videos'), 'Scrinus Recordings');
@@ -182,7 +198,7 @@ function installIpc() {
     return { saved: true, path: result.filePath };
   });
 
-  ipcMain.handle('scrinus:install-update', () => {
+  handleTrusted('scrinus:install-update', () => {
     try {
       const { autoUpdater } = require('electron-updater');
       autoUpdater.quitAndInstall();
@@ -197,7 +213,7 @@ function installIpc() {
   // Resolves true once the update is downloaded (the renderer also
   // gets the 'update-downloaded' signal); false when there is
   // nothing to download or the download failed.
-  ipcMain.handle('scrinus:download-update', async () => {
+  handleTrusted('scrinus:download-update', async () => {
     try {
       const { autoUpdater } = require('electron-updater');
       await autoUpdater.downloadUpdate();
@@ -248,15 +264,15 @@ function getNdiService() {
 }
 
 function installNdiIpc() {
-  ipcMain.handle('scrinus:ndi-status', () => {
+  handleTrusted('scrinus:ndi-status', () => {
     try { return getNdiService().status(); } catch (e) { return { available: false, reason: 'error', version: null }; }
   });
 
-  ipcMain.handle('scrinus:ndi-list-sources', () => {
+  handleTrusted('scrinus:ndi-list-sources', () => {
     try { return getNdiService().listSources(); } catch (e) { return []; }
   });
 
-  ipcMain.handle('scrinus:ndi-start-receive', (event, payload) => {
+  handleTrusted('scrinus:ndi-start-receive', (event, payload) => {
     const key = payload && payload.key;
     const sourceName = payload && payload.sourceName;
     if (!key || !sourceName) return false;
@@ -271,17 +287,18 @@ function installNdiIpc() {
     }
   });
 
-  ipcMain.handle('scrinus:ndi-stop-receive', (event, payload) => {
+  handleTrusted('scrinus:ndi-stop-receive', (event, payload) => {
     const key = payload && payload.key;
     if (!key) return false;
     try { return getNdiService().stopReceiver(key); } catch (e) { return false; }
   });
 
-  ipcMain.handle('scrinus:ndi-set-send', (event, payload) => {
+  handleTrusted('scrinus:ndi-set-send', (event, payload) => {
     try { return getNdiService().setSendEnabled(!!(payload && payload.enabled)); } catch (e) { return false; }
   });
 
   ipcMain.on('scrinus:ndi-send-frame', (event, payload) => {
+    if (!isTrustedSender(event)) return;
     // One frame at a time: a slow decode drops the frame, exactly
     // like the renderer's pump drops ticks.
     if (ndiSendBusy || !payload || !payload.bytes) return;
@@ -332,7 +349,7 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
   });
   mainWindow.once('ready-to-show', () => mainWindow.show());
@@ -343,8 +360,24 @@ function createMainWindow() {
   // names. In the shell they go fullscreen on the SECOND display
   // when one is connected; on a single display they open as normal
   // windows, exactly as on the web.
-  mainWindow.webContents.setWindowOpenHandler(({ frameName }) => {
+  // Navigation guard (M5): the main window only ever shows the
+  // embedded app. Anything else opens in the system browser.
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (embedded && url.startsWith(embedded.url + '/')) return;
+    event.preventDefault();
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(() => {});
+  });
+
+  mainWindow.webContents.setWindowOpenHandler(({ url, frameName }) => {
     const isOutputWindow = frameName === 'ScrinusMainAuditoriumScreen' || frameName === 'ScrinusStageDisplay';
+    const isEmbedded = !!embedded && typeof url === 'string' && url.startsWith(embedded.url + '/');
+    // M5: only the embedded app's own pages may open as shell windows
+    // (with the preload bridge). External links go to the system
+    // browser WITHOUT the bridge; everything else is denied.
+    if (!isEmbedded) {
+      if (/^https?:\/\//i.test(url || '')) shell.openExternal(url).catch(() => {});
+      return { action: 'deny' };
+    }
     const options = {
       width: 1280,
       height: 720,
@@ -354,7 +387,7 @@ function createMainWindow() {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false
+        sandbox: true
       }
     };
     if (isOutputWindow) {

@@ -65,13 +65,17 @@ export function sanitiseSettingsSnapshot(input) {
   for (const [key, value] of Object.entries(input)) {
     if (FORBIDDEN_SETTING_KEY.test(key)) continue;
     if (MACHINE_SPECIFIC_SETTINGS.has(key)) continue;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      out[key] = sanitiseSettingsSnapshot(value);
-    } else {
-      out[key] = value;
-    }
+    out[key] = sanitiseSettingsValue(value);
   }
   return out;
+}
+
+// Arrays recurse too (security audit 2026-12-13, L7): key-shaped fields
+// inside array rows previously survived the snapshot untouched.
+function sanitiseSettingsValue(value) {
+  if (Array.isArray(value)) return value.map(sanitiseSettingsValue);
+  if (value && typeof value === 'object') return sanitiseSettingsSnapshot(value);
+  return value;
 }
 
 export function backupFilename(now = new Date()) {

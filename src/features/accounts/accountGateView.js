@@ -8,10 +8,10 @@
  *   2. "Continue on this device only" — the long-standing local mode,
  *      clearly labelled: everything stays on this computer, nothing syncs.
  *
- * Password honesty: there is NO email password-reset flow (SCRINUS email
- * sending is not wired yet), and this screen says so — a locked-out team
- * member asks their church admin, who resets it from the team panel; a
- * locked-out church owner contacts the platform owner.
+ * Password reset (2026-12-13, security audit M4): "Forgot your
+ * password?" emails a single-use, one-hour reset link through the
+ * platform mailer; the link lands back here (#reset=<token>) with a
+ * new-password form. Confirming revokes every existing session.
  */
 
 import { AccountsClient, getCustomAccountsServerHost } from './accountsClient.js';
@@ -69,7 +69,7 @@ export class AccountGateView {
               </label>
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>→</span></button>
-              <p class="account-gate-note">Forgot your password? There is no email reset yet — ask your church admin to reset it from the team panel, or, if you are the church owner, contact the SCRINUS platform owner.</p>
+              <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> — it goes to the email address above and works for one hour.</p>
             </form>
 
             <form id="gate-signup-form" class="account-gate-form" hidden>
@@ -93,6 +93,17 @@ export class AccountGateView {
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>→</span></button>
               <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin → Account &amp; Team. Premium is switched on by the Super Admin (the platform owner) — no payment is taken here.</p>
+            </form>
+
+            <form id="gate-reset-form" class="account-gate-form" hidden>
+              <span class="eyebrow">PASSWORD RESET</span>
+              <h2>Choose a new password</h2>
+              <label>New password (8+ characters)
+                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a new password" />
+              </label>
+              <p class="account-gate-error" id="gate-reset-error"></p>
+              <button class="primary-button" type="submit">Set new password <span>→</span></button>
+              <p class="account-gate-note">Setting a new password signs out every other device.</p>
             </form>
 
             <div class="account-gate-device">
@@ -213,6 +224,51 @@ export class AccountGateView {
         password: fd.get('password')
       });
     });
+
+    // Forgot password: ask the server to email a reset link. The
+    // answer is deliberately the same whether or not the email has an
+    // account, and the screen repeats it verbatim.
+    container.querySelector('#gate-forgot-btn')?.addEventListener('click', async () => {
+      const emailInput = signinForm?.querySelector('input[name="email"]');
+      const errorEl = container.querySelector('#gate-signin-error');
+      const email = String(emailInput?.value || '').trim();
+      if (!email) {
+        if (errorEl) errorEl.textContent = 'Type your email address above first, then tap “Email me a reset link”.';
+        emailInput?.focus();
+        return;
+      }
+      try {
+        const data = await AccountsClient.requestPasswordReset(email);
+        if (errorEl) errorEl.textContent = data.message || 'If that email has a Scrinus account, a password reset link is on its way.';
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+      }
+    });
+
+    // Reset link landing (#reset=<token>): show the new-password form
+    // instead of sign-in/sign-up.
+    const resetMatch = typeof window !== 'undefined' && window.location.hash.match(/^#reset=(.+)$/);
+    if (resetMatch) {
+      const resetForm = container.querySelector('#gate-reset-form');
+      if (signinForm) signinForm.hidden = true;
+      if (signupForm) signupForm.hidden = true;
+      if (resetForm) resetForm.hidden = false;
+      resetForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errorEl = container.querySelector('#gate-reset-error');
+        const fd = new FormData(resetForm);
+        try {
+          await AccountsClient.confirmPasswordReset(decodeURIComponent(resetMatch[1]), fd.get('password'));
+          try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (err) { /* ignore */ }
+          if (resetForm) resetForm.hidden = true;
+          showTab('signin');
+          const signinError = container.querySelector('#gate-signin-error');
+          if (signinError) signinError.textContent = 'Your password has been reset. Sign in with your new password.';
+        } catch (err) {
+          if (errorEl) errorEl.textContent = friendlyError(err);
+        }
+      });
+    }
 
     container.querySelector('#gate-device-btn')?.addEventListener('click', () => {
       AccountsClient.setMode('device');

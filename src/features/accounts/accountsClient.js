@@ -15,8 +15,11 @@
  *      public deployment; detection is by the BRIDGE, never the
  *      hostname, so a church running the SCRINUS server on
  *      localhost/LAN (no bridge) keeps the same-origin rule below.
- *   3. On the public website (scrinus.vercel.app / any *.vercel.app
- *      preview) the production accounts server is scrinus.onrender.com.
+ *   3. On the public website (scrinus.brandavox.com, any *.brandavox.com
+ *      product host, scrinus.vercel.app / any *.vercel.app preview) the
+ *      production accounts server is scrinus.onrender.com. (The
+ *      brandavox hosts were missing until 2026-12-13, which broke
+ *      sign-in there — security audit M7.)
  *   4. The meetings public URL the operator configured (Admin →
  *      Meeting Network) — a self-hosted SCRINUS server runs both.
  *   5. Same origin (the app served by the SCRINUS server itself, e.g. on
@@ -85,7 +88,8 @@ export function resolveAccountsBaseUrl() {
   }
   try {
     const host = window.location.hostname || '';
-    if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app')) {
+    if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app') ||
+        host === 'brandavox.com' || host.endsWith('.brandavox.com')) {
       return PRODUCTION_ACCOUNTS_SERVER;
     }
   } catch (e) { /* not in a browser */ }
@@ -142,6 +146,9 @@ export class AccountsClient {
 
   /** True when the router should show the account gate before the app. */
   static needsGate() {
+    // A password-reset link (#reset=<token>) always lands on the gate,
+    // signed in or device-only or not, so the new-password form shows.
+    if (typeof window !== 'undefined' && window.location.hash.startsWith('#reset=')) return true;
     if (typeof window !== 'undefined' && window.location.hash.replace('#', '').trim() === 'account') {
       // Arriving from a "Sign in / Create account" link always shows the
       // gate, even on a device that previously chose device-only mode.
@@ -220,6 +227,24 @@ export class AccountsClient {
     });
     this.adoptSession(data);
     return data;
+  }
+
+  static async requestPasswordReset(email) {
+    return this.request('/accounts/password-reset/request', {
+      method: 'POST', auth: false, body: { email }
+    });
+  }
+
+  static async confirmPasswordReset(token, password) {
+    return this.request('/accounts/password-reset/confirm', {
+      method: 'POST', auth: false, body: { token, password }
+    });
+  }
+
+  static async changePassword(currentPassword, newPassword) {
+    return this.request('/accounts/password/change', {
+      method: 'POST', body: { currentPassword, newPassword }
+    });
   }
 
   static adoptSession(data) {

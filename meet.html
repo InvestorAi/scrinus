@@ -159,7 +159,7 @@
       } catch (e) { /* storage unavailable */ }
       if (stored) return stored.replace(/\/+$/, '');
       var host = location.hostname || '';
-      if (host === 'scrinus.vercel.app' || /\.vercel\.app$/.test(host)) {
+      if (host === 'scrinus.vercel.app' || /\.vercel\.app$/.test(host) || host === 'brandavox.com' || /\.brandavox\.com$/.test(host)) {
         return 'https://scrinus.onrender.com';
       }
       return location.origin;
