@@ -167,11 +167,12 @@ export class AdminView {
               ${AdminView.renderAccountPane()}
             </div>
 
-            <!-- INTEGRATIONS — STREAM KEYS (the church's own) -->
+            <!-- INTEGRATIONS — STREAM KEYS + DEVELOPER API KEYS (the church's own) -->
             <div class="settings-pane sa-pane" id="sa-pane-integrations" style="display:none;">
-              <span class="eyebrow">INTEGRATIONS · STREAM KEYS</span>
+              <span class="eyebrow">INTEGRATIONS · STREAM KEYS &amp; DEVELOPER API</span>
               <h3>Stream Keys</h3>
               ${AdminView.renderStreamKeysPane()}
+              ${AdminView.renderDeveloperKeysPane()}
             </div>
 
             <!-- DATA MANAGEMENT -->
@@ -361,6 +362,56 @@ export class AdminView {
         <p id="sa-stream-error" style="color:#f87171; font-size:12.5px; display:none;"></p>
         <p id="sa-stream-saved" style="color:#34d399; font-size:12.5px; display:none;">Saved. The Studio picks up the change when it next opens.</p>
       </form>
+    `;
+  }
+
+  /**
+   * The Developer API keys section of the Integrations pane (2026-12-13):
+   * the church's own keys for connecting its website or tools to its
+   * Scrinus library. Owner/admins create, see and revoke keys; the
+   * secret itself is shown exactly once, when it is created. Plain
+   * wording throughout — no platform internals live here.
+   */
+  static renderDeveloperKeysPane() {
+    const session = AccountsClient.getSession();
+    const membership = AccountsClient.activeMembership();
+    if (!session?.user || !membership?.account) return '';
+    const canManage = membership.role === 'owner' || membership.role === 'admin';
+    if (!canManage) {
+      return `
+        <h3 style="margin-top:34px;">Developer API Keys</h3>
+        <p>API keys let your church website or tools read this church's songs, service plan and announcements from Scrinus. Only the church owner or an admin can create or revoke them.</p>
+      `;
+    }
+    return `
+      <h3 style="margin-top:34px;">Developer API Keys</h3>
+      <p>Connect your church website or tools to this church's Scrinus library — songs, service plan, announcements, Scrinus Bible lookup and ScrinusMeet rooms. A key only ever reaches <strong>this church's</strong> library. The full guide is on the <a href="https://scrinus.vercel.app/developers" target="_blank" rel="noopener">developers page</a>.</p>
+      <p style="color:#94a3b8; font-size:12.5px;">Free churches can read through the API. Writing (adding songs, announcements and service moments, creating meetings) is included from the Standard plan. Treat a key like a password: anyone holding it can use it until you revoke it here.</p>
+      <div id="sa-api-keys-list"><p style="color:#94a3b8; font-size:12.5px;">Loading your keys…</p></div>
+      <div id="sa-api-key-created" style="display:none; margin-top:14px; padding:14px; border:1px solid rgba(52,211,153,0.45); border-radius:10px; background:rgba(52,211,153,0.08);">
+        <strong style="color:#fff;">Copy this key now — it is shown only once.</strong>
+        <p style="color:#c8d4dc; font-size:12.5px; margin:6px 0 10px;">Scrinus keeps only a scrambled copy, so the key cannot be shown again. If it is lost, revoke it below and create a new one.</p>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input type="text" readonly id="sa-api-key-secret" style="flex:1; min-width:260px; font-family:monospace;" />
+          <button class="secondary-button small" type="button" id="sa-api-key-copy">Copy key</button>
+          <button class="secondary-button small" type="button" id="sa-api-key-dismiss">Done</button>
+        </div>
+      </div>
+      <form id="sa-api-key-form" class="settings-form-grid" style="margin-top:16px;">
+        <label>Key name
+          <input name="name" required maxlength="60" placeholder="e.g. Church website" />
+        </label>
+        <label>Access
+          <select name="access">
+            <option value="read" selected>Read only — look, never change</option>
+            <option value="write">Read and write — can add and remove library items</option>
+          </select>
+        </label>
+        <div>
+          <button class="primary-button small" type="submit" id="sa-api-key-create">Create API key</button>
+        </div>
+      </form>
+      <p id="sa-api-key-error" style="color:#f87171; font-size:12.5px; display:none;"></p>
     `;
   }
 
@@ -720,6 +771,102 @@ export class AdminView {
           .then((res) => paintStreamReadOnly(res.destinations || {}))
           .catch((err) => { streamDestsEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load your destinations: ${esc(err.message)}</p>`; });
       }
+    }
+
+    // ---- Integrations: developer API keys (2026-12-13). The secret is
+    // painted once from the create response and cleared on dismiss; the
+    // list only ever carries name, prefix, access and last-used. ----
+    const apiKeysEl = container.querySelector('#sa-api-keys-list');
+    if (apiKeysEl && accountId && canManageTeam) {
+      const keyError = container.querySelector('#sa-api-key-error');
+      const showKeyError = (msg) => {
+        if (keyError) { keyError.textContent = msg || ''; keyError.style.display = msg ? '' : 'none'; }
+      };
+      const fmtWhen = (value) => {
+        if (!value) return 'never';
+        const d = new Date(value);
+        return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString();
+      };
+      const paintKeys = (keys) => {
+        if (!keys.length) {
+          apiKeysEl.innerHTML = '<p style="color:#94a3b8; font-size:12.5px;">No API keys yet. Create the first one below when your website or a tool needs to connect.</p>';
+          return;
+        }
+        apiKeysEl.innerHTML = keys.map((k) => `
+          <div class="setting-toggle-row" style="margin-top: 10px;">
+            <div>
+              <strong>${esc(k.name)}</strong>
+              <small>${esc(k.keyPrefix)}… · ${(k.scopes || []).includes('write') ? 'Read and write' : 'Read only'} · created ${esc(fmtWhen(k.createdAt))} · last used ${esc(fmtWhen(k.lastUsedAt))}${k.revokedAt ? ` · <span style="color:#f87171;">revoked ${esc(fmtWhen(k.revokedAt))}</span>` : ''}</small>
+            </div>
+            ${k.revokedAt ? '<span class="status-pill standby">○ Revoked</span>' : `<button class="danger-button" type="button" data-api-key-revoke="${esc(k.id)}" style="background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #f87171;">Revoke</button>`}
+          </div>`).join('');
+        apiKeysEl.querySelectorAll('button[data-api-key-revoke]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('Revoke this key? Anything using it stops working straight away. This cannot be undone — create a new key if you need one again.')) return;
+            btn.disabled = true;
+            showKeyError('');
+            try {
+              await AccountsClient.revokeApiKey(accountId, btn.dataset.apiKeyRevoke);
+              await loadKeys();
+              notify('success', 'API Key Revoked', 'That key no longer works anywhere.');
+            } catch (err) {
+              showKeyError(`That change failed: ${err.message}`);
+              btn.disabled = false;
+            }
+          });
+        });
+      };
+      const loadKeys = async () => {
+        const res = await AccountsClient.listApiKeys(accountId);
+        paintKeys(res.keys || []);
+      };
+      loadKeys().catch((err) => {
+        apiKeysEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load your API keys: ${esc(err.message)}</p>`;
+      });
+      container.querySelector('#sa-api-key-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        showKeyError('');
+        const form = e.target;
+        const name = form.querySelector('[name="name"]')?.value.trim() || '';
+        const access = form.querySelector('[name="access"]')?.value || 'read';
+        const btn = container.querySelector('#sa-api-key-create');
+        if (btn) btn.disabled = true;
+        try {
+          const res = await AccountsClient.createApiKey(accountId, {
+            name,
+            scopes: access === 'write' ? ['read', 'write'] : ['read']
+          });
+          const createdBox = container.querySelector('#sa-api-key-created');
+          const secretInput = container.querySelector('#sa-api-key-secret');
+          if (createdBox && secretInput && res.secret) {
+            secretInput.value = res.secret;
+            createdBox.style.display = '';
+            secretInput.select();
+          }
+          form.reset();
+          await loadKeys();
+        } catch (err) {
+          showKeyError(`That key could not be created: ${err.message}${err.code === 'network_error' ? ' You may be offline — API keys live on the accounts server.' : ''}`);
+        }
+        if (btn) btn.disabled = false;
+      });
+      container.querySelector('#sa-api-key-copy')?.addEventListener('click', async () => {
+        const secretInput = container.querySelector('#sa-api-key-secret');
+        if (!secretInput?.value) return;
+        try {
+          await navigator.clipboard.writeText(secretInput.value);
+          notify('success', 'Key Copied', 'Paste it somewhere safe — it will not be shown again.');
+        } catch (err) {
+          secretInput.select();
+          notify('info', 'Copy The Key', 'The key is selected — copy it with your keyboard.');
+        }
+      });
+      container.querySelector('#sa-api-key-dismiss')?.addEventListener('click', () => {
+        const createdBox = container.querySelector('#sa-api-key-created');
+        const secretInput = container.querySelector('#sa-api-key-secret');
+        if (secretInput) secretInput.value = '';
+        if (createdBox) createdBox.style.display = 'none';
+      });
     }
 
     container.querySelector('#sa-btn-bench-all')?.addEventListener('click', () => runBench('Complete 5-Test Acceptance Suite', () => BenchmarkSuite.runAll()));

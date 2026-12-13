@@ -3302,21 +3302,17 @@ h3 {
 
 /* Confidence Monitor Simulator compactness (owner, 2026-12-04): keeps
    its monitor-like shape but hugs its content — no cavernous notes
-   area, tighter clock/countdown proportions. */
+   area. Aligned with the Stage Display cleanup (owner, 2026-12-08):
+   the simulator carries no baked clock or queue sketch — what is
+   staged is what shows, and the time appears only as the staged
+   Clock card, mirrored from the real Stage Display. */
 .stage-monitor-sim {
   background: #090e11;
   color: #fff;
   padding: 16px 18px;
   border-radius: 5px;
   border-color: #1a262a;
-}
-
-.stage-sim-top {
-  display: flex;
-  justify-content: space-between;
-  border-bottom: 1px solid #1a262a;
-  padding-bottom: 10px;
-  margin-bottom: 12px;
+  position: relative;
 }
 
 .sim-label {
@@ -3324,15 +3320,6 @@ h3 {
   color: #728488;
   display: block;
   margin-bottom: 4px;
-}
-
-.stage-sim-time strong {
-  font: 700 20px 'DM Mono', monospace;
-}
-
-.stage-sim-countdown strong {
-  font: 700 26px 'DM Mono', monospace;
-  color: #df654e;
 }
 
 .stage-notes-box {
@@ -3345,15 +3332,25 @@ h3 {
   color: #e5eded;
 }
 
-.stage-sim-bottom {
-  margin-top: 12px;
-  border-top: 1px solid #1a262a;
-  padding-top: 10px;
+/* The staged Clock card, mirrored from the real Stage Display: its
+   own card element in the top-right corner of the simulator, present
+   only while the operator has the Clock card staged. */
+.sim-stage-clock {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: #101c26;
+  border: 2px solid #33505f;
+  border-radius: 16px;
+  padding: 8px 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  text-align: center;
 }
 
-.stage-next-preview p {
-  color: #8c9fa3;
-  font-size: 12px;
+.sim-stage-clock span {
+  font: 700 20px 'DM Mono', monospace;
+  color: #ffffff;
+  letter-spacing: 0.02em;
 }
 
 /* ==========================================================================
@@ -4072,6 +4069,114 @@ h3 {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 4px;
+}
+
+/* Church Logo setting (Church → Visual Identity): preview sits on a
+   plain dark tile so transparent and white artwork stays visible —
+   the tile is the settings surface, never part of the artwork. */
+.brand-logo-block {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.brand-logo-preview {
+  margin-top: 10px;
+  background: #101c26;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  min-height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.brand-logo-preview img {
+  max-width: 180px;
+  max-height: 84px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.brand-logo-empty {
+  font: 10px 'DM Mono', monospace;
+  color: #8fa5ad;
+  letter-spacing: 0.08em;
+}
+
+.brand-logo-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #637578;
+}
+
+.brand-logo-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.brand-logo-upload {
+  cursor: pointer;
+}
+
+/* Logo placement: a 16:9 position preview the operator can drag,
+   plus the corner / size / padding / free X-Y controls. Flat
+   settings styling — the stage is a placement surface, never part
+   of the artwork. */
+.brand-logo-place {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.brand-logo-stage {
+  position: relative;
+  margin-top: 10px;
+  aspect-ratio: 16 / 9;
+  background: #0a141d;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.brand-logo-stage:active {
+  cursor: grabbing;
+}
+
+.brand-logo-stage img {
+  pointer-events: none;
+}
+
+.brand-logo-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  margin-top: 12px;
+}
+
+.brand-logo-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: #637578;
+}
+
+.brand-logo-controls select,
+.brand-logo-controls input[type='number'] {
+  width: 100%;
+}
+
+.brand-logo-controls input[type='range'] {
+  width: 100%;
+  accent-color: #1686c9;
 }
 
 /* Onboarding */
@@ -6132,6 +6237,149 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   pointer-events: none;
 }
 
+/* Church Logo Bug on the Program monitor (◆ Logo switch): the
+   church's own artwork, top-right corner, proportional scale only —
+   no frame, no backdrop, nothing added around the artwork. */
+.vmix-logo-overlay {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  max-width: 17%;
+  max-height: 16%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  z-index: 11;
+  pointer-events: none;
+}
+
+/* Layout composition on the Program monitor: the zones grid fills
+   the Program content exactly; zone geometry matches the output
+   documents so the operator's monitor is the output. The overlay
+   box (the input layered over the live input) sits above the grid
+   inside the content, positioned by the card's transform. */
+.vmix-composition {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 0;
+}
+
+.vmix-composition.layout-single {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: 'z0';
+}
+
+.vmix-composition.layout-twos {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr;
+  grid-template-areas: 'z0 z1';
+}
+
+.vmix-composition.layout-threes {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'z0 z1' 'z0 z2';
+}
+
+.vmix-composition.layout-more {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  grid-template-areas: 'z0 z1' 'z2 z3';
+}
+
+.comp-zone {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  min-width: 0;
+  min-height: 0;
+}
+
+.comp-zone-inner {
+  position: absolute;
+  inset: 0;
+}
+
+.comp-zone-empty {
+  position: absolute;
+  inset: 0;
+  background: #05080a;
+}
+
+.comp-overlay {
+  z-index: 5;
+}
+
+/* Layout template buttons in the transition column: same flat
+   charcoal treatment as the transition buttons. */
+.vmix-layout-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.vmix-layout-label {
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: 0.14em;
+  color: #8fa5ad;
+  text-align: center;
+}
+
+.vmix-layout-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.vlayout-btn {
+  background: #1a2b38;
+  border: 1px solid #33505f;
+  color: #c8d6da;
+  font: 600 10px 'Inter', sans-serif;
+  padding: 5px 2px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.vlayout-btn:hover {
+  background: #22394c;
+}
+
+.vlayout-btn.active {
+  background: #1686c9;
+  border-color: #1686c9;
+  color: #fff;
+}
+
+/* Input Settings: per-card transform + placement rows. */
+.tfm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.tfm-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: #8fa5ad;
+  flex: 1;
+  min-width: 90px;
+}
+
+.tfm-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #637578;
+}
+
 .vmix-ref-overlay {
   position: absolute;
   top: 10px;
@@ -7013,10 +7261,10 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   display: flex;
   align-items: center;
   justify-content: center;
-  background-size: cover;
-  background-position: center;
-  background-color: #060709;
-  background-color: #05080e;
+  /* Plain black (owner, 2026-12-08): no backdrop scene is painted
+     behind staged/live inputs — the monitors add nothing around
+     the content. */
+  background-color: #000;
 }
 
 .vmix-canvas-content {
@@ -7073,8 +7321,9 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   justify-content: center;
   height: 100%;
   width: 100%;
-  background: radial-gradient(circle, #131519 0%, #060708 100%);
-  background: radial-gradient(circle, #101a29 0%, #05080e 100%);
+  /* Plain black (owner, 2026-12-08): the camera/media screen adds
+     no scene of its own behind the input. */
+  background: #000;
 }
 
 .cam-center-box {
@@ -7792,6 +8041,28 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   color: #cbd5e1;
 }
 
+/* ---- Studio Clock card thumbnail (Stage Display clock, owner 2026-12-08) ---- */
+.thumb-clock-view {
+  text-align: center;
+  color: #cbd5e1;
+}
+
+.thumb-clock-view .thumb-clock-time {
+  font-size: 20px;
+  font-weight: 800;
+  font-family: 'DM Mono', monospace;
+  color: #ffffff;
+  display: block;
+  letter-spacing: 0.02em;
+}
+
+.thumb-clock-view small {
+  font-size: 8px;
+  display: block;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
 .cam-badge {
   font-size: 7px;
   font-weight: 800;
@@ -7901,6 +8172,25 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   color: #ffffff;
   box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
   box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
+}
+
+/* Composition placement badges on input cards (layout zone /
+   layered over the live input) — bottom edge, clear of the
+   PREVIEW / LIVE badge in the top corner. */
+.vthumb-badge.zone {
+  top: auto;
+  right: auto;
+  bottom: 4px;
+  left: 4px;
+  background: #1686c9;
+  color: #ffffff;
+}
+
+.vthumb-badge.overlay {
+  top: auto;
+  bottom: 4px;
+  background: #7c5cd6;
+  color: #ffffff;
 }
 
 /* Input Actions Footer */
@@ -9916,8 +10206,9 @@ box-shadow: 0 8px 20px rgba(223, 101, 78, 0.35);
   align-items: center;
   justify-content: center;
   position: relative;
-  background: radial-gradient(circle at center, #131519 0%, #070809 100%);
-  background: radial-gradient(circle at center, #101a29 0%, #05080e 100%);
+  /* Plain black (owner, 2026-12-08): the empty monitor carries no
+     scene either — same no-backdrop rule as the staged/live states. */
+  background: #000;
 }
 
 .standby-center-box {
@@ -13068,7 +13359,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 
 /* ---- Idle monitors: clean, quiet, empty (Phase 6) ---- */
 .vmix-standby-screen-view.is-clean {
-  background: #04060a;
+  background: #000;
   width: 100%;
   height: 100%;
 }
@@ -14227,6 +14518,24 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   min-height: 28px;
   font-size: 11.5px;
   border-radius: 6px;
+}
+/* Stage Display power segment inside the ONE Stage Display button
+   (owner, 2026-12-08: the bottom bar carries a single stage
+   control — the button opens the window; this segment is its
+   on/off switch and always shows the current state). */
+.stage-power-seg {
+  margin-left: 2px;
+  padding: 1px 2px 1px 8px;
+  border-left: 1px solid rgba(100, 160, 225, 0.25);
+  font-weight: 700;
+  color: #8a8f98;
+  white-space: nowrap;
+}
+.stage-power-seg.on {
+  color: #67e8f9;
+}
+.stage-power-seg:hover {
+  color: #e6edf3;
 }
 .vbottom-telemetry {
   font-family: 'DM Mono', monospace;
@@ -17117,6 +17426,57 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 .plan-transfer-on-request { color: #f5c451 !important; }
 .plan-meeting-cap-note { color: #f5c451; margin: 6px 0 0; }
+
+/* ================================================================
+   DOCK CAPACITY 2026-12-08 (owner): "The dock shouldn't be
+   occupied, as the dock can be designed to take as many" cards as
+   a production needs. The dock is a LIBRARY, not a strip:
+   - Cards hold ONE natural size (200px wide, their 16:11 height)
+     at every window width. The grid no longer stretches cards to
+     divide the row (the old repeat(auto-fill, minmax(178px, 1fr))
+     made the first row always span the full width, so the dock
+     read as a fixed strip that was "full" the moment one row
+     existed — and at wide windows the cards ballooned).
+   - Extra cards wrap into more rows INSIDE the dock. The dock
+     region is the scroller: it keeps the tier height it is given,
+     scrolls vertically on its own, and shows a real scrollbar in
+     the flat charcoal palette (the global 5px / 25%-opacity blue
+     sliver was invisible against this theme, so rows below the
+     fold were clipped with no cue at all).
+   - overscroll-behavior: contain stops wheel/trackpad scrolling
+     at the dock's edge — it no longer chains into the workspace
+     scroller and drags the monitors and master bar away.
+   - Monitors tier, transition column, audio mixer and master bar
+     are untouched; the console neither grows nor squeezes. Only
+     the dock's own scroll region absorbs the card count — 6 cards
+     or 60, the layout around it does not move.
+   ================================================================ */
+.scrinus-studio-workspace .vmix-inputs-grid {
+  grid-template-columns: repeat(auto-fill, 200px);
+  justify-content: start;
+  align-content: start;
+}
+.scrinus-studio-workspace .vmix-inputs-area {
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a52 transparent;
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar-thumb {
+  background: #3a3a40;
+  border: 2px solid #1e1e22;
+  border-radius: 6px;
+}
+.scrinus-studio-workspace .vmix-inputs-area::-webkit-scrollbar-thumb:hover {
+  background: #5a5a63;
+}
 
     </style>
     <script>

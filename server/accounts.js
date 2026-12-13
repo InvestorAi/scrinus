@@ -38,6 +38,25 @@
 
 const crypto = require('crypto');
 const { sendMail, mailerConfigured, buildTestEmail } = require('./mailer');
+const {
+  DEVELOPER_WRITE_MIN_RANK,
+  DEVELOPER_MAX_ACTIVE_KEYS,
+  developerPlanRank,
+  developerRateLimit,
+  normaliseDeveloperScopes,
+  mintDeveloperKey,
+  hashDeveloperKey,
+  looksLikeDeveloperKey,
+  createDeveloperRateLimiter,
+  cleanString,
+  cleanStringList,
+  sanitiseSong,
+  sanitiseStoreRows,
+  parseBibleReference,
+  normaliseBibleTranslation,
+  lookupBible,
+  searchBible
+} = require('./developer');
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const AUTH_WINDOW_MS = 5 * 60 * 1000;
@@ -46,11 +65,17 @@ const AUTH_MAX_ATTEMPTS = 12; // per IP per window, across login+signup
 // The stores that sync to the cloud, keyed by the app's db table names.
 // MEDIA_ASSETS syncs metadata only (see stripSyncPayload in the client):
 // large embedded data URLs stay on the device that captured them.
+// 'announcements' joined with the developer API (2026-12-13): the
+// church's announcements library now syncs like the other library
+// stores, so an announcement added through the API reaches the app and
+// one written in the app is readable through the API. Same
+// last-write-wins-per-store rule as every other store.
 const SYNC_STORES = new Set([
   'songs',
   'service_items',
   'media_assets',
   'custom_scriptures',
+  'announcements',
   'settings'
 ]);
 
@@ -223,6 +248,28 @@ CREATE TABLE IF NOT EXISTS deleted_accounts (
   deleted_by TEXT NOT NULL DEFAULT '',
   deleted_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Developer API keys (2026-12-13): one church's own keys for the public
+-- developer API (/api/v1/developer/*). A church's owner/admins create,
+-- list and revoke them from the church Admin area; the secret is shown
+-- exactly once at creation and only its SHA-256 hash is stored, so a
+-- database leak does not leak usable keys (same rule as sessions).
+-- Every key is bound to ONE church account: the key alone decides
+-- whose library a developer call can touch — there is no account
+-- parameter to tamper with. Revoked rows stay for the church's own
+-- record (name, prefix, last used); they never authenticate again.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id UUID PRIMARY KEY,
+  account_id UUID NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT '',
+  key_prefix TEXT NOT NULL DEFAULT '',
+  key_hash TEXT NOT NULL UNIQUE,
+  scopes JSONB NOT NULL DEFAULT '["read"]'::jsonb,
+  created_by UUID,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_used_at TIMESTAMPTZ,
+  revoked_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS api_keys_account_idx ON api_keys(account_id);
 `;
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
@@ -784,6 +831,517 @@ async function mePayload(user) {
 }
 
 // ---------------------------------------------------------------------------
+// Developer API (2026-12-13) — the public, per-church API.
+//
+// A church's owner/admins create API keys in Admin → Integrations; an
+// external system (church website, planning tool, notice board) then
+// calls /api/v1/developer/* with that key. The key is bound to ONE
+// church account and there is deliberately no account parameter on any
+// developer route: the key alone decides whose library is touched, so
+// one church's key cannot read or write another church's data.
+//
+// What it serves is what genuinely exists server-side: the church
+// profile, the synced library stores (songs, service timeline items,
+// announcements, custom scriptures, media metadata), Scrinus Bible
+// lookup/search over the bundled texts, the church's ScrinusMeet rooms,
+// and stream destination readiness (configured state only — stream
+// keys and ingest URLs never leave through this API). Live Studio
+// control stays on the existing control API; it is not part of the
+// developer surface.
+//
+// Plan shape (per church, never per seat): Free reads at 60
+// requests/minute per key; Standard writes too at 300/minute; Pro and
+// Founding Lifetime write at 600/minute. Streaming-related reads need
+// Standard+, matching streaming itself. Errors say so plainly.
+// ---------------------------------------------------------------------------
+
+const developerRateLimiter = createDeveloperRateLimiter();
+const developerLastUsedWrites = new Map(); // keyId -> last last_used_at write (ms)
+
+const STREAM_DESTINATION_LABELS = {
+  youtube: 'YouTube Live', facebook: 'Facebook Live', tiktok: 'TikTok Live',
+  instagram: 'Instagram Live', x_twitter: 'X / Twitter Live', twitch: 'Twitch TV',
+  church_online: 'Church Online / Restream', custom_rtmp: 'Custom RTMP / SRT Server'
+};
+
+// The synced stores the developer API exposes, with their public names.
+const DEVELOPER_STORES = {
+  songs: 'songs',
+  'service-items': 'service_items',
+  announcements: 'announcements',
+  'custom-scriptures': 'custom_scriptures',
+  media: 'media_assets'
+};
+
+function developerKeyView(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    keyPrefix: row.key_prefix,
+    scopes: normaliseDeveloperScopes(row.scopes),
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at || null,
+    revokedAt: row.revoked_at || null
+  };
+}
+
+/**
+ * The one account a user belongs to, or null when they belong to none
+ * or several. Used to bind a ScrinusMeet room created from a signed-in
+ * console to its church (only when that is unambiguous).
+ */
+async function getSoleAccountIdForUser(userId) {
+  if (state !== 'ready' || !pool || !userId) return null;
+  try {
+    const { rows } = await pool.query(
+      'SELECT account_id FROM memberships WHERE user_id = $1 LIMIT 2',
+      [userId]
+    );
+    return rows.length === 1 ? rows[0].account_id : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function readStorePayload(accountId, storeKey) {
+  const { rows } = await pool.query(
+    'SELECT payload FROM account_data WHERE account_id = $1 AND store_key = $2',
+    [accountId, storeKey]
+  );
+  return Array.isArray(rows[0]?.payload) ? rows[0].payload : [];
+}
+
+/**
+ * Replace one synced store's payload from a developer write, under a
+ * row lock so two API writes cannot lose each other. The stamps move
+ * to now, which is what makes the church's app pull the change on its
+ * next sync cycle (last-write-wins per store, the existing rule).
+ * `mutate(rows)` returns the new array, or null to abort (the caller
+ * has already decided the error response).
+ */
+async function writeStorePayload(accountId, storeKey, mutate) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      'SELECT payload FROM account_data WHERE account_id = $1 AND store_key = $2 FOR UPDATE',
+      [accountId, storeKey]
+    );
+    const current = Array.isArray(rows[0]?.payload) ? rows[0].payload : [];
+    const next = mutate(current.slice());
+    if (next === null) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+    await client.query(
+      `INSERT INTO account_data (account_id, store_key, payload, updated_at, server_updated_at)
+       VALUES ($1, $2, $3::jsonb, now(), now())
+       ON CONFLICT (account_id, store_key) DO UPDATE
+         SET payload = EXCLUDED.payload, updated_at = now(), server_updated_at = now()`,
+      [accountId, storeKey, JSON.stringify(next)]
+    );
+    await client.query('COMMIT');
+    return next;
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch (e) { /* already closed */ }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+function developerPagination(parsedUrl) {
+  const limitRaw = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
+  const offsetRaw = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
+  return {
+    limit: Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 200) : 50,
+    offset: Number.isFinite(offsetRaw) ? Math.max(offsetRaw, 0) : 0
+  };
+}
+
+function newLibraryId(prefix) {
+  return `${prefix}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+}
+
+/** Validate + build a new library row for a developer write. */
+function buildDeveloperRow(resource, body) {
+  const input = body && typeof body === 'object' ? body : {};
+  if (resource === 'songs') {
+    const title = cleanString(input.title, 200).trim();
+    if (!title) return { error: 'title_required', message: 'Give the song a title.' };
+    const sections = (Array.isArray(input.sections) ? input.sections : []).slice(0, 40).map((s, i) => ({
+      id: cleanString(String(s?.id || ''), 120) || newLibraryId('sec') + '_' + i,
+      name: cleanString(s?.name, 80) || 'Section ' + (i + 1),
+      type: cleanString(s?.type, 30) || 'verse',
+      lyrics: cleanString(s?.lyrics, 20000)
+    }));
+    return {
+      row: {
+        id: newLibraryId('song'),
+        title,
+        artist: cleanString(input.artist, 200).trim() || 'Church Worship Team',
+        key: cleanString(input.key, 20).trim(),
+        tempo: cleanString(input.tempo, 30).trim(),
+        ccli: cleanString(input.ccli, 30).trim(),
+        tags: cleanStringList(input.tags),
+        sections
+      }
+    };
+  }
+  if (resource === 'service-items') {
+    const title = cleanString(input.title, 200).trim();
+    if (!title) return { error: 'title_required', message: 'Give the service moment a title.' };
+    return {
+      row: {
+        id: newLibraryId('item'),
+        title,
+        time: cleanString(input.time, 30).trim(),
+        type: cleanString(input.type, 60).trim() || 'Service moment',
+        duration: cleanString(input.duration, 30).trim() || '10m',
+        notes: cleanString(input.notes, 2000),
+        status: cleanString(input.status, 40).trim() || 'Ready'
+      }
+    };
+  }
+  if (resource === 'announcements') {
+    const title = cleanString(input.title, 200).trim();
+    if (!title) return { error: 'title_required', message: 'Give the announcement a title.' };
+    const now = new Date().toISOString();
+    return {
+      row: {
+        id: newLibraryId('ann'),
+        title,
+        body: cleanString(input.body, 5000),
+        inTicker: input.inTicker === true,
+        createdAt: now,
+        updatedAt: now
+      }
+    };
+  }
+  if (resource === 'custom-scriptures') {
+    const reference = cleanString(input.reference, 120).trim();
+    const text = cleanString(input.text, 10000).trim();
+    if (!reference || !text) {
+      return { error: 'reference_and_text_required', message: 'A custom scripture needs its reference and its text.' };
+    }
+    return {
+      row: {
+        id: newLibraryId('cs'),
+        reference,
+        translation: cleanString(input.translation, 40).trim() || 'Custom',
+        language: cleanString(input.language, 40).trim(),
+        text,
+        notes: cleanString(input.notes, 2000),
+        tags: cleanStringList(input.tags),
+        copyright: 'Church Custom Entry'
+      }
+    };
+  }
+  return { error: 'unknown_resource', message: 'That library cannot be written through the developer API.' };
+}
+
+/**
+ * Route handler for /api/v1/developer/*. Called from server.js with the
+ * server's json/readBody helpers and the ScrinusMeet room callbacks
+ * (rooms live in server.js memory; this module never reaches into it).
+ * Returns true when the route was handled.
+ */
+async function handleDeveloperApi(req, res, pathname, parsedUrl, { json, readBody, meetings }) {
+  if (!pathname.startsWith('/api/v1/developer')) return false;
+
+  const fail = (status, error, message, extra = {}) => {
+    json(res, status, { ok: false, error, message, ...extra });
+    return true;
+  };
+
+  if (state !== 'ready') {
+    return fail(503, 'accounts_not_configured',
+      'The developer API needs a church account, and accounts are not configured on this server yet.');
+  }
+
+  try {
+    // ---- Key authentication -------------------------------------------------
+    const bearer = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i);
+    const presented = (bearer ? bearer[1].trim() : '') || String(req.headers['x-api-key'] || '').trim();
+    if (!presented) {
+      const ipHit = developerRateLimiter.hit('ip:' + clientIp(req), 120);
+      if (!ipHit.allowed) {
+        res.setHeader('Retry-After', String(ipHit.retryAfterSeconds));
+        return fail(429, 'rate_limited', 'Too many requests — wait a moment and try again.');
+      }
+      return fail(401, 'api_key_required',
+        'Send your church API key as "Authorization: Bearer <key>" or in the X-Api-Key header. Keys are created in Admin → Integrations.');
+    }
+    if (!looksLikeDeveloperKey(presented)) {
+      const ipHit = developerRateLimiter.hit('ip:' + clientIp(req), 120);
+      if (!ipHit.allowed) {
+        res.setHeader('Retry-After', String(ipHit.retryAfterSeconds));
+        return fail(429, 'rate_limited', 'Too many requests — wait a moment and try again.');
+      }
+      return fail(401, 'invalid_api_key', 'That API key is not recognised. Check the key, or create a new one in Admin → Integrations.');
+    }
+    const { rows: keyRows } = await pool.query(
+      `SELECT k.id, k.account_id, k.name, k.key_prefix, k.scopes, k.revoked_at,
+              a.name AS account_name, a.plan, a.status, a.created_at AS account_created_at
+         FROM api_keys k JOIN accounts a ON a.id = k.account_id
+        WHERE k.key_hash = $1`,
+      [hashDeveloperKey(presented)]
+    );
+    const key = keyRows[0];
+    if (!key || key.revoked_at) {
+      const ipHit = developerRateLimiter.hit('ip:' + clientIp(req), 120);
+      if (!ipHit.allowed) {
+        res.setHeader('Retry-After', String(ipHit.retryAfterSeconds));
+        return fail(429, 'rate_limited', 'Too many requests — wait a moment and try again.');
+      }
+      return fail(401, 'invalid_api_key', 'That API key is not recognised, or it has been revoked. Create a new one in Admin → Integrations.');
+    }
+    if (key.status !== 'active') {
+      return fail(403, 'account_suspended', 'This church account is suspended, so its API keys are paused.');
+    }
+    const scopes = normaliseDeveloperScopes(key.scopes);
+    const plan = String(key.plan || 'free').toLowerCase();
+    const rank = developerPlanRank(plan);
+
+    // ---- Rate limit (per key, by plan) --------------------------------------
+    const limit = developerRateLimit(plan);
+    const hit = developerRateLimiter.hit('key:' + key.id, limit);
+    res.setHeader('X-RateLimit-Limit', String(hit.limit));
+    res.setHeader('X-RateLimit-Remaining', String(hit.remaining));
+    res.setHeader('X-RateLimit-Reset', String(Math.ceil(hit.resetAt / 1000)));
+    if (!hit.allowed) {
+      res.setHeader('Retry-After', String(hit.retryAfterSeconds));
+      return fail(429, 'rate_limited',
+        `This key has reached its limit of ${limit} requests a minute. Wait ${hit.retryAfterSeconds} seconds and try again.`,
+        { retryAfterSeconds: hit.retryAfterSeconds });
+    }
+
+    // Last-used stamp, written at most once a minute per key.
+    const nowMs = Date.now();
+    if (nowMs - (developerLastUsedWrites.get(key.id) || 0) > 60_000) {
+      if (developerLastUsedWrites.size > 5000) developerLastUsedWrites.clear();
+      developerLastUsedWrites.set(key.id, nowMs);
+      pool.query('UPDATE api_keys SET last_used_at = now() WHERE id = $1', [key.id]).catch(() => {});
+    }
+
+    const isWrite = req.method !== 'GET' && req.method !== 'HEAD';
+    if (!scopes.includes('read')) {
+      return fail(403, 'insufficient_scope', 'This key has no read access.');
+    }
+    if (isWrite && !scopes.includes('write')) {
+      return fail(403, 'insufficient_scope',
+        'This key can only read. Create a key with write access in Admin → Integrations to make changes.');
+    }
+    if (isWrite && rank < DEVELOPER_WRITE_MIN_RANK) {
+      return fail(403, 'plan_upgrade_required',
+        'Writing through the developer API is included from the Standard plan. Your church is on the Free plan — reads keep working, and nothing you have stored is locked away.',
+        { currentPlan: plan, requiredPlan: 'standard' });
+    }
+
+    const route = pathname.replace(/^\/api\/v1\/developer\/?/, '').replace(/\/+$/, '');
+
+    // ---- Church profile + key info ------------------------------------------
+    if (req.method === 'GET' && route === 'church') {
+      return json(res, 200, {
+        ok: true,
+        church: {
+          id: key.account_id,
+          name: key.account_name,
+          plan,
+          status: key.status,
+          createdAt: key.account_created_at
+        }
+      }), true;
+    }
+    if (req.method === 'GET' && route === 'key') {
+      return json(res, 200, {
+        ok: true,
+        key: { name: key.name, keyPrefix: key.key_prefix, scopes },
+        church: { id: key.account_id, name: key.account_name, plan },
+        rateLimit: { requestsPerMinute: limit }
+      }), true;
+    }
+
+    // ---- Scrinus Bible --------------------------------------------------------
+    if (req.method === 'GET' && route === 'bible/lookup') {
+      const translation = normaliseBibleTranslation(parsedUrl.searchParams.get('translation'));
+      if (!translation) {
+        return fail(400, 'unknown_translation', 'Scrinus Bible carries WEB and KJV. Ask for one of those — another translation is never substituted silently.');
+      }
+      const parsed = parseBibleReference(parsedUrl.searchParams.get('reference') || '');
+      if (!parsed) {
+        return fail(400, 'invalid_reference', 'Send a reference like "John 3:16", "John 3:16-18" or "Psalms 23".');
+      }
+      const found = lookupBible(parsed, translation);
+      if (found === 'unavailable') {
+        return fail(503, 'bible_unavailable', 'The Bible text is not available on this server right now.');
+      }
+      if (!found) {
+        return fail(404, 'verse_not_found', 'That reference is not in the Bible text — check the book, chapter and verse numbers.');
+      }
+      return json(res, 200, { ok: true, ...found }), true;
+    }
+    if (req.method === 'GET' && route === 'bible/search') {
+      const translation = normaliseBibleTranslation(parsedUrl.searchParams.get('translation'));
+      if (!translation) {
+        return fail(400, 'unknown_translation', 'Scrinus Bible carries WEB and KJV. Ask for one of those — another translation is never substituted silently.');
+      }
+      const q = String(parsedUrl.searchParams.get('q') || '').trim();
+      if (q.length < 2) return fail(400, 'query_too_short', 'Search for at least two characters.');
+      const { limit: pageLimit } = developerPagination(parsedUrl);
+      const found = searchBible(q, translation, Math.min(pageLimit, 25));
+      if (found === 'unavailable') {
+        return fail(503, 'bible_unavailable', 'The Bible text is not available on this server right now.');
+      }
+      return json(res, 200, { ok: true, query: q, translation, results: found }), true;
+    }
+
+    // ---- Stream readiness (Standard+, configured state only) -----------------
+    if (req.method === 'GET' && route === 'stream-status') {
+      if (rank < DEVELOPER_WRITE_MIN_RANK) {
+        return fail(403, 'plan_upgrade_required',
+          'Live streaming — and checking stream readiness through the API — is included from the Standard plan. Your church is on the Free plan.',
+          { currentPlan: plan, requiredPlan: 'standard' });
+      }
+      const destinations = await readStreamKeys(key.account_id);
+      const stateById = streamKeysState(destinations);
+      return json(res, 200, {
+        ok: true,
+        plan,
+        streamingIncluded: true,
+        destinations: STREAM_DESTINATION_IDS.map((id) => ({
+          id,
+          label: STREAM_DESTINATION_LABELS[id] || id,
+          configured: !!stateById[id]?.configured
+        }))
+      }), true;
+    }
+
+    // ---- ScrinusMeet rooms -----------------------------------------------------
+    if (route === 'meetings' && req.method === 'GET') {
+      const rooms = meetings && typeof meetings.listForAccount === 'function'
+        ? meetings.listForAccount(key.account_id)
+        : [];
+      return json(res, 200, { ok: true, meetings: rooms }), true;
+    }
+    if (route === 'meetings' && req.method === 'POST') {
+      if (!meetings || typeof meetings.createForAccount !== 'function') {
+        return fail(503, 'meetings_unavailable', 'ScrinusMeet rooms cannot be created from this server right now.');
+      }
+      const body = await readBody(req);
+      const name = cleanString(body?.name, 80).trim() || 'SCRINUS Meeting';
+      const room = meetings.createForAccount(key.account_id, { name, lobby: body?.lobby === true });
+      const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim()
+        || (req.socket && req.socket.encrypted ? 'https' : 'http');
+      const host = String(req.headers.host || '');
+      return json(res, 201, {
+        ok: true,
+        meeting: {
+          ...room,
+          joinUrl: host ? `${proto}://${host}${room.joinPath}` : room.joinPath
+        }
+      }), true;
+    }
+
+    // ---- Library stores ---------------------------------------------------------
+    const parts = route.split('/').filter(Boolean);
+    const resource = parts[0] || '';
+    const storeKey = DEVELOPER_STORES[resource];
+    if (storeKey) {
+      const itemId = parts[1] ? decodeURIComponent(parts.slice(1).join('/')) : null;
+
+      if (req.method === 'GET' && !itemId) {
+        const rows = sanitiseStoreRows(storeKey, await readStorePayload(key.account_id, storeKey));
+        let filtered = rows;
+        const q = String(parsedUrl.searchParams.get('q') || '').trim().toLowerCase();
+        if (q) {
+          filtered = rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q));
+        }
+        if (resource === 'service-items') {
+          filtered = filtered.slice().sort((a, b) =>
+            ((a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER)));
+        }
+        const { limit: pageLimit, offset } = developerPagination(parsedUrl);
+        return json(res, 200, {
+          ok: true,
+          [resource.replace(/-/g, '_')]: filtered.slice(offset, offset + pageLimit),
+          total: filtered.length,
+          limit: pageLimit,
+          offset
+        }), true;
+      }
+
+      if (req.method === 'GET' && itemId) {
+        const payload = await readStorePayload(key.account_id, storeKey);
+        const raw = (Array.isArray(payload) ? payload : []).find(
+          (r) => r && String(r.id || r.reference || '') === itemId
+        );
+        if (!raw) return fail(404, 'not_found', 'Nothing with that id is in this church library.');
+        const item = resource === 'songs'
+          ? sanitiseSong(raw, { includeSections: true })
+          : sanitiseStoreRows(storeKey, [raw])[0];
+        if (!item) return fail(404, 'not_found', 'Nothing with that id is in this church library.');
+        return json(res, 200, { ok: true, item }), true;
+      }
+
+      if (req.method === 'POST' && !itemId) {
+        if (resource === 'media') {
+          return fail(400, 'media_read_only',
+            'Media files live on the church computer that imported them, so the API lists media metadata only. Import media in the app.');
+        }
+        const body = await readBody(req);
+        const built = buildDeveloperRow(resource, body);
+        if (built.error) return fail(400, built.error, built.message);
+        let appended = null;
+        const next = await writeStorePayload(key.account_id, storeKey, (rows) => {
+          if (rows.length >= 10000) return null;
+          if (resource === 'service-items') {
+            const maxOrder = rows.reduce((m, r) => Math.max(m, Number.isFinite(Number(r?.order)) ? Number(r.order) : -1), -1);
+            built.row.order = maxOrder + 1;
+          }
+          rows.push(built.row);
+          appended = built.row;
+          return rows;
+        });
+        if (!next) return fail(400, 'library_too_large', 'This library is full for API writes. Tidy it in the app first.');
+        const item = resource === 'songs'
+          ? sanitiseSong(appended, { includeSections: true })
+          : sanitiseStoreRows(storeKey, [appended])[0];
+        return json(res, 201, { ok: true, item }), true;
+      }
+
+      if (req.method === 'DELETE' && itemId) {
+        if (resource === 'media') {
+          return fail(400, 'media_read_only',
+            'Media files live on the church computer that imported them, so the API lists media metadata only. Remove media in the app.');
+        }
+        let removed = false;
+        await writeStorePayload(key.account_id, storeKey, (rows) => {
+          const kept = rows.filter((r) => {
+            const match = r && String(r.id || r.reference || '') === itemId;
+            if (match) removed = true;
+            return !match;
+          });
+          return removed ? kept : null;
+        });
+        if (!removed) return fail(404, 'not_found', 'Nothing with that id is in this church library.');
+        return json(res, 200, { ok: true, deleted: itemId }), true;
+      }
+
+      return fail(405, 'method_not_allowed', 'That method is not supported on this route.');
+    }
+
+    return fail(404, 'unknown_developer_route',
+      'That developer route does not exist. The full list is on the developers page.');
+  } catch (err) {
+    if (err && err.message === 'body_too_large') return fail(413, 'body_too_large', 'That request body is too large.');
+    if (err && err.message === 'invalid_json') return fail(400, 'invalid_json', 'That request body is not valid JSON.');
+    console.error('[SCRINUS Developer API] request failed:', err && err.message);
+    return fail(500, 'api_error', 'Something went wrong on our side. Try again in a moment.');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Route handler. Called from server.js handleApi for any /api/v1/accounts/*,
 // /api/v1/admin/* path. `json` and `readBody` are the server's own helpers so
 // response formatting and body limits stay identical to the other routes.
@@ -1172,6 +1730,89 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       return json(res, 200, { ok: true, accountId, destinations: streamKeysState(saved) }), true;
     }
 
+    // ---- Developer API keys (church owner/admin, 2026-12-13) -----------------
+    // A church's own keys for the public developer API, managed from
+    // Admin → Integrations beside its stream keys. Authorisation is the
+    // caller's own membership — no platform-admin path, the same rule
+    // as stream keys. The secret is returned exactly once, at creation;
+    // lists carry name, prefix, scopes and last-used only.
+    if (pathname === '/api/v1/accounts/api-keys' && (req.method === 'GET' || req.method === 'POST')) {
+      const keyBody = req.method === 'POST' ? await readBody(req) : {};
+      const accountId = req.method === 'GET'
+        ? parsedUrl.searchParams.get('accountId')
+        : keyBody.accountId;
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      if (!['owner', 'admin'].includes(membership.role)) {
+        return json(res, 403, { ok: false, error: 'admin_required', message: 'Only the church owner or an admin can manage API keys.' }), true;
+      }
+      if (req.method === 'GET') {
+        const { rows } = await pool.query(
+          `SELECT id, name, key_prefix, scopes, created_at, last_used_at, revoked_at
+             FROM api_keys WHERE account_id = $1 ORDER BY created_at DESC`,
+          [accountId]
+        );
+        return json(res, 200, { ok: true, accountId, keys: rows.map(developerKeyView) }), true;
+      }
+      const account = await getAccount(accountId);
+      if (account && account.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
+      const name = cleanString(keyBody.name, 60).trim();
+      if (name.length < 2) {
+        return json(res, 400, { ok: false, error: 'name_required', message: 'Give the key a name so you recognise what uses it, for example "Church website".' }), true;
+      }
+      const scopes = normaliseDeveloperScopes(keyBody.scopes);
+      const active = await pool.query(
+        'SELECT COUNT(*)::int AS n FROM api_keys WHERE account_id = $1 AND revoked_at IS NULL',
+        [accountId]
+      );
+      if (active.rows[0].n >= DEVELOPER_MAX_ACTIVE_KEYS) {
+        return json(res, 400, {
+          ok: false,
+          error: 'key_limit_reached',
+          message: `This church already has ${DEVELOPER_MAX_ACTIVE_KEYS} active keys. Revoke one you no longer use before creating another.`
+        }), true;
+      }
+      const minted = mintDeveloperKey();
+      const keyId = crypto.randomUUID();
+      await pool.query(
+        `INSERT INTO api_keys (id, account_id, name, key_prefix, key_hash, scopes, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+        [keyId, accountId, name, minted.displayPrefix, minted.hash, JSON.stringify(scopes), user.id]
+      );
+      const { rows } = await pool.query(
+        `SELECT id, name, key_prefix, scopes, created_at, last_used_at, revoked_at
+           FROM api_keys WHERE id = $1`,
+        [keyId]
+      );
+      return json(res, 201, {
+        ok: true,
+        key: developerKeyView(rows[0]),
+        // Shown once. Only the hash is stored, so this cannot be
+        // recovered later — a lost key is revoked and replaced.
+        secret: minted.secret
+      }), true;
+    }
+
+    const apiKeyMatch = pathname.match(/^\/api\/v1\/accounts\/api-keys\/([0-9a-fA-F-]{36})$/);
+    if (apiKeyMatch && req.method === 'DELETE') {
+      const accountId = parsedUrl.searchParams.get('accountId');
+      const membership = await getMembership(user.id, accountId);
+      if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      if (!['owner', 'admin'].includes(membership.role)) {
+        return json(res, 403, { ok: false, error: 'admin_required', message: 'Only the church owner or an admin can manage API keys.' }), true;
+      }
+      // Scoped by account as well as id: another church's key id is
+      // simply not found here, never revoked by a stranger.
+      const { rows } = await pool.query(
+        `UPDATE api_keys SET revoked_at = now()
+          WHERE id = $1 AND account_id = $2 AND revoked_at IS NULL
+          RETURNING id, name, key_prefix, scopes, created_at, last_used_at, revoked_at`,
+        [apiKeyMatch[1], accountId]
+      );
+      if (!rows.length) return json(res, 404, { ok: false, error: 'key_not_found', message: 'That key does not exist for this church, or it is already revoked.' }), true;
+      return json(res, 200, { ok: true, key: developerKeyView(rows[0]) }), true;
+    }
+
     // ---- Platform admin (Godswill only) --------------------------------------
     if (isAdmin) {
       if (!user.is_platform_admin) return json(res, 403, { ok: false, error: 'platform_admin_required' }), true;
@@ -1488,4 +2129,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, accountsStatus, authenticate, getCallerMaxPlanRank, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };
+module.exports = { initAccounts, handleAccountsApi, handleDeveloperApi, getSoleAccountIdForUser, accountsStatus, authenticate, getCallerMaxPlanRank, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };

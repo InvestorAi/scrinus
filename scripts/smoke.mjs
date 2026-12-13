@@ -177,6 +177,67 @@ function check(name, ok, detail = '') {
   check('mailer: a Strasend refusal is reported, never thrown', refused.sent === false && refused.reason === 'provider_refused' && refused.status === 403);
 }
 
+// Developer API unit checks (2026-12-13): the pure helpers behind the
+// per-church API keys — key shape, scopes, plan limits, the rate
+// limiter, row sanitisers (whitelist only) and Scrinus Bible lookup
+// over the bundled texts.
+{
+  const { createRequire } = await import('node:module');
+  const require3 = createRequire(import.meta.url);
+  const dev = require3('../server/developer.js');
+  const minted = dev.mintDeveloperKey();
+  check('developer: minted key shape, prefix and hash-only storage form',
+    minted.secret.startsWith('sk_scrinus_') && dev.looksLikeDeveloperKey(minted.secret) &&
+    minted.displayPrefix === minted.secret.slice(0, 17) &&
+    minted.hash === dev.hashDeveloperKey(minted.secret) && !minted.hash.includes(minted.secret) &&
+    !dev.looksLikeDeveloperKey('sk_scrinus_short') && !dev.looksLikeDeveloperKey(''));
+  check('developer: scopes normalise (write carries read, empty means read)',
+    JSON.stringify(dev.normaliseDeveloperScopes(['write'])) === '["read","write"]' &&
+    JSON.stringify(dev.normaliseDeveloperScopes([])) === '["read"]' &&
+    JSON.stringify(dev.normaliseDeveloperScopes(['admin', 'read'])) === '["read"]');
+  check('developer: plan limits — Free 60 read-only tier, Standard 300, Pro/Lifetime 600',
+    dev.developerRateLimit('free') === 60 && dev.developerRateLimit('standard') === 300 &&
+    dev.developerRateLimit('pro') === 600 && dev.developerRateLimit('pro_lifetime') === 600 &&
+    dev.developerPlanRank('free') < dev.DEVELOPER_WRITE_MIN_RANK &&
+    dev.developerPlanRank('standard') >= dev.DEVELOPER_WRITE_MIN_RANK);
+  const limiter = dev.createDeveloperRateLimiter(60000);
+  const t0 = 1700000000000;
+  let lastHit = null;
+  for (let i = 0; i < 61; i += 1) lastHit = limiter.hit('key:smoke', 60, t0 + i);
+  check('developer: rate limiter allows the limit, then refuses with Retry-After seconds',
+    lastHit.allowed === false && lastHit.remaining === 0 && lastHit.retryAfterSeconds >= 1 &&
+    limiter.hit('key:other', 60, t0).allowed === true &&
+    limiter.hit('key:smoke', 60, t0 + 61000).allowed === true);
+  const media = dev.sanitiseMediaAsset({ id: 'm1', name: 'bg.png', type: 'image', category: 'Backgrounds', size: '1.2 MB', dataUrl: 'data:image/png;base64,SECRET', blob: 'x', __syncOmitted: ['dataUrl'] });
+  check('developer: media sanitiser is metadata-only (embedded payloads never leave)',
+    media.name === 'bg.png' && !JSON.stringify(media).includes('SECRET') && media.dataUrl === undefined);
+  const song = dev.sanitiseSong({ id: 's1', title: 'T', artist: 'A', sections: [{ id: 'x', name: 'Verse', type: 'verse', lyrics: 'la' }], devicePath: '/home/secret' });
+  const songFull = dev.sanitiseSong({ id: 's1', title: 'T', sections: [{ id: 'x', name: 'Verse', type: 'verse', lyrics: 'la' }] }, { includeSections: true });
+  check('developer: song sanitiser whitelists fields and gates sections to the single read',
+    song.sections === undefined && song.devicePath === undefined && songFull.sections[0].lyrics === 'la');
+  const ref = dev.parseBibleReference('John 3:16-18');
+  const whole = dev.parseBibleReference('Psalm 23');
+  const numbered = dev.parseBibleReference('1 Samuel 17:45');
+  check('developer: Bible reference parser (range, whole chapter, numbered book, junk refused)',
+    ref.book === 'John' && ref.chapter === 3 && ref.verseStart === 16 && ref.verseEnd === 18 &&
+    whole.book === 'Psalms' && whole.verseStart === null &&
+    numbered.book === '1 Samuel' && dev.parseBibleReference('John three sixteen') === null &&
+    dev.parseBibleReference('Hezekiah 1:1') === null);
+  const j316 = dev.lookupBible(dev.parseBibleReference('John 3:16'), 'WEB');
+  const j316kjv = dev.lookupBible(dev.parseBibleReference('John 3:16'), 'KJV');
+  const ps23 = dev.lookupBible(dev.parseBibleReference('Psalms 23'), 'WEB');
+  check('developer: Bible lookup serves the real bundled text (WEB + KJV, whole chapter)',
+    j316.verses.length === 1 && j316.verses[0].text.includes('loved the world') &&
+    j316kjv.verses[0].text !== j316.verses[0].text && ps23.verses.length === 6);
+  check('developer: Bible lookup never invents a verse (Psalm 114 has 8 verses)',
+    dev.lookupBible(dev.parseBibleReference('Psalms 114:9'), 'WEB') === null &&
+    dev.lookupBible(dev.parseBibleReference('John 99:1'), 'WEB') === null &&
+    dev.normaliseBibleTranslation('NIV') === null);
+  const found = dev.searchBible('loved the world', 'WEB', 5);
+  check('developer: Bible search finds real verses and caps results',
+    Array.isArray(found) && found.some((r) => r.reference === 'John 3:16') && found.length <= 5);
+}
+
 const server = spawn(process.execPath, ['server.js'], {
   cwd: root,
   env: { ...process.env, PORT: String(PORT) },
@@ -223,6 +284,18 @@ try {
   check('GET /meet.html serves the standalone ScrinusMeet door', meetPage.status === 200 && meetPage.body.includes('<title>ScrinusMeet — SCRINUS Meetings</title>') && meetPage.body.includes('Start a meeting') && meetPage.body.includes('Join a meeting') && meetPage.body.includes('/assets/scrinus-app-icon.png') && !meetPage.body.includes('F5C451'), `got ${meetPage.status}`);
   const meetDoor = await get('/meet');
   check('GET /meet serves the same ScrinusMeet door (broadcast server route)', meetDoor.status === 200 && meetDoor.body.includes('<title>ScrinusMeet — SCRINUS Meetings</title>') && meetDoor.body.includes('/api/v1/meetings/create'), `got ${meetDoor.status}`);
+  // Developer API docs (2026-12-13): the public guide serves on the
+  // broadcast server too, names no vendors, and carries none of the
+  // banned discovery words.
+  const developersPage = await get('/developers');
+  check('GET /developers serves the developer API guide', developersPage.status === 200 && developersPage.body.includes('<title>Developers — SCRINUS API</title>') && developersPage.body.includes('/api/v1/developer') && developersPage.body.includes('Admin &rarr; Integrations'), `got ${developersPage.status}`);
+  check('developers page names no vendors and uses no banned words', ['Groq', 'Neon', 'Postgres', 'scrypt', 'WebRTC', 'SEO', 'AEO', 'GEO', 'optimisation', 'optimization'].every((s) => !developersPage.body.includes(s)));
+  check('landing footer links to the developers page', landing.body.includes('href="/developers"'));
+  // Without a key the developer API refuses: 401 where accounts are
+  // configured, an honest 503 where they are not (this smoke server
+  // runs without a database unless the environment provides one).
+  const devNoKey = await get('/api/v1/developer/church');
+  check('developer API refuses a request with no key (401, or 503 unconfigured)', [401, 503].includes(devNoKey.status) && (devNoKey.body.includes('api_key_required') || devNoKey.body.includes('accounts_not_configured')), `got ${devNoKey.status}`);
   check('meet door creates on the same meetings API the console uses', meetPage.body.includes('/api/v1/meetings/create') && meetPage.body.includes('scrinus.meetings.publicUrl') && meetPage.body.includes('https://scrinus.onrender.com'));
   // Owner's security rule (2026-12-04): public pages name NO vendors or
   // technologies — no stack details, no attack-surface map.
@@ -2981,7 +3054,7 @@ if (process.env.SMOKE_DATABASE_URL) {
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(data); } catch (e) { /* not json */ }
-        resolve({ status: res.statusCode, json, body: data });
+        resolve({ status: res.statusCode, json, body: data, headers: res.headers });
       });
     });
     r.on('error', reject);
@@ -3179,6 +3252,107 @@ if (process.env.SMOKE_DATABASE_URL) {
       // expected the alias echoed back and failed on the pristine
       // tree.)
       check('accounts DB: platform admin can set the Premium plan flag (alias normalised to pro)', premium.status === 200 && premium.json?.account?.plan === 'pro', `got ${premium.status}`);
+
+      // Developer API (2026-12-13): per-church keys, scopes, plan gates,
+      // rate limits and the cross-tenant proof. Church A is Free, church
+      // B was just raised to Pro above.
+      const dev = (method, path, key, body) => req(method, path, {
+        headers: key ? { Authorization: `Bearer ${key}` } : {},
+        body
+      });
+      const opKeyCreate = await req('POST', '/api/v1/accounts/api-keys', { token: opToken, body: { accountId: aAccount, name: 'Operator key', scopes: ['read'] } });
+      check('developer DB: an operator cannot create API keys (403 admin_required)', opKeyCreate.status === 403 && opKeyCreate.json?.error === 'admin_required', `got ${opKeyCreate.status}`);
+      const xKeyList = await req('GET', `/api/v1/accounts/api-keys?accountId=${aAccount}`, { token: bToken });
+      check('developer DB: CROSS-ACCOUNT proof — B cannot list A API keys (403)', xKeyList.status === 403, `got ${xKeyList.status}`);
+      const aReadKeyRes = await req('POST', '/api/v1/accounts/api-keys', { token: aToken, body: { accountId: aAccount, name: 'Alpha website', scopes: ['read'] } });
+      const aWriteKeyRes = await req('POST', '/api/v1/accounts/api-keys', { token: aToken, body: { accountId: aAccount, name: 'Alpha tools', scopes: ['read', 'write'] } });
+      const aReadKey = aReadKeyRes.json?.secret;
+      const aWriteKey = aWriteKeyRes.json?.secret;
+      check('developer DB: owner creates keys; secret shown once at creation with the sk_scrinus_ shape',
+        aReadKeyRes.status === 201 && aWriteKeyRes.status === 201 &&
+        typeof aReadKey === 'string' && aReadKey.startsWith('sk_scrinus_') &&
+        aReadKeyRes.json?.key?.keyPrefix === aReadKey.slice(0, 17), `got ${aReadKeyRes.status}/${aWriteKeyRes.status}`);
+      const aKeyList = await req('GET', `/api/v1/accounts/api-keys?accountId=${aAccount}`, { token: aToken });
+      check('developer DB: key list carries name/prefix/scopes and never a secret',
+        aKeyList.status === 200 && aKeyList.json?.keys?.length === 2 &&
+        !(aKeyList.body || '').includes(aReadKey) && !(aKeyList.body || '').includes(aWriteKey), `got ${aKeyList.status}`);
+      const devNoKeyDb = await dev('GET', '/api/v1/developer/church', null);
+      const devBadKey = await dev('GET', '/api/v1/developer/church', 'sk_scrinus_notarealkeynotarealkey00');
+      check('developer DB: no key and a wrong key are both refused (401)',
+        devNoKeyDb.status === 401 && devNoKeyDb.json?.error === 'api_key_required' &&
+        devBadKey.status === 401 && devBadKey.json?.error === 'invalid_api_key', `got ${devNoKeyDb.status}/${devBadKey.status}`);
+      const aChurch = await dev('GET', '/api/v1/developer/church', aReadKey);
+      check('developer DB: a read key reads its own church profile with rate-limit headers',
+        aChurch.status === 200 && aChurch.json?.church?.name === 'Alpha Smoke Chapel' &&
+        aChurch.json?.church?.plan === 'free' && aChurch.headers?.['x-ratelimit-limit'] === '60', `got ${aChurch.status}`);
+      const aSongs = await dev('GET', '/api/v1/developer/songs', aReadKey);
+      check('developer DB: the API reads the synced library (Smoke Song from the sync proof)',
+        aSongs.status === 200 && (aSongs.json?.songs || []).some((s) => s.title === 'Smoke Song'), `got ${aSongs.status}`);
+      const readKeyWrite = await dev('POST', '/api/v1/developer/announcements', aReadKey, { title: 'Nope' });
+      check('developer DB: a read-only key cannot write (403 insufficient_scope)',
+        readKeyWrite.status === 403 && readKeyWrite.json?.error === 'insufficient_scope', `got ${readKeyWrite.status}`);
+      const freeWrite = await dev('POST', '/api/v1/developer/announcements', aWriteKey, { title: 'Free write attempt' });
+      check('developer DB: PLAN GATE — a Free church write key still cannot write (403 plan_upgrade_required)',
+        freeWrite.status === 403 && freeWrite.json?.error === 'plan_upgrade_required' &&
+        freeWrite.json?.currentPlan === 'free' && freeWrite.json?.requiredPlan === 'standard', `got ${freeWrite.status}`);
+      const freeStream = await dev('GET', '/api/v1/developer/stream-status', aReadKey);
+      check('developer DB: PLAN GATE — stream readiness needs Standard+ (403 on Free)',
+        freeStream.status === 403 && freeStream.json?.error === 'plan_upgrade_required', `got ${freeStream.status}`);
+      const bibleHit = await dev('GET', '/api/v1/developer/bible/lookup?reference=John+3:16&translation=WEB', aReadKey);
+      const bibleMiss = await dev('GET', '/api/v1/developer/bible/lookup?reference=Psalms+114:9', aReadKey);
+      const bibleBadTranslation = await dev('GET', '/api/v1/developer/bible/lookup?reference=John+3:16&translation=NIV', aReadKey);
+      check('developer DB: Bible lookup serves the real text; a non-existent verse 404s; another translation is refused, never substituted',
+        bibleHit.status === 200 && bibleHit.json?.verses?.[0]?.text?.includes('loved the world') &&
+        bibleMiss.status === 404 && bibleBadTranslation.status === 400, `got ${bibleHit.status}/${bibleMiss.status}/${bibleBadTranslation.status}`);
+      const bKeyRes = await req('POST', '/api/v1/accounts/api-keys', { token: bToken, body: { accountId: bAccount, name: 'Beta tools', scopes: ['write'] } });
+      const bKey = bKeyRes.json?.secret;
+      check('developer DB: write scope carries read with it', bKeyRes.status === 201 && JSON.stringify(bKeyRes.json?.key?.scopes) === '["read","write"]', `got ${bKeyRes.status}`);
+      const bSong = await dev('POST', '/api/v1/developer/songs', bKey, { title: 'Beta Only Song', artist: 'Beta Choir', sections: [{ name: 'Verse 1', type: 'verse', lyrics: 'Beta lyrics' }] });
+      check('developer DB: a Pro write key adds a song (201, sections kept)',
+        bSong.status === 201 && bSong.json?.item?.title === 'Beta Only Song' && bSong.json?.item?.sections?.[0]?.lyrics === 'Beta lyrics', `got ${bSong.status}`);
+      const aSongsAfter = await dev('GET', '/api/v1/developer/songs', aReadKey);
+      const bSongs = await dev('GET', '/api/v1/developer/songs', bKey);
+      check('developer DB: CROSS-TENANT proof — A key cannot see B song; B key reads its own',
+        aSongsAfter.status === 200 && !(aSongsAfter.body || '').includes('Beta Only Song') &&
+        bSongs.status === 200 && (bSongs.body || '').includes('Beta Only Song'), `got ${aSongsAfter.status}/${bSongs.status}`);
+      const bAnnouncement = await dev('POST', '/api/v1/developer/announcements', bKey, { title: 'Beta notice', body: 'Through the API', inTicker: true });
+      const bSyncPull = await req('GET', `/api/v1/accounts/sync?accountId=${bAccount}`, { token: bToken });
+      const bAnnStore = (bSyncPull.json?.stores || []).find((s) => s.storeKey === 'announcements');
+      check('developer DB: an API announcement lands in the synced store the app pulls',
+        bAnnouncement.status === 201 && (bAnnStore?.payload || []).some((a) => a.title === 'Beta notice' && a.inTicker === true), `got ${bAnnouncement.status}`);
+      const bMeeting = await dev('POST', '/api/v1/developer/meetings', bKey, { name: 'Beta prayer', lobby: true });
+      const bMeetings = await dev('GET', '/api/v1/developer/meetings', bKey);
+      const aMeetings = await dev('GET', '/api/v1/developer/meetings', aReadKey);
+      check('developer DB: API creates a ScrinusMeet room (host token once); list shows own rooms only, never host tokens',
+        bMeeting.status === 201 && !!bMeeting.json?.meeting?.code && !!bMeeting.json?.meeting?.hostToken &&
+        (bMeetings.json?.meetings || []).some((m) => m.code === bMeeting.json.meeting.code) &&
+        !(bMeetings.body || '').includes(bMeeting.json.meeting.hostToken) &&
+        !(aMeetings.body || '').includes(bMeeting.json.meeting.code), `got ${bMeeting.status}/${bMeetings.status}/${aMeetings.status}`);
+      const bStream = await dev('GET', '/api/v1/developer/stream-status', bKey);
+      check('developer DB: stream status reports readiness only — no stream key value or ingest URL ever',
+        bStream.status === 200 && Array.isArray(bStream.json?.destinations) &&
+        bStream.json.destinations.every((d) => Object.keys(d).sort().join(',') === 'configured,id,label') &&
+        !(bStream.body || '').includes('smoke-fb-key-456') && !(bStream.body || '').includes('rtmp://'), `got ${bStream.status}`);
+      const bSongDelete = await dev('DELETE', `/api/v1/developer/songs/${encodeURIComponent(bSong.json.item.id)}`, bKey);
+      const bSongsAfterDelete = await dev('GET', '/api/v1/developer/songs', bKey);
+      check('developer DB: a write key deletes its own library item',
+        bSongDelete.status === 200 && !(bSongsAfterDelete.body || '').includes('Beta Only Song'), `got ${bSongDelete.status}`);
+      const xRevoke = await req('DELETE', `/api/v1/accounts/api-keys/${aReadKeyRes.json.key.id}?accountId=${bAccount}`, { token: bToken });
+      check('developer DB: CROSS-ACCOUNT proof — B cannot revoke A key (404, scoped by account)', xRevoke.status === 404, `got ${xRevoke.status}`);
+      const revoke = await req('DELETE', `/api/v1/accounts/api-keys/${aReadKeyRes.json.key.id}?accountId=${aAccount}`, { token: aToken });
+      const revokedUse = await dev('GET', '/api/v1/developer/church', aReadKey);
+      check('developer DB: revocation takes effect immediately (revoked key 401s)',
+        revoke.status === 200 && !!revoke.json?.key?.revokedAt && revokedUse.status === 401, `got ${revoke.status}/${revokedUse.status}`);
+      // Rate limit: the Free write key has a 60/minute budget; drive it
+      // past the limit and expect a 429 with Retry-After.
+      let saw429 = null;
+      for (let i = 0; i < 70 && !saw429; i += 1) {
+        const r = await dev('GET', '/api/v1/developer/church', aWriteKey);
+        if (r.status === 429) saw429 = r;
+      }
+      check('developer DB: RATE LIMIT — past 60/minute on Free the API answers 429 with Retry-After',
+        !!saw429 && saw429.json?.error === 'rate_limited' && Number(saw429.headers?.['retry-after']) >= 1,
+        saw429 ? `retry-after=${saw429.headers?.['retry-after']}` : 'no 429 seen');
       const suspend = await req('PATCH', `/api/v1/admin/accounts/${aAccount}`, { token: paToken, body: { status: 'suspended' } });
       const suspPut = await req('PUT', '/api/v1/accounts/sync', { token: aToken, body: { accountId: aAccount, storeKey: 'songs', payload: [], updatedAt: 5000 } });
       check('accounts DB: suspension blocks sync writes (403) but the account row stays readable', suspend.status === 200 && suspPut.status === 403 && suspPut.json?.error === 'account_suspended', `got ${suspPut.status}`);

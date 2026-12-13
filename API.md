@@ -6,6 +6,27 @@ SCRINUS exposes an event-driven automation interface for external hardware, comp
 
 > **Authentication:** some operator and control endpoints require authentication. Credentials are configured and managed by the platform administrator, and requests without valid credentials are refused. Guest-facing surfaces (such as the meeting join and phone pairing pages) work without operator credentials; meeting and phone features use their own per-session credentials, issued when a room or pairing is created. Pairing, meeting creation/joining and upload endpoints are rate-limited.
 
+### Developer API (implemented 2026-12-13)
+
+The public, per-church API for church websites and tools. Public guide: `/developers` on the website. A church's owner/admins create API keys in **Admin → Integrations → Developer API Keys** (name + read or read-and-write access, max 10 active keys; the secret `sk_scrinus_…` is shown once and only its SHA-256 hash is stored; lists show name, prefix, scopes, created/last-used/revoked). Callers send `Authorization: Bearer <key>` or `X-Api-Key: <key>` to `/api/v1/developer/*` on the accounts server. The key is bound to one church account and no route takes an account parameter, so a key cannot reach another church's library.
+
+Plan shape (per church, never per seat): Free reads at 60 requests/minute per key; Standard writes too at 300/minute; Pro/Founding Lifetime write at 600/minute. Writes and stream-readiness need Standard+ (`403 plan_upgrade_required` with `currentPlan`/`requiredPlan`). Read-only keys writing get `403 insufficient_scope`. Every response carries `X-RateLimit-Limit/-Remaining/-Reset`; over-limit is `429 rate_limited` with `Retry-After`. No/invalid/revoked key is `401`; a suspended church's keys are `403 account_suspended`. Errors are `{ ok:false, error, message }` in plain wording, with no provider names or internals.
+
+Endpoints (all under `/api/v1/developer`):
+- `GET /church`, `GET /key` — church profile; key name/scopes/plan/rate limit.
+- `GET /songs` (`?q=`, `?limit=` ≤200, `?offset=`, returns `total`), `GET /songs/{id}` (with lyric sections), `POST /songs`, `DELETE /songs/{id}`.
+- `GET /service-items` (service plan timeline, running order), `POST /service-items`, `DELETE /service-items/{id}`.
+- `GET /announcements`, `POST /announcements`, `DELETE /announcements/{id}` (announcements joined the synced library stores with this API, same last-write-wins rule).
+- `GET /custom-scriptures`, `POST /custom-scriptures`, `DELETE /custom-scriptures/{id}`.
+- `GET /media` — media metadata only (files stay on the importing device; read-only by design).
+- `GET /bible/lookup?reference=John+3:16&translation=WEB|KJV` — single verse, range (≤50 verses) or whole chapter, from the bundled public-domain texts; a verse that does not exist is `404`, another translation is `400` and never substituted.
+- `GET /bible/search?q=&translation=` — full-text search, up to 25 verses.
+- `GET /meetings` — the church's live ScrinusMeet rooms (rooms created through the API, plus console-created rooms when the operator belongs to exactly one church). Host tokens are never listed.
+- `POST /meetings` — create a room (`name`, `lobby`); returns join path/URL and the host token once. Rooms live 2 hours.
+- `GET /stream-status` — Standard+; broadcast destination readiness (configured state only; stream keys and ingest URLs never travel through this API).
+
+Library writes land in the church's synced stores with fresh stamps, so the app pulls them on its next sync cycle. Key management routes (church session, owner/admin only): `GET/POST /api/v1/accounts/api-keys`, `DELETE /api/v1/accounts/api-keys/{id}?accountId=`. There is no platform-admin surface for church API keys, the same rule as stream keys. Live Studio control is not part of the developer surface — it stays on the control API below.
+
 ### Phone Companion (implemented 2026-12-03)
 A phone pairs with an installation by scanning the QR code the console generates (Remote → Phone Companion) — the pairing is per-installation, created by the local server, with no cloud account. A pairing expires if it is not claimed promptly. Once paired, the phone is authorised for that installation only. Endpoints:
 - `POST /api/v1/pairing/start`: Creates a new pairing for one phone.

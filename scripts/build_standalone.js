@@ -128,6 +128,18 @@ const meetHtml = fs.readFileSync(meetPath, 'utf8');
 fs.writeFileSync(path.join(rootDir, 'meet.html'), meetHtml, 'utf8');
 fs.writeFileSync(path.join(distDir, 'meet.html'), meetHtml, 'utf8');
 
+// Developer documentation (web/developers.html): the public developer
+// API page, copied to the root and dist/ like the legal pages; the
+// public site also routes /developers to it (see vercel.json), and the
+// broadcast server serves it at /developers from web/.
+const developersPath = path.join(rootDir, 'web', 'developers.html');
+if (!fs.existsSync(developersPath)) {
+  throw new Error('web/developers.html is missing — the developer API docs page.');
+}
+const developersHtml = fs.readFileSync(developersPath, 'utf8');
+fs.writeFileSync(path.join(rootDir, 'developers.html'), developersHtml, 'utf8');
+fs.writeFileSync(path.join(distDir, 'developers.html'), developersHtml, 'utf8');
+
 // Public site files at the root (robots, sitemap and the plain site
 // description): mirror them into dist/ so every host serves the same set.
 // RFC 9116 security contact: mirror .well-known/security.txt into dist/.

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#080710" />
+<title>Developers — SCRINUS API</title>
+<link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
+<meta name="description" content="Connect your church website or tools to your Scrinus library: songs, service plan, announcements, Scrinus Bible lookup and ScrinusMeet rooms, with your own church API key." />
+<link rel="canonical" href="https://scrinus.vercel.app/developers" />
+<link rel="apple-touch-icon" href="/assets/scrinus-app-icon.png" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Scrinus" />
+<meta property="og:title" content="Developers — SCRINUS API" />
+<meta property="og:description" content="Connect your church website or tools to your Scrinus library with your own church API key." />
+<meta property="og:url" content="https://scrinus.vercel.app/developers" />
+<meta property="og:image" content="https://scrinus.vercel.app/assets/scrinus-lockup-white.png" />
+<script>
+  (function () {
+    var root = document.documentElement;
+    var t = 'dark';
+    try {
+      t = localStorage.getItem('scrinus.landing.theme') ||
+        ((window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark');
+    } catch (e) { /* storage unavailable — stay dark */ }
+    root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+  })();
+</script>
+<style>
+  :root{
+    --bg:#080710; --bg2:#0c0a1c; --panel:#12101f;
+    --line:rgba(167,139,250,.18); --text:#f1f0fb; --muted:#a9a4c8; --muted2:#7d789e;
+    --accent:#a78bfa; --code-bg:#0a0918;
+    --header-bg:rgba(8,7,16,.82);
+    --font-display:'Plus Jakarta Sans','Avenir Next','Segoe UI',system-ui,-apple-system,sans-serif;
+    --font-body:'Inter','Segoe UI',system-ui,-apple-system,Roboto,sans-serif;
+  }
+  :root[data-theme="light"]{
+    --bg:#f3f4fa; --bg2:#e9ebf7; --panel:#ffffff;
+    --line:rgba(35,30,90,.14); --text:#141233; --muted:#4e4c6d; --muted2:#83819c;
+    --accent:#6d4bd8; --code-bg:#141233;
+    --header-bg:rgba(243,244,250,.86);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:var(--font-body);line-height:1.65;-webkit-font-smoothing:antialiased}
+  h1,h2,h3{font-family:var(--font-display);line-height:1.25}
+  a{color:var(--accent)}
+  .wrap{max-width:920px;margin:0 auto;padding:0 clamp(16px,4vw,32px)}
+  header{position:sticky;top:0;z-index:60;background:var(--header-bg);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .nav{display:flex;align-items:center;gap:22px;min-height:64px;flex-wrap:wrap;padding:8px 0}
+  .wordmark{display:flex;align-items:center;text-decoration:none;color:var(--text)}
+  .wordmark img{height:42px;width:auto;display:block}
+  :root[data-theme="dark"] .logo-light{display:none}
+  :root[data-theme="light"] .logo-light{display:block}
+  :root[data-theme="light"] .logo-dark{display:none}
+  .nav a.page-link{color:var(--muted);text-decoration:none;font-size:14.5px}
+  .nav a.page-link:hover{color:var(--text)}
+  main{padding:52px 0 80px}
+  .eyebrow{letter-spacing:.16em;font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase}
+  h1{font-size:clamp(30px,5vw,44px);margin:10px 0 14px}
+  .lede{color:var(--muted);font-size:17px;max-width:720px}
+  h2{font-size:24px;margin:44px 0 12px}
+  h3{font-size:17px;margin:26px 0 8px}
+  p{color:var(--muted);margin:10px 0}
+  p strong, li strong{color:var(--text)}
+  ul{color:var(--muted);margin:10px 0 10px 20px}
+  li{margin:6px 0}
+  code{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace;font-size:.92em;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--text)}
+  pre{background:var(--code-bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;overflow-x:auto;margin:14px 0}
+  pre code{background:none;border:none;padding:0;color:#e6e2ff;font-size:13.5px;line-height:1.6}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--text);font-family:var(--font-display)}
+  td{color:var(--muted)}
+  td code{white-space:nowrap}
+  .note{border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 18px;margin:18px 0;background:var(--panel)}
+  .note p{margin:4px 0}
+  .method{font-weight:700;color:var(--accent);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--muted2);font-size:14px}
+  footer a{color:var(--muted);text-decoration:none;margin-right:18px}
+  footer a:hover{color:var(--text)}
+  @media (max-width:640px){ td code{white-space:normal;word-break:break-all} }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap nav">
+    <a class="wordmark" href="/" aria-label="Scrinus home">
+      <img class="logo-dark" src="/assets/scrinus-lockup-white.png" alt="SCRINUS" />
+      <img class="logo-light" src="/assets/scrinus-lockup-transparent.png" alt="SCRINUS" />
+    </a>
+    <a class="page-link" href="/app.html">Presenter</a>
+    <a class="page-link" href="/meet">ScrinusMeet</a>
+    <a class="page-link" href="/developers">Developers</a>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <span class="eyebrow">Developers</span>
+    <h1>The Scrinus API for your church</h1>
+    <p class="lede">Connect your church website, notice board or planning tool to your own Scrinus library: songs, the service plan, announcements, Scrinus Bible lookup and ScrinusMeet rooms. Every key belongs to one church and only ever reaches that church&rsquo;s library.</p>
+
+    <h2>Quickstart</h2>
+    <p><strong>1. Create a key.</strong> In the Scrinus app, the church owner or an admin opens <strong>Admin &rarr; Integrations &rarr; Developer API Keys</strong>, names the key (for example &ldquo;Church website&rdquo;) and chooses read-only or read-and-write access. The key is shown <strong>once</strong> &mdash; copy it somewhere safe. Scrinus keeps only a scrambled copy, so a lost key is revoked and replaced, never recovered.</p>
+    <p><strong>2. Call the API</strong> with the key in a header. The API lives at:</p>
+    <pre><code>https://scrinus.onrender.com/api/v1/developer</code></pre>
+    <pre><code>curl https://scrinus.onrender.com/api/v1/developer/church \
+  -H "Authorization: Bearer sk_scrinus_YOUR_KEY"</code></pre>
+    <pre><code>{
+  "ok": true,
+  "church": {
+    "id": "…",
+    "name": "Grace Community Church",
+    "plan": "standard",
+    "status": "active",
+    "createdAt": "2026-12-01T09:30:00.000Z"
+  }
+}</code></pre>
+    <p>The <code>X-Api-Key</code> header works too, if your tool prefers it. Keep the key on your server, not in public web pages: anyone holding the key can use it until the church revokes it in Admin.</p>
+    <p><strong>3. Check what your key can do</strong> at any time:</p>
+    <pre><code>curl https://scrinus.onrender.com/api/v1/developer/key \
+  -H "Authorization: Bearer sk_scrinus_YOUR_KEY"</code></pre>
+
+    <h2>What a key can reach</h2>
+    <p>Reads need a key with read access. Writes need a key with write access <em>and</em> a Standard plan or above &mdash; Free churches read through the API, and nothing they have stored is ever locked away. Stream readiness follows streaming itself: Standard and above. Plans are per church, never per seat: Free &#8358;0, Standard &#8358;10,000/month or &#8358;100,000/year, Pro &#8358;25,000/month or &#8358;250,000/year.</p>
+
+    <table>
+      <thead><tr><th>Route</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><span class="method">GET</span> <code>/church</code></td><td>This church&rsquo;s profile: name, plan, status.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/key</code></td><td>The key in use: name, access, plan and its rate limit.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/songs</code></td><td>The songs library. Add <code>?q=</code> to search, <code>?limit=</code> and <code>?offset=</code> to page.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/songs/{id}</code></td><td>One song, with its lyric sections.</td></tr>
+        <tr><td><span class="method">POST</span> <code>/songs</code></td><td>Add a song: <code>title</code> required; <code>artist</code>, <code>key</code>, <code>tempo</code>, <code>ccli</code>, <code>tags</code> and <code>sections</code> (each with <code>name</code>, <code>type</code>, <code>lyrics</code>) optional.</td></tr>
+        <tr><td><span class="method">DELETE</span> <code>/songs/{id}</code></td><td>Remove a song from the library.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/service-items</code></td><td>The service plan timeline, in running order.</td></tr>
+        <tr><td><span class="method">POST</span> <code>/service-items</code></td><td>Add a service moment: <code>title</code> required; <code>time</code>, <code>type</code>, <code>duration</code> and <code>notes</code> optional. New moments join the end of the plan.</td></tr>
+        <tr><td><span class="method">DELETE</span> <code>/service-items/{id}</code></td><td>Remove a service moment.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/announcements</code></td><td>The announcements library, including which ones scroll in the footer ticker.</td></tr>
+        <tr><td><span class="method">POST</span> <code>/announcements</code></td><td>Add an announcement: <code>title</code> required; <code>body</code> and <code>inTicker</code> optional.</td></tr>
+        <tr><td><span class="method">DELETE</span> <code>/announcements/{id}</code></td><td>Remove an announcement.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/custom-scriptures</code></td><td>The church&rsquo;s custom scripture entries.</td></tr>
+        <tr><td><span class="method">POST</span> <code>/custom-scriptures</code></td><td>Add one: <code>reference</code> and <code>text</code> required; <code>translation</code>, <code>language</code>, <code>notes</code> and <code>tags</code> optional.</td></tr>
+        <tr><td><span class="method">DELETE</span> <code>/custom-scriptures/{id}</code></td><td>Remove a custom scripture entry.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/media</code></td><td>Media library metadata: name, type, category, size. The files themselves stay on the church computer that imported them, so this list is read-only.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/bible/lookup?reference=John+3:16</code></td><td>Scrinus Bible lookup. Ranges work (<code>John 3:16-18</code>, up to 50 verses) and so does a whole chapter (<code>Psalms 23</code>). <code>translation</code> is <code>WEB</code> (the default) or <code>KJV</code> &mdash; the two texts Scrinus carries. Another translation is refused, never substituted quietly.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/bible/search?q=</code></td><td>Search the Bible text for a word or phrase. Returns up to 25 verses.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/meetings</code></td><td>This church&rsquo;s live ScrinusMeet rooms: name, code, join path, people inside, expiry.</td></tr>
+        <tr><td><span class="method">POST</span> <code>/meetings</code></td><td>Create a ScrinusMeet room: <code>name</code> and <code>lobby</code> (waiting room) optional. The reply carries the join link and the host token, shown to you once &mdash; keep the host token private; guests only need the join link. Rooms live for two hours.</td></tr>
+        <tr><td><span class="method">GET</span> <code>/stream-status</code></td><td>Which broadcast destinations this church has set up. Readiness only &mdash; stream keys themselves never travel through the API.</td></tr>
+      </tbody>
+    </table>
+
+    <div class="note">
+      <p><strong>Changes made through the API reach the app.</strong> Songs, service moments, announcements and custom scriptures written here sync to the church&rsquo;s Scrinus computers on their next sync, exactly like an edit made on another computer. The library the API reads is the church&rsquo;s synced library, so a brand-new church with nothing synced yet reads empty lists until the app has signed in and synced once.</p>
+    </div>
+
+    <h3>Examples</h3>
+    <pre><code># This Sunday's service plan
+curl https://scrinus.onrender.com/api/v1/developer/service-items \
+  -H "Authorization: Bearer sk_scrinus_YOUR_KEY"
+
+# A verse for the church website
+curl "https://scrinus.onrender.com/api/v1/developer/bible/lookup?reference=John+3:16&amp;translation=WEB" \
+  -H "Authorization: Bearer sk_scrinus_YOUR_KEY"
+
+# Add an announcement (write key, Standard plan or above)
+curl -X POST https://scrinus.onrender.com/api/v1/developer/announcements \
+  -H "Authorization: Bearer sk_scrinus_YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Youth meeting this Friday","body":"5pm in the hall.","inTicker":true}'
+
+# Open a ScrinusMeet room for the prayer team
+curl -X POST https://scrinus.onrender.com/api/v1/developer/meetings \
+  -H "Authorization: Bearer sk_scrinus_YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Prayer team","lobby":true}'</code></pre>
+
+    <h2>Limits</h2>
+    <ul>
+      <li>Free: <strong>60 requests a minute</strong> per key, read-only.</li>
+      <li>Standard: <strong>300 requests a minute</strong> per key, read and write.</li>
+      <li>Pro and Founding Lifetime: <strong>600 requests a minute</strong> per key, read and write.</li>
+      <li>Up to <strong>10 active keys</strong> per church. Revoke keys you no longer use.</li>
+      <li>Lists return 50 items by default, up to 200 with <code>?limit=</code>; page with <code>?offset=</code>. Every list reply carries <code>total</code>.</li>
+    </ul>
+    <p>Every reply carries <code>X-RateLimit-Limit</code>, <code>X-RateLimit-Remaining</code> and <code>X-RateLimit-Reset</code> headers. When a key runs past its limit the API answers <code>429</code> with a <code>Retry-After</code> header saying how many seconds to wait.</p>
+
+    <h2>Errors</h2>
+    <p>Errors are JSON with a stable <code>error</code> code and a plain <code>message</code> you can show a person:</p>
+    <pre><code>{
+  "ok": false,
+  "error": "plan_upgrade_required",
+  "message": "Writing through the developer API is included from the Standard plan…",
+  "currentPlan": "free",
+  "requiredPlan": "standard"
+}</code></pre>
+    <table>
+      <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>400</code></td><td>The request needs fixing: a missing title, an unreadable reference, an unknown translation. The message says which.</td></tr>
+        <tr><td><code>401</code></td><td>No key was sent, or the key is not recognised (it may have been revoked). Create a fresh key in Admin.</td></tr>
+        <tr><td><code>403</code></td><td>The key or the plan does not allow this: a read-only key writing, a Free church writing, or a suspended account.</td></tr>
+        <tr><td><code>404</code></td><td>Nothing with that id or reference exists in this church&rsquo;s library or in the Bible text.</td></tr>
+        <tr><td><code>429</code></td><td>Too many requests. Wait the seconds in <code>Retry-After</code>, then try again.</td></tr>
+        <tr><td><code>503</code></td><td>That part of Scrinus is not available on this server right now. Try again shortly.</td></tr>
+      </tbody>
+    </table>
+
+    <h2>Keeping keys safe</h2>
+    <ul>
+      <li>One key per tool, named for what uses it, so revoking one never breaks another.</li>
+      <li>Read-only keys for anything that only displays. Write access only where something truly adds or removes.</li>
+      <li>Keys live on your server, never in a public web page, a shared document or a screenshot.</li>
+      <li>If a key may have leaked, revoke it in <strong>Admin &rarr; Integrations</strong> straight away and create a replacement. Revocation takes effect immediately.</li>
+      <li>Admin shows when each key was last used, so a key nobody recognises is easy to spot and revoke.</li>
+    </ul>
+
+    <h2>What the API does not do</h2>
+    <p>It does not drive the live Studio, start or stop a stream, or hand out stream keys &mdash; those stay with the church&rsquo;s own operators in the app. Media files are listed by name and type only; the files stay on the church computer that imported them. And a key can never reach another church&rsquo;s library: there is no church parameter to change, the key itself decides.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="/">Home</a>
+    <a href="/app.html">Presenter</a>
+    <a href="/meet">ScrinusMeet</a>
+    <a href="/privacy.html">Privacy Policy</a>
+    <a href="/terms.html">Terms of Use</a>
+    <p style="margin-top:14px;">&copy; 2026 SCRINUS &mdash; Present &bull; Meet &bull; Worship. A Brandavox Ltd product.</p>
+  </div>
+</footer>
+</body>
+</html>

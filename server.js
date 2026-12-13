@@ -15,7 +15,7 @@ const crypto = require('crypto');
 const { initSentry, captureError } = require('./server/sentry');
 initSentry();
 
-const { initAccounts, handleAccountsApi, accountsStatus, authenticate: authenticateAccountRequest, getCallerMaxPlanRank, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey } = require('./server/accounts');
+const { initAccounts, handleAccountsApi, handleDeveloperApi, getSoleAccountIdForUser, accountsStatus, authenticate: authenticateAccountRequest, getCallerMaxPlanRank, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey } = require('./server/accounts');
 
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
@@ -781,6 +781,44 @@ function meetingAdmittedList(room) {
 function meetingWaitingList(room) {
   return [...room.peers.values()].filter((p) => p.state === 'waiting').map(meetingPeerSummary);
 }
+
+// Developer API view of ScrinusMeet rooms (2026-12-13). A room carries
+// the church account that owns it when that is known: rooms created
+// through the developer API always do, and rooms created from a
+// signed-in console do when the operator belongs to exactly one church
+// (see the meetings/create handler). The list therefore shows a church
+// only its own rooms. Host tokens are never listed — a room created
+// through the API returns its host token once, to its creator, exactly
+// like the console flow does.
+function developerMeetingSummary(room) {
+  return {
+    code: room.code,
+    name: room.name,
+    lobby: !!room.lobby,
+    locked: !!room.locked,
+    participantCount: meetingAdmitted(room).length,
+    waitingCount: meetingWaitingList(room).length,
+    createdAt: new Date(room.createdAt).toISOString(),
+    expiresAt: new Date(room.createdAt + MEETING_TTL_MS).toISOString(),
+    joinPath: `/meeting/${room.code}`
+  };
+}
+const developerMeetings = {
+  listForAccount(accountId) {
+    const out = [];
+    for (const code of [...meetingRooms.keys()]) {
+      const room = getMeetingRoom(code); // expires stale rooms honestly
+      if (room && room.accountId === accountId) out.push(developerMeetingSummary(room));
+    }
+    return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
+  createForAccount(accountId, { name, lobby }) {
+    const room = newMeetingRoom(name, lobby === true);
+    room.accountId = accountId;
+    room.consoleIdentity = null; // API-created: no console binding to notify
+    return { ...developerMeetingSummary(room), hostToken: room.hostToken };
+  }
+};
 function meetingPollSummary(room) {
   const poll = room.poll;
   if (!poll) return null;
@@ -949,6 +987,20 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // lives behind /api/v1/admin/status below.
     if (req.method === 'GET' && pathname === '/api/v1/health') {
       return apiJson(res, 200, { ok: true });
+    }
+
+    // Public developer API (2026-12-13): per-church API keys created in
+    // Admin → Integrations. It carries its own key authentication,
+    // scopes, plan gates and rate limits (server/accounts.js), so it is
+    // routed before the control-key gate below — the control key is the
+    // platform owner's credential and is never a developer credential.
+    if (pathname.startsWith('/api/v1/developer')) {
+      const handled = await handleDeveloperApi(req, res, pathname, parsedUrl, {
+        json: apiJson,
+        readBody: apiReadBody,
+        meetings: developerMeetings
+      });
+      if (handled) return;
     }
 
     // Full status (audit E5): requires the control key (header) or a
@@ -1194,6 +1246,16 @@ async function handleApi(req, res, pathname, parsedUrl) {
       // creation stays possible (the meeting page's own flow) and the
       // room is then unbound — see notifyMeetingConsoles.
       room.consoleIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
+      // Developer API (2026-12-13): when the creator signed in and
+      // belongs to exactly one church, the room belongs to that church
+      // and appears in its developer API meeting list. Ambiguous or
+      // credential-less creation stays unbound, as before.
+      if (accountsStatus().configured) {
+        try {
+          const creator = await authenticateAccountRequest(req);
+          if (creator) room.accountId = await getSoleAccountIdForUser(creator.id);
+        } catch (e) { /* unbound room — the meeting itself is unaffected */ }
+      }
       return apiJson(res, 201, {
         code: room.code,
         host_token: room.hostToken,
@@ -2193,6 +2255,9 @@ function handleRequest(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || '*');
+  // Browser callers of the developer API may read its rate-limit and
+  // retry headers cross-origin (they carry counts, never secrets).
+  res.setHeader('Access-Control-Expose-Headers', 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After');
   res.setHeader('Access-Control-Max-Age', '86400');
   // Baseline hardening on every response (audit 2026-12-04): no MIME
   // sniffing, no cross-origin framing of the console/meeting pages, and
@@ -2278,6 +2343,22 @@ function handleRequest(req, res) {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(html);
+    });
+    return;
+  }
+
+  // Developer documentation: /developers serves the public developer
+  // API page (web/developers.html) — the same file the public website
+  // publishes, so the docs read identically on both hosts.
+  if ((pathname === '/developers' || pathname === '/developers.html') && req.method === 'GET') {
+    fs.readFile(path.join(__dirname, 'web', 'developers.html'), 'utf8', (err, html) => {
+      if (err) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Developer documentation is not available in this installation.');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
       res.end(html);
     });
     return;

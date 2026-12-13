@@ -306,6 +306,24 @@ export class AccountsClient {
     return this.request(`/accounts/stream-destinations?accountId=${encodeURIComponent(accountId)}`);
   }
 
+  // ---- Developer API keys (church owner/admin; enforced again server-side) ----
+  // The church's own keys for the public developer API. The secret is
+  // returned once at creation and never again; lists carry the name,
+  // prefix, scopes and last-used time only.
+  static async listApiKeys(accountId) {
+    return this.request(`/accounts/api-keys?accountId=${encodeURIComponent(accountId)}`);
+  }
+
+  static async createApiKey(accountId, { name, scopes }) {
+    return this.request('/accounts/api-keys', { method: 'POST', body: { accountId, name, scopes } });
+  }
+
+  static async revokeApiKey(accountId, keyId) {
+    return this.request(`/accounts/api-keys/${encodeURIComponent(keyId)}?accountId=${encodeURIComponent(accountId)}`, {
+      method: 'DELETE'
+    });
+  }
+
   // ---- Sync ----
   static async syncPull(accountId, sinceIso) {
     const since = sinceIso ? `&since=${encodeURIComponent(sinceIso)}` : '';

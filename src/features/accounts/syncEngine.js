@@ -37,7 +37,10 @@ const SYNCED_TABLES = [
   TABLE_NAMES.SONGS,
   TABLE_NAMES.SERVICE_ITEMS,
   TABLE_NAMES.MEDIA_ASSETS,
-  TABLE_NAMES.CUSTOM_SCRIPTURES
+  TABLE_NAMES.CUSTOM_SCRIPTURES,
+  // Announcements joined the synced library with the developer API
+  // (2026-12-13), under the same last-write-wins-per-store rule.
+  TABLE_NAMES.ANNOUNCEMENTS
 ];
 const SETTINGS_STORE = 'settings';
 const HEAVY_FIELD_LIMIT = 64 * 1024;

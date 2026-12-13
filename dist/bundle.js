@@ -1,43 +1,43 @@
 import {
   AccountSync
-} from "./chunks/chunk-VJGMRLVL.js";
+} from "./chunks/chunk-EK3BI7Y6.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
-import "./chunks/chunk-UJ5NY2YL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-3PIAYNGB.js";
+} from "./chunks/chunk-6KFT4KOG.js";
 import {
   aiStore
-} from "./chunks/chunk-M25Y746A.js";
+} from "./chunks/chunk-FG2PZL3G.js";
 import {
   presentationStore
-} from "./chunks/chunk-E5WXGMV2.js";
-import "./chunks/chunk-TFL36H3V.js";
+} from "./chunks/chunk-SD3FTRVD.js";
+import {
+  AccountsClient,
+  getCustomAccountsServerHost
+} from "./chunks/chunk-REHTFB4I.js";
+import "./chunks/chunk-JDSGMSIZ.js";
+import "./chunks/chunk-4NB6T5OD.js";
+import "./chunks/chunk-RRKDXXUG.js";
 import "./chunks/chunk-TNK6CJSY.js";
 import {
   Modal
 } from "./chunks/chunk-67VYTNQM.js";
 import "./chunks/chunk-WIR374XI.js";
 import {
-  AccountsClient,
-  getCustomAccountsServerHost
-} from "./chunks/chunk-SLZQVVNK.js";
-import {
   esc
 } from "./chunks/chunk-BNP2EWNS.js";
-import "./chunks/chunk-V5UOI3AD.js";
 import {
   PermissionsEngine,
   liveStore,
   requirePermission
-} from "./chunks/chunk-34PHMFMI.js";
+} from "./chunks/chunk-XON4BNHD.js";
 import {
   ShellPrefs,
   appStore,
   eventBus
-} from "./chunks/chunk-DHMUA4WE.js";
+} from "./chunks/chunk-UYJ7FYTL.js";
 import {
   LEGACY_SEED_VERSE_IDS,
   db
@@ -336,11 +336,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-MHQPNH66.js");
+      const { OutputsView } = await import("./chunks/outputsView-6RHMDDEV.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-MHQPNH66.js");
+      const { OutputsView } = await import("./chunks/outputsView-6RHMDDEV.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1094,16 +1094,29 @@ var AccountGateView = class {
         input.focus();
       });
     });
-    AccountsClient.status().then((s) => {
-      if (!status) return;
-      if (s.configured) {
-        status.textContent = "Accounts server connected. Your library will sync to this church account.";
-        status.classList.add("is-ok");
-      } else {
-        status.textContent = "Hosted accounts are not switched on for SCRINUS yet \u2014 sign-in is unavailable right now. You can still run everything on this device below.";
-        status.classList.add("is-warn");
-      }
-    });
+    const PROBE_RETRY_DELAYS_MS = [4e3, 8e3, 15e3, 3e4, 6e4];
+    const probeAccountsServer = (attempt) => {
+      AccountsClient.status().then((s) => {
+        if (!status) return;
+        if (s.configured) {
+          status.textContent = "Accounts server connected. Your library will sync to this church account.";
+          status.classList.add("is-ok");
+          status.classList.remove("is-warn");
+        } else if (s.error) {
+          status.classList.add("is-warn");
+          if (attempt < PROBE_RETRY_DELAYS_MS.length) {
+            status.textContent = "Reaching the accounts server\u2026 it may be waking up \u2014 this can take a minute on a slow connection. You can still run everything on this device below.";
+            setTimeout(() => probeAccountsServer(attempt + 1), PROBE_RETRY_DELAYS_MS[attempt]);
+          } else {
+            status.textContent = "Could not reach the accounts server \u2014 check this computer's internet connection. You can still run everything on this device below.";
+          }
+        } else {
+          status.textContent = "Hosted accounts are not switched on for SCRINUS yet \u2014 sign-in is unavailable right now. You can still run everything on this device below.";
+          status.classList.add("is-warn");
+        }
+      });
+    };
+    probeAccountsServer(0);
     const finishSignIn = async () => {
       AccountSync.applyIdentity();
       await AccountSync.start();
@@ -1173,25 +1186,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-DUWXFHZB.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-XVPYYZF2.js").then((m) => m.DashboardView),
-  Service: () => import("./chunks/serviceView-TPAPJJBK.js").then((m) => m.ServiceView),
-  Announcements: () => import("./chunks/announcementsView-D7YI5TRZ.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-4U7MURJA.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-JCUAPQBK.js").then((m) => m.BibleView),
-  CustomScripture: () => import("./chunks/customScriptureView-6EFBHZCL.js").then((m) => m.CustomScriptureView),
-  Songs: () => import("./chunks/songsView-GVY7MJVM.js").then((m) => m.SongsView),
-  Media: () => import("./chunks/mediaView-VFPW65HT.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-Q65AGB2N.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-N54PLCTX.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-FY7Z6VWN.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-MHQPNH66.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-XGAJYSPI.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-PDF6CCNM.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-5BDPNZ2V.js").then((m) => m.AdminView),
-  Plans: () => import("./chunks/plansView-SZRFRWSG.js").then((m) => m.PlansView),
-  Church: () => import("./chunks/churchView-HD6GTM22.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-S4VAAOGV.js").then((m) => m.SettingsView)
+  Studio: () => import("./chunks/studioView-ELNB6Q2S.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-FN7YVPPR.js").then((m) => m.DashboardView),
+  Service: () => import("./chunks/serviceView-AHMQ5JWI.js").then((m) => m.ServiceView),
+  Announcements: () => import("./chunks/announcementsView-22I4JCGT.js").then((m) => m.AnnouncementsView),
+  Present: () => import("./chunks/presentationView-7SQYGNJR.js").then((m) => m.PresentationView),
+  Bible: () => import("./chunks/bibleView-MWPRRKHP.js").then((m) => m.BibleView),
+  CustomScripture: () => import("./chunks/customScriptureView-MQDR4TJ7.js").then((m) => m.CustomScriptureView),
+  Songs: () => import("./chunks/songsView-VP2EHHOZ.js").then((m) => m.SongsView),
+  Media: () => import("./chunks/mediaView-FZ6LOEB2.js").then((m) => m.MediaView),
+  Sermons: () => import("./chunks/sermonsView-WGTRU7DE.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-ZEQIJBAN.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-2ZYOI2PF.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-6RHMDDEV.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-7MTS2RCH.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-AU2TRXZE.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-L4RLN6U5.js").then((m) => m.AdminView),
+  Plans: () => import("./chunks/plansView-Q7AMCOOW.js").then((m) => m.PlansView),
+  Church: () => import("./chunks/churchView-EGEFTQNC.js").then((m) => m.ChurchView),
+  Settings: () => import("./chunks/settingsView-CQ5BSXMS.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1614,7 +1627,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-E5SJ5KJ4.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-AAY66XW7.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1865,26 +1878,20 @@ async function bootstrap() {
   }).catch((err) => {
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-XRBQ2YM6.js");
+    const { initControlClient } = await import("./chunks/controlClient-SDUGYIZM.js");
     await initControlClient();
   } catch (err) {
   }
   try {
-    const { ProgramVideoBridge } = await import("./chunks/programVideoBridge-Z3V26QCB.js");
+    const { ProgramVideoBridge } = await import("./chunks/programVideoBridge-FWBVK5R6.js");
     ProgramVideoBridge.start();
   } catch (err) {
   }
   try {
-    const { maybeShowDesktopWelcome } = await import("./chunks/desktopWelcome-N3Y56NC2.js");
+    const { maybeShowDesktopWelcome } = await import("./chunks/desktopWelcome-VJAPWUQQ.js");
     await maybeShowDesktopWelcome();
-    const { DesktopBridge } = await import("./chunks/desktopBridge-LGODR45E.js");
-    DesktopBridge.onUpdateReady(() => {
-      eventBus.emit("toast:notify", {
-        type: "info",
-        title: "Scrinus Update Ready",
-        message: "A new version of Scrinus has downloaded. Restart the app when ready to apply it \u2014 nothing is forced."
-      });
-    });
+    const { initUpdateNotice } = await import("./chunks/updateNotice-UKY64IIH.js");
+    await initUpdateNotice();
   } catch (err) {
   }
   if (liveStore.recoveredSessionAt) {
