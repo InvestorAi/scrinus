@@ -634,7 +634,7 @@ export class StudioView {
 
                 <!-- Overlay 2 Alternate: Watermark Bug Overlay on Program -->
                 <div class="vmix-watermark-overlay" id="vmix-watermark-overlay" style="display: ${this.activeOverlays[2] && !ol2Input && !this.isClear && !this.isBlackout && appStore.getState().church?.branding?.showWatermark !== false && (appStore.getState().church?.branding?.watermark || appStore.getState().church?.name) ? 'block' : 'none'};">
-                  ✦ ${appStore.getState().church?.branding?.watermark || appStore.getState().church?.name || ''}
+                  ✦ ${esc(appStore.getState().church?.branding?.watermark || appStore.getState().church?.name || '')}
                 </div>
 
                 <!-- Church Logo Bug on Program (the ◆ Logo footer switch):

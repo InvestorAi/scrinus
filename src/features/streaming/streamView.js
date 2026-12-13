@@ -11,6 +11,7 @@ import { liveStore } from '../../stores/liveStore.js';
 import { appStore } from '../../stores/appStore.js';
 import { eventBus } from '../../core/eventBus.js';
 import { ProgramRecorder } from '../../core/programRecorder.js';
+import { esc } from '../../core/html.js';
 
 export class StreamView {
   static render() {
@@ -80,8 +81,8 @@ export class StreamView {
                   <div class="lower-third-bar">
                     <div class="lower-third-accent"></div>
                     <div class="lower-third-text">
-                      <strong id="lt-title">${liveState.activeLowerThird ? liveState.activeLowerThird.title : `Pastor ${church.pastor}`}</strong>
-                      <span id="lt-sub">${liveState.activeLowerThird ? liveState.activeLowerThird.subtitle : `${church.name} · Senior Pastor`}</span>
+                      <strong id="lt-title">${liveState.activeLowerThird ? esc(liveState.activeLowerThird.title) : `Pastor ${esc(church.pastor)}`}</strong>
+                      <span id="lt-sub">${liveState.activeLowerThird ? esc(liveState.activeLowerThird.subtitle) : `${esc(church.name)} · Senior Pastor`}</span>
                     </div>
                   </div>
                 </div>
@@ -110,10 +111,10 @@ export class StreamView {
               <div class="lt-card panel">
                 <div class="lt-card-top">
                   <span class="lt-badge">SPEAKER IDENTIFIER</span>
-                  <button class="primary-button small btn-cue-lt" data-title="Pastor ${church.pastor}" data-sub="${church.name} · Senior Pastor">Project <span>→</span></button>
+                  <button class="primary-button small btn-cue-lt" data-title="Pastor ${esc(church.pastor)}" data-sub="${esc(church.name)} · Senior Pastor">Project <span>→</span></button>
                 </div>
-                <strong>Pastor ${church.pastor}</strong>
-                <small>${church.name} · Senior Pastor</small>
+                <strong>Pastor ${esc(church.pastor)}</strong>
+                <small>${esc(church.name)} · Senior Pastor</small>
               </div>
 
               <!-- Scripture Lower Third Card -->
@@ -130,20 +131,20 @@ export class StreamView {
               <div class="lt-card panel">
                 <div class="lt-card-top">
                   <span class="lt-badge">GIVING & FELLOWSHIP</span>
-                  <button class="primary-button small btn-cue-lt" data-title="Tithes & Ministry Giving" data-sub="Give securely via church app or online at ${church.website || 'your church app'}">Project <span>→</span></button>
+                  <button class="primary-button small btn-cue-lt" data-title="Tithes & Ministry Giving" data-sub="Give securely via church app or online at ${esc(church.website || 'your church app')}">Project <span>→</span></button>
                 </div>
                 <strong>Tithes & Ministry Giving</strong>
-                <small>Give securely via mobile app or ${church.website || 'your church app'}</small>
+                <small>Give securely via mobile app or ${esc(church.website || 'your church app')}</small>
               </div>
 
               <!-- Social Lower Third Card -->
               <div class="lt-card panel">
                 <div class="lt-card-top">
                   <span class="lt-badge">CONNECT & COMMUNITY</span>
-                  <button class="primary-button small btn-cue-lt" data-title="Stay Connected With Us" data-sub="Follow @${church.name.replace(/\s+/g, '').toLowerCase()} on all platforms">Project <span>→</span></button>
+                  <button class="primary-button small btn-cue-lt" data-title="Stay Connected With Us" data-sub="Follow @${esc(church.name.replace(/\s+/g, '').toLowerCase())} on all platforms">Project <span>→</span></button>
                 </div>
                 <strong>Stay Connected With Us</strong>
-                <small>Follow ${church.name} on all platforms</small>
+                <small>Follow ${esc(church.name)} on all platforms</small>
               </div>
             </div>
           </div>

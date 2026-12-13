@@ -12,6 +12,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { AICopilot } from '../ai/aiCopilot.js';
 import { CommandPalette } from '../../app/commandPalette.js';
 import { appRoleLabel } from '../../database/schema.js';
+import { esc } from '../../core/html.js';
 
 export class DashboardView {
   static render() {
@@ -28,7 +29,7 @@ export class DashboardView {
             <!-- 1. Hero Title Lockup -->
             <div class="chatgpt-hero-lockup">
               <h1 class="chatgpt-hero-title">What would you like to present today?</h1>
-              <p class="chatgpt-hero-subtitle">${church?.name ? `${church.name} · ` : ''}Worship & Broadcast Workspace</p>
+              <p class="chatgpt-hero-subtitle">${church?.name ? `${esc(church.name)} · ` : ''}Worship & Broadcast Workspace</p>
             </div>
 
             <!-- 2. Action Filter Pills Row (Create Image, Summarize Text, etc.) -->
@@ -134,8 +135,8 @@ export class DashboardView {
                         <div class="chatgpt-table-user">
                           <span class="user-avatar-circle">👨‍💻</span>
                           <div>
-                            <strong>${currentUser.name}</strong>
-                            <small>${appRoleLabel(currentUser.role)}</small>
+                            <strong>${esc(currentUser.name)}</strong>
+                            <small>${esc(appRoleLabel(currentUser.role))}</small>
                           </div>
                         </div>
                       </td>

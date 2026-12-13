@@ -130,8 +130,12 @@ function safeEqual(a, b) {
 // exists to blunt code guessing and resource exhaustion, nothing more.
 const rateBuckets = new Map(); // `${bucket}|${ip}` -> { count, windowStart }
 function rateLimited(req, bucket, limit, windowMs = 60_000) {
-  const fwd = req.headers['x-forwarded-for'];
-  const ip = (typeof fwd === 'string' && fwd.length ? fwd.split(',')[0].trim() : '') || req.socket?.remoteAddress || 'unknown';
+  // Key on the LAST X-Forwarded-For entry — the hop the hosting proxy
+  // appended. The first entry is caller-supplied, so keying on it let
+  // a caller mint a fresh rate-limit identity per request by rotating
+  // a spoofed header (security test 2026-12-13).
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',').map((v) => v.trim()).filter(Boolean);
+  const ip = fwd[fwd.length - 1] || req.socket?.remoteAddress || 'unknown';
   const key = `${bucket}|${ip}`;
   const now = Date.now();
   let entry = rateBuckets.get(key);

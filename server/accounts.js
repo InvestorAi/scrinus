@@ -130,8 +130,10 @@ function authThrottle(ip) {
 }
 
 function clientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.length) return fwd.split(',')[0].trim();
+  // Last X-Forwarded-For entry (the proxy-appended hop), never the
+  // caller-supplied first entry — see rateLimited in server.js.
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',').map((v) => v.trim()).filter(Boolean);
+  if (fwd.length) return fwd[fwd.length - 1];
   return req.socket?.remoteAddress || 'unknown';
 }
 
@@ -845,8 +847,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const name = String(body.name || '').trim();
       const email = normaliseEmail(body.email);
       const password = String(body.password || '');
-      if (churchName.length < 2) return json(res, 400, { ok: false, error: 'church_name_required' }), true;
-      if (name.length < 2) return json(res, 400, { ok: false, error: 'name_required' }), true;
+      if (churchName.length < 2 || churchName.length > 120) return json(res, 400, { ok: false, error: 'church_name_required' }), true;
+      if (name.length < 2 || name.length > 120) return json(res, 400, { ok: false, error: 'name_required' }), true;
       if (!isPlausibleEmail(email)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
       if (password.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
 
@@ -991,7 +993,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         const memberPassword = String(body.password || '');
         const memberRole = String(body.role || 'operator');
         if (!isPlausibleEmail(memberEmail)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
-        if (memberName.length < 2) return json(res, 400, { ok: false, error: 'name_required' }), true;
+        if (memberName.length < 2 || memberName.length > 120) return json(res, 400, { ok: false, error: 'name_required' }), true;
         if (memberPassword.length < 8) return json(res, 400, { ok: false, error: 'password_too_short' }), true;
         if (!MEMBER_ROLES.has(memberRole) || memberRole === 'owner') {
           return json(res, 400, { ok: false, error: 'invalid_role', message: 'New members can be admin, operator or viewer. The owner role belongs to the account creator.' }), true;

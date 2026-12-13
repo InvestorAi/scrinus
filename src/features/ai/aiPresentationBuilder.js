@@ -10,6 +10,7 @@ import { TABLE_NAMES } from '../../database/schema.js';
 import { Modal } from '../../components/modal.js';
 import { eventBus } from '../../core/eventBus.js';
 import { PlanService } from '../../core/plans.js';
+import { esc } from '../../core/html.js';
 
 export class AIPresentationBuilder {
   static open() {
@@ -32,7 +33,7 @@ export class AIPresentationBuilder {
             <input id="builder-topic" placeholder="e.g. Your sermon title" required />
           </label>
           <label>Preacher Name
-            <input id="builder-preacher" placeholder="Preacher Name" value="${church.pastor}" required />
+            <input id="builder-preacher" placeholder="Preacher Name" value="${esc(church.pastor)}" required />
           </label>
         </div>
 
