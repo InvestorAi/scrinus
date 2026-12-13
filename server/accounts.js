@@ -94,6 +94,105 @@ function sha256Hex(value) {
   return crypto.createHash('sha256').update(value).digest('hex');
 }
 
+// ---------------------------------------------------------------------------
+// Encryption at rest for stored secrets (security audit 2026-12-13, H3).
+// Platform AI keys, the control key, the key-transfer credential, the
+// meeting-relay credential and every church's stream keys were plaintext
+// JSONB: a database or backup leak was a full compromise. Secret fields
+// are now AES-256-GCM encrypted with a key that lives ONLY in the server
+// environment (SCRINUS_SECRETS_ENCRYPTION_KEY — 32 bytes base64/hex, or
+// a passphrase of 16+ characters), stored as `enc:v1:<iv>.<tag>.<ct>`
+// (base64url parts). Plaintext values from before the key was set still
+// read correctly (decrypt fallback) and are re-encrypted lazily on read
+// and by a boot sweep once the key exists, so existing keys keep working
+// through the migration. Without the env key nothing changes — set it on
+// the server (Render) and restart; keep it safe, because losing it means
+// the encrypted secrets cannot be recovered and must be re-entered.
+// ---------------------------------------------------------------------------
+let secretsKeyCache; // undefined = unresolved, null = not configured
+function secretsEncryptionKey() {
+  if (secretsKeyCache !== undefined) return secretsKeyCache;
+  const raw = String(process.env.SCRINUS_SECRETS_ENCRYPTION_KEY || '').trim();
+  if (!raw) { secretsKeyCache = null; return null; }
+  let key = null;
+  if (/^[0-9a-fA-F]{64}$/.test(raw)) key = Buffer.from(raw, 'hex');
+  else {
+    try {
+      const decoded = Buffer.from(raw, 'base64');
+      if (decoded.length === 32) key = decoded;
+    } catch (e) { /* fall through to passphrase */ }
+  }
+  if (!key) {
+    if (raw.length < 16) {
+      console.warn('[SCRINUS Accounts] SCRINUS_SECRETS_ENCRYPTION_KEY is too short (need 32 bytes base64/hex or a 16+ character passphrase) — secret encryption is OFF.');
+      secretsKeyCache = null;
+      return null;
+    }
+    key = crypto.createHash('sha256').update(raw).digest();
+  }
+  secretsKeyCache = key;
+  return key;
+}
+function isEncryptedSecret(value) {
+  return typeof value === 'string' && value.startsWith('enc:v1:');
+}
+function encryptSecret(value) {
+  const plain = String(value || '');
+  if (!plain || isEncryptedSecret(plain)) return plain;
+  const key = secretsEncryptionKey();
+  if (!key) return plain; // env key not set yet: unchanged behaviour
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `enc:v1:${iv.toString('base64url')}.${tag.toString('base64url')}.${ct.toString('base64url')}`;
+}
+function decryptSecret(value) {
+  const stored = String(value || '');
+  if (!isEncryptedSecret(stored)) return stored; // plaintext fallback (pre-migration rows)
+  const key = secretsEncryptionKey();
+  if (!key) {
+    console.error('[SCRINUS Accounts] An encrypted secret was read but SCRINUS_SECRETS_ENCRYPTION_KEY is not set — returning empty. Set the key the secret was encrypted with.');
+    return '';
+  }
+  try {
+    const [ivB64, tagB64, ctB64] = stored.slice('enc:v1:'.length).split('.');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tagB64, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(ctB64, 'base64url')), decipher.final()]).toString('utf8');
+  } catch (err) {
+    console.error('[SCRINUS Accounts] Secret decryption failed (wrong encryption key?):', err.message);
+    return '';
+  }
+}
+/** Copy of obj with the named fields encrypted for storage. */
+function encryptSecretFields(obj, fields) {
+  const out = { ...(obj || {}) };
+  for (const field of fields) if (typeof out[field] === 'string') out[field] = encryptSecret(out[field]);
+  return out;
+}
+/** Copy of obj with the named fields decrypted after reading. */
+function decryptSecretFields(obj, fields) {
+  const out = { ...(obj || {}) };
+  for (const field of fields) if (typeof out[field] === 'string') out[field] = decryptSecret(out[field]);
+  return out;
+}
+function hasPlaintextSecret(obj, fields) {
+  return !!secretsEncryptionKey() && fields.some((f) => typeof obj?.[f] === 'string' && obj[f] && !isEncryptedSecret(obj[f]));
+}
+/**
+ * Lazy migration: a platform_settings row that still holds plaintext
+ * secret fields is rewritten encrypted (best-effort, never blocks or
+ * breaks the read that noticed it).
+ */
+function lazilyEncryptSetting(key, value, fields) {
+  if (!pool || !hasPlaintextSecret(value, fields)) return;
+  pool.query(
+    `UPDATE platform_settings SET value = $2::jsonb, updated_at = now() WHERE key = $1`,
+    [key, JSON.stringify(encryptSecretFields(value, fields))]
+  ).catch((err) => console.error('[SCRINUS Accounts] lazy secret encryption failed:', err.message));
+}
+
 function hashPassword(password) {
   return new Promise((resolve, reject) => {
     const salt = crypto.randomBytes(16);
@@ -135,6 +234,9 @@ function isPlausibleEmail(email) {
 // password guessing against a small church SaaS; resets on restart).
 const authAttempts = new Map();
 function authThrottle(ip) {
+  return authThrottleKey(ip);
+}
+function authThrottleKey(key) {
   const now = Date.now();
   // Prune dead windows opportunistically: entries were previously kept
   // forever, so the map grew by one entry per distinct IP indefinitely
@@ -144,13 +246,13 @@ function authThrottle(ip) {
       if (now - e.windowStart > AUTH_WINDOW_MS) authAttempts.delete(key);
     }
   }
-  const entry = authAttempts.get(ip) || { count: 0, windowStart: now };
+  const entry = authAttempts.get(key) || { count: 0, windowStart: now };
   if (now - entry.windowStart > AUTH_WINDOW_MS) {
     entry.count = 0;
     entry.windowStart = now;
   }
   entry.count += 1;
-  authAttempts.set(ip, entry);
+  authAttempts.set(key, entry);
   return entry.count > AUTH_MAX_ATTEMPTS;
 }
 
@@ -270,6 +372,16 @@ CREATE TABLE IF NOT EXISTS api_keys (
   revoked_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS api_keys_account_idx ON api_keys(account_id);
+-- Password reset tokens (security audit 2026-12-13, M4): hashed,
+-- single-use, expiring. The plain token travels only in the reset email.
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets(user_id);
 `;
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
@@ -356,7 +468,9 @@ function aiIntegrationConfigured(integrations, provider) {
 }
 async function readAiIntegrations() {
   const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [AI_INTEGRATIONS_KEY]);
-  return sanitiseAiIntegrations(rows[0]?.value);
+  const fields = Object.values(AI_PROVIDER_FIELDS);
+  lazilyEncryptSetting(AI_INTEGRATIONS_KEY, rows[0]?.value, fields);
+  return sanitiseAiIntegrations(decryptSecretFields(rows[0]?.value, fields));
 }
 /**
  * The platform key for one provider, for the server's own relay routes.
@@ -421,7 +535,8 @@ function sanitiseMeetingRelay(input) {
 }
 async function readMeetingRelay() {
   const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [MEETING_RELAY_KEY]);
-  return sanitiseMeetingRelay(rows[0]?.value);
+  lazilyEncryptSetting(MEETING_RELAY_KEY, rows[0]?.value, ['turnCredential']);
+  return sanitiseMeetingRelay(decryptSecretFields(rows[0]?.value, ['turnCredential']));
 }
 /** The console-managed relay record, for server.js's ICE config. Never throws. */
 async function getPlatformMeetingRelay() {
@@ -452,7 +567,8 @@ function sanitiseControlAccess(input) {
 }
 async function readControlAccess() {
   const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [CONTROL_ACCESS_KEY]);
-  return sanitiseControlAccess(rows[0]?.value);
+  lazilyEncryptSetting(CONTROL_ACCESS_KEY, rows[0]?.value, ['controlKey']);
+  return sanitiseControlAccess(decryptSecretFields(rows[0]?.value, ['controlKey']));
 }
 /** The console-set control key ('' when none). Synchronous — cache only. */
 function getPlatformControlKey() {
@@ -492,7 +608,8 @@ function sanitiseKeyTransfer(input) {
 }
 async function readKeyTransfer() {
   const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [KEY_TRANSFER_KEY]);
-  return sanitiseKeyTransfer(rows[0]?.value);
+  lazilyEncryptSetting(KEY_TRANSFER_KEY, rows[0]?.value, ['transferKey']);
+  return sanitiseKeyTransfer(decryptSecretFields(rows[0]?.value, ['transferKey']));
 }
 /** The console-set transfer key ('' when none). Synchronous — cache only. */
 function getPlatformTransferKey() {
@@ -596,15 +713,44 @@ function sanitiseStreamDestinations(input) {
   }
   return out;
 }
+function encryptStreamDestinations(destinations) {
+  const clean = sanitiseStreamDestinations(destinations);
+  for (const id of STREAM_DESTINATION_IDS) {
+    clean[id].key = encryptSecret(clean[id].key);
+    clean[id].rtmp = encryptSecret(clean[id].rtmp);
+  }
+  return clean;
+}
 async function readStreamKeys(accountId) {
   const { rows } = await pool.query('SELECT value FROM account_stream_keys WHERE account_id = $1', [accountId]);
-  return sanitiseStreamDestinations(rows[0]?.value);
+  const raw = rows[0]?.value;
+  // Lazy migration (H3): rewrite plaintext rows encrypted once the env
+  // key exists. Decryption happens BEFORE sanitising, whose length
+  // caps would otherwise truncate ciphertext.
+  if (raw && secretsEncryptionKey()) {
+    const plain = STREAM_DESTINATION_IDS.some((id) =>
+      (raw[id]?.key && !isEncryptedSecret(raw[id].key)) || (raw[id]?.rtmp && !isEncryptedSecret(raw[id].rtmp)));
+    if (plain) {
+      const decrypted = {};
+      for (const id of STREAM_DESTINATION_IDS) {
+        decrypted[id] = { key: decryptSecret(raw[id]?.key || ''), rtmp: decryptSecret(raw[id]?.rtmp || '') };
+      }
+      pool.query('UPDATE account_stream_keys SET value = $2::jsonb, updated_at = now() WHERE account_id = $1',
+        [accountId, JSON.stringify(encryptStreamDestinations(decrypted))])
+        .catch((err) => console.error('[SCRINUS Accounts] lazy stream-key encryption failed:', err.message));
+    }
+  }
+  const decrypted = {};
+  for (const id of STREAM_DESTINATION_IDS) {
+    decrypted[id] = { key: decryptSecret(raw?.[id]?.key || ''), rtmp: decryptSecret(raw?.[id]?.rtmp || '') };
+  }
+  return sanitiseStreamDestinations(decrypted);
 }
 async function writeStreamKeys(accountId, destinations) {
   await pool.query(
     `INSERT INTO account_stream_keys (account_id, value, updated_at) VALUES ($1, $2::jsonb, now())
      ON CONFLICT (account_id) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-    [accountId, JSON.stringify(sanitiseStreamDestinations(destinations))]
+    [accountId, JSON.stringify(encryptStreamDestinations(destinations))]
   );
 }
 /** Configured-state map (booleans only) for one church's destinations. */
@@ -714,6 +860,7 @@ async function initAccounts() {
     });
     await pool.query(MIGRATIONS_SQL);
     await bootstrapPlatformAdmin();
+    await migrateSecretsAtRest();
     state = 'ready';
     await refreshPlatformControlKey();
     await refreshPlatformTransferKey();
@@ -722,6 +869,53 @@ async function initAccounts() {
     state = 'error';
     stateError = 'accounts_database_error';
     console.error('[SCRINUS Accounts] Failed to initialise the accounts database:', err.message);
+  }
+}
+
+/**
+ * Boot sweep (H3): once SCRINUS_SECRETS_ENCRYPTION_KEY is set, every
+ * stored secret that is still plaintext is encrypted in place —
+ * platform settings and every church's stream keys. Idempotent; a
+ * no-op without the env key. Counts only in the log, never values.
+ */
+async function migrateSecretsAtRest() {
+  if (!secretsEncryptionKey()) {
+    console.log('[SCRINUS Accounts] Secret encryption at rest is OFF — set SCRINUS_SECRETS_ENCRYPTION_KEY on the server to encrypt stored keys (existing keys keep working either way).');
+    return;
+  }
+  try {
+    let migrated = 0;
+    const settingFields = {
+      [AI_INTEGRATIONS_KEY]: Object.values(AI_PROVIDER_FIELDS),
+      [MEETING_RELAY_KEY]: ['turnCredential'],
+      [CONTROL_ACCESS_KEY]: ['controlKey'],
+      [KEY_TRANSFER_KEY]: ['transferKey']
+    };
+    for (const [key, fields] of Object.entries(settingFields)) {
+      const { rows } = await pool.query('SELECT value FROM platform_settings WHERE key = $1', [key]);
+      if (rows[0] && hasPlaintextSecret(rows[0].value, fields)) {
+        await pool.query('UPDATE platform_settings SET value = $2::jsonb, updated_at = now() WHERE key = $1',
+          [key, JSON.stringify(encryptSecretFields(decryptSecretFields(rows[0].value, fields), fields))]);
+        migrated += 1;
+      }
+    }
+    const { rows: streamRows } = await pool.query('SELECT account_id, value FROM account_stream_keys');
+    for (const row of streamRows) {
+      const raw = row.value || {};
+      const plain = STREAM_DESTINATION_IDS.some((id) =>
+        (raw[id]?.key && !isEncryptedSecret(raw[id].key)) || (raw[id]?.rtmp && !isEncryptedSecret(raw[id].rtmp)));
+      if (!plain) continue;
+      const decrypted = {};
+      for (const id of STREAM_DESTINATION_IDS) {
+        decrypted[id] = { key: decryptSecret(raw[id]?.key || ''), rtmp: decryptSecret(raw[id]?.rtmp || '') };
+      }
+      await pool.query('UPDATE account_stream_keys SET value = $2::jsonb, updated_at = now() WHERE account_id = $1',
+        [row.account_id, JSON.stringify(encryptStreamDestinations(decrypted))]);
+      migrated += 1;
+    }
+    console.log(`[SCRINUS Accounts] Secret encryption at rest is ON (AES-256-GCM); ${migrated} stored record(s) migrated from plaintext this boot.`);
+  } catch (err) {
+    console.error('[SCRINUS Accounts] Secret migration sweep failed (reads still fall back to plaintext):', err.message);
   }
 }
 
@@ -1231,9 +1425,13 @@ async function handleDeveloperApi(req, res, pathname, parsedUrl, { json, readBod
       const body = await readBody(req);
       const name = cleanString(body?.name, 80).trim() || 'SCRINUS Meeting';
       const room = meetings.createForAccount(key.account_id, { name, lobby: body?.lobby === true });
-      const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim()
-        || (req.socket && req.socket.encrypted ? 'https' : 'http');
-      const host = String(req.headers.host || '');
+      if (!room) return fail(503, 'meetings_full', 'The meeting house is full right now — try again in a few minutes.');
+      // joinUrl is built only from a recognised Scrinus host, never a
+      // caller-spoofed Host header (L4).
+      const rawHost = String(req.headers.host || '').toLowerCase();
+      const hostOk = /^(scrinus\.brandavox\.com|scrinus\.vercel\.app|scrinus\.onrender\.com|localhost(:\d+)?|127\.\d+\.\d+\.\d+(:\d+)?)$/.test(rawHost);
+      const proto = rawHost.startsWith('localhost') || rawHost.startsWith('127.') ? 'http' : 'https';
+      const host = hostOk ? rawHost : '';
       return json(res, 201, {
         ok: true,
         meeting: {
@@ -1405,6 +1603,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const name = String(body.name || '').trim();
       const email = normaliseEmail(body.email);
       const password = String(body.password || '');
+      if (authThrottleKey('email:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
       if (churchName.length < 2 || churchName.length > 120) return json(res, 400, { ok: false, error: 'church_name_required' }), true;
       if (name.length < 2 || name.length > 120) return json(res, 400, { ok: false, error: 'name_required' }), true;
       if (!isPlausibleEmail(email)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
@@ -1448,6 +1647,9 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const body = await readBody(req);
       const email = normaliseEmail(body.email);
       const password = String(body.password || '');
+      // Per-email bucket as well as per-IP (L1): distributed guessing
+      // against one account is throttled even from rotating IPs.
+      if (authThrottleKey('email:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
       const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
       const user = rows[0];
       // Always run a verify (against a dummy hash when the email is unknown)
@@ -1456,6 +1658,56 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
       const session = await createSession(user.id);
       return json(res, 200, { ...(await mePayload(user)), session }), true;
+    }
+
+    // ---- Password reset (security audit 2026-12-13, M4) -------------------
+    // Request always answers the same way whether or not the email
+    // exists (no enumeration). The token is hashed at rest, single-use,
+    // and expires in an hour; confirming revokes every session. When
+    // the mailer is not configured the request still answers honestly
+    // in shape — the email simply cannot be sent yet, which the Super
+    // Admin mailer card already reports.
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/password-reset/request') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const email = normaliseEmail(body.email);
+      if (authThrottleKey('reset:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const generic = { ok: true, message: 'If that email has a Scrinus account, a password reset link is on its way.' };
+      if (!isPlausibleEmail(email)) return json(res, 200, generic), true;
+      const { rows } = await pool.query('SELECT id, name FROM users WHERE email = $1', [email]);
+      if (rows.length) {
+        const token = crypto.randomBytes(32).toString('base64url');
+        await pool.query('DELETE FROM password_resets WHERE user_id = $1 AND used_at IS NULL', [rows[0].id]);
+        await pool.query(
+          'INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES ($1, $2, now() + interval \'1 hour\')',
+          [sha256Hex(token), rows[0].id]
+        );
+        const resetUrl = `https://scrinus.brandavox.com/app.html#reset=${encodeURIComponent(token)}`;
+        const result = await sendMail({
+          to: email,
+          subject: 'Reset your Scrinus password',
+          text: `Hello ${rows[0].name || 'there'},\n\nSomeone asked to reset the password for this Scrinus account. Open this link within one hour to choose a new password:\n\n${resetUrl}\n\nIf this was not you, ignore this email — your password stays as it is.\n\nScrinus by Brandavox`
+        });
+        if (!result.sent) console.error('[SCRINUS Accounts] Password reset email could not be sent:', result.reason);
+      }
+      return json(res, 200, generic), true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/password-reset/confirm') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const token = String(body.token || '');
+      const password = String(body.password || '');
+      if (password.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
+      const { rows } = await pool.query(
+        'SELECT user_id FROM password_resets WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()',
+        [sha256Hex(token)]
+      );
+      if (!rows.length) return json(res, 400, { ok: false, error: 'reset_link_invalid', message: 'This reset link is invalid or has expired. Ask for a new one from the sign-in screen.' }), true;
+      const passwordHash = await hashPassword(password);
+      await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, rows[0].user_id]);
+      await pool.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [rows[0].user_id]);
+      await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].user_id]);
+      return json(res, 200, { ok: true, message: 'Your password has been reset. Sign in with your new password.' }), true;
     }
 
     // ---- Server-to-server key transfer release (Strasend) ----------------
@@ -1504,6 +1756,27 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       return json(res, 200, { ok: true }), true;
     }
 
+    // Password change (M4): proves the current password, then revokes
+    // every OTHER session so a stolen token dies with the change.
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/password/change') {
+      const body = await readBody(req);
+      const current = String(body.currentPassword || '');
+      const next = String(body.newPassword || '');
+      if (next.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
+      const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [user.id]);
+      const ok = rows.length && await verifyPassword(current, rows[0].password_hash);
+      if (!ok) return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'Your current password is not correct.' }), true;
+      await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await hashPassword(next), user.id]);
+      const header = req.headers.authorization || '';
+      const token = (header.match(/^Bearer\s+(.+)$/i) || [])[1];
+      if (token) {
+        await pool.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, sha256Hex(token.trim())]);
+      } else {
+        await pool.query('DELETE FROM sessions WHERE user_id = $1', [user.id]);
+      }
+      return json(res, 200, { ok: true, message: 'Your password has been changed. Other devices have been signed out.' }), true;
+    }
+
     if (req.method === 'GET' && pathname === '/api/v1/accounts/me') {
       return json(res, 200, await mePayload(user)), true;
     }
@@ -1529,6 +1802,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const account = await getAccount(accountId);
 
       if (req.method === 'GET') {
+        if (account.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
         const { rows } = await pool.query(
           `SELECT u.id, u.email, u.name, m.role, m.created_at
              FROM memberships m JOIN users u ON u.id = m.user_id
@@ -1583,6 +1857,15 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
             client.release();
           }
         }
+        // M2 mitigation: the added person is told, by email when the
+        // mailer is live, that they were added and by which church —
+        // no silent account creation or membership. (A full invite/
+        // accept flow remains an owner decision; see audit M2.)
+        sendMail({
+          to: memberEmail,
+          subject: `You have been added to ${account.name} on Scrinus`,
+          text: `Hello ${memberName},\n\n${user.email} added you to the church workspace "${account.name}" on Scrinus as ${memberRole}.\n\nSign in at https://scrinus.brandavox.com/app.html with this email address. If you did not expect this, you can ignore this email and ask the church admin to remove you.\n\nScrinus by Brandavox`
+        }).catch(() => {});
         return json(res, 201, { ok: true, member: { id: member.id, email: memberEmail, name: memberName, role: memberRole } }), true;
       }
       return json(res, 405, { ok: false, error: 'method_not_allowed' }), true;
@@ -1614,6 +1897,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const accountId = parsedUrl.searchParams.get('accountId');
       const membership = await getMembership(user.id, accountId);
       if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const syncAccount = await getAccount(accountId);
+      if (syncAccount && syncAccount.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
       const sinceRaw = parsedUrl.searchParams.get('since');
       const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw) : new Date(0);
       const { rows } = await pool.query(
@@ -1645,7 +1930,22 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (membership.role === 'viewer') return json(res, 403, { ok: false, error: 'read_only_role' }), true;
       const storeKey = String(body.storeKey || '');
       if (!SYNC_STORES.has(storeKey)) return json(res, 400, { ok: false, error: 'unknown_store', message: `Store "${storeKey}" does not sync.` }), true;
-      const incoming = body.updatedAt && !Number.isNaN(Date.parse(body.updatedAt)) ? new Date(body.updatedAt) : new Date();
+      // M3: validate the payload shape and clamp the client stamp.
+      // Library stores are arrays of row objects; the settings store is
+      // one object. A far-future updatedAt previously blocked every
+      // legitimate later write for that store forever.
+      const payload = body.payload ?? [];
+      if (storeKey === 'settings') {
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+          return json(res, 400, { ok: false, error: 'invalid_payload', message: 'The settings store must sync as one object.' }), true;
+        }
+      } else if (!Array.isArray(payload) || payload.length > 50000 ||
+                 payload.some((row) => !row || typeof row !== 'object' || Array.isArray(row))) {
+        return json(res, 400, { ok: false, error: 'invalid_payload', message: 'This store must sync as a list of records.' }), true;
+      }
+      const claimed = body.updatedAt && !Number.isNaN(Date.parse(body.updatedAt)) ? new Date(body.updatedAt) : new Date();
+      const maxStamp = Date.now() + 5 * 60 * 1000; // small clock-skew allowance
+      const incoming = claimed.getTime() > maxStamp ? new Date() : claimed;
       // Last-write-wins per store: apply only when the incoming stamp is at
       // least as new as the stored one; always report the winning state.
       const { rows } = await pool.query(
@@ -1656,8 +1956,9 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
                updated_at = EXCLUDED.updated_at,
                server_updated_at = now()
            WHERE EXCLUDED.updated_at >= account_data.updated_at
+              OR account_data.updated_at > now() + interval '5 minutes'
          RETURNING payload, updated_at, server_updated_at`,
-        [accountId, storeKey, JSON.stringify(body.payload ?? []), incoming]
+        [accountId, storeKey, JSON.stringify(payload), incoming]
       );
       if (rows.length) {
         return json(res, 200, { ok: true, applied: true, storeKey, updatedAt: rows[0].updated_at, serverUpdatedAt: rows[0].server_updated_at }), true;
@@ -1679,8 +1980,17 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const accountId = parsedUrl.searchParams.get('accountId');
       const membership = await getMembership(user.id, accountId);
       if (!membership) return json(res, 403, { ok: false, error: 'not_a_member' }), true;
+      const destAccount = await getAccount(accountId);
+      if (destAccount && destAccount.status !== 'active') return json(res, 403, { ok: false, error: 'account_suspended' }), true;
       const destinations = await readStreamKeys(accountId);
-      return json(res, 200, { ok: true, destinations: streamDestinationsForChurch(destinations) }), true;
+      const view = streamDestinationsForChurch(destinations);
+      // L9: custom ingest URLs can embed a stream key. Viewers never
+      // stream, so they get configured state only; operators and above
+      // keep the URLs the Studio needs.
+      if (membership.role === 'viewer') {
+        for (const id of STREAM_DESTINATION_IDS) view[id].rtmp = '';
+      }
+      return json(res, 200, { ok: true, destinations: view }), true;
     }
 
     // ---- Stream keys (church owner/admin, owner reversal 2026-12-06) --------
@@ -1761,24 +2071,39 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         return json(res, 400, { ok: false, error: 'name_required', message: 'Give the key a name so you recognise what uses it, for example "Church website".' }), true;
       }
       const scopes = normaliseDeveloperScopes(keyBody.scopes);
-      const active = await pool.query(
-        'SELECT COUNT(*)::int AS n FROM api_keys WHERE account_id = $1 AND revoked_at IS NULL',
-        [accountId]
-      );
-      if (active.rows[0].n >= DEVELOPER_MAX_ACTIVE_KEYS) {
-        return json(res, 400, {
-          ok: false,
-          error: 'key_limit_reached',
-          message: `This church already has ${DEVELOPER_MAX_ACTIVE_KEYS} active keys. Revoke one you no longer use before creating another.`
-        }), true;
-      }
       const minted = mintDeveloperKey();
       const keyId = crypto.randomUUID();
-      await pool.query(
-        `INSERT INTO api_keys (id, account_id, name, key_prefix, key_hash, scopes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
-        [keyId, accountId, name, minted.displayPrefix, minted.hash, JSON.stringify(scopes), user.id]
-      );
+      // Count-and-insert in one transaction under a per-account
+      // advisory lock, so parallel creations cannot race past the
+      // active-key cap (L4).
+      const keyClient = await pool.connect();
+      try {
+        await keyClient.query('BEGIN');
+        await keyClient.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['api_keys:' + accountId]);
+        const active = await keyClient.query(
+          'SELECT COUNT(*)::int AS n FROM api_keys WHERE account_id = $1 AND revoked_at IS NULL',
+          [accountId]
+        );
+        if (active.rows[0].n >= DEVELOPER_MAX_ACTIVE_KEYS) {
+          await keyClient.query('ROLLBACK');
+          return json(res, 400, {
+            ok: false,
+            error: 'key_limit_reached',
+            message: `This church already has ${DEVELOPER_MAX_ACTIVE_KEYS} active keys. Revoke one you no longer use before creating another.`
+          }), true;
+        }
+        await keyClient.query(
+          `INSERT INTO api_keys (id, account_id, name, key_prefix, key_hash, scopes, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+          [keyId, accountId, name, minted.displayPrefix, minted.hash, JSON.stringify(scopes), user.id]
+        );
+        await keyClient.query('COMMIT');
+      } catch (e) {
+        await keyClient.query('ROLLBACK').catch(() => {});
+        throw e;
+      } finally {
+        keyClient.release();
+      }
       const { rows } = await pool.query(
         `SELECT id, name, key_prefix, scopes, created_at, last_used_at, revoked_at
            FROM api_keys WHERE id = $1`,
@@ -1902,7 +2227,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         await pool.query(
           `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-          [AI_INTEGRATIONS_KEY, JSON.stringify(next)]
+          [AI_INTEGRATIONS_KEY, JSON.stringify(encryptSecretFields(next, Object.values(AI_PROVIDER_FIELDS)))]
         );
         return json(res, 200, { ok: true, integrations: await integrationsState() }), true;
       }
@@ -1945,7 +2270,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         await pool.query(
           `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-          [MEETING_RELAY_KEY, JSON.stringify(sanitiseMeetingRelay(next))]
+          [MEETING_RELAY_KEY, JSON.stringify(encryptSecretFields(sanitiseMeetingRelay(next), ['turnCredential']))]
         );
         return json(res, 200, { ok: true, relay: await meetingRelayState() }), true;
       }
@@ -1976,7 +2301,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         await pool.query(
           `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-          [CONTROL_ACCESS_KEY, JSON.stringify(next)]
+          [CONTROL_ACCESS_KEY, JSON.stringify(encryptSecretFields(next, ['controlKey']))]
         );
         await refreshPlatformControlKey();
         return json(res, 200, { ok: true, access: await controlAccessState() }), true;
@@ -2006,7 +2331,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         await pool.query(
           `INSERT INTO platform_settings (key, value, updated_at) VALUES ($1, $2::jsonb, now())
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-          [KEY_TRANSFER_KEY, JSON.stringify(next)]
+          [KEY_TRANSFER_KEY, JSON.stringify(encryptSecretFields(next, ['transferKey']))]
         );
         await refreshPlatformTransferKey();
         return json(res, 200, { ok: true, transfer: await keyTransferState() }), true;

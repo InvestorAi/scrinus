@@ -150,6 +150,26 @@ function rateLimited(req, bucket, limit, windowMs = 60_000) {
   return entry.count > limit;
 }
 
+// Same fixed-window limiter keyed on an arbitrary identity (a meeting
+// peer, a signed-in user) instead of an IP — per-IP limits alone let one
+// admitted peer / one account spend without bound from rotating IPs, and
+// punish a whole church behind one NAT for one person's traffic
+// (security audit 2026-12-13, M1/L2).
+function rateLimitedKey(identity, bucket, limit, windowMs = 60_000) {
+  const key = `${bucket}|${identity}`;
+  const now = Date.now();
+  let entry = rateBuckets.get(key);
+  if (!entry || now - entry.windowStart > windowMs) {
+    entry = { count: 0, windowStart: now };
+    rateBuckets.set(key, entry);
+    if (rateBuckets.size > 10000) {
+      for (const [k, v] of rateBuckets) if (now - v.windowStart > windowMs) rateBuckets.delete(k);
+    }
+  }
+  entry.count += 1;
+  return entry.count > limit;
+}
+
 // HTTP Control API key (opt-in enforcement). The console channel and the
 // control relay were designed for a trusted church LAN, where any device
 // on the network may drive the console. When this same server is exposed
@@ -430,6 +450,22 @@ async function relayProPlanAllowed(req) {
   }
 }
 
+// Per-user AI relay budget (security audit 2026-12-13, M1): the relays
+// spend platform keys, so the bucket that matters is the signed-in user,
+// not the IP. Control-key / unconfigured callers fall back to the IP
+// bucket the routes already apply.
+async function aiCallerRateLimited(req, bucket, limit, windowMs = 60_000) {
+  let identity = null;
+  if (accountsStatus().configured) {
+    try {
+      const user = await authenticateAccountRequest(req);
+      if (user) identity = 'user:' + user.id;
+    } catch (e) { /* IP bucket already applied by the route */ }
+  }
+  if (!identity) return false;
+  return rateLimitedKey(identity, bucket, limit, windowMs);
+}
+
 // ---------------------------------------------------------------------------
 // Console-channel identity binding (pentest P2, 2026-12-06).
 //
@@ -651,6 +687,18 @@ const MEETING_STREAM_GRACE_MS = 5 * 60 * 1000;
 const MEETING_RESUME_TOMBSTONE_MS = 10 * 60 * 1000;
 const MEETING_CHAT_CAP = 100;
 const MEETING_FILE_MAX_BYTES = 10 * 1024 * 1024;
+// Abuse caps (security audit 2026-12-13, H2): meeting creation is open
+// (the ScrinusMeet front door), so the room/peer/file totals are bounded
+// server-side. A mesh meeting is small-group technology — 50 peers is
+// far past usable — and chat files get a per-room plus a global byte
+// budget so unauthenticated rooms cannot fill the disk. Rooms nobody
+// ever joined expire fast instead of holding a slot for the full TTL.
+const MEETING_MAX_ROOMS = 200;
+const MEETING_MAX_PEERS_PER_ROOM = 50;
+const MEETING_ROOM_FILE_BUDGET_BYTES = 50 * 1024 * 1024;
+const MEETING_GLOBAL_FILE_BUDGET_BYTES = 500 * 1024 * 1024;
+const MEETING_EMPTY_ROOM_TTL_MS = 15 * 60 * 1000;
+let meetingFileBytesTotal = 0;
 const MEETING_WHITEBOARD_CAP = 300;
 const meetingMediaDir = path.join(__dirname, 'meeting-media');
 try { fs.mkdirSync(meetingMediaDir, { recursive: true }); } catch { /* read-only fs: chat file saves will report honestly */ }
@@ -682,8 +730,22 @@ const MEETING_STUN_SERVERS = [
 function meetingTurnUrls() {
   return String(process.env.TURN_URLS || '').split(',').map((s) => s.trim()).filter(Boolean);
 }
-async function meetingIceConfig() {
+async function meetingIceConfig(includeTurn = false) {
   const iceServers = MEETING_STUN_SERVERS.map((s) => ({ ...s }));
+  // Security audit 2026-12-13 (H1): the TURN credential is a bearer
+  // credential for the platform relay. It is served ONLY to a caller who
+  // has proven a seat in a live room (admitted peer token) or holds the
+  // room's host token — never to an unauthenticated request, which gets
+  // STUN only. turn_configured still reports whether a relay exists so
+  // the page can word its notes honestly, without the credential.
+  if (!includeTurn) {
+    let configured = meetingTurnUrls().length > 0;
+    if (!configured) {
+      const relay = await getPlatformMeetingRelay();
+      configured = !!String(relay.turnUrls || '').trim();
+    }
+    return { ice_servers: iceServers, turn_configured: configured };
+  }
   let urls = meetingTurnUrls();
   let username = String(process.env.TURN_USERNAME || '').trim();
   let credential = String(process.env.TURN_CREDENTIAL || '');
@@ -734,6 +796,7 @@ function newMeetingRoom(name, lobby) {
     lobby: !!lobby,
     locked: false,
     chat: [],         // message objects, oldest dropped past MEETING_CHAT_CAP
+    chatFileBytes: 0, // bytes of chat files on disk for this room (H2 budget)
     poll: null,       // { id, question, options, votes: Map(peerId -> optionIndex), open, createdAt }
     recording: null,  // { by, name, at } while someone is recording locally
     whiteboard: [],   // stroke objects, oldest dropped past MEETING_WHITEBOARD_CAP
@@ -748,6 +811,12 @@ function getMeetingRoom(code) {
   const room = meetingRooms.get(code);
   if (!room) return null;
   if (Date.now() - room.createdAt > MEETING_TTL_MS) {
+    closeMeetingRoom(room);
+    return null;
+  }
+  // H2: a room nobody ever joined is abandoned (or minted to squat a
+  // slot) — it expires in minutes, not hours.
+  if (!room.everHadPeers && Date.now() - room.createdAt > MEETING_EMPTY_ROOM_TTL_MS) {
     closeMeetingRoom(room);
     return null;
   }
@@ -813,6 +882,7 @@ const developerMeetings = {
     return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   },
   createForAccount(accountId, { name, lobby }) {
+    if (meetingRooms.size >= MEETING_MAX_ROOMS) return null;
     const room = newMeetingRoom(name, lobby === true);
     room.accountId = accountId;
     room.consoleIdentity = null; // API-created: no console binding to notify
@@ -908,6 +978,9 @@ function removeMeetingPeer(room, peer, reason = 'left') {
     for (const [id, t] of room.departed) {
       if (Date.now() - t.departedAt > MEETING_RESUME_TOMBSTONE_MS) room.departed.delete(id);
     }
+    while (room.departed.size > MEETING_MAX_PEERS_PER_ROOM) {
+      room.departed.delete(room.departed.keys().next().value);
+    }
   }
   meetingLog('peer-removed', { code: room.code, peer_id: peer.id, reason, was_host: !!peer.isHost });
   if (peer.graceTimer) { clearTimeout(peer.graceTimer); peer.graceTimer = null; }
@@ -936,6 +1009,8 @@ function removeMeetingPeer(room, peer, reason = 'left') {
 // the room, so they are deleted when the room is destroyed instead of
 // outliving the meeting at a guessable URL (audit 2026-12-04).
 function cleanupMeetingFiles(room) {
+  meetingFileBytesTotal = Math.max(0, meetingFileBytesTotal - (room.chatFileBytes || 0));
+  room.chatFileBytes = 0;
   try {
     for (const name of fs.readdirSync(meetingMediaDir)) {
       if (name.startsWith(room.code + '-')) {
@@ -1098,6 +1173,10 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const body = await apiReadBody(req).catch(() => ({}));
       const session = getPairingSession(String(body.code || ''));
       if (!session) return apiJson(res, 404, { error: 'pairing_not_found', message: 'This pairing code is unknown or expired. Generate a new QR code in SCRINUS (Remote → Phone Companion).' });
+      // Single-claim (security audit 2026-12-13, L2): a code that has
+      // already been claimed cannot be claimed again by a second holder
+      // of the code — the console generates a fresh QR to re-pair.
+      if (session.claimedAt) return apiJson(res, 409, { error: 'pairing_already_claimed', message: 'This pairing code has already been used. Generate a new QR code in SCRINUS (Remote → Phone Companion).' });
       session.phoneName = String(body.phone_name || 'Phone').slice(0, 60);
       session.claimedAt = Date.now();
       notifyPhoneEvent('phone.connected', { code: session.code, phone_name: session.phoneName }, session.identity);
@@ -1144,7 +1223,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const rawName = typeof body.name === 'string' ? body.name.split(/[\\/]/).pop().slice(0, 120) : '';
       const nameExt = rawName && rawName.includes('.') ? rawName.split('.').pop().toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) : '';
       const ext = nameExt || (mime.includes('mp4') ? 'mp4' : mime.includes('webm') ? 'webm' : mime.includes('png') ? 'png' : mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('pdf') ? 'pdf' : mime.includes('plain') ? 'txt' : mime.includes('audio') ? 'mp3' : 'bin');
-      const id = `ph_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+      const id = `ph_${crypto.randomBytes(16).toString('hex')}`; // 128-bit random: upload URLs are unguessable (M8)
       const fileName = `${session.code}-${id}.${ext}`;
       const buffer = Buffer.from(match[2], 'base64');
       try {
@@ -1172,6 +1251,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return apiJson(res, 201, { ok: true, id, url: item.url, media: item });
     }
     if (req.method === 'POST' && pathname === '/api/v1/phone/frame') {
+      if (rateLimited(req, 'phone-frame', 600)) return apiJson(res, 429, { error: 'rate_limited' });
       const session = pairingByToken(req.headers['x-phone-token']);
       if (!session) return apiJson(res, 401, { error: 'unauthorized' });
       const body = await apiReadBodyLarge(req, 2 * 1024 * 1024).catch((err) => { if (err && err.message === 'body_too_large') throw err; return {}; });
@@ -1212,7 +1292,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!session || !safeEqual(body.token || '', session.token)) return apiJson(res, 401, { error: 'unauthorized' });
       const frame = latestPhoneFrames.get(session.code);
       if (!frame) return apiJson(res, 404, { error: 'no_frame', message: 'No live frame received from the phone yet.' });
-      const id = `ph_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+      const id = `ph_${crypto.randomBytes(16).toString('hex')}`; // 128-bit random: upload URLs are unguessable (M8)
       const fileName = `${session.code}-${id}.jpg`;
       try {
         fs.writeFileSync(path.join(phoneMediaDir, fileName), frame.buffer);
@@ -1227,17 +1307,37 @@ async function handleApi(req, res, pathname, parsedUrl) {
 
     // --- Meetings ---
     // ICE configuration for the meeting page (audit F1): served by this
-    // server, on the meeting page's own origin, to hosts and guests
-    // alike, BEFORE any peer connection is created. Public by design —
-    // a participant's browser cannot connect without these values, and
-    // the TURN account behind them is rate-limited by its provider; the
-    // values come from this server's environment, never from code.
+    // server, on the meeting page's own origin. Security audit
+    // 2026-12-13 (H1): STUN is public, but the TURN credential is NOT —
+    // it is a bearer credential for the platform relay and was being
+    // harvested unauthenticated. TURN entries are included only when
+    // the caller proves a seat in a live room: the room code plus an
+    // admitted peer's token, or the room's host token, presented in
+    // headers (never the query string, so they stay out of logs).
+    // Everyone else gets STUN only, which is all a pre-join page needs.
     if (req.method === 'GET' && pathname === '/api/v1/meetings/ice-config') {
       if (rateLimited(req, 'meetings-ice', 600)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many requests — wait a moment.' });
-      return apiJson(res, 200, await meetingIceConfig());
+      let includeTurn = false;
+      const iceRoom = getMeetingRoom(String(req.headers['x-meeting-code'] || ''));
+      if (iceRoom) {
+        const hostToken = String(req.headers['x-meeting-host-token'] || '');
+        if (hostToken && safeEqual(hostToken, iceRoom.hostToken)) {
+          includeTurn = true;
+        } else {
+          const peer = meetingAuthPeer(iceRoom, String(req.headers['x-meeting-peer-id'] || ''), String(req.headers['x-meeting-token'] || ''));
+          includeTurn = !!peer && peer.state === 'admitted';
+        }
+      }
+      return apiJson(res, 200, await meetingIceConfig(includeTurn));
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/create') {
-      if (rateLimited(req, 'meetings-create', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
+      if (rateLimited(req, 'meetings-create', 10)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
+      // H2: bound the total live rooms. Sweep expired rooms first so
+      // the cap counts real rooms, not corpses awaiting their TTL.
+      for (const code of [...meetingRooms.keys()]) getMeetingRoom(code);
+      if (meetingRooms.size >= MEETING_MAX_ROOMS) {
+        return apiJson(res, 503, { error: 'meetings_full', message: 'The meeting house is full right now — try again in a few minutes.' });
+      }
       const body = await apiReadBody(req).catch(() => ({}));
       const room = newMeetingRoom(body.name, body.lobby === true);
       // Pentest P2: bind the room to the creator's console identity
@@ -1275,6 +1375,9 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const isHost = !!body.host_token && safeEqual(body.host_token, room.hostToken);
       if (room.locked && !isHost) {
         return apiJson(res, 403, { error: 'meeting_locked', message: 'The host has locked this meeting — no new participants can join right now.' });
+      }
+      if (room.peers.size >= MEETING_MAX_PEERS_PER_ROOM && !isHost) {
+        return apiJson(res, 403, { error: 'meeting_full', message: 'This meeting is full.' });
       }
       const admitted = isHost || !room.lobby;
       const peer = {
@@ -1600,6 +1703,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
       if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token. Rejoin the meeting.' });
       if (peer.state !== 'admitted') return apiJson(res, 403, { error: 'peer_waiting', message: 'Chat opens once the host admits you.' });
+      if (rateLimitedKey(peer.id, 'meetings-chat', 30)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many messages — wait a moment.' });
       const text = String(body.text || '').trim().slice(0, 1000);
       if (!text) return apiJson(res, 400, { error: 'empty_message', message: 'The message is empty.' });
       const message = {
@@ -1617,7 +1721,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       return apiJson(res, 201, { ok: true, message });
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/chat-file') {
-      if (rateLimited(req, 'meetings-chat-file', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many file uploads — wait a moment and try again.' });
+      if (rateLimited(req, 'meetings-chat-file', 10)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many file uploads — wait a moment and try again.' });
       const body = await apiReadBodyLarge(req, MEETING_FILE_MAX_BYTES * 1.5 + 1024 * 1024).catch((err) => { if (err && err.message === 'body_too_large') throw err; return {}; });
       const room = getMeetingRoom(String(body.code || ''));
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
@@ -1630,15 +1734,24 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (buffer.length > MEETING_FILE_MAX_BYTES) {
         return apiJson(res, 413, { error: 'file_too_large', message: `Files in meeting chat are limited to ${Math.round(MEETING_FILE_MAX_BYTES / (1024 * 1024))} MB.` });
       }
+      // H2 byte budgets: per-room and global, so chat files cannot
+      // fill the disk no matter how many rooms an attacker mints.
+      if (rateLimitedKey(peer.id, 'meetings-chat-file-peer', 10)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many file uploads — wait a moment and try again.' });
+      if ((room.chatFileBytes || 0) + buffer.length > MEETING_ROOM_FILE_BUDGET_BYTES ||
+          meetingFileBytesTotal + buffer.length > MEETING_GLOBAL_FILE_BUDGET_BYTES) {
+        return apiJson(res, 413, { error: 'file_budget_exceeded', message: 'This meeting has reached its file-sharing limit.' });
+      }
       const safeName = (String(body.file_name || 'file').replace(/[^\w.\- ]+/g, '_').replace(/^\.+/, '').slice(0, 80)) || 'file';
       const extMatch = safeName.match(/\.[A-Za-z0-9]{1,8}$/);
-      const id = `mf_${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+      const id = `mf_${crypto.randomBytes(16).toString('hex')}`; // 128-bit random: upload URLs are unguessable (M8)
       const fileName = `${room.code}-${id}${extMatch ? extMatch[0] : ''}`;
       try {
         fs.writeFileSync(path.join(meetingMediaDir, fileName), buffer);
       } catch {
         return apiJson(res, 500, { error: 'save_failed', message: 'The computer could not save this file (disk unavailable).' });
       }
+      room.chatFileBytes = (room.chatFileBytes || 0) + buffer.length;
+      meetingFileBytesTotal += buffer.length;
       const message = {
         id,
         peer_id: peer.id,
@@ -1663,6 +1776,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
       if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token. Rejoin the meeting.' });
       if (peer.state !== 'admitted') return apiJson(res, 403, { error: 'peer_waiting', message: 'You are in the waiting room.' });
+      if (rateLimitedKey(peer.id, 'meetings-event', 600)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meeting events — wait a moment.' });
       const type = String(body.event || '');
       const data = body.data && typeof body.data === 'object' ? body.data : {};
       if (type === 'hand') {
@@ -1748,6 +1862,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
       if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token. Rejoin the meeting.' });
       if (peer.state !== 'admitted') return apiJson(res, 403, { error: 'peer_waiting', message: 'You are in the waiting room.' });
+      if (rateLimitedKey(peer.id, 'meetings-poll-vote', 30)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many votes — wait a moment.' });
       const poll = room.poll;
       if (!poll || !poll.open) return apiJson(res, 409, { error: 'poll_closed', message: 'There is no open poll right now.' });
       const idx = Number(body.option);
@@ -1936,6 +2051,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!(await relayProPlanAllowed(req))) {
         return apiJson(res, 403, { ok: false, error: 'plan_required', message: 'AI listening is part of the Pro plan. Open Plans & Pricing in the app to compare plans.' });
       }
+      if (await aiCallerRateLimited(req, 'ai-transcribe-user', 180)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many transcription chunks — wait a moment and try again.' });
       const platformKey = await getPlatformAiKey('groq');
       if (!platformKey) {
         return apiJson(res, 400, { ok: false, error: 'missing_transcription_key', message: 'AI listening is not switched on for this platform yet.' });
@@ -1952,6 +2068,14 @@ async function handleApi(req, res, pathname, parsedUrl) {
           return apiJson(res, 413, { ok: false, error: 'chunk_too_large', message: `Audio chunk exceeds the ${Math.round(TRANSCRIBE_MAX_BYTES / 1024 / 1024)} MB relay limit. Transcription chunks are a few seconds long — check the recording.` });
         }
         throw err;
+      }
+      // M1: the multipart model field is caller-chosen — only the
+      // transcription models the app actually uses may spend the
+      // platform key. Anything else is refused before the upstream.
+      const modelMatch = rawBody.toString('latin1').match(/name="model"\r\n\r\n([^\r\n]+)/);
+      const TRANSCRIBE_MODELS = new Set(['whisper-large-v3-turbo', 'whisper-large-v3', 'distil-whisper-large-v3-en']);
+      if (!modelMatch || !TRANSCRIBE_MODELS.has(modelMatch[1].trim())) {
+        return apiJson(res, 400, { ok: false, error: 'unsupported_model', message: 'That transcription model is not supported.' });
       }
       if (typeof fetch !== 'function') {
         return apiJson(res, 500, { ok: false, error: 'relay_unavailable', message: 'This server runtime has no fetch implementation for the transcription relay.' });
@@ -2000,6 +2124,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!(await relayProPlanAllowed(req))) {
         return apiJson(res, 403, { ok: false, error: 'plan_required', message: 'AI listening is part of the Pro plan. Open Plans & Pricing in the app to compare plans.' });
       }
+      if (await aiCallerRateLimited(req, 'ai-streaming-token-user', 30)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many streaming token requests — wait a moment and try again.' });
       const platformKey = await getPlatformAiKey('assemblyai');
       if (!platformKey) {
         return apiJson(res, 400, { ok: false, error: 'missing_streaming_key', message: 'AI listening is not switched on for this platform yet.' });
@@ -2067,12 +2192,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!(await relayProPlanAllowed(req))) {
         return apiJson(res, 403, { ok: false, error: 'plan_required', message: 'The AI suite is part of the Pro plan. Open Plans & Pricing in the app to compare plans.' });
       }
+      if (await aiCallerRateLimited(req, 'ai-generate-user', 30)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many AI requests — wait a moment and try again.' });
       const platformKey = await getPlatformAiKey('gemini');
       if (!platformKey) {
         return apiJson(res, 400, { ok: false, error: 'missing_generation_key', message: 'The AI features are not switched on for this platform yet.' });
       }
       const body = await apiReadBody(req).catch(() => ({}));
-      const prompt = String((body && body.prompt) || '').slice(0, 60000);
+      const prompt = String((body && body.prompt) || '').slice(0, 30000);
       if (!prompt.trim()) {
         return apiJson(res, 400, { ok: false, error: 'missing_prompt', message: 'The AI request carried no prompt.' });
       }
@@ -2080,7 +2206,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: Number.isFinite(Number(body.temperature)) ? Math.min(2, Math.max(0, Number(body.temperature))) : 0.7,
-          maxOutputTokens: Number.isFinite(Number(body.maxTokens)) ? Math.min(8192, Math.max(16, Math.round(Number(body.maxTokens)))) : 2048
+          maxOutputTokens: Number.isFinite(Number(body.maxTokens)) ? Math.min(4096, Math.max(16, Math.round(Number(body.maxTokens)))) : 2048
         }
       };
       if (body.systemInstruction) {
@@ -2122,10 +2248,12 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // Upstream error text never crosses to the client — failures are
     // the relay's own neutral words.
     if (req.method === 'POST' && pathname === '/api/v1/ai/ocr') {
-      if (rateLimited(req, 'ai-ocr', 60)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many photo-text requests — wait a moment and try again.' });
+      if (rateLimited(req, 'ai-ocr', 20)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many photo-text requests — wait a moment and try again.' });
       if (!(await relayCallerAuthorized(req))) {
         return apiJson(res, 401, { ok: false, error: 'authentication_required', message: 'Sign in to your church account to use photo-to-text.' });
       }
+      if (await aiCallerRateLimited(req, 'ai-ocr-user', 10)) return apiJson(res, 429, { ok: false, error: 'rate_limited', message: 'Too many photo-text requests — wait a moment and try again.' });
+      if (await aiCallerRateLimited(req, 'ai-ocr-user-day', 50, 24 * 60 * 60 * 1000)) return apiJson(res, 429, { ok: false, error: 'daily_limit', message: 'Photo-to-text has reached today\'s limit for this account. Try again tomorrow.' });
       const groqKey = await getPlatformAiKey('groq');
       const ocrSpaceKey = await getPlatformAiKey('ocrspace');
       if (!groqKey && !ocrSpaceKey) {
@@ -2244,17 +2372,64 @@ function getNetworkAddresses() {
   return addresses;
 }
 
+// CORS origin policy (security audit 2026-12-13, M6). Meetings and the
+// developer API stay permissive by design: guests join from any origin
+// and churches call the developer API from their own websites, each
+// route demanding its own token/key. The account, admin, AI, control,
+// console, pairing and phone surfaces are restricted to Scrinus's own
+// origins (plus loopback/LAN, where the desktop shell and church
+// consoles legitimately run) so an arbitrary website cannot drive them
+// with a stolen or pasted token and read the answers.
+const CORS_SENSITIVE_PREFIXES = ['/api/v1/accounts', '/api/v1/admin', '/api/v1/ai/', '/api/v1/control/', '/api/v1/console/', '/api/v1/pairing/', '/api/v1/phone/', '/api/v1/events', '/api/v1/live/', '/api/v1/bible/'];
+function corsOriginAllowed(origin) {
+  let url;
+  try { url = new URL(origin); } catch (e) { return false; }
+  const host = url.hostname.toLowerCase();
+  if (host === 'brandavox.com' || host.endsWith('.brandavox.com')) return true;
+  if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app')) return true;
+  if (host === 'scrinus.onrender.com') return true;
+  if (host === 'localhost' || host.endsWith('.local')) return true;
+  if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === '::1') return true;
+  return false;
+}
+const CORS_ALLOWED_HEADERS = new Set(['content-type', 'authorization', 'x-api-key', 'x-scrinus-control-key', 'x-scrinus-transfer-key', 'x-phone-token', 'x-meeting-code', 'x-meeting-peer-id', 'x-meeting-token', 'x-meeting-host-token']);
+
 function handleRequest(req, res) {
-  // CORS & Security headers. Any origin may call the API: a console on
-  // one address legitimately runs meetings on a SCRINUS server deployed at
-  // a public address (cross-origin fetches, SSE streams and file
-  // uploads), and every route still demands its own token. Preflight
-  // must therefore allow POST and echo the requested headers — without
-  // that, a browser refuses every cross-origin JSON POST before it is
-  // even sent.
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // Parse the path first: the CORS decision below depends on it.
+  // decodeURIComponent throws on malformed escapes — contained here so
+  // one unauthenticated request cannot crash the process (2026-12-04).
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  } catch (e) {
+    res.writeHead(400);
+    res.end('Invalid URL');
+    return;
+  }
+  let pathname;
+  try {
+    pathname = decodeURIComponent(parsedUrl.pathname);
+  } catch (e) {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Invalid URL encoding');
+    return;
+  }
+
+  const origin = String(req.headers.origin || '');
+  const sensitive = CORS_SENSITIVE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  if (!sensitive) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  } else if (origin && corsOriginAllowed(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  // A sensitive route with a disallowed (or absent) Origin gets no
+  // Access-Control-Allow-Origin at all: browsers refuse to expose the
+  // response, and preflight fails. Non-browser callers are unaffected.
   res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', req.headers['access-control-request-headers'] || '*');
+  const requestedHeaders = String(req.headers['access-control-request-headers'] || '')
+    .split(',').map((h) => h.trim().toLowerCase()).filter((h) => CORS_ALLOWED_HEADERS.has(h));
+  res.setHeader('Access-Control-Allow-Headers', requestedHeaders.length ? requestedHeaders.join(', ') : 'content-type, authorization');
   // Browser callers of the developer API may read its rate-limit and
   // retry headers cross-origin (they carry counts, never secrets).
   res.setHeader('Access-Control-Expose-Headers', 'X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, Retry-After');
@@ -2265,11 +2440,10 @@ function handleRequest(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // CSP in report-only on the broadcast server: LAN installs and
-  // cross-origin meeting servers make an enforcing policy risky without
-  // field testing; the public Vercel site enforces the same policy.
-  // unsafe-inline stays for the inline boot scripts/styles.
-  res.setHeader('Content-Security-Policy-Report-Only', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+  // CSP enforced (security audit 2026-12-13, L6): the same policy the
+  // public Vercel site has enforced in production. unsafe-inline stays
+  // for the inline boot scripts/styles.
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss:; frame-src 'self' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()');
   // Pentest P5 (2026-12-06): HSTS on HTTPS responses only — the public
   // deployment terminates TLS at its proxy (x-forwarded-proto), while
@@ -2282,29 +2456,6 @@ function handleRequest(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     res.end();
-    return;
-  }
-
-  // Parse path
-  let parsedUrl;
-  try {
-    parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  } catch (e) {
-    res.writeHead(400);
-    res.end('Invalid URL');
-    return;
-  }
-
-  // decodeURIComponent throws on malformed escapes (e.g. /%E0%A4%A) — it
-  // sat OUTSIDE any try/catch, so one unauthenticated request crashed the
-  // whole server process: app API, meetings and phone intake all down
-  // (audit 2026-12-04, reproduced locally).
-  let pathname;
-  try {
-    pathname = decodeURIComponent(parsedUrl.pathname);
-  } catch (e) {
-    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Invalid URL encoding');
     return;
   }
   if (pathname === '/' || pathname === '') {
@@ -2422,17 +2573,17 @@ function handleRequest(req, res) {
   // whole project directory — including .git — was previously web-readable.)
   const segments = pathname.split('/').filter(Boolean);
   const baseName = segments.length ? segments[segments.length - 1] : '';
-  const DENIED_DIRS = new Set(['src', 'scripts', 'node_modules', 'server']);
+  const DENIED_DIRS = new Set(['src', 'scripts', 'node_modules', 'server', 'desktop', 'web', 'dist', 'load-tests']);
   const DENIED_FILES = new Set([
     'server.js', 'server.ps1', 'start-server.bat',
     'package.json', 'package-lock.json',
     'vercel.json', 'netlify.toml', '.gitignore'
   ]);
-  const denied =
+  const denied = pathname !== '/.well-known/security.txt' && (
     segments.some((s) => s.startsWith('.')) || // .git, .github, .env, any dotfile/dir
     segments.some((s) => DENIED_DIRS.has(s)) ||
     DENIED_FILES.has(baseName) ||
-    baseName.endsWith('.md');
+    baseName.endsWith('.md'));
   if (denied) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Access denied');
@@ -2484,6 +2635,7 @@ function handleRequest(req, res) {
       const extraHeaders = {};
       if (isUpload) {
         extraHeaders['Content-Security-Policy'] = 'sandbox';
+        extraHeaders['Cache-Control'] = 'no-store';
         if (['.html', '.htm', '.xhtml', '.svg', '.xml', '.js', '.mjs'].includes(ext)) {
           extraHeaders['Content-Disposition'] = 'attachment';
         }

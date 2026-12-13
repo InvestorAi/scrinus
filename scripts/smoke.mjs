@@ -1015,6 +1015,25 @@ try {
   check('Sweep 2026-12-08: transcribe + generate relays neutralise upstream failure bodies (success still passes through)', pentestServerSrc.includes("error: 'transcription_failed'") && pentestServerSrc.includes("error: 'generation_failed'"));
   const healthSec = JSON.parse((await get('/api/v1/health')).body);
   check('public health is minimal: { ok: true } only, no operational state (E5)', healthSec.ok === true && !('control_auth' in healthSec) && !('console_connected' in healthSec) && !('accounts' in healthSec));
+  // Security audit 2026-12-13 regressions: H1 TURN gating, H2 meeting
+  // caps, H3 encryption at rest, M6 CORS split, M7 brandavox host,
+  // L5/L6 static jail + security.txt + enforced CSP.
+  const iceAnon = JSON.parse((await get('/api/v1/meetings/ice-config')).body);
+  check('H1: unauthenticated ice-config carries no TURN credential', Array.isArray(iceAnon.ice_servers) && iceAnon.ice_servers.every((srv) => !srv.credential && !String(srv.urls).startsWith('turn')));
+  check('H2: meeting room/peer/file caps are enforced server-side', pentestServerSrc.includes('MEETING_MAX_ROOMS') && pentestServerSrc.includes('MEETING_MAX_PEERS_PER_ROOM') && pentestServerSrc.includes('MEETING_GLOBAL_FILE_BUDGET_BYTES'));
+  check('H3: stored secrets encrypt at rest with plaintext fallback', pentestAccountsSrc.includes('aes-256-gcm') && pentestAccountsSrc.includes('SCRINUS_SECRETS_ENCRYPTION_KEY') && pentestAccountsSrc.includes('migrateSecretsAtRest'));
+  const corsBad = await raw('GET', '/api/v1/accounts/status', { Origin: 'https://evil.example.com' });
+  check('M6: sensitive routes give no CORS grant to unknown origins', !('access-control-allow-origin' in corsBad.headers));
+  const corsGood = await raw('GET', '/api/v1/accounts/status', { Origin: 'https://scrinus.brandavox.com' });
+  check('M6/M7: scrinus.brandavox.com origin is granted on sensitive routes', corsGood.headers['access-control-allow-origin'] === 'https://scrinus.brandavox.com');
+  const accountsClientSrc = readFileSync(path.join(root, 'src/features/accounts/accountsClient.js'), 'utf8');
+  check('M7: accounts base resolver recognises brandavox hosts as production', accountsClientSrc.includes("host.endsWith('.brandavox.com')"));
+  const secTxt = await raw('GET', '/.well-known/security.txt');
+  check('L6: security.txt is served by the broadcast server', secTxt.status === 200, `got ${secTxt.status}`);
+  const desktopSrcProbe = await raw('GET', '/desktop/main.js');
+  const webSrcProbe = await raw('GET', '/web/admin.html');
+  check('L5: desktop/ and web/ sources are not statically served', desktopSrcProbe.status === 403 && webSrcProbe.status === 403, `got ${desktopSrcProbe.status}/${webSrcProbe.status}`);
+  check('L6: CSP is enforced, not report-only', 'content-security-policy' in appHeaders.headers && !('content-security-policy-report-only' in appHeaders.headers));
   const adminStatusOpen = JSON.parse((await get('/api/v1/admin/status')).body);
   check('admin status (open instance) carries the full state incl. control-key mode', adminStatusOpen.control_auth === 'open' && 'console_connected' in adminStatusOpen);
 
