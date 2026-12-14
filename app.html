@@ -18041,6 +18041,95 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   #scrinus-theme-toggle:hover { transform: none; }
 }
 
+/* ================================================================
+   Login correction (owner, 2026-12-14): background motion is rich
+   colour, never faded white; the login layer keeps its exact
+   previous colour (#0f1619 aside / rgba(15,20,31) card) with a
+   little blur; the card is shaped, not plain; every detail stays
+   high-contrast and readable in both themes. Studio untouched.
+   ================================================================ */
+@keyframes gateBgFlow {
+  0% { background-position: 0% 50%, 100% 50%, 50% 0%; }
+  50% { background-position: 100% 50%, 0% 50%, 50% 100%; }
+  100% { background-position: 0% 50%, 100% 50%, 50% 0%; }
+}
+:root[data-theme] .onboarding-container.account-gate {
+  background:
+    radial-gradient(900px 600px at 15% 20%, rgba(56,189,248,.55), transparent 60%),
+    radial-gradient(900px 700px at 85% 80%, rgba(124,58,237,.60), transparent 60%),
+    linear-gradient(130deg, #171b33 0%, #232946 45%, #3b2a63 75%, #171b33 100%);
+  background-size: 160% 160%, 160% 160%, 220% 220%;
+  animation: gateBgFlow 18s ease-in-out infinite;
+}
+:root[data-theme] .account-gate .onboarding-aside {
+  background: rgba(15,22,25,.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #f4f6f5;
+}
+.account-gate .onboarding-aside h1,
+.account-gate .onboarding-message p,
+.account-gate .onboarding-aside .quote { color: #f4f6f5; }
+:root[data-theme] .account-gate .onboarding-form { background: transparent; }
+:root[data-theme] .account-gate .form-body {
+  background: rgba(15,20,31,.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(201,151,43,.45);
+  border-top: 6px solid #c9972b;
+  border-radius: 30px 30px 30px 8px;
+  color: #f4f6f5;
+  box-shadow: 0 30px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08);
+}
+.account-gate .form-body h2,
+.account-gate .account-gate-note,
+.account-gate .account-gate-status { color: #f4f6f5; }
+.account-gate .account-gate-form label { color: #e8c97a; font-size: 11px; letter-spacing: .08em; }
+.account-gate .account-gate-form input {
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.35);
+  color: #ffffff;
+  border-radius: 14px 14px 14px 4px;
+}
+.account-gate .account-gate-form input::placeholder { color: rgba(244,246,245,.75); opacity: 1; }
+.account-gate .account-gate-tab { color: #f4f6f5; border-color: rgba(255,255,255,.35); background: rgba(255,255,255,.08); }
+.account-gate .gate-method-tabs { display: flex; gap: 8px; margin: 0 0 16px; }
+.account-gate .gate-method-tab {
+  flex: 1; padding: 11px 12px; border-radius: 14px 14px 14px 4px; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08);
+  color: #f4f6f5; font-weight: 700; font-size: 13px;
+}
+.account-gate .gate-method-tab.active { background: linear-gradient(120deg,#2563eb,#38bdf8 58%,#7c3aed 135%); color: #fff; border-color: transparent; }
+.account-gate .gate-phone-panel { color: #f4f6f5; line-height: 1.65; font-size: 14px; }
+.account-gate .gate-phone-panel input {
+  width: 100%; margin: 8px 0 12px; padding: 12px 14px; font-size: 14px;
+  background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.35);
+  color: #fff; border-radius: 14px 14px 14px 4px; box-sizing: border-box;
+}
+.account-gate .gate-phone-panel label { color: #e8c97a; font-size: 11px; letter-spacing: .08em; display: block; }
+@media (prefers-reduced-motion: reduce) { .account-gate { animation: none; } }
+:root[data-theme] .account-gate .form-body h2,
+:root[data-theme] .account-gate .account-gate-note,
+:root[data-theme] .account-gate .account-gate-status,
+:root[data-theme] .account-gate .onboarding-aside h1,
+:root[data-theme] .account-gate .onboarding-message p { color: #f4f6f5; }
+:root[data-theme] .account-gate .account-gate-form label { color: #e8c97a; }
+:root[data-theme] .account-gate .account-gate-form input {
+  background: rgba(255,255,255,.10); border: 1px solid rgba(255,255,255,.35); color: #ffffff;
+}
+:root[data-theme] .account-gate .account-gate-form input::placeholder { color: rgba(244,246,245,.75); opacity: 1; }
+:root[data-theme] .account-gate .account-gate-tab { color: #f4f6f5; background: rgba(255,255,255,.08); }
+:root[data-theme] .account-gate .gate-method-tab { color: #f4f6f5; }
+:root[data-theme] .account-gate .account-gate-status { background: rgba(255,255,255,.08); color: #f4f6f5; }
+:root[data-theme] .account-gate .account-gate-status.is-warn { color: #f5c451; }
+:root[data-theme] .account-gate .account-gate-status.is-ok { color: #34d399; }
+:root[data-theme] .account-gate .onboarding-aside .quote,
+:root[data-theme] .account-gate .onboarding-aside .quote span { color: #c5d2d0; }
+:root[data-theme] .account-gate .account-gate-link {
+  background: transparent; border: 0; padding: 0; cursor: pointer;
+  color: #7cc4ff; font: inherit; font-weight: 700; text-decoration: underline;
+}
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen

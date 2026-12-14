@@ -55,6 +55,20 @@ export class AccountGateView {
 
             <p class="account-gate-status" id="gate-status">Connecting…</p>
 
+            <div class="gate-method-tabs" role="tablist" aria-label="Sign-in method">
+              <button type="button" class="gate-method-tab active" id="gate-method-email">Email + password</button>
+              <button type="button" class="gate-method-tab" id="gate-method-phone">Phone + PIN</button>
+            </div>
+            <form class="gate-phone-panel account-gate-form" id="gate-phone-panel" hidden>
+              <span class="eyebrow">PHONE + PIN</span>
+              <h2>Sign in with your phone</h2>
+              <label>Phone number<input name="phone" type="tel" required autocomplete="tel" placeholder="+234 ..." /></label>
+              <label>PIN (4–6 digits)<input name="pin" type="password" inputmode="numeric" required autocomplete="current-password" placeholder="Your PIN" /></label>
+              <p class="account-gate-error" id="gate-phone-error"></p>
+              <button class="primary-button" type="submit">Sign in <span>→</span></button>
+              <p class="account-gate-note">Only works if you set a phone number and PIN when you created your account. Your PIN is stored hashed, never in plain text.</p>
+            </form>
+
             <form id="gate-signin-form" class="account-gate-form">
               <span class="eyebrow">WELCOME BACK</span>
               <h2>Sign in to your church</h2>
@@ -70,6 +84,13 @@ export class AccountGateView {
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>→</span></button>
               <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> — it goes to the email address above and works for one hour.</p>
+              <p class="account-gate-note">Set a security question at signup? <button type="button" id="gate-recover-btn" class="account-gate-link">Recover with my security answer</button></p>
+              <div id="gate-recover-box" hidden>
+                <p class="account-gate-note" id="gate-recover-question"></p>
+                <label>Your answer<input id="gate-recover-answer" autocomplete="off" placeholder="Your security answer" /></label>
+                <label>New password (8+ characters)<input id="gate-recover-password" type="password" autocomplete="new-password" placeholder="Choose a new password" /></label>
+                <button type="button" class="primary-button" id="gate-recover-submit">Reset password <span>→</span></button>
+              </div>
             </form>
 
             <form id="gate-signup-form" class="account-gate-form" hidden>
@@ -89,6 +110,18 @@ export class AccountGateView {
                   <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a password" />
                   <button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>
                 </span>
+              </label>
+              <label>Phone number (optional, for PIN sign-in)
+                <input name="phone" type="tel" autocomplete="tel" placeholder="+234 ..." />
+              </label>
+              <label>PIN (optional, 4–6 digits)
+                <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Choose a PIN" />
+              </label>
+              <label>Security question (optional, for recovery)
+                <input name="securityQuestion" placeholder="e.g. What town were you born in?" />
+              </label>
+              <label>Security answer
+                <input name="securityAnswer" autocomplete="off" placeholder="Your answer (stored hashed)" />
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>→</span></button>
@@ -129,8 +162,23 @@ export class AccountGateView {
       signupForm.hidden = signin;
       tabSignin.classList.toggle('active', signin);
       tabSignup.classList.toggle('active', !signin);
+      const mt = container.querySelector('.gate-method-tabs');
+      if (mt) mt.hidden = !signin;
+      const pp = container.querySelector('#gate-phone-panel');
+      if (pp && !signin) pp.hidden = true;
     };
-    tabSignin?.addEventListener('click', () => showTab('signin'));
+    const methodEmail = container.querySelector('#gate-method-email');
+    const methodPhone = container.querySelector('#gate-method-phone');
+    const phonePanel = container.querySelector('#gate-phone-panel');
+    const showMethod = (phone) => {
+      if (phonePanel) phonePanel.hidden = !phone;
+      if (signinForm) signinForm.hidden = phone;
+      methodEmail?.classList.toggle('active', !phone);
+      methodPhone?.classList.toggle('active', phone);
+    };
+    methodEmail?.addEventListener('click', () => showMethod(false));
+    methodPhone?.addEventListener('click', () => showMethod(true));
+    tabSignin?.addEventListener('click', () => { showTab('signin'); showMethod(false); });
     tabSignup?.addEventListener('click', () => showTab('signup'));
 
     // Password reveal toggles (both forms): flip the sibling input between
@@ -221,8 +269,46 @@ export class AccountGateView {
         churchName: fd.get('churchName'),
         name: fd.get('name'),
         email: fd.get('email'),
-        password: fd.get('password')
+        password: fd.get('password'),
+        phone: fd.get('phone'),
+        pin: fd.get('pin'),
+        securityQuestion: fd.get('securityQuestion'),
+        securityAnswer: fd.get('securityAnswer')
       });
+    });
+    wire(container.querySelector('#gate-phone-panel'), container.querySelector('#gate-phone-error'), async (fd) => {
+      await AccountsClient.loginPhone({ phone: fd.get('phone'), pin: fd.get('pin') });
+    });
+
+    // Security-question recovery: fetch the question for the email
+    // above, then answer + new password. Server throttles and hashes.
+    container.querySelector('#gate-recover-btn')?.addEventListener('click', async () => {
+      const email = String(signinForm?.querySelector('input[name="email"]')?.value || '').trim();
+      const errorEl = container.querySelector('#gate-signin-error');
+      const box = container.querySelector('#gate-recover-box');
+      const qEl = container.querySelector('#gate-recover-question');
+      if (!email) { if (errorEl) errorEl.textContent = 'Type your email address above first.'; return; }
+      try {
+        const data = await AccountsClient.recoverQuestion(email);
+        if (!data.question) {
+          if (errorEl) errorEl.textContent = 'No security question is set for that email. Use the email reset link instead.';
+          return;
+        }
+        if (qEl) qEl.textContent = data.question;
+        if (box) box.hidden = false;
+      } catch (err) { if (errorEl) errorEl.textContent = friendlyError(err); }
+    });
+    container.querySelector('#gate-recover-submit')?.addEventListener('click', async () => {
+      const email = String(signinForm?.querySelector('input[name="email"]')?.value || '').trim();
+      const answer = container.querySelector('#gate-recover-answer')?.value || '';
+      const password = container.querySelector('#gate-recover-password')?.value || '';
+      const errorEl = container.querySelector('#gate-signin-error');
+      try {
+        const data = await AccountsClient.recoverAnswer({ email, answer, password });
+        if (errorEl) errorEl.textContent = data.message || 'Your password has been reset. Sign in with your new password.';
+        const box = container.querySelector('#gate-recover-box');
+        if (box) box.hidden = true;
+      } catch (err) { if (errorEl) errorEl.textContent = friendlyError(err); }
     });
 
     // Forgot password: ask the server to email a reset link. The

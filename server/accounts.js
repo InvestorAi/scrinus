@@ -226,6 +226,14 @@ function normaliseEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
 
+// Phone matching is digits-only (+234 902... == 234902...). PINs are
+// 4-6 digits; security answers compare trimmed + lowercased, and only
+// their scrypt hash is ever stored.
+function normalisePhone(raw) { return String(raw || '').replace(/\D/g, ''); }
+function normaliseAnswer(raw) { return String(raw || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+function isValidPin(pin) { return /^\d{4,6}$/.test(String(pin || '')); }
+const DUMMY_HASH = 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+
 function isPlausibleEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 }
@@ -382,6 +390,15 @@ CREATE TABLE IF NOT EXISTS password_resets (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets(user_id);
+-- Phone + PIN sign-in and security-question recovery (owner, 2026-12-14).
+-- PIN and security answer are stored ONLY as scrypt hashes (same
+-- hashPassword as passwords); the question itself is not a secret.
+-- Phone is stored digits-only for matching; never returned publicly.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS security_question TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS security_answer_hash TEXT;
+CREATE INDEX IF NOT EXISTS users_phone_idx ON users(phone);
 `;
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
@@ -1603,7 +1620,15 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const name = String(body.name || '').trim();
       const email = normaliseEmail(body.email);
       const password = String(body.password || '');
+      const phone = normalisePhone(body.phone);
+      const pin = String(body.pin || '');
+      const securityQuestion = String(body.securityQuestion || '').trim().slice(0, 200);
+      const securityAnswer = normaliseAnswer(body.securityAnswer);
       if (authThrottleKey('email:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      if (phone && (phone.length < 7 || phone.length > 15)) return json(res, 400, { ok: false, error: 'invalid_phone', message: 'Check the phone number, or leave it blank.' }), true;
+      if (pin && !isValidPin(pin)) return json(res, 400, { ok: false, error: 'invalid_pin', message: 'PIN must be 4 to 6 digits, or leave it blank.' }), true;
+      if (pin && !phone) return json(res, 400, { ok: false, error: 'phone_required_for_pin', message: 'Add your phone number to use a PIN.' }), true;
+      if ((securityQuestion && securityAnswer.length < 2) || (!securityQuestion && securityAnswer)) return json(res, 400, { ok: false, error: 'security_question_incomplete', message: 'Give both a security question and its answer, or leave both blank.' }), true;
       if (churchName.length < 2 || churchName.length > 120) return json(res, 400, { ok: false, error: 'church_name_required' }), true;
       if (name.length < 2 || name.length > 120) return json(res, 400, { ok: false, error: 'name_required' }), true;
       if (!isPlausibleEmail(email)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
@@ -1613,6 +1638,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (taken.rows.length) return json(res, 409, { ok: false, error: 'email_already_registered' }), true;
 
       const passwordHash = await hashPassword(password);
+      const pinHash = pin ? await hashPassword(pin) : null;
+      const securityAnswerHash = securityAnswer ? await hashPassword(securityAnswer) : null;
       const accountId = crypto.randomUUID();
       const userId = crypto.randomUUID();
       const client = await pool.connect();
@@ -1623,8 +1650,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           [accountId, churchName, email]
         );
         await client.query(
-          'INSERT INTO users (id, email, password_hash, name) VALUES ($1,$2,$3,$4)',
-          [userId, email, passwordHash, name]
+          'INSERT INTO users (id, email, password_hash, name, phone, pin_hash, security_question, security_answer_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          [userId, email, passwordHash, name, phone || null, pinHash, securityQuestion || null, securityAnswerHash]
         );
         await client.query(
           "INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,'owner')",
@@ -1658,6 +1685,63 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
       const session = await createSession(user.id);
       return json(res, 200, { ...(await mePayload(user)), session }), true;
+    }
+
+    // ---- Phone + PIN sign-in (owner, 2026-12-14) ---------------------------
+    // Real auth: phone (digits-only) + PIN verified against its scrypt
+    // hash. Same throttles as email login (per-IP and per-phone), dummy
+    // verify for unknown numbers, one generic error either way.
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/login-phone') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const phone = normalisePhone(body.phone);
+      const pin = String(body.pin || '');
+      if (authThrottleKey('phone:' + phone)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const { rows } = phone ? await pool.query('SELECT * FROM users WHERE phone = $1 AND pin_hash IS NOT NULL', [phone]) : { rows: [] };
+      let matched = null;
+      for (const row of rows) {
+        if (await verifyPassword(pin, row.pin_hash)) { matched = row; break; }
+      }
+      if (!rows.length) await verifyPassword(pin, DUMMY_HASH);
+      if (!matched) return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That phone number and PIN do not match. Check them and try again.' }), true;
+      const session = await createSession(matched.id);
+      return json(res, 200, { ...(await mePayload(matched)), session }), true;
+    }
+
+    // ---- Security-question recovery (owner, 2026-12-14) -------------------
+    // The question is shown only for accounts that set one; the answer
+    // is verified against its scrypt hash, throttled per IP + per email.
+    // A correct answer sets a new password and revokes every session.
+    // Email reset above remains the primary recovery road.
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/recover/question') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const email = normaliseEmail(body.email);
+      if (authThrottleKey('recover:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const { rows } = isPlausibleEmail(email)
+        ? await pool.query('SELECT security_question FROM users WHERE email = $1', [email])
+        : { rows: [] };
+      const question = rows.length ? rows[0].security_question : null;
+      return json(res, 200, { ok: true, question: question || null }), true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/recover/answer') {
+      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const body = await readBody(req);
+      const email = normaliseEmail(body.email);
+      const answer = normaliseAnswer(body.answer);
+      const password = String(body.password || '');
+      if (authThrottleKey('recover:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      if (password.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
+      const { rows } = isPlausibleEmail(email)
+        ? await pool.query('SELECT id, security_answer_hash FROM users WHERE email = $1', [email])
+        : { rows: [] };
+      const ok = await verifyPassword(answer, rows.length && rows[0].security_answer_hash ? rows[0].security_answer_hash : DUMMY_HASH);
+      if (!rows.length || !rows[0].security_answer_hash || !ok) {
+        return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That answer does not match our records. Check it and try again, or use the email reset link.' }), true;
+      }
+      await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await hashPassword(password), rows[0].id]);
+      await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].id]);
+      return json(res, 200, { ok: true, message: 'Your password has been reset. Sign in with your new password.' }), true;
     }
 
     // ---- Password reset (security audit 2026-12-13, M4) -------------------

@@ -1,22 +1,22 @@
 import {
   AccountSync
-} from "./chunks/chunk-A77L2HOG.js";
+} from "./chunks/chunk-OCDWZ3LM.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-E2TG7SM5.js";
+} from "./chunks/chunk-EGZ5BTIL.js";
 import {
   aiStore
-} from "./chunks/chunk-7UQDCYEP.js";
+} from "./chunks/chunk-IMQY3SXZ.js";
 import {
   presentationStore
 } from "./chunks/chunk-SD3FTRVD.js";
 import {
   AccountsClient,
   getCustomAccountsServerHost
-} from "./chunks/chunk-FJDFOESI.js";
+} from "./chunks/chunk-P3W5KFE6.js";
 import "./chunks/chunk-JDSGMSIZ.js";
 import "./chunks/chunk-4NB6T5OD.js";
 import "./chunks/chunk-RRKDXXUG.js";
@@ -336,11 +336,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-4XFJSSFZ.js");
+      const { OutputsView } = await import("./chunks/outputsView-OWIV474G.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-4XFJSSFZ.js");
+      const { OutputsView } = await import("./chunks/outputsView-OWIV474G.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1017,6 +1017,20 @@ var AccountGateView = class {
 
             <p class="account-gate-status" id="gate-status">Connecting\u2026</p>
 
+            <div class="gate-method-tabs" role="tablist" aria-label="Sign-in method">
+              <button type="button" class="gate-method-tab active" id="gate-method-email">Email + password</button>
+              <button type="button" class="gate-method-tab" id="gate-method-phone">Phone + PIN</button>
+            </div>
+            <form class="gate-phone-panel account-gate-form" id="gate-phone-panel" hidden>
+              <span class="eyebrow">PHONE + PIN</span>
+              <h2>Sign in with your phone</h2>
+              <label>Phone number<input name="phone" type="tel" required autocomplete="tel" placeholder="+234 ..." /></label>
+              <label>PIN (4\u20136 digits)<input name="pin" type="password" inputmode="numeric" required autocomplete="current-password" placeholder="Your PIN" /></label>
+              <p class="account-gate-error" id="gate-phone-error"></p>
+              <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
+              <p class="account-gate-note">Only works if you set a phone number and PIN when you created your account. Your PIN is stored hashed, never in plain text.</p>
+            </form>
+
             <form id="gate-signin-form" class="account-gate-form">
               <span class="eyebrow">WELCOME BACK</span>
               <h2>Sign in to your church</h2>
@@ -1032,6 +1046,13 @@ var AccountGateView = class {
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
               <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> \u2014 it goes to the email address above and works for one hour.</p>
+              <p class="account-gate-note">Set a security question at signup? <button type="button" id="gate-recover-btn" class="account-gate-link">Recover with my security answer</button></p>
+              <div id="gate-recover-box" hidden>
+                <p class="account-gate-note" id="gate-recover-question"></p>
+                <label>Your answer<input id="gate-recover-answer" autocomplete="off" placeholder="Your security answer" /></label>
+                <label>New password (8+ characters)<input id="gate-recover-password" type="password" autocomplete="new-password" placeholder="Choose a new password" /></label>
+                <button type="button" class="primary-button" id="gate-recover-submit">Reset password <span>\u2192</span></button>
+              </div>
             </form>
 
             <form id="gate-signup-form" class="account-gate-form" hidden>
@@ -1051,6 +1072,18 @@ var AccountGateView = class {
                   <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a password" />
                   <button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>
                 </span>
+              </label>
+              <label>Phone number (optional, for PIN sign-in)
+                <input name="phone" type="tel" autocomplete="tel" placeholder="+234 ..." />
+              </label>
+              <label>PIN (optional, 4\u20136 digits)
+                <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Choose a PIN" />
+              </label>
+              <label>Security question (optional, for recovery)
+                <input name="securityQuestion" placeholder="e.g. What town were you born in?" />
+              </label>
+              <label>Security answer
+                <input name="securityAnswer" autocomplete="off" placeholder="Your answer (stored hashed)" />
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>\u2192</span></button>
@@ -1089,8 +1122,26 @@ var AccountGateView = class {
       signupForm.hidden = signin;
       tabSignin.classList.toggle("active", signin);
       tabSignup.classList.toggle("active", !signin);
+      const mt = container.querySelector(".gate-method-tabs");
+      if (mt) mt.hidden = !signin;
+      const pp = container.querySelector("#gate-phone-panel");
+      if (pp && !signin) pp.hidden = true;
     };
-    tabSignin?.addEventListener("click", () => showTab("signin"));
+    const methodEmail = container.querySelector("#gate-method-email");
+    const methodPhone = container.querySelector("#gate-method-phone");
+    const phonePanel = container.querySelector("#gate-phone-panel");
+    const showMethod = (phone) => {
+      if (phonePanel) phonePanel.hidden = !phone;
+      if (signinForm) signinForm.hidden = phone;
+      methodEmail?.classList.toggle("active", !phone);
+      methodPhone?.classList.toggle("active", phone);
+    };
+    methodEmail?.addEventListener("click", () => showMethod(false));
+    methodPhone?.addEventListener("click", () => showMethod(true));
+    tabSignin?.addEventListener("click", () => {
+      showTab("signin");
+      showMethod(false);
+    });
     tabSignup?.addEventListener("click", () => showTab("signup"));
     container.querySelectorAll("[data-password-reveal]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1161,8 +1212,50 @@ var AccountGateView = class {
         churchName: fd.get("churchName"),
         name: fd.get("name"),
         email: fd.get("email"),
-        password: fd.get("password")
+        password: fd.get("password"),
+        phone: fd.get("phone"),
+        pin: fd.get("pin"),
+        securityQuestion: fd.get("securityQuestion"),
+        securityAnswer: fd.get("securityAnswer")
       });
+    });
+    wire(container.querySelector("#gate-phone-panel"), container.querySelector("#gate-phone-error"), async (fd) => {
+      await AccountsClient.loginPhone({ phone: fd.get("phone"), pin: fd.get("pin") });
+    });
+    container.querySelector("#gate-recover-btn")?.addEventListener("click", async () => {
+      const email = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
+      const errorEl = container.querySelector("#gate-signin-error");
+      const box = container.querySelector("#gate-recover-box");
+      const qEl = container.querySelector("#gate-recover-question");
+      if (!email) {
+        if (errorEl) errorEl.textContent = "Type your email address above first.";
+        return;
+      }
+      try {
+        const data = await AccountsClient.recoverQuestion(email);
+        if (!data.question) {
+          if (errorEl) errorEl.textContent = "No security question is set for that email. Use the email reset link instead.";
+          return;
+        }
+        if (qEl) qEl.textContent = data.question;
+        if (box) box.hidden = false;
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+      }
+    });
+    container.querySelector("#gate-recover-submit")?.addEventListener("click", async () => {
+      const email = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
+      const answer = container.querySelector("#gate-recover-answer")?.value || "";
+      const password = container.querySelector("#gate-recover-password")?.value || "";
+      const errorEl = container.querySelector("#gate-signin-error");
+      try {
+        const data = await AccountsClient.recoverAnswer({ email, answer, password });
+        if (errorEl) errorEl.textContent = data.message || "Your password has been reset. Sign in with your new password.";
+        const box = container.querySelector("#gate-recover-box");
+        if (box) box.hidden = true;
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+      }
     });
     container.querySelector("#gate-forgot-btn")?.addEventListener("click", async () => {
       const emailInput = signinForm?.querySelector('input[name="email"]');
@@ -1238,25 +1331,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-EJUYSYIB.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-4PEVE5TN.js").then((m) => m.DashboardView),
+  Studio: () => import("./chunks/studioView-MB3GMHZK.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-NKFYGLIX.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AHMQ5JWI.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-22I4JCGT.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-7SUJTX6N.js").then((m) => m.PresentationView),
+  Present: () => import("./chunks/presentationView-BVRVPUXU.js").then((m) => m.PresentationView),
   Bible: () => import("./chunks/bibleView-MWPRRKHP.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-MQDR4TJ7.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-VP2EHHOZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-FZ6LOEB2.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-BR3LUKBU.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-XJRLVZJ2.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-SWO3OFRF.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-4XFJSSFZ.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-ULDRNHA7.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-7HXJNSL2.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-RTQSVX53.js").then((m) => m.AdminView),
-  Plans: () => import("./chunks/plansView-VRSKPRES.js").then((m) => m.PlansView),
+  Sermons: () => import("./chunks/sermonsView-JK2N7UJR.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-WD3Z736Z.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-KZVX2SUQ.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-OWIV474G.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-YRRUK3IQ.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-OB64SRP4.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-ZJK73JO5.js").then((m) => m.AdminView),
+  Plans: () => import("./chunks/plansView-CYXZAMZD.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-EGEFTQNC.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-6YPXIEMX.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-TBYAOUBQ.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1679,7 +1772,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-FE2UGJIH.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-JETSWC4L.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1930,7 +2023,7 @@ async function bootstrap() {
   }).catch((err) => {
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-WHPF36LU.js");
+    const { initControlClient } = await import("./chunks/controlClient-7E7QA576.js");
     await initControlClient();
   } catch (err) {
   }

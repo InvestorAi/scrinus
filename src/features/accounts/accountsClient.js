@@ -209,11 +209,11 @@ export class AccountsClient {
     }
   }
 
-  static async signup({ churchName, name, email, password }) {
+  static async signup({ churchName, name, email, password, phone, pin, securityQuestion, securityAnswer }) {
     const data = await this.request('/accounts/signup', {
       method: 'POST',
       auth: false,
-      body: { churchName, name, email, password }
+      body: { churchName, name, email, password, phone, pin, securityQuestion, securityAnswer }
     });
     this.adoptSession(data);
     return data;
@@ -227,6 +227,26 @@ export class AccountsClient {
     });
     this.adoptSession(data);
     return data;
+  }
+
+  static async loginPhone({ phone, pin }) {
+    const data = await this.request('/accounts/login-phone', {
+      method: 'POST', auth: false, body: { phone, pin }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+
+  static async recoverQuestion(email) {
+    return this.request('/accounts/recover/question', {
+      method: 'POST', auth: false, body: { email }
+    });
+  }
+
+  static async recoverAnswer({ email, answer, password }) {
+    return this.request('/accounts/recover/answer', {
+      method: 'POST', auth: false, body: { email, answer, password }
+    });
   }
 
   static async requestPasswordReset(email) {
