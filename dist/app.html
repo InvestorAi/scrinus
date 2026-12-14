@@ -15683,10 +15683,10 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   justify-content: center;
   overflow: hidden;
   visibility: hidden;
-  transition: opacity 0.38s ease;
+  transition: transform 0.55s cubic-bezier(.7,0,.2,1), opacity 0.55s ease;
 }
 .boot-intro.boot-play { visibility: visible; }
-.boot-intro.boot-exit { opacity: 0; pointer-events: none; }
+.boot-intro.boot-exit { transform: translateY(-100%); opacity: .98; pointer-events: none; }
 .boot-intro-glow {
   position: absolute;
   left: 50%;
@@ -15757,7 +15757,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .boot-play .boot-intro-mark {
   animation: boot-mark-arc 1.05s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
-.boot-play .boot-lockup-img { animation: boot-lockup-in 0.65s cubic-bezier(0.22, 0.8, 0.24, 1) 1.15s both; }
+.boot-play .boot-lockup-img { animation: boot-lockup-in 1.2s cubic-bezier(0.2, 0.9, 0.25, 1) 1.15s both; }
 .boot-play .boot-shine { animation: boot-shine 0.6s ease-in-out 1.95s both; }
 @keyframes boot-glow {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
@@ -15770,9 +15770,30 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   100% { opacity: 0; transform: translate(-50%, -53%) scale(0.9); }
 }
 @keyframes boot-lockup-in {
-  0% { opacity: 0; transform: translateY(8px) scale(0.985); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { opacity: 0; transform: translate(-34vw, -48vh) rotate(-150deg) scale(0.82); }
+  30% { opacity: 1; transform: translate(-16vw, -6vh) rotate(-52deg) scale(0.94); }
+  52% { transform: translate(0, 2vh) rotate(5deg) scale(1.02); }
+  66% { transform: translate(0, -20px) rotate(0deg); }
+  80% { transform: translate(0, 5px); }
+  90% { transform: translate(0, -6px); }
+  100% { opacity: 1; transform: none; }
 }
+/* Smile glow arcs beneath the lockup as it lands (owner, 2026-12-14) */
+.boot-intro-smile {
+  position: absolute; left: 50%; bottom: -34px;
+  width: 46%; height: 44px; transform: translateX(-50%);
+  border-bottom: 4px solid rgba(232,197,106,.95); border-radius: 50%;
+  filter: drop-shadow(0 6px 14px rgba(201,151,43,.7));
+  opacity: 0; pointer-events: none;
+}
+.boot-play .boot-intro-smile { animation: boot-smile 1.5s ease-out 1.15s both; }
+@keyframes boot-smile {
+  0% { opacity: 0; transform: translateX(-50%) scaleX(.2); }
+  55% { opacity: 0; }
+  78% { opacity: 1; transform: translateX(-50%) scaleX(1.06); }
+  100% { opacity: .95; transform: translateX(-50%) scaleX(1); }
+}
+.boot-intro.boot-reduced .boot-intro-smile { display: none; }
 @keyframes boot-shine {
   0% { transform: translateX(-170%) skewX(-14deg); }
   100% { transform: translateX(430%) skewX(-14deg); }

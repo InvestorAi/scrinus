@@ -2000,8 +2000,8 @@ var SafeBoundary = class {
 // src/app/bootIntro.js
 var MARK_SRC = "/assets/scrinus-mark-transparent.png";
 var LOCKUP_SRC = "/assets/scrinus-lockup-white.png";
-var EXIT_AT_MS = 2900;
-var REMOVE_AFTER_EXIT_MS = 420;
+var EXIT_AT_MS = 3200;
+var REMOVE_AFTER_EXIT_MS = 600;
 var HARD_CAP_MS = 4e3;
 var ASSET_WAIT_CAP_MS = 900;
 function startBootIntro() {
@@ -2029,6 +2029,7 @@ function startBootIntro() {
           <img class="boot-lockup-img" src="${LOCKUP_SRC}" alt="" draggable="false" />
           <div class="boot-shine"></div>
         </div>
+        <div class="boot-intro-smile"></div>
       </div>`;
     document.body.appendChild(overlay);
     let removed = false;

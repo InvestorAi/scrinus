@@ -45,9 +45,9 @@
 
 const MARK_SRC = '/assets/scrinus-mark-transparent.png';
 const LOCKUP_SRC = '/assets/scrinus-lockup-white.png';
-const EXIT_AT_MS = 2900;   // choreography ends, exit transition begins
-const REMOVE_AFTER_EXIT_MS = 420;
-const HARD_CAP_MS = 4000;  // the overlay can never trap the user
+const EXIT_AT_MS = 3200;   // choreography ends, exit transition begins
+const REMOVE_AFTER_EXIT_MS = 600;
+const HARD_CAP_MS = 4400;  // the overlay can never trap the user
 const ASSET_WAIT_CAP_MS = 900;
 
 export function startBootIntro() {
@@ -70,6 +70,7 @@ export function startBootIntro() {
           <img class="boot-lockup-img" src="${LOCKUP_SRC}" alt="" draggable="false" />
           <div class="boot-shine"></div>
         </div>
+        <div class="boot-intro-smile"></div>
       </div>`;
     document.body.appendChild(overlay);
 
