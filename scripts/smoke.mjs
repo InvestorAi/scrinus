@@ -3107,11 +3107,29 @@ if (process.env.SMOKE_DATABASE_URL) {
       const a = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Alpha Smoke Chapel', name: 'Alice Owner', email: 'alice@smoke.test', password: 'alice-pass-123' } });
       const b = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Beta Smoke Church', name: 'Bob Owner', email: 'bob@smoke.test', password: 'bob-pass-12345' } });
       check('accounts DB: two churches can sign up', a.status === 201 && b.status === 201, `got ${a.status}/${b.status}`);
-      check('accounts DB: ELEVATION proof — signup never creates a platform admin', a.json?.user?.isPlatformAdmin === false && b.json?.user?.isPlatformAdmin === false);
-      const aToken = a.json?.session?.token;
-      const bToken = b.json?.session?.token;
-      const aAccount = a.json?.memberships?.[0]?.account?.id;
-      const bAccount = b.json?.memberships?.[0]?.account?.id;
+      check('accounts DB: signup withholds the session until the emailed code confirms',
+        a.json?.session === null && b.json?.session === null &&
+        a.json?.confirmation?.expires_in_seconds === 3600);
+      const wrongCode = await req('POST', '/api/v1/accounts/verify-email-code', { body: { email: 'alice@smoke.test', code: '000000' } });
+      check('accounts DB: a wrong confirmation code answers uniformly (401)',
+        wrongCode.status === 401 && wrongCode.json?.error === 'code_incorrect_or_expired', `got ${wrongCode.status}`);
+      const unconfirmedLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'alice@smoke.test', password: 'alice-pass-123' } });
+      check('accounts DB: unconfirmed sign-in is withheld (403 email_not_confirmed)',
+        unconfirmedLogin.status === 403 && unconfirmedLogin.json?.error === 'email_not_confirmed', `got ${unconfirmedLogin.status}`);
+      // The mailbox step cannot run in smoke (no mailer configured):
+      // stamp confirmation directly in the throwaway database, the
+      // same state a correct code produces, then sign in for real.
+      const { default: pg } = await import('pg');
+      const stampPool = new pg.Pool({ connectionString: process.env.SMOKE_DATABASE_URL });
+      await stampPool.query("UPDATE users SET email_confirmed_at = now() WHERE email IN ('alice@smoke.test','bob@smoke.test')");
+      await stampPool.end();
+      const aLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'alice@smoke.test', password: 'alice-pass-123' } });
+      const bLogin = await req('POST', '/api/v1/accounts/login', { body: { email: 'bob@smoke.test', password: 'bob-pass-12345' } });
+      check('accounts DB: ELEVATION proof — signup never creates a platform admin', aLogin.json?.user?.isPlatformAdmin === false && bLogin.json?.user?.isPlatformAdmin === false);
+      const aToken = aLogin.json?.session?.token;
+      const bToken = bLogin.json?.session?.token;
+      const aAccount = aLogin.json?.memberships?.[0]?.account?.id;
+      const bAccount = bLogin.json?.memberships?.[0]?.account?.id;
 
       const dup = await req('POST', '/api/v1/accounts/signup', { body: { churchName: 'Copycat', name: 'Copy', email: 'alice@smoke.test', password: 'whatever-123' } });
       check('accounts DB: duplicate email is refused (409)', dup.status === 409 && dup.json?.error === 'email_already_registered', `got ${dup.status}`);

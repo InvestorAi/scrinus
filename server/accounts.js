@@ -37,7 +37,7 @@
  */
 
 const crypto = require('crypto');
-const { sendMail, mailerConfigured, buildTestEmail } = require('./mailer');
+const { sendMail, mailerConfigured, buildTestEmail, scrinusEmailHtml } = require('./mailer');
 const {
   DEVELOPER_WRITE_MIN_RANK,
   DEVELOPER_MAX_ACTIVE_KEYS,
@@ -244,24 +244,25 @@ const authAttempts = new Map();
 function authThrottle(ip) {
   return authThrottleKey(ip);
 }
-function authThrottleKey(key) {
+function authThrottleKey(key, maxAttempts = AUTH_MAX_ATTEMPTS, windowMs = AUTH_WINDOW_MS) {
   const now = Date.now();
   // Prune dead windows opportunistically: entries were previously kept
   // forever, so the map grew by one entry per distinct IP indefinitely
   // (audit 2026-12-04).
   if (authAttempts.size > 1000) {
     for (const [key, e] of authAttempts) {
-      if (now - e.windowStart > AUTH_WINDOW_MS) authAttempts.delete(key);
+      if (now - e.windowStart > (e.windowMs || AUTH_WINDOW_MS)) authAttempts.delete(key);
     }
   }
-  const entry = authAttempts.get(key) || { count: 0, windowStart: now };
-  if (now - entry.windowStart > AUTH_WINDOW_MS) {
+  const entry = authAttempts.get(key) || { count: 0, windowStart: now, windowMs };
+  if (now - entry.windowStart > windowMs) {
     entry.count = 0;
     entry.windowStart = now;
+    entry.windowMs = windowMs;
   }
   entry.count += 1;
   authAttempts.set(key, entry);
-  return entry.count > AUTH_MAX_ATTEMPTS;
+  return entry.count > maxAttempts;
 }
 
 function clientIp(req) {
@@ -399,6 +400,36 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS pin_hash TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS security_question TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS security_answer_hash TEXT;
 CREATE INDEX IF NOT EXISTS users_phone_idx ON users(phone);
+-- Registration confirmation code (owner, 2026-12-14). Existing users
+-- are grandfathered as confirmed at the moment the column lands
+-- (DEFAULT now() fills them), then the default is dropped so every
+-- new public signup starts unconfirmed until the emailed 6-digit
+-- code is verified. Platform-admin seeding and owner-added team
+-- members set the stamp explicitly.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_confirmed_at TIMESTAMPTZ DEFAULT now();
+ALTER TABLE users ALTER COLUMN email_confirmed_at DROP DEFAULT;
+-- One live code per user: only its SHA-256 hash is stored, it expires
+-- after about one hour, and issuing a new code replaces the row, so
+-- only the newest code can ever verify.
+CREATE TABLE IF NOT EXISTS email_confirmations (
+  user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Auth audit: issue / resend / verify outcomes, never the code.
+CREATE TABLE IF NOT EXISTS auth_audit (
+  id UUID PRIMARY KEY,
+  user_id UUID,
+  email TEXT NOT NULL DEFAULT '',
+  action TEXT NOT NULL,
+  detail JSONB NOT NULL DEFAULT '{}'::jsonb,
+  ip TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS auth_audit_created_idx ON auth_audit(created_at);
 `;
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
@@ -843,10 +874,10 @@ async function bootstrapPlatformAdmin() {
   // If a normal user already owns that email, promote them; else create.
   const existing = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
   if (existing.rows.length) {
-    await pool.query('UPDATE users SET is_platform_admin = true WHERE id = $1', [existing.rows[0].id]);
+    await pool.query('UPDATE users SET is_platform_admin = true, email_confirmed_at = COALESCE(email_confirmed_at, now()) WHERE id = $1', [existing.rows[0].id]);
   } else {
     await pool.query(
-      'INSERT INTO users (id, email, password_hash, name, is_platform_admin) VALUES ($1,$2,$3,$4,true)',
+      'INSERT INTO users (id, email, password_hash, name, is_platform_admin, email_confirmed_at) VALUES ($1,$2,$3,$4,true,now())',
       [crypto.randomUUID(), email, passwordHash, 'Platform Admin']
     );
   }
@@ -947,18 +978,115 @@ function accountsStatus() {
 // Session + membership guards
 // ---------------------------------------------------------------------------
 
+
+// ---------------------------------------------------------------------------
+// Registration confirmation code (owner, 2026-12-14): registration
+// success goes to the confirm screen and no session exists until the
+// emailed 6-digit code is verified. Hashed storage, about-one-hour
+// real expiry, newest code only, resend one a minute and five an
+// hour, uniform wrong/expired answers, generic resend answer, honest
+// accepted-for-delivery wording, audited without the code.
+// ---------------------------------------------------------------------------
+const CONFIRMATION_TTL_MS = 60 * 60 * 1000;
+const CONFIRMATION_MAX_ATTEMPTS = 10;
+
+function hashConfirmationCode(userId, email, code) {
+  return sha256Hex(`scrinus-confirm:${userId}:${email}:${String(code).trim()}`);
+}
+
+async function auditAuth(userId, email, action, ip, detail = {}) {
+  try {
+    await pool.query(
+      'INSERT INTO auth_audit (id, user_id, email, action, detail, ip) VALUES ($1,$2,$3,$4,$5,$6)',
+      [crypto.randomUUID(), userId || null, email || '', action, JSON.stringify(detail), ip || '']
+    );
+  } catch (err) {
+    console.error('[SCRINUS Accounts] auth audit write failed:', err.message);
+  }
+}
+
+function confirmationPayload(delivery) {
+  return {
+    method: 'code',
+    delivery,
+    expires_in_seconds: CONFIRMATION_TTL_MS / 1000,
+    resend_after_seconds: 60
+  };
+}
+
+function confirmationMessage(delivery) {
+  if (delivery === 'already_sent_recently') {
+    return 'Your email is not confirmed yet. A code was sent a moment ago — enter the newest 6-digit code to open your church workspace.';
+  }
+  if (delivery === 'not_accepted') {
+    return 'Your account is created, but the confirmation email could not be accepted for delivery just now. Use Resend code in a minute.';
+  }
+  return 'The confirmation email was accepted for delivery. Enter the 6-digit code to confirm your email and open your church workspace. If it is not in your inbox within a few minutes, check spam or promotions.';
+}
+
+/** Issue (or replace) the user's code and email it. Returns delivery. */
+async function issueConfirmationCode(user, ip, action) {
+  const code = String(crypto.randomInt(100000, 1000000));
+  await pool.query(
+    `INSERT INTO email_confirmations (user_id, code_hash, expires_at, attempts, last_sent_at)
+     VALUES ($1,$2, now() + interval '1 hour', 0, now())
+     ON CONFLICT (user_id) DO UPDATE
+       SET code_hash = EXCLUDED.code_hash, expires_at = EXCLUDED.expires_at,
+           attempts = 0, last_sent_at = now()`,
+    [user.id, hashConfirmationCode(user.id, user.email, code)]
+  );
+  const result = await sendMail({
+    to: user.email,
+    subject: 'Your Scrinus confirmation code',
+    text: `Hello ${user.name || 'there'},\n\nYour Scrinus confirmation code is ${code}.\n\nEnter it on the confirm screen to open your church workspace. It expires in about one hour, can only be used once, and only the newest code works. If you did not create a Scrinus account, you can ignore this email.\n\nScrinus by Brandavox`,
+    html: scrinusEmailHtml({
+      title: 'Confirm your email',
+      bodyHtml: `<p>Hello ${String(user.name || 'there').replace(/[<>&"]/g, '')}, enter this 6-digit code on the confirm screen to open your church workspace:</p><p style="font-size:34px;font-weight:800;letter-spacing:10px;text-align:center;color:#F2D492;margin:22px 0">${code}</p><p>It expires in about one hour, can only be used once, and only the newest code works. If you did not create a Scrinus account, you can ignore this email.</p>`
+    })
+  });
+  const delivery = result.sent ? 'accepted' : 'not_accepted';
+  if (!result.sent) console.error('[SCRINUS Accounts] Confirmation email could not be sent:', result.reason);
+  await auditAuth(user.id, user.email, action, ip, { delivery });
+  return delivery;
+}
+
+/** Issue unless a code went out in the last minute (one a minute). */
+async function issueConfirmationCodeThrottled(user, ip, action) {
+  const { rows } = await pool.query(
+    'SELECT last_sent_at FROM email_confirmations WHERE user_id = $1', [user.id]
+  );
+  if (rows.length && Date.now() - new Date(rows[0].last_sent_at).getTime() < 60 * 1000) {
+    return 'already_sent_recently';
+  }
+  return issueConfirmationCode(user, ip, action);
+}
+
+function emailNotConfirmed(res, user, delivery) {
+  return json(res, 403, {
+    ok: false,
+    error: 'email_not_confirmed',
+    email: user.email,
+    confirmation: confirmationPayload(delivery),
+    message: confirmationMessage(delivery)
+  }), true;
+}
+
 async function authenticate(req) {
   const header = req.headers.authorization || '';
   const match = header.match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
   const tokenHash = sha256Hex(match[1].trim());
   const { rows } = await pool.query(
-    `SELECT u.id, u.email, u.name, u.is_platform_admin
+    `SELECT u.id, u.email, u.name, u.is_platform_admin, u.email_confirmed_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = $1 AND s.expires_at > now()`,
     [tokenHash]
   );
-  return rows[0] || null;
+  const user = rows[0] || null;
+  // Verify before dashboard: a session belonging to an unconfirmed
+  // account authenticates nothing (platform admin excepted).
+  if (user && !user.email_confirmed_at && !user.is_platform_admin) return null;
+  return user;
 }
 
 async function createSession(userId) {
@@ -1033,7 +1161,7 @@ async function mePayload(user) {
   );
   return {
     ok: true,
-    user: { id: user.id, email: user.email, name: user.name, isPlatformAdmin: !!user.is_platform_admin },
+    user: { id: user.id, email: user.email, name: user.name, isPlatformAdmin: !!user.is_platform_admin, emailConfirmed: !!user.email_confirmed_at || !!user.is_platform_admin },
     memberships: rows.map((r) => ({
       role: r.role,
       account: { id: r.id, name: r.name, email: r.email, plan: r.plan, status: r.status, createdAt: r.created_at }
@@ -1634,8 +1762,25 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (!isPlausibleEmail(email)) return json(res, 400, { ok: false, error: 'invalid_email' }), true;
       if (password.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
 
-      const taken = await pool.query('SELECT 1 FROM users WHERE email = $1', [email]);
-      if (taken.rows.length) return json(res, 409, { ok: false, error: 'email_already_registered' }), true;
+      const taken = await pool.query(
+        'SELECT id, email, name, email_confirmed_at, is_platform_admin FROM users WHERE email = $1', [email]
+      );
+      if (taken.rows.length && (taken.rows[0].email_confirmed_at || taken.rows[0].is_platform_admin)) {
+        return json(res, 409, { ok: false, error: 'email_already_registered' }), true;
+      }
+      if (taken.rows.length) {
+        // Registered but never confirmed: nothing is overwritten, a
+        // fresh code goes to the account's own email (one a minute)
+        // and the confirm screen takes over.
+        const delivery = await issueConfirmationCodeThrottled(taken.rows[0], clientIp(req), 'email_code_resend_requested');
+        return json(res, 201, {
+          ok: true,
+          user: { email, name: taken.rows[0].name },
+          confirmation: confirmationPayload(delivery),
+          message: confirmationMessage(delivery),
+          session: null
+        }), true;
+      }
 
       const passwordHash = await hashPassword(password);
       const pinHash = pin ? await hashPassword(pin) : null;
@@ -1650,7 +1795,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           [accountId, churchName, email]
         );
         await client.query(
-          'INSERT INTO users (id, email, password_hash, name, phone, pin_hash, security_question, security_answer_hash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+          'INSERT INTO users (id, email, password_hash, name, phone, pin_hash, security_question, security_answer_hash, email_confirmed_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULL)',
           [userId, email, passwordHash, name, phone || null, pinHash, securityQuestion || null, securityAnswerHash]
         );
         await client.query(
@@ -1664,9 +1809,17 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       } finally {
         client.release();
       }
-      const session = await createSession(userId);
-      const user = { id: userId, email, name, is_platform_admin: false };
-      return json(res, 201, { ...(await mePayload(user)), session }), true;
+      // No session until the emailed code verifies.
+      const delivery = await issueConfirmationCode(
+        { id: userId, email, name }, clientIp(req), 'email_code_issued'
+      );
+      return json(res, 201, {
+        ok: true,
+        user: { email, name },
+        confirmation: confirmationPayload(delivery),
+        message: confirmationMessage(delivery),
+        session: null
+      }), true;
     }
 
     if (req.method === 'POST' && pathname === '/api/v1/accounts/login') {
@@ -1683,6 +1836,10 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       // so the response time does not reveal which emails exist.
       const ok = await verifyPassword(password, user ? user.password_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==');
       if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
+      if (!user.email_confirmed_at && !user.is_platform_admin) {
+        const delivery = await issueConfirmationCodeThrottled(user, clientIp(req), 'email_code_resend_requested');
+        return emailNotConfirmed(res, user, delivery);
+      }
       const session = await createSession(user.id);
       return json(res, 200, { ...(await mePayload(user)), session }), true;
     }
@@ -1704,6 +1861,10 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       }
       if (!rows.length) await verifyPassword(pin, DUMMY_HASH);
       if (!matched) return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That phone number and PIN do not match. Check them and try again.' }), true;
+      if (!matched.email_confirmed_at && !matched.is_platform_admin) {
+        const delivery = await issueConfirmationCodeThrottled(matched, clientIp(req), 'email_code_resend_requested');
+        return emailNotConfirmed(res, matched, delivery);
+      }
       const session = await createSession(matched.id);
       return json(res, 200, { ...(await mePayload(matched)), session }), true;
     }
@@ -1742,6 +1903,82 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await hashPassword(password), rows[0].id]);
       await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].id]);
       return json(res, 200, { ok: true, message: 'Your password has been reset. Sign in with your new password.' }), true;
+    }
+
+    // ---- Registration confirmation code (owner, 2026-12-14) --------------
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/verify-email-code') {
+      if (authThrottleKey('verify-code-ip:' + clientIp(req), 20, 15 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'Too many code attempts. Please wait a while, then enter the newest code or resend one.' }), true;
+      }
+      const body = await readBody(req);
+      const email = normaliseEmail(body.email);
+      const code = String(body.code || '').trim();
+      if (authThrottleKey('verify-code:' + email, 10, 15 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'Too many code attempts for this account. Please wait a while, then enter the newest code or resend one.' }), true;
+      }
+      const uniform = {
+        ok: false,
+        error: 'code_incorrect_or_expired',
+        message: 'That code is incorrect or has expired. Codes last about one hour and only the newest code works. Check the newest email, or resend a new code. If you already confirmed, sign in instead.'
+      };
+      const { rows } = isPlausibleEmail(email) && /^\d{6}$/.test(code)
+        ? await pool.query('SELECT * FROM users WHERE email = $1', [email])
+        : { rows: [] };
+      const user = rows[0] || null;
+      let verified = false;
+      if (user && !user.email_confirmed_at && !user.is_platform_admin) {
+        const conf = (await pool.query(
+          'SELECT * FROM email_confirmations WHERE user_id = $1', [user.id]
+        )).rows[0];
+        if (conf && new Date(conf.expires_at).getTime() > Date.now() && conf.attempts < CONFIRMATION_MAX_ATTEMPTS) {
+          // Claim the attempt atomically before checking the code.
+          const claimed = await pool.query(
+            'UPDATE email_confirmations SET attempts = attempts + 1 WHERE user_id = $1 AND attempts < $2 RETURNING attempts',
+            [user.id, CONFIRMATION_MAX_ATTEMPTS]
+          );
+          if (claimed.rows.length) {
+            const expected = Buffer.from(hashConfirmationCode(user.id, email, code), 'utf8');
+            const stored = Buffer.from(String(conf.code_hash), 'utf8');
+            verified = expected.length === stored.length && crypto.timingSafeEqual(expected, stored);
+          }
+        }
+      }
+      if (!verified || !user) {
+        await auditAuth(user?.id, email, 'email_code_verify_failed', clientIp(req));
+        return json(res, 401, uniform), true;
+      }
+      await pool.query('UPDATE users SET email_confirmed_at = now() WHERE id = $1', [user.id]);
+      await pool.query('DELETE FROM email_confirmations WHERE user_id = $1', [user.id]);
+      await auditAuth(user.id, email, 'email_confirmed_code', clientIp(req), { method: 'email_code' });
+      const session = await createSession(user.id);
+      return json(res, 200, { ...(await mePayload({ ...user, email_confirmed_at: new Date() })), session }), true;
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/accounts/resend-confirmation') {
+      if (authThrottleKey('resend-code-ip:' + clientIp(req), 10, 60 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'Too many resend requests. Please wait before asking for another code.', resend_after_seconds: 60 }), true;
+      }
+      const body = await readBody(req);
+      const email = normaliseEmail(body.email);
+      if (authThrottleKey('resend-code-cooldown:' + email, 1, 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'A code was sent recently. Please wait for the countdown, and check spam before resending.', resend_after_seconds: 60 }), true;
+      }
+      if (authThrottleKey('resend-code-hourly:' + email, 5, 60 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'The resend limit for this hour is reached. Please use the newest code in your email, or try again later.', resend_after_seconds: 60 }), true;
+      }
+      if (isPlausibleEmail(email)) {
+        const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
+        const user = rows[0];
+        if (user && !user.email_confirmed_at && !user.is_platform_admin) {
+          await issueConfirmationCode(user, clientIp(req), 'email_code_resend_requested');
+        }
+      }
+      return json(res, 200, {
+        ok: true,
+        delivery: 'accepted',
+        resend_after_seconds: 60,
+        expires_in_seconds: CONFIRMATION_TTL_MS / 1000,
+        message: 'If that account is still waiting for confirmation, a new code is on its way. Check your inbox and spam; only the newest code works.'
+      }), true;
     }
 
     // ---- Password reset (security audit 2026-12-13, M4) -------------------
@@ -1931,7 +2168,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           const client = await pool.connect();
           try {
             await client.query('BEGIN');
-            await client.query('INSERT INTO users (id, email, password_hash, name) VALUES ($1,$2,$3,$4)', [member.id, memberEmail, passwordHash, memberName]);
+            await client.query('INSERT INTO users (id, email, password_hash, name, email_confirmed_at) VALUES ($1,$2,$3,$4,now())', [member.id, memberEmail, passwordHash, memberName]);
             await client.query('INSERT INTO memberships (user_id, account_id, role) VALUES ($1,$2,$3)', [member.id, accountId, memberRole]);
             await client.query('COMMIT');
           } catch (e) {

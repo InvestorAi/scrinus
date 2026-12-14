@@ -1047,6 +1047,7 @@ var AccountGateView = class {
               <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
               <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> \u2014 it goes to the email address above and works for one hour.</p>
               <p class="account-gate-note">Set a security question at signup? <button type="button" id="gate-recover-btn" class="account-gate-link">Recover with my security answer</button></p>
+              <p class="account-gate-note">Just registered? <button type="button" id="gate-confirm-open" class="account-gate-link">Enter your confirmation code</button></p>
               <div id="gate-recover-box" hidden>
                 <p class="account-gate-note" id="gate-recover-question"></p>
                 <label>Your answer<input id="gate-recover-answer" autocomplete="off" placeholder="Your security answer" /></label>
@@ -1088,6 +1089,21 @@ var AccountGateView = class {
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>\u2192</span></button>
               <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin \u2192 Account &amp; Team. Premium plans are activated for your church after payment is confirmed \u2014 no payment is taken on this screen.</p>
+            </form>
+
+            <form id="gate-confirm-form" class="account-gate-form gate-confirm" hidden>
+              <span class="eyebrow">CONFIRM YOUR EMAIL</span>
+              <h2>Enter your confirmation code</h2>
+              <p class="account-gate-note" id="gate-confirm-copy">Enter the 6-digit code from your email to confirm your account and open your church workspace. The code expires after about one hour and only the newest code works. If it is not in your inbox within a few minutes, check spam or promotions before resending.</p>
+              <label>Your email
+                <input name="email" type="email" required autocomplete="email" placeholder="you@yourchurch.org" />
+              </label>
+              <label>Confirmation code
+                <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="000000" class="gate-confirm-code" />
+              </label>
+              <p class="account-gate-error" id="gate-confirm-error"></p>
+              <button class="primary-button" type="submit">Confirm code &amp; open workspace <span>→</span></button>
+              <p class="account-gate-note"><button type="button" id="gate-confirm-resend" class="account-gate-link">Resend code</button></p>
             </form>
 
             <form id="gate-reset-form" class="account-gate-form" hidden>
@@ -1196,19 +1212,102 @@ var AccountGateView = class {
         const submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn) submitBtn.disabled = true;
         try {
-          await action(new FormData(form));
+          const data = await action(new FormData(form));
+          if (data && data.confirmation) {
+            showConfirm(data.user?.email || data.email || "", data.message);
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
           await finishSignIn();
         } catch (err) {
+          if (err && err.code === "email_not_confirmed") {
+            showConfirm(err.data?.email || "", err.data?.message || err.message);
+            if (submitBtn) submitBtn.disabled = false;
+            return;
+          }
           errorEl.textContent = friendlyError(err);
           if (submitBtn) submitBtn.disabled = false;
         }
       });
     };
+    
+    // Confirmation-code screen (owner, 2026-12-14): registration
+    // success and unconfirmed sign-in land here; the workspace opens
+    // only after the emailed code verifies. Resend counts down 60s.
+    const confirmForm = container.querySelector("#gate-confirm-form");
+    let confirmCooldown = 0;
+    let confirmTimer = null;
+    const paintResend = () => {
+      const btn = container.querySelector("#gate-confirm-resend");
+      if (!btn) return;
+      btn.disabled = confirmCooldown > 0;
+      btn.textContent = confirmCooldown > 0 ? `Resend code in ${confirmCooldown}s` : "Resend code";
+    };
+    const startCooldown = (seconds) => {
+      confirmCooldown = seconds || 60;
+      paintResend();
+      if (confirmTimer) clearInterval(confirmTimer);
+      confirmTimer = setInterval(() => {
+        confirmCooldown -= 1;
+        if (confirmCooldown <= 0) { clearInterval(confirmTimer); confirmCooldown = 0; }
+        paintResend();
+      }, 1000);
+    };
+    const showConfirm = (email, message) => {
+      if (signinForm) signinForm.hidden = true;
+      if (signupForm) signupForm.hidden = true;
+      const pp = container.querySelector("#gate-phone-panel");
+      if (pp) pp.hidden = true;
+      const mt = container.querySelector(".gate-method-tabs");
+      if (mt) mt.hidden = true;
+      if (confirmForm) {
+        confirmForm.hidden = false;
+        const emailInput = confirmForm.querySelector('input[name="email"]');
+        if (emailInput && email) emailInput.value = email;
+        const copy = container.querySelector("#gate-confirm-copy");
+        if (copy && message) copy.textContent = message;
+        confirmForm.querySelector('input[name="code"]')?.focus();
+      }
+      startCooldown(60);
+    };
+    container.querySelector("#gate-confirm-open")?.addEventListener("click", () => {
+      const email = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
+      showConfirm(email, null);
+    });
+    confirmForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errorEl = container.querySelector("#gate-confirm-error");
+      if (errorEl) errorEl.textContent = "";
+      const fd = new FormData(confirmForm);
+      try {
+        await AccountsClient.verifyEmailCode(String(fd.get("email") || "").trim(), String(fd.get("code") || "").trim());
+        confirmForm.classList.add("is-confirmed");
+        await finishSignIn();
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+      }
+    });
+    container.querySelector("#gate-confirm-resend")?.addEventListener("click", async () => {
+      if (confirmCooldown > 0) return;
+      const errorEl = container.querySelector("#gate-confirm-error");
+      const email = String(confirmForm?.querySelector('input[name="email"]')?.value || "").trim();
+      if (!email) { if (errorEl) errorEl.textContent = "Type your email address above first."; return; }
+      try {
+        const data = await AccountsClient.resendConfirmation(email);
+        const copy = container.querySelector("#gate-confirm-copy");
+        if (copy && data.message) copy.textContent = data.message;
+        startCooldown(data.resend_after_seconds || 60);
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+        if (err && err.data && err.data.resend_after_seconds) startCooldown(err.data.resend_after_seconds);
+      }
+    });
+
     wire(signinForm, container.querySelector("#gate-signin-error"), async (fd) => {
-      await AccountsClient.login({ email: fd.get("email"), password: fd.get("password") });
+      return AccountsClient.login({ email: fd.get("email"), password: fd.get("password") });
     });
     wire(signupForm, container.querySelector("#gate-signup-error"), async (fd) => {
-      await AccountsClient.signup({
+      return AccountsClient.signup({
         churchName: fd.get("churchName"),
         name: fd.get("name"),
         email: fd.get("email"),
@@ -1220,7 +1319,7 @@ var AccountGateView = class {
       });
     });
     wire(container.querySelector("#gate-phone-panel"), container.querySelector("#gate-phone-error"), async (fd) => {
-      await AccountsClient.loginPhone({ phone: fd.get("phone"), pin: fd.get("pin") });
+      return AccountsClient.loginPhone({ phone: fd.get("phone"), pin: fd.get("pin") });
     });
     container.querySelector("#gate-recover-btn")?.addEventListener("click", async () => {
       const email = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
@@ -1322,6 +1421,10 @@ function friendlyError(err) {
       return "Could not connect. Check your connection and try again \u2014 or continue on this device only.";
     case "password_too_short":
       return "Please use a password of at least 8 characters.";
+    case "code_incorrect_or_expired":
+      return err?.message || "That code is incorrect or has expired. Check the newest email, or resend a new code.";
+    case "email_not_confirmed":
+      return err?.message || "Please confirm your email address first.";
     case "too_many_attempts":
       return "Too many attempts in a short time. Wait a few minutes and try again.";
     default:

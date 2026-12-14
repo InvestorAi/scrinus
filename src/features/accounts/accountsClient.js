@@ -189,6 +189,7 @@ export class AccountsClient {
       const err = new Error(data.message || data.error || `Request failed (${res.status})`);
       err.code = data.error || `http_${res.status}`;
       err.status = res.status;
+      err.data = data;
       if (res.status === 401 && auth) {
         // The server no longer knows this session (expired / signed out
         // elsewhere): drop it so the gate can offer a fresh sign-in.
@@ -235,6 +236,22 @@ export class AccountsClient {
     });
     this.adoptSession(data);
     return data;
+  }
+
+  /** Confirm the emailed 6-digit code; success earns the session. */
+  static async verifyEmailCode(email, code) {
+    const data = await this.request('/accounts/verify-email-code', {
+      method: 'POST', auth: false, body: { email, code }
+    });
+    this.adoptSession(data);
+    return data;
+  }
+
+  /** Resend the confirmation code (server: one a minute, five an hour). */
+  static async resendConfirmation(email) {
+    return this.request('/accounts/resend-confirmation', {
+      method: 'POST', auth: false, body: { email }
+    });
   }
 
   static async recoverQuestion(email) {

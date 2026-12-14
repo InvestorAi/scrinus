@@ -15605,7 +15605,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   position: fixed;
   inset: 0;
   z-index: 100000;
-  background: #07090d;
+  background: radial-gradient(720px 420px at 50% 38%, rgba(201,151,43,.24), transparent 65%), radial-gradient(900px 600px at 85% 90%, rgba(124,92,255,.42), transparent 60%), linear-gradient(140deg,#171233,#241a52 58%,#171233);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -18057,3 +18057,23 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   background: transparent; border: 0; padding: 0; cursor: pointer;
   color: #7cc4ff; font: inherit; font-weight: 700; text-decoration: underline;
 }
+
+/* Registration confirmation screen (owner, 2026-12-14). Colour
+   method 60/30/10: calm warm/indigo surfaces carry the screen, the
+   violet pair sits in borders and glow, loud gold is reserved for
+   the confirm CTA and the active code field. The confirmed state
+   recolours glow, headline, copy and CTA together. */
+.gate-confirm .gate-confirm-code {
+  font-size: 26px; font-weight: 800; letter-spacing: 10px; text-align: center;
+}
+.gate-confirm .gate-confirm-code:focus {
+  border-color: #c9972b; box-shadow: 0 0 0 4px rgba(201,151,43,.25); outline: none;
+}
+.gate-confirm.is-confirmed h2 { color: #12805c; }
+.gate-confirm.is-confirmed .gate-confirm-code {
+  border-color: #12805c; box-shadow: 0 0 0 4px rgba(18,128,92,.22);
+}
+.gate-confirm.is-confirmed .primary-button {
+  background: linear-gradient(90deg,#12805c,#34d399);
+}
+#gate-confirm-resend:disabled { opacity: .55; cursor: wait; }
