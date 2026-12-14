@@ -53,7 +53,9 @@ const standaloneHtml = `<!doctype html>
           if (m) m.setAttribute('content', t === 'dark' ? '#0d1417' : '#f3f4fa');
           var b = document.getElementById('scrinus-theme-toggle');
           if (b) {
-            b.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+            b.innerHTML = (t === 'dark'
+              ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg> Light'
+              : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.2A8.2 8.2 0 0 1 10.8 4 8.5 8.5 0 1 0 20 13.2Z"/></svg> Dark');
             b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
             b.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
           }

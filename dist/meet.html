@@ -101,6 +101,17 @@
 
   #scrinus-theme-toggle{position:fixed;top:14px;right:14px;z-index:900;padding:7px 14px;border-radius:999px;cursor:pointer;font:700 12.5px 'Plus Jakarta Sans','Inter',system-ui,sans-serif;background:rgba(18,16,31,.92);color:#f1f0fb;border:1px solid rgba(167,139,250,.45);box-shadow:0 8px 24px rgba(0,0,0,.35)}
   :root[data-theme="light"] #scrinus-theme-toggle{background:rgba(255,255,255,.94);color:#141233;border-color:rgba(35,30,90,.22);box-shadow:0 8px 24px rgba(35,30,90,.16)}
+
+  /* scrinus-premium-warm-church-2026-12-14: warm church Meet door.
+     Light default warm paper + gold accents, dark deep indigo,
+     entrance reveals, SVG theme icon. No logic change. */
+  :root[data-theme="light"]{--bg:#fbf6ec;--panel:#fffdf8;--line:#eadfc6;--text:#1b1740;--muted:#5c5578}
+  .card{border-radius:18px;box-shadow:0 14px 34px rgba(27,23,64,.07);animation:meetRise .6s cubic-bezier(.19,.7,.22,1) both}
+  .doors .card:nth-child(2){animation-delay:.09s}
+  @keyframes meetRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  h1,h2{letter-spacing:-.02em}
+  #scrinus-theme-toggle{display:inline-flex;align-items:center;gap:7px}
+  @media (prefers-reduced-motion: reduce){.card{animation:none}}
 </style>
 </head>
 <body>
@@ -299,7 +310,9 @@
     function paint() {
       var t = current();
       document.documentElement.setAttribute('data-theme', t);
-      b.textContent = t === 'dark' ? '\u2600 Light' : '\u263e Dark';
+      b.innerHTML = (t === 'dark'
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M19.1 4.9l-1.7 1.7M6.6 17.4l-1.7 1.7"/></svg> Light'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13.2A8.2 8.2 0 0 1 10.8 4 8.5 8.5 0 1 0 20 13.2Z"/></svg> Dark');
       b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
     }
     b.addEventListener('click', function () {

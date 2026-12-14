@@ -17861,3 +17861,110 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   color: #5a5678;
   opacity: 1;
 }
+
+/* ================================================================
+   scrinus-premium-chrome-2026-12-14
+   Broadcast console + warm church, applied to the chrome AROUND
+   Church Studio only: sign-in, dashboard, Bible, songs, planner,
+   ScrinusMeet, settings and admin. Every selector below is scoped
+   to :not(.is-studio-mode), the onboarding container, the boot
+   splash or the theme toggle (which hides in Studio). Studio keeps
+   its flat charcoal console exactly per the approved reference,
+   green Preview / red Program, in both themes. No price, feature
+   or logic change. Light stays the default; a saved dark choice
+   is respected; reduced motion settles everything calm.
+   ================================================================ */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) {
+  background:
+    radial-gradient(circle at 14% 8%, rgba(201, 151, 43, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 86% 14%, rgba(124, 92, 255, 0.12) 0%, transparent 50%),
+    #f7f0df;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .scrinus-window-frame {
+  background: rgba(251, 246, 236, 0.92);
+  border-color: rgba(176, 126, 20, 0.22);
+  box-shadow: 0 24px 64px rgba(27, 23, 64, 0.16), inset 0 1px 1px 0 rgba(255, 255, 255, 0.75);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .sidebar,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-sidebar {
+  background: rgba(255, 253, 248, 0.9);
+  border-right-color: rgba(176, 126, 20, 0.18);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .panel,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-side-card {
+  background: #fffdf8;
+  border-color: rgba(176, 126, 20, 0.20);
+  box-shadow: 0 14px 34px rgba(27, 23, 64, 0.07);
+}
+:root[data-theme="light"] .onboarding-container { background: #fbf6ec; }
+:root[data-theme="light"] .scrinus-boot { background: #fbf6ec; }
+
+/* Typography: grotesk UI, serif scripture/quote moments */
+.scrinus-desktop-root:not(.is-studio-mode) h1,
+.scrinus-desktop-root:not(.is-studio-mode) h2,
+.scrinus-desktop-root:not(.is-studio-mode) h3 { letter-spacing: -0.02em; }
+.onboarding-aside .quote,
+.scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row p {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+/* Consistent premium SVG icons in chrome navigation */
+.scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-item svg,
+.scrinus-desktop-root:not(.is-studio-mode) .pill-ico svg,
+.scrinus-desktop-root:not(.is-studio-mode) .feature-card-bottom-icon svg {
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-item {
+  transition: background-color .22s ease, color .22s ease, transform .22s ease;
+}
+.scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-item:hover { transform: translateX(2px); }
+
+/* View entrance + card reveals (chrome views only) */
+@keyframes scrinusChromeRise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.scrinus-desktop-root:not(.is-studio-mode) .glass-dashboard-page,
+.onboarding-container .onboarding-form {
+  animation: scrinusChromeRise .55s cubic-bezier(.19,.7,.22,1) both;
+}
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card {
+  animation: scrinusChromeRise .6s cubic-bezier(.19,.7,.22,1) both;
+  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+}
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card:nth-child(2) { animation-delay: .07s; }
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card:nth-child(3) { animation-delay: .14s; }
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card:nth-child(4) { animation-delay: .21s; }
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(124, 92, 255, 0.45);
+  box-shadow: 0 22px 44px rgba(60, 40, 160, 0.16);
+}
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-pill-btn {
+  transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease;
+}
+.scrinus-desktop-root:not(.is-studio-mode) .chatgpt-pill-btn:hover { transform: translateY(-2px); }
+.scrinus-desktop-root:not(.is-studio-mode) button:focus-visible,
+.onboarding-container button:focus-visible,
+.onboarding-container input:focus-visible {
+  outline: 2px solid rgba(176, 126, 20, 0.75);
+  outline-offset: 2px;
+}
+.scrinus-desktop-root:not(.is-studio-mode) ::selection { background: rgba(201, 151, 43, 0.32); }
+
+/* Theme toggle carries a real SVG sun/moon, never an emoji glyph */
+#scrinus-theme-toggle { display: inline-flex; align-items: center; gap: 7px; transition: transform .2s ease, border-color .2s ease; }
+#scrinus-theme-toggle:hover { transform: translateY(-1px); }
+#scrinus-theme-toggle svg { flex: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scrinus-desktop-root:not(.is-studio-mode) .glass-dashboard-page,
+  .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card,
+  .onboarding-container .onboarding-form { animation: none; }
+  .scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-item:hover,
+  .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card:hover,
+  .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-pill-btn:hover,
+  #scrinus-theme-toggle:hover { transform: none; }
+}
