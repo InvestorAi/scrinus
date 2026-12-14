@@ -17916,6 +17916,22 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 :root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row span,
 :root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row p { color: #141233; }
+
+/* Placeholder contrast in light mode (owner quick win, 2026-12-14):
+   the base placeholder tone was drawn for dark fields and read
+   near-invisible on white. Scoped to the sign-in/onboarding
+   container and the non-Studio shell only — Studio fields keep
+   their charcoal-console styling exactly. */
+:root[data-theme="light"] #onboarding-church-form input::placeholder,
+:root[data-theme="light"] .account-gate-form input::placeholder,
+:root[data-theme="light"] .onboarding-container input::placeholder,
+:root[data-theme="light"] .onboarding-container textarea::placeholder,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) input::placeholder,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) textarea::placeholder {
+  color: #5a5678;
+  opacity: 1;
+}
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen

@@ -42,7 +42,7 @@ import { eventBus } from '../../core/eventBus.js';
 import { esc } from '../../core/html.js';
 import { MeetingSettings } from '../remote/meetingSettings.js';
 import { exportDataBackup, parseDataBackup, importDataBackup } from '../../core/dataBackup.js';
-import { AccountsClient, resolveAccountsBaseUrl } from '../accounts/accountsClient.js';
+import { AccountsClient } from '../accounts/accountsClient.js';
 import { PlanService } from '../../core/plans.js';
 import { AccountSync } from '../accounts/syncEngine.js';
 import { SermonIntelligence } from '../ai/sermonIntelligence.js';
@@ -282,7 +282,7 @@ export class AdminView {
       <div class="setting-toggle-row" style="margin-top: 8px;">
         <div>
           <strong>${esc(account.name)}</strong>
-          <small>Signed in as ${esc(session.user.name || '')} (${esc(session.user.email || '')}) · your role: ${esc(membershipRoleLabel(membership.role))} · accounts server: ${esc(resolveAccountsBaseUrl() || 'this server')}</small>
+          <small>Signed in as ${esc(session.user.name || '')} (${esc(session.user.email || '')}) · your role: ${esc(membershipRoleLabel(membership.role))}</small>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
           <span class="sa-plan-pill ${PlanService.currentPlanId() === 'free' ? 'free' : 'premium'}">${esc(PlanService.currentPlan()?.name?.toUpperCase() || 'FREE')}</span>
@@ -292,7 +292,7 @@ export class AdminView {
         </div>
       </div>
       ${account.status === 'suspended'
-        ? '<p style="color:#f87171; font-size:12.5px;">This account is suspended by the platform owner: cloud sync and team changes are paused. Everything on this device keeps working.</p>'
+        ? '<p style="color:#f87171; font-size:12.5px;">This account is suspended: cloud sync and team changes are paused. Everything on this device keeps working.</p>'
         : '<p style="color:#94a3b8; font-size:12.5px;">Songs, service plans, media library, custom scriptures and settings sync to this account whenever this device is online. During a service everything runs locally — sync never blocks the live output.</p>'}
 
       <h4 style="color:#ffffff; font-size:14px; margin: 22px 0 6px;">Team members</h4>
@@ -322,7 +322,7 @@ export class AdminView {
           <button class="primary-button small" type="submit">Add member</button>
         </div>
       </form>
-      <p style="color:#94a3b8; font-size:12.5px;">There is no email invite yet: give the member their password yourself (in person or by phone). They sign in with it on the app's sign-in screen. If they forget it, remove and re-add them here — email password reset arrives when SCRINUS email sending is switched on.</p>
+      <p style="color:#94a3b8; font-size:12.5px;">Share the temporary password with the member privately (in person or by phone). They sign in with it on the app's sign-in screen. If they forget it, they can use “Email me a reset link” on the sign-in screen, or you can remove and re-add them here.</p>
       ` : '<p style="color:#94a3b8; font-size:12.5px;">Your role can use the library and run services, but only the church owner or an admin can change the team.</p>'}
     `;
   }
@@ -622,7 +622,7 @@ export class AdminView {
           });
         });
       } catch (err) {
-        teamListEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load the team: ${esc(err.message)}${err.code === 'network_error' ? ' You may be offline — team management needs the accounts server.' : ''}</p>`;
+        teamListEl.innerHTML = `<p style="color:#f87171; font-size:12.5px;">Could not load the team: ${esc(err.message)}${err.code === 'network_error' ? ' Check your connection and try again.' : ''}</p>`;
       }
     };
     if (teamListEl && accountId) renderTeam();
@@ -741,7 +741,7 @@ export class AdminView {
           paintStreamForm(res.destinations || {});
           if (streamSaved) streamSaved.style.display = '';
         } catch (err) {
-          showStreamError(`That change failed: ${err.message}${err.code === 'network_error' ? ' You may be offline — stream keys live on the accounts server.' : ''}`);
+          showStreamError(`That change failed: ${err.message}${err.code === 'network_error' ? ' Check your connection and try again.' : ''}`);
         }
         if (btn) btn.disabled = false;
       };
@@ -846,7 +846,7 @@ export class AdminView {
           form.reset();
           await loadKeys();
         } catch (err) {
-          showKeyError(`That key could not be created: ${err.message}${err.code === 'network_error' ? ' You may be offline — API keys live on the accounts server.' : ''}`);
+          showKeyError(`That key could not be created: ${err.message}${err.code === 'network_error' ? ' Check your connection and try again.' : ''}`);
         }
         if (btn) btn.disabled = false;
       });

@@ -179,7 +179,7 @@ export class AccountsClient {
         body: body === null ? undefined : JSON.stringify(body)
       });
     } catch (e) {
-      const err = new Error('Could not reach the SCRINUS accounts server. Check your connection and try again.');
+      const err = new Error('Could not connect. Check your connection and try again.');
       err.code = 'network_error';
       throw err;
     }

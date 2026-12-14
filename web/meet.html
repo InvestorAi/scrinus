@@ -91,6 +91,7 @@
   :root[data-theme="dark"]{color-scheme:dark}
   :root[data-theme="light"] .brand nav a,:root[data-theme="light"] .btn-ghost{background:#ffffff}
   :root[data-theme="light"] input,:root[data-theme="light"] textarea{background:#ffffff;color:#141233}
+  :root[data-theme="light"] input::placeholder,:root[data-theme="light"] textarea::placeholder{color:#5a5678;opacity:1}
   :root[data-theme="light"] .code-chip{background:#eef0f8;border-color:rgba(109,75,216,.5);color:#4c1d95}
   :root[data-theme="light"] .btn-danger,:root[data-theme="light"] .btn-ghost.off{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
   :root[data-theme="light"] .btn-ghost.active{background:#ede9fe;color:#141233}
@@ -231,7 +232,7 @@
       var ctrl = ('AbortController' in window) ? new AbortController() : null;
       var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 100000) : null;
       var wakeNote = setTimeout(function () {
-        startStatus.innerHTML = '<span class="warn">The meeting house is waking up — the first visit can take a little while. Hold on…</span>';
+        startStatus.innerHTML = '<span class="warn">Connecting… this can take a moment. Hold on…</span>';
       }, 6000);
       return fetch(BASE + '/api/v1/meetings/create', {
         method: 'POST',
@@ -247,7 +248,7 @@
       }).catch(function (err) {
         clearTimeout(wakeNote); if (timer) clearTimeout(timer);
         if (attempt < 2) {
-          startStatus.innerHTML = '<span class="warn">Still waking the meeting house — trying once more…</span>';
+          startStatus.innerHTML = '<span class="warn">Still connecting — trying once more…</span>';
           return new Promise(function (resolve) { setTimeout(resolve, 3000); })
             .then(function () { return createRoom(name, lobby, attempt + 1); });
         }

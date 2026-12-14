@@ -2,7 +2,7 @@
  * SCRINUS Modern Dashboard View
  * Redesigned to faithfully match the frosted glass UI/UX reference:
  * - Center Column: Hero greeting, quick action pills, glass search/prompt bar, 4 feature glass cards, and operators table.
- * - Right Column: Service readiness (3D stacked visual), capabilities checklist, telemetry stats with sparkline wave, and pro suite badge.
+ * - Right Column: Service readiness (3D stacked visual), capabilities checklist, workspace summary, and pro suite badge.
  */
 
 import { appStore } from '../../stores/appStore.js';
@@ -195,9 +195,9 @@ export class DashboardView {
               </ul>
             </div>
 
-            <!-- Side Card 3: Live Telemetry Activity (Your Activity with Neon Wave) -->
+            <!-- Side Card 3: Workspace summary -->
             <div class="chatgpt-side-card activity-card">
-              <h4 class="side-card-subheading">Your Ministry Telemetry</h4>
+              <h4 class="side-card-subheading">Your Workspace</h4>
               <div class="activity-metric-row">
                 <span class="metric-label">Offline Bible</span>
                 <strong class="metric-val">WEB · KJV</strong>
@@ -207,22 +207,8 @@ export class DashboardView {
                 <strong class="metric-val">Your library</strong>
               </div>
               <div class="activity-metric-row">
-                <span class="metric-label">Engine Latency</span>
-                <strong class="metric-val">Measured live</strong>
-              </div>
-
-              <!-- Neon Glowing Purple/Cyan Sparkline Wave -->
-              <div class="activity-sparkline-wrap">
-                <svg viewBox="0 0 240 48" class="sparkline-svg" preserveAspectRatio="none">
-                  <defs>
-                    <linearGradient id="waveGlow" x1="0" y1="0" x2="1" y2="0">
-                      <stop offset="0%" stop-color="#8b5cf6" />
-                      <stop offset="50%" stop-color="#c084fc" />
-                      <stop offset="100%" stop-color="#06b6d4" />
-                    </linearGradient>
-                  </defs>
-                  <path d="M0,36 Q30,12 60,28 T120,18 T180,32 T240,14" fill="none" stroke="url(#waveGlow)" stroke-width="2.5" stroke-linecap="round" />
-                </svg>
+                <span class="metric-label">This Device</span>
+                <strong class="metric-val">Ready</strong>
               </div>
             </div>
 

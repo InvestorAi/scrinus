@@ -1,22 +1,22 @@
 import {
   AccountSync
-} from "./chunks/chunk-EK3BI7Y6.js";
+} from "./chunks/chunk-A77L2HOG.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-6KFT4KOG.js";
+} from "./chunks/chunk-E2TG7SM5.js";
 import {
   aiStore
-} from "./chunks/chunk-FG2PZL3G.js";
+} from "./chunks/chunk-7UQDCYEP.js";
 import {
   presentationStore
 } from "./chunks/chunk-SD3FTRVD.js";
 import {
   AccountsClient,
   getCustomAccountsServerHost
-} from "./chunks/chunk-REHTFB4I.js";
+} from "./chunks/chunk-FJDFOESI.js";
 import "./chunks/chunk-JDSGMSIZ.js";
 import "./chunks/chunk-4NB6T5OD.js";
 import "./chunks/chunk-RRKDXXUG.js";
@@ -336,11 +336,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-6RHMDDEV.js");
+      const { OutputsView } = await import("./chunks/outputsView-4XFJSSFZ.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-6RHMDDEV.js");
+      const { OutputsView } = await import("./chunks/outputsView-4XFJSSFZ.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1015,7 +1015,7 @@ var AccountGateView = class {
               <button type="button" class="account-gate-tab" id="gate-tab-signup">Create free account</button>
             </div>
 
-            <p class="account-gate-status" id="gate-status">Checking the accounts server\u2026</p>
+            <p class="account-gate-status" id="gate-status">Connecting\u2026</p>
 
             <form id="gate-signin-form" class="account-gate-form">
               <span class="eyebrow">WELCOME BACK</span>
@@ -1031,7 +1031,7 @@ var AccountGateView = class {
               </label>
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
-              <p class="account-gate-note">Forgot your password? There is no email reset yet \u2014 ask your church admin to reset it from the team panel, or, if you are the church owner, contact the SCRINUS platform owner.</p>
+              <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> \u2014 it goes to the email address above and works for one hour.</p>
             </form>
 
             <form id="gate-signup-form" class="account-gate-form" hidden>
@@ -1054,7 +1054,18 @@ var AccountGateView = class {
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>\u2192</span></button>
-              <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin \u2192 Account &amp; Team. Premium is switched on by the Super Admin (the platform owner) \u2014 no payment is taken here.</p>
+              <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin \u2192 Account &amp; Team. Premium plans are activated for your church after payment is confirmed \u2014 no payment is taken on this screen.</p>
+            </form>
+
+            <form id="gate-reset-form" class="account-gate-form" hidden>
+              <span class="eyebrow">PASSWORD RESET</span>
+              <h2>Choose a new password</h2>
+              <label>New password (8+ characters)
+                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a new password" />
+              </label>
+              <p class="account-gate-error" id="gate-reset-error"></p>
+              <button class="primary-button" type="submit">Set new password <span>\u2192</span></button>
+              <p class="account-gate-note">Setting a new password signs out every other device.</p>
             </form>
 
             <div class="account-gate-device">
@@ -1099,19 +1110,19 @@ var AccountGateView = class {
       AccountsClient.status().then((s) => {
         if (!status) return;
         if (s.configured) {
-          status.textContent = "Accounts server connected. Your library will sync to this church account.";
+          status.textContent = "Connected. Your library will sync to this church account.";
           status.classList.add("is-ok");
           status.classList.remove("is-warn");
         } else if (s.error) {
           status.classList.add("is-warn");
           if (attempt < PROBE_RETRY_DELAYS_MS.length) {
-            status.textContent = "Reaching the accounts server\u2026 it may be waking up \u2014 this can take a minute on a slow connection. You can still run everything on this device below.";
+            status.textContent = "Connecting\u2026 this can take a moment on a slow connection. You can still run everything on this device below.";
             setTimeout(() => probeAccountsServer(attempt + 1), PROBE_RETRY_DELAYS_MS[attempt]);
           } else {
-            status.textContent = "Could not reach the accounts server \u2014 check this computer's internet connection. You can still run everything on this device below.";
+            status.textContent = "Could not connect \u2014 check this computer's internet connection. You can still run everything on this device below.";
           }
         } else {
-          status.textContent = "Hosted accounts are not switched on for SCRINUS yet \u2014 sign-in is unavailable right now. You can still run everything on this device below.";
+          status.textContent = "Sign-in is unavailable right now. You can still run everything on this device below.";
           status.classList.add("is-warn");
         }
       });
@@ -1153,6 +1164,47 @@ var AccountGateView = class {
         password: fd.get("password")
       });
     });
+    container.querySelector("#gate-forgot-btn")?.addEventListener("click", async () => {
+      const emailInput = signinForm?.querySelector('input[name="email"]');
+      const errorEl = container.querySelector("#gate-signin-error");
+      const email = String(emailInput?.value || "").trim();
+      if (!email) {
+        if (errorEl) errorEl.textContent = "Type your email address above first, then tap \u201CEmail me a reset link\u201D.";
+        emailInput?.focus();
+        return;
+      }
+      try {
+        const data = await AccountsClient.requestPasswordReset(email);
+        if (errorEl) errorEl.textContent = data.message || "If that email has a Scrinus account, a password reset link is on its way.";
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+      }
+    });
+    const resetMatch = typeof window !== "undefined" && window.location.hash.match(/^#reset=(.+)$/);
+    if (resetMatch) {
+      const resetForm = container.querySelector("#gate-reset-form");
+      if (signinForm) signinForm.hidden = true;
+      if (signupForm) signupForm.hidden = true;
+      if (resetForm) resetForm.hidden = false;
+      resetForm?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errorEl = container.querySelector("#gate-reset-error");
+        const fd = new FormData(resetForm);
+        try {
+          await AccountsClient.confirmPasswordReset(decodeURIComponent(resetMatch[1]), fd.get("password"));
+          try {
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          } catch (err) {
+          }
+          if (resetForm) resetForm.hidden = true;
+          showTab("signin");
+          const signinError = container.querySelector("#gate-signin-error");
+          if (signinError) signinError.textContent = "Your password has been reset. Sign in with your new password.";
+        } catch (err) {
+          if (errorEl) errorEl.textContent = friendlyError(err);
+        }
+      });
+    }
     container.querySelector("#gate-device-btn")?.addEventListener("click", () => {
       AccountsClient.setMode("device");
       try {
@@ -1172,9 +1224,9 @@ function friendlyError(err) {
     case "email_already_registered":
       return "That email already has a SCRINUS account. Sign in instead.";
     case "accounts_not_configured":
-      return "Hosted accounts are not switched on yet. Please use \u201CContinue on this device only\u201D below.";
+      return "Sign-in is unavailable right now. Please use \u201CContinue on this device only\u201D below.";
     case "network_error":
-      return "Could not reach the accounts server. Check your connection \u2014 or continue on this device only.";
+      return "Could not connect. Check your connection and try again \u2014 or continue on this device only.";
     case "password_too_short":
       return "Please use a password of at least 8 characters.";
     case "too_many_attempts":
@@ -1186,25 +1238,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-ELNB6Q2S.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-FN7YVPPR.js").then((m) => m.DashboardView),
+  Studio: () => import("./chunks/studioView-EJUYSYIB.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-4PEVE5TN.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AHMQ5JWI.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-22I4JCGT.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-7SQYGNJR.js").then((m) => m.PresentationView),
+  Present: () => import("./chunks/presentationView-7SUJTX6N.js").then((m) => m.PresentationView),
   Bible: () => import("./chunks/bibleView-MWPRRKHP.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-MQDR4TJ7.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-VP2EHHOZ.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-FZ6LOEB2.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-WGTRU7DE.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-ZEQIJBAN.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-2ZYOI2PF.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-6RHMDDEV.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-7MTS2RCH.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-AU2TRXZE.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-L4RLN6U5.js").then((m) => m.AdminView),
-  Plans: () => import("./chunks/plansView-Q7AMCOOW.js").then((m) => m.PlansView),
+  Sermons: () => import("./chunks/sermonsView-BR3LUKBU.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-XJRLVZJ2.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-SWO3OFRF.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-4XFJSSFZ.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-ULDRNHA7.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-7HXJNSL2.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-RTQSVX53.js").then((m) => m.AdminView),
+  Plans: () => import("./chunks/plansView-VRSKPRES.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-EGEFTQNC.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-CQ5BSXMS.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-6YPXIEMX.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -1627,7 +1679,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-AAY66XW7.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-FE2UGJIH.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -1878,7 +1930,7 @@ async function bootstrap() {
   }).catch((err) => {
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-SDUGYIZM.js");
+    const { initControlClient } = await import("./chunks/controlClient-WHPF36LU.js");
     await initControlClient();
   } catch (err) {
   }
@@ -1888,7 +1940,7 @@ async function bootstrap() {
   } catch (err) {
   }
   try {
-    const { maybeShowDesktopWelcome } = await import("./chunks/desktopWelcome-VJAPWUQQ.js");
+    const { maybeShowDesktopWelcome } = await import("./chunks/desktopWelcome-D2U4WGNK.js");
     await maybeShowDesktopWelcome();
     const { initUpdateNotice } = await import("./chunks/updateNotice-UKY64IIH.js");
     await initUpdateNotice();

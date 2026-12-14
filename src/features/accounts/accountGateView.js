@@ -53,7 +53,7 @@ export class AccountGateView {
               <button type="button" class="account-gate-tab" id="gate-tab-signup">Create free account</button>
             </div>
 
-            <p class="account-gate-status" id="gate-status">Checking the accounts server…</p>
+            <p class="account-gate-status" id="gate-status">Connecting…</p>
 
             <form id="gate-signin-form" class="account-gate-form">
               <span class="eyebrow">WELCOME BACK</span>
@@ -92,7 +92,7 @@ export class AccountGateView {
               </label>
               <p class="account-gate-error" id="gate-signup-error"></p>
               <button class="primary-button" type="submit">Create free account <span>→</span></button>
-              <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin → Account &amp; Team. Premium is switched on by the Super Admin (the platform owner) — no payment is taken here.</p>
+              <p class="account-gate-note">You become the Admin (Owner) of this church account and can invite your media team afterwards from Admin → Account &amp; Team. Premium plans are activated for your church after payment is confirmed — no payment is taken on this screen.</p>
             </form>
 
             <form id="gate-reset-form" class="account-gate-form" hidden>
@@ -167,19 +167,19 @@ export class AccountGateView {
       AccountsClient.status().then((s) => {
         if (!status) return;
         if (s.configured) {
-          status.textContent = 'Accounts server connected. Your library will sync to this church account.';
+          status.textContent = 'Connected. Your library will sync to this church account.';
           status.classList.add('is-ok');
           status.classList.remove('is-warn');
         } else if (s.error) {
           status.classList.add('is-warn');
           if (attempt < PROBE_RETRY_DELAYS_MS.length) {
-            status.textContent = 'Reaching the accounts server… it may be waking up — this can take a minute on a slow connection. You can still run everything on this device below.';
+            status.textContent = 'Connecting… this can take a moment on a slow connection. You can still run everything on this device below.';
             setTimeout(() => probeAccountsServer(attempt + 1), PROBE_RETRY_DELAYS_MS[attempt]);
           } else {
-            status.textContent = 'Could not reach the accounts server — check this computer\'s internet connection. You can still run everything on this device below.';
+            status.textContent = 'Could not connect — check this computer\'s internet connection. You can still run everything on this device below.';
           }
         } else {
-          status.textContent = 'Hosted accounts are not switched on for SCRINUS yet — sign-in is unavailable right now. You can still run everything on this device below.';
+          status.textContent = 'Sign-in is unavailable right now. You can still run everything on this device below.';
           status.classList.add('is-warn');
         }
       });
@@ -295,9 +295,9 @@ function friendlyError(err) {
     case 'email_already_registered':
       return 'That email already has a SCRINUS account. Sign in instead.';
     case 'accounts_not_configured':
-      return 'Hosted accounts are not switched on yet. Please use “Continue on this device only” below.';
+      return 'Sign-in is unavailable right now. Please use “Continue on this device only” below.';
     case 'network_error':
-      return 'Could not reach the accounts server. Check your connection — or continue on this device only.';
+      return 'Could not connect. Check your connection and try again — or continue on this device only.';
     case 'password_too_short':
       return 'Please use a password of at least 8 characters.';
     case 'too_many_attempts':
