@@ -401,16 +401,26 @@
   /* Logo intro: original lockup, brief and skippable, once per session.
      Whole artwork only, opacity/transform motion around it, never
      sliced or redrawn. Reduced motion: a calm short fade. */
-  #scrinus-intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;
+  #scrinus-intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;
     background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.20),transparent 65%),var(--bg);
-    transition:opacity .45s ease;cursor:pointer}
-  #scrinus-intro.gone{opacity:0;pointer-events:none}
+    transition:transform .6s cubic-bezier(.7,0,.2,1),opacity .6s ease;cursor:pointer}
+  /* ring + light sweep around the original lockup (artwork untouched) */
+  #scrinus-intro::before{content:"";position:absolute;width:min(460px,86vw);aspect-ratio:1;border-radius:50%;
+    border:2px solid rgba(201,151,43,.35);border-top-color:#c9972b;border-right-color:transparent;
+    animation:introRing 1.6s linear infinite}
+  #scrinus-intro::after{content:"";position:absolute;inset:-20% auto -20% -30%;width:34%;
+    background:linear-gradient(100deg,transparent,rgba(201,151,43,.22),transparent);
+    transform:skewX(-18deg);animation:introSweep 1.5s ease-in-out both}
+  @keyframes introRing{to{transform:rotate(360deg)}}
+  @keyframes introSweep{from{left:-30%}to{left:115%}}
+  /* exit: the whole intro lifts UP, revealing the frontend beneath */
+  #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
   #scrinus-intro img{width:min(340px,78vw);height:auto;animation:introSettle 1.5s cubic-bezier(.19,.7,.22,1) both}
   #scrinus-intro .intro-dark{display:none}
   :root[data-theme="dark"] #scrinus-intro .intro-dark{display:block}
   :root[data-theme="dark"] #scrinus-intro .intro-light{display:none}
   @keyframes introSettle{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
-  @media (prefers-reduced-motion: reduce){#scrinus-intro img{animation:none}}
+  @media (prefers-reduced-motion: reduce){#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after{animation:none}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
 </style>
 </head>
 <body>
