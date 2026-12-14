@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="theme-color" content="#080710" />
+<meta name="theme-color" content="#f3f4fa" />
+<meta name="color-scheme" content="light dark" />
 <title>Terms of Use — SCRINUS</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
 <meta name="description" content="The terms for using SCRINUS: church accounts and roles, acceptable use, recording consent, availability, Premium, and how accounts can be suspended or closed." />
@@ -28,11 +29,10 @@
      saved choice wins, then the visitor's OS preference, then dark. */
   (function () {
     var root = document.documentElement;
-    var t = 'dark';
+    var t = 'light';
     try {
-      t = localStorage.getItem('scrinus.landing.theme') ||
-        ((window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark');
-    } catch (e) { /* storage unavailable — stay dark */ }
+      t = localStorage.getItem('scrinus.landing.theme') === 'dark' ? 'dark' : 'light';
+    } catch (e) { /* storage unavailable — stay light */ }
     root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
   })();
 </script>

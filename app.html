@@ -1,9 +1,64 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0d1417" />
+    <meta name="theme-color" content="#f3f4fa" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      /* Light mode is the default (owner, 2026-12-14): a first visit
+         with no saved choice opens light on the sign-in screen, the
+         dashboard, admin and every view around the Studio. Only a
+         saved dark choice opens dark. The choice is shared with the
+         public site (scrinus.landing.theme), so toggling here or on
+         the landing page carries across. Set before first paint so
+         there is no flash of the wrong theme.
+         Church Studio is the one exception: it stays flat charcoal
+         exactly per the approved reference in both themes, and the
+         toggle hides while the Studio is on screen. */
+      (function () {
+        var KEY = 'scrinus.landing.theme';
+        function current() {
+          try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'; }
+          catch (e) { return 'light'; }
+        }
+        function apply(t) {
+          document.documentElement.setAttribute('data-theme', t);
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', t === 'dark' ? '#0d1417' : '#f3f4fa');
+          var b = document.getElementById('scrinus-theme-toggle');
+          if (b) {
+            b.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+            b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+            b.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+          }
+        }
+        apply(current());
+        function studioActive() {
+          return !!document.querySelector('.scrinus-desktop-root.is-studio-mode, .scrinus-studio-workspace');
+        }
+        function ensureToggle() {
+          var b = document.getElementById('scrinus-theme-toggle');
+          if (!b) {
+            b = document.createElement('button');
+            b.id = 'scrinus-theme-toggle';
+            b.type = 'button';
+            b.addEventListener('click', function () {
+              var next = current() === 'dark' ? 'light' : 'dark';
+              try { localStorage.setItem(KEY, next); } catch (e) { /* private mode — theme just won't persist */ }
+              apply(next);
+            });
+            document.body.appendChild(b);
+            apply(current());
+          }
+          b.style.display = studioActive() ? 'none' : '';
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+          ensureToggle();
+          new MutationObserver(ensureToggle).observe(document.body, { childList: true, subtree: true });
+        });
+      })();
+    </script>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
@@ -17478,6 +17533,389 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   background: #5a5a63;
 }
 
+
+/* ================================================================
+   LIGHT MODE DEFAULT (owner, 2026-12-14) — "in all our software
+   and website, set the light mode to default".
+   First visit / no saved choice = LIGHT on the frontend, sign-in,
+   dashboard, admin and every app view around the Studio; only a
+   saved dark choice (scrinus.landing.theme, shared with the public
+   site) opens dark, and the theme toggle keeps working.
+
+   STUDIO EXCEPTION, ABSOLUTE: Church Studio stays flat charcoal
+   exactly per the approved reference. Every rule below is scoped
+   to the non-Studio shell (.scrinus-desktop-root:not(.is-studio-
+   mode)) or the sign-in/onboarding container, so no light rule
+   can reach the Studio subtree; the Studio's own theme-proofing
+   token pin (BROADCAST RESKIN block above) is untouched. Staged
+   output, Stage Display and projector surfaces keep their own
+   scripture/output styling — nothing here restyles them.
+   ================================================================ */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* ---- Boot splash (before the bundle paints) ---- */
+.scrinus-boot {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100vh; background: #080710; color: #f1f0fb;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+}
+.scrinus-boot-logo { width: min(300px, 72vw); height: auto; margin-bottom: 18px; }
+.scrinus-boot-logo-light { display: none; }
+.scrinus-boot p { margin: 0; color: #9490b8; font-size: 13px; }
+:root[data-theme="light"] .scrinus-boot { background: #f3f4fa; color: #141233; }
+:root[data-theme="light"] .scrinus-boot-logo-dark { display: none; }
+:root[data-theme="light"] .scrinus-boot-logo-light { display: block; }
+:root[data-theme="light"] .scrinus-boot p { color: #4e4c6d; }
+
+/* ---- Theme toggle (injected by the app.html theme script;
+        hidden while Church Studio is on screen) ---- */
+#scrinus-theme-toggle {
+  position: fixed; top: 64px; right: 18px; z-index: 900;
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
+  background: rgba(18, 16, 31, .92); color: #f1f0fb;
+  border: 1px solid rgba(167, 139, 250, .45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+#scrinus-theme-toggle:hover { border-color: #8b5cf6; }
+#scrinus-theme-toggle:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+:root[data-theme="light"] #scrinus-theme-toggle {
+  background: rgba(255, 255, 255, .94); color: #141233;
+  border-color: rgba(35, 30, 90, .22);
+  box-shadow: 0 8px 24px rgba(35, 30, 90, .16);
+}
+
+/* ---- Light design tokens (non-Studio shell + sign-in) ---- */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode),
+:root[data-theme="light"] .onboarding-container {
+  --ink: #141233;
+  --muted: #4e4c6d;
+  --muted-light: #3d3a5c;
+  --line: rgba(35, 30, 90, 0.14);
+  --line-dark: rgba(35, 30, 90, 0.10);
+  --paper: #f3f4fa;
+  --panel: #ffffff;
+  --panel-dark: #eef0f8;
+  --nav: rgba(255, 255, 255, 0.92);
+  --nav-muted: #4e4c6d;
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(35, 30, 90, 0.14);
+  --glass-border-hover: rgba(109, 75, 216, 0.45);
+  --glass-glow: 0 0 24px rgba(99, 102, 241, 0.12);
+  --shadow: 0 16px 40px rgba(35, 30, 90, 0.12);
+  --shadow-lg: 0 24px 64px rgba(35, 30, 90, 0.16);
+  --text-primary: #141233;
+  --text-secondary: #4e4c6d;
+  --neon-field-bg: #ffffff;
+  --neon-field-border: rgba(35, 30, 90, 0.20);
+  --neon-field-border-hover: rgba(109, 75, 216, 0.55);
+  --neon-ring: 0 0 0 1px rgba(109, 75, 216, 0.55), 0 0 0 4px rgba(124, 58, 237, 0.16);
+  --neon-btn-shadow: 0 8px 26px -8px rgba(99, 102, 241, 0.55);
+  --neon-label: #4e4c6d;
+  --neon-sky: #0369a1;
+}
+
+/* ---- Scene: page ground, window frame, top strip, sidebar ---- */
+:root[data-theme="light"] body:has(.scrinus-desktop-root:not(.is-studio-mode)),
+:root[data-theme="light"] body:has(.onboarding-container) {
+  background: #e9ebf7;
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) {
+  background:
+    radial-gradient(circle at 18% 12%, rgba(56, 150, 255, 0.14) 0%, transparent 50%),
+    radial-gradient(circle at 82% 18%, rgba(139, 92, 246, 0.12) 0%, transparent 50%),
+    #e9ebf7;
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .scrinus-window-frame {
+  background: rgba(243, 244, 250, 0.88);
+  border-color: rgba(35, 30, 90, 0.14);
+  box-shadow: 0 24px 64px rgba(35, 30, 90, 0.16), inset 0 1px 1px 0 rgba(255, 255, 255, 0.7);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .scrinus-top-menu-strip {
+  background: rgba(255, 255, 255, 0.88);
+  color: #141233;
+  border-bottom-color: rgba(35, 30, 90, 0.12);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .brand-badge-mini,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .brand-badge-mini strong { color: #141233; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slim-workspace-name,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slim-live-status,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .header-center-search-pill,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .topbar-pill-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .topbar-icon-pill-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .shell-sidebar-toggle {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.16);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slim-ws-label,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .header-search-placeholder { color: #6b688c; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) kbd {
+  background: #eef0f8; color: #4e4c6d; border-color: rgba(35, 30, 90, 0.18);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .sidebar,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-sidebar {
+  background: rgba(255, 255, 255, 0.82);
+  border-right-color: rgba(35, 30, 90, 0.12);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-workspace-pill,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-user-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .recent-cue-item {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.14);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-section-title,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .recent-section-header,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-user-handle,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .ws-info small { color: #6b688c; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-item { color: #3d3a5c; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-nav-item:hover {
+  background: rgba(99, 102, 241, 0.10);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aeux-user-name,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .ws-info strong { color: #141233; }
+
+/* ---- Content surfaces: panels, cards, tables, fields ---- */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .panel,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .card {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.14);
+  color: #141233;
+  box-shadow: 0 12px 28px rgba(35, 30, 90, 0.08);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) h1,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) h2,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) h3,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) h4 { color: #141233; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) input,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) select,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) textarea {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.20);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) input::placeholder,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) textarea::placeholder { color: #8b88a8; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) table { color: #141233; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) th { color: #4e4c6d; border-bottom-color: rgba(35, 30, 90, 0.14); }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) td { border-bottom-color: rgba(35, 30, 90, 0.10); }
+
+/* ---- Sign-in / onboarding ---- */
+:root[data-theme="light"] .onboarding-container { background: #f3f4fa; color: #141233; }
+:root[data-theme="light"] .onboarding-aside {
+  background: linear-gradient(160deg, #e9ebf7 0%, #f3f4fa 70%);
+  color: #141233;
+}
+:root[data-theme="light"] .onboarding-aside h1,
+:root[data-theme="light"] .onboarding-form h2 { color: #141233; }
+:root[data-theme="light"] .onboarding-message p,
+:root[data-theme="light"] .onboarding-aside .quote,
+:root[data-theme="light"] .account-gate-note,
+:root[data-theme="light"] .form-intro { color: #4e4c6d; }
+:root[data-theme="light"] .account-gate .form-body {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.14);
+  box-shadow: 0 24px 50px rgba(35, 30, 90, 0.14);
+}
+:root[data-theme="light"] .account-gate-tab {
+  background: #eef0f8;
+  border-color: rgba(35, 30, 90, 0.16);
+  color: #3d3a5c;
+}
+:root[data-theme="light"] .account-gate-tab.active { color: #ffffff; }
+:root[data-theme="light"] .account-gate-form input,
+:root[data-theme="light"] #onboarding-church-form input,
+:root[data-theme="light"] #onboarding-church-form select {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.20);
+  color: #141233;
+}
+:root[data-theme="light"] .account-gate-status {
+  background: #fffbeb;
+  border-color: rgba(245, 196, 81, 0.65);
+  color: #92400e;
+}
+
+/* ---- Light scene v2: ground, card family, readable text ---- */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) { --shell-surface: #f3f4fa; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .scrinus-workspace-body { background: #f3f4fa; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .page,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .glass-dashboard-page { color: #141233; }
+
+/* The neon card family + plan/settings/dashboard cards go white. */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-side-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-table-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-prompt-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-panel,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .media-asset-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .lyric-section-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .sermon-card-entry,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .note-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .repurpose-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .telemetry-kpi-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aisuite-kpi-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .aisuite-det-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .lt-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .kpi-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .role-choice-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .drawer-verse-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-card,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-current-banner,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-transfer-method {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.14);
+  color: #141233;
+  box-shadow: 0 12px 28px rgba(35, 30, 90, 0.08);
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-card.is-launch-offer { border-color: rgba(217, 119, 6, 0.55); }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-offer-tag,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-activation-note,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-transfer-on-request { color: #b45309 !important; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .plan-features li { border-bottom-color: rgba(35, 30, 90, 0.08); }
+
+/* Body text that was hardcoded near-white for the dark scene. */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .page p,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .page li,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .page small,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .page label,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .glass-dashboard-page p,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .glass-dashboard-page li,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .glass-dashboard-page small { color: #3d3a5c; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .eyebrow { color: #6d4bd8; }
+
+/* Pills and quiet buttons */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-pill-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .prompt-icon-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .prompt-mic-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .outline-button,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .ghost-button {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.18);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .prompt-input-field {
+  background: transparent;
+  color: #141233;
+  -webkit-text-fill-color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) input,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) select,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) textarea { -webkit-text-fill-color: #141233; }
+
+/* Scrinus Bible chrome goes light; the monitor (output) screen and
+   the scripture theme thumbnails keep their own colours. */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bibleshow-app-root {
+  background: #f3f4fa;
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-header-nav,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-quickjump-bar,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-footer {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.14);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-ribbon-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-ctrl-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-qj-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-nav-arrow-btn {
+  background: #eef0f8;
+  border-color: rgba(35, 30, 90, 0.18);
+  color: #141233;
+}
+
+/* Staged content is never recoloured by the light theme: slide
+   canvas, scripture monitor/output screens and theme thumbnails
+   keep exactly the colours the operator staged. */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slide-canvas-frame h1,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slide-canvas-frame h2,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slide-canvas-frame h3,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .slide-canvas-frame p,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-monitor-screen h1,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-monitor-screen h2,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-monitor-screen h3,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-monitor-screen p,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .vmix-text-screen-view h1,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .vmix-text-screen-view h2,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .vmix-text-screen-view h3,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .vmix-text-screen-view p { color: inherit; }
+
+/* Sign-in active tab keeps its brand gradient in light mode. */
+:root[data-theme="light"] .account-gate-tab.active {
+  background: linear-gradient(120deg, #2563eb 0%, #38bdf8 58%, #7c3aed 135%);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* ---- Light scene v3: dashboard text + Bible inner surfaces ---- */
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card h3,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-feature-card strong,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .chatgpt-side-card strong,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) td { color: #141233; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .topbar-pill-btn.copilot-top-btn { color: #0369a1; }
+
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-titlebar,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-panel-header,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-panel-body,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-versions-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-books-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-browser-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-history-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-rundown-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-search-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-themes-gallery-box,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-monitor-wrapper,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-control-subpanel,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-ref-summary-box {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.14);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-panel-header { background: #eef0f8; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-active-verse-banner,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-qj-feedback {
+  background: #eef0f8;
+  border-color: rgba(35, 30, 90, 0.16);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-tool-btn,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-vact-btn {
+  background: #eef0f8;
+  border-color: rgba(35, 30, 90, 0.18);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row {
+  background: #ffffff;
+  border-color: rgba(35, 30, 90, 0.12);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row.active {
+  background: rgba(99, 102, 241, 0.10);
+  color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-vnum-badge {
+  background: #eef0f8;
+  color: #3d3a5c;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-book-row { color: #3d3a5c; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-book-row.active { color: #ffffff; }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-theme-card { background: #ffffff; border-color: rgba(35, 30, 90, 0.16); }
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-qj-input,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-search-input,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-spinner-input {
+  color: #141233;
+  -webkit-text-fill-color: #141233;
+}
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row span,
+:root[data-theme="light"] .scrinus-desktop-root:not(.is-studio-mode) .bshow-verse-row p { color: #141233; }
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen
@@ -17507,9 +17945,10 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   </head>
   <body>
     <div id="app">
-      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#080710;color:#f1f0fb;font-family:'Plus Jakarta Sans',system-ui,sans-serif;">
-        <img src="/assets/scrinus-lockup-white.png" alt="SCRINUS logo" style="width:min(300px,72vw);height:auto;margin-bottom:18px;" />
-        <p style="margin:0;color:#9490b8;font-size:13px;">Initializing Ministry Presentation Engine...</p>
+      <div class="scrinus-boot">
+        <img class="scrinus-boot-logo scrinus-boot-logo-dark" src="/assets/scrinus-lockup-white.png" alt="SCRINUS logo" />
+        <img class="scrinus-boot-logo scrinus-boot-logo-light" src="/assets/scrinus-lockup-transparent.png" alt="SCRINUS logo" />
+        <p>Initializing Ministry Presentation Engine...</p>
       </div>
     </div>
     <script type="module" src="/bundle.js"></script>

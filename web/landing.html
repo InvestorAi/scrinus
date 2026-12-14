@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<meta name="theme-color" content="#080710" />
+<meta name="theme-color" content="#f3f4fa" />
+<meta name="color-scheme" content="light dark" />
 <title>SCRINUS — The Pastor Speaks the Verse. The Screen Shows It.</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
 <meta name="description" content="SCRINUS listens to the sermon and surfaces the scripture as it is spoken. One console runs verses, lyrics, media and the whole service — and gathers the church in meetings anyone can join by link or QR. Present • Meet • Worship." />
@@ -40,23 +41,21 @@
 }
 </script>
 <script>
-  /* Theme + JS flag, set before first paint: saved choice wins, then the
-     visitor's OS preference, then dark (the product's home theme). */
+  /* Theme + JS flag, set before first paint: light is the default
+     (owner, 2026-12-14); only a saved dark choice opens dark. */
   (function () {
     var root = document.documentElement;
     root.classList.add('js');
-    var t = 'dark';
+    var t = 'light';
     try {
-      t = localStorage.getItem('scrinus.landing.theme') ||
-        ((window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark');
-    } catch (e) { /* storage unavailable — stay dark */ }
+      t = localStorage.getItem('scrinus.landing.theme') === 'dark' ? 'dark' : 'light';
+    } catch (e) { /* storage unavailable — stay light */ }
     root.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
   })();
 </script>
 <style>
   /* SCRINUS landing — design system.
-     Dark is the home theme (ink/violet, leaning into the logo's blue→purple
-     gradient); the light theme is a designed counterpart — pale surfaces,
+     Light is the default theme (owner, 2026-12-14) — pale surfaces,
      navy text, the same gradient accents, and the navy-wordmark lockup.
      Type: display 'Plus Jakarta Sans', body 'Inter' — named first so a
      locally available copy wins, with system fallbacks; the page loads NO
@@ -106,8 +105,9 @@
      hero wordmark images (.hero-mark .logo-lockup, also (0,2,0)).
      A bare .logo-light{display:none} is only (0,1,0) and lost to them, so
      both lockups rendered in dark mode. data-theme is always present on
-     <html> (hardcoded "dark"; the head script corrects it pre-paint), so
-     exactly one variant shows with or without JS. */
+     <html> (hardcoded "light", the default; the head script applies a
+     saved dark choice pre-paint), so exactly one variant shows with or
+     without JS. */
   :root[data-theme="dark"] .logo-light{display:none}
   :root[data-theme="light"] .logo-light{display:block}
   :root[data-theme="light"] .logo-dark{display:none}

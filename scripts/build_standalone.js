@@ -24,11 +24,66 @@ const css = fs.readFileSync(cssPath, 'utf8');
 
 // Standalone template
 const standaloneHtml = `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0d1417" />
+    <meta name="theme-color" content="#f3f4fa" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      /* Light mode is the default (owner, 2026-12-14): a first visit
+         with no saved choice opens light on the sign-in screen, the
+         dashboard, admin and every view around the Studio. Only a
+         saved dark choice opens dark. The choice is shared with the
+         public site (scrinus.landing.theme), so toggling here or on
+         the landing page carries across. Set before first paint so
+         there is no flash of the wrong theme.
+         Church Studio is the one exception: it stays flat charcoal
+         exactly per the approved reference in both themes, and the
+         toggle hides while the Studio is on screen. */
+      (function () {
+        var KEY = 'scrinus.landing.theme';
+        function current() {
+          try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'; }
+          catch (e) { return 'light'; }
+        }
+        function apply(t) {
+          document.documentElement.setAttribute('data-theme', t);
+          var m = document.querySelector('meta[name="theme-color"]');
+          if (m) m.setAttribute('content', t === 'dark' ? '#0d1417' : '#f3f4fa');
+          var b = document.getElementById('scrinus-theme-toggle');
+          if (b) {
+            b.textContent = t === 'dark' ? '☀ Light' : '☾ Dark';
+            b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+            b.title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+          }
+        }
+        apply(current());
+        function studioActive() {
+          return !!document.querySelector('.scrinus-desktop-root.is-studio-mode, .scrinus-studio-workspace');
+        }
+        function ensureToggle() {
+          var b = document.getElementById('scrinus-theme-toggle');
+          if (!b) {
+            b = document.createElement('button');
+            b.id = 'scrinus-theme-toggle';
+            b.type = 'button';
+            b.addEventListener('click', function () {
+              var next = current() === 'dark' ? 'light' : 'dark';
+              try { localStorage.setItem(KEY, next); } catch (e) { /* private mode — theme just won't persist */ }
+              apply(next);
+            });
+            document.body.appendChild(b);
+            apply(current());
+          }
+          b.style.display = studioActive() ? 'none' : '';
+        }
+        document.addEventListener('DOMContentLoaded', function () {
+          ensureToggle();
+          new MutationObserver(ensureToggle).observe(document.body, { childList: true, subtree: true });
+        });
+      })();
+    </script>
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
@@ -68,9 +123,10 @@ ${css}
   </head>
   <body>
     <div id="app">
-      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#080710;color:#f1f0fb;font-family:'Plus Jakarta Sans',system-ui,sans-serif;">
-        <img src="/assets/scrinus-lockup-white.png" alt="SCRINUS logo" style="width:min(300px,72vw);height:auto;margin-bottom:18px;" />
-        <p style="margin:0;color:#9490b8;font-size:13px;">Initializing Ministry Presentation Engine...</p>
+      <div class="scrinus-boot">
+        <img class="scrinus-boot-logo scrinus-boot-logo-dark" src="/assets/scrinus-lockup-white.png" alt="SCRINUS logo" />
+        <img class="scrinus-boot-logo scrinus-boot-logo-light" src="/assets/scrinus-lockup-transparent.png" alt="SCRINUS logo" />
+        <p>Initializing Ministry Presentation Engine...</p>
       </div>
     </div>
     <script type="module" src="/bundle.js"></script>

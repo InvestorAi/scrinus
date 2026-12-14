@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-<meta name="theme-color" content="#08070f" />
+<meta name="theme-color" content="#f3f4fa" />
+<meta name="color-scheme" content="light dark" />
 <title>ScrinusMeet — SCRINUS Meetings</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
 <meta name="description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
@@ -23,6 +24,15 @@
 <meta name="twitter:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
 <meta name="twitter:image" content="https://scrinus.vercel.app/assets/scrinus-lockup-white.png" />
 <meta name="twitter:image:alt" content="Scrinus logo" />
+<script>
+  /* Light mode is the default (owner, 2026-12-14): only a saved dark
+     choice opens dark. Shared with the public site and the app. */
+  (function () {
+    var t = 'light';
+    try { if (localStorage.getItem('scrinus.landing.theme') === 'dark') t = 'dark'; } catch (e) {}
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
 <style>
   :root { --bg:#08070f; --panel:#12101f; --line:#262040; --text:#f4f2ff; --muted:#a49ec4; --accent:#8b5cf6; --accent2:#6366f1; --ok:#34d399; --warn:#fbbf24; --err:#f87171; }
   * { box-sizing:border-box; margin:0; padding:0; }
@@ -74,6 +84,22 @@
   .btn-primary:hover { filter:brightness(1.1); }
   .btn-ghost:hover { border-color:rgba(56,189,248,.55); }
   button:focus-visible, a:focus-visible, .check input:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
+
+  /* Light mode (default): pale surfaces, navy text, same brand accents.
+     Video tiles stay black in both themes. */
+  :root[data-theme="light"]{--bg:#f3f4fa;--panel:#ffffff;--line:rgba(35,30,90,.16);--text:#141233;--muted:#4e4c6d;--accent:#6d4bd8;--ok:#047857;--warn:#b45309;--err:#b91c1c;color-scheme:light}
+  :root[data-theme="dark"]{color-scheme:dark}
+  :root[data-theme="light"] .brand nav a,:root[data-theme="light"] .btn-ghost{background:#ffffff}
+  :root[data-theme="light"] input,:root[data-theme="light"] textarea{background:#ffffff;color:#141233}
+  :root[data-theme="light"] .code-chip{background:#eef0f8;border-color:rgba(109,75,216,.5);color:#4c1d95}
+  :root[data-theme="light"] .btn-danger,:root[data-theme="light"] .btn-ghost.off{background:#fef2f2;color:#b91c1c;border-color:#fecaca}
+  :root[data-theme="light"] .btn-ghost.active{background:#ede9fe;color:#141233}
+  :root[data-theme="light"] a{color:#6d4bd8}
+  :root[data-theme="light"] a.btn-primary,:root[data-theme="light"] .brand nav a{color:#ffffff}
+  :root[data-theme="light"] .brand nav a{color:#141233}
+
+  #scrinus-theme-toggle{position:fixed;top:14px;right:14px;z-index:900;padding:7px 14px;border-radius:999px;cursor:pointer;font:700 12.5px 'Plus Jakarta Sans','Inter',system-ui,sans-serif;background:rgba(18,16,31,.92);color:#f1f0fb;border:1px solid rgba(167,139,250,.45);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  :root[data-theme="light"] #scrinus-theme-toggle{background:rgba(255,255,255,.94);color:#141233;border-color:rgba(35,30,90,.22);box-shadow:0 8px 24px rgba(35,30,90,.16)}
 </style>
 </head>
 <body>
@@ -260,6 +286,27 @@
         document.execCommand('copy'); done();
       }
     });
+  })();
+</script>
+<script>
+  /* Theme toggle — light by default, dark by choice (saved). */
+  (function () {
+    var KEY = 'scrinus.landing.theme';
+    function current() { try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }
+    var b = document.createElement('button');
+    b.id = 'scrinus-theme-toggle'; b.type = 'button';
+    function paint() {
+      var t = current();
+      document.documentElement.setAttribute('data-theme', t);
+      b.textContent = t === 'dark' ? '\u2600 Light' : '\u263e Dark';
+      b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+    b.addEventListener('click', function () {
+      try { localStorage.setItem(KEY, current() === 'dark' ? 'light' : 'dark'); } catch (e) {}
+      paint();
+    });
+    document.body.appendChild(b);
+    paint();
   })();
 </script>
 </body>

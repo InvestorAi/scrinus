@@ -1,10 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>SCRINUS Super Admin</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
+<script>
+  /* Light mode is the default (owner, 2026-12-14): only a saved dark
+     choice opens dark. Shared with the public site and the app. */
+  (function () {
+    var t = 'light';
+    try { if (localStorage.getItem('scrinus.landing.theme') === 'dark') t = 'dark'; } catch (e) {}
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
 <style>
   :root{
     --bg:#080710; --panel:#12101f; --panel2:#17142b; --line:rgba(167,139,250,.18);
@@ -144,6 +153,15 @@
   .password-reveal-btn .eye-closed{display:none}
   .password-reveal-btn.is-showing .eye-closed{display:block}
   .password-reveal-btn.is-showing .eye-open{display:none}
+
+  /* Light mode (default): pale surfaces, navy text, same brand accents.
+     The white lockup keeps its original artwork on a navy plate. */
+  :root[data-theme="light"]{--bg:#f3f4fa;--panel:#ffffff;--panel2:#eef0f8;--line:rgba(35,30,90,.16);--text:#141233;--muted:#4e4c6d;--ok:#047857;--warn:#b91c1c;--gold:#b45309;color-scheme:light}
+  :root[data-theme="dark"]{color-scheme:dark}
+  :root[data-theme="light"] .admin-lockup-img{background:#141233;border-radius:14px}
+
+  #scrinus-theme-toggle{position:fixed;top:14px;right:14px;z-index:900;padding:7px 14px;border-radius:999px;cursor:pointer;font:700 12.5px 'Plus Jakarta Sans','Inter',system-ui,sans-serif;background:rgba(18,16,31,.92);color:#f1f0fb;border:1px solid rgba(167,139,250,.45);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  :root[data-theme="light"] #scrinus-theme-toggle{background:rgba(255,255,255,.94);color:#141233;border-color:rgba(35,30,90,.22);box-shadow:0 8px 24px rgba(35,30,90,.16)}
 </style>
 </head>
 <body>
@@ -1012,6 +1030,27 @@
     }).catch(function () {});
   }
 })();
+</script>
+<script>
+  /* Theme toggle — light by default, dark by choice (saved). */
+  (function () {
+    var KEY = 'scrinus.landing.theme';
+    function current() { try { return localStorage.getItem(KEY) === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } }
+    var b = document.createElement('button');
+    b.id = 'scrinus-theme-toggle'; b.type = 'button';
+    function paint() {
+      var t = current();
+      document.documentElement.setAttribute('data-theme', t);
+      b.textContent = t === 'dark' ? '\u2600 Light' : '\u263e Dark';
+      b.setAttribute('aria-label', t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
+    }
+    b.addEventListener('click', function () {
+      try { localStorage.setItem(KEY, current() === 'dark' ? 'light' : 'dark'); } catch (e) {}
+      paint();
+    });
+    document.body.appendChild(b);
+    paint();
+  })();
 </script>
 </body>
 </html>
