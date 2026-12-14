@@ -2001,9 +2001,9 @@ var SafeBoundary = class {
 var MARK_SRC = "/assets/scrinus-mark-transparent.png";
 var LOCKUP_SRC = "/assets/scrinus-lockup-white.png";
 var LOCKUP_LIGHT_SRC = "/assets/scrinus-lockup-transparent.png";
-var EXIT_AT_MS = 2600;
+var EXIT_AT_MS = 1500;
 var REMOVE_AFTER_EXIT_MS = 600;
-var HARD_CAP_MS = 3600;
+var HARD_CAP_MS = 2300;
 var ASSET_WAIT_CAP_MS = 900;
 function startBootIntro() {
   try {
@@ -2023,7 +2023,7 @@ function startBootIntro() {
     overlay.className = "boot-intro" + (reduced ? " boot-reduced" : "");
     overlay.setAttribute("aria-hidden", "true");
     overlay.innerHTML = `
-      <div class="boot-intro-glow"></div>
+      <video class="boot-intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">

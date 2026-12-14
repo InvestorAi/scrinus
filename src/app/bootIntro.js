@@ -46,9 +46,9 @@
 const MARK_SRC = '/assets/scrinus-mark-transparent.png';
 const LOCKUP_SRC = '/assets/scrinus-lockup-white.png';
 const LOCKUP_LIGHT_SRC = '/assets/scrinus-lockup-transparent.png';
-const EXIT_AT_MS = 2600;   // choreography ends, exit transition begins
+const EXIT_AT_MS = 1500;   // choreography ends, exit transition begins
 const REMOVE_AFTER_EXIT_MS = 600;
-const HARD_CAP_MS = 3600;  // the overlay can never trap the user
+const HARD_CAP_MS = 2300;  // the overlay can never trap the user
 const ASSET_WAIT_CAP_MS = 900;
 
 export function startBootIntro() {
@@ -64,7 +64,7 @@ export function startBootIntro() {
     overlay.className = 'boot-intro' + (reduced ? ' boot-reduced' : '');
     overlay.setAttribute('aria-hidden', 'true');
     overlay.innerHTML = `
-      <div class="boot-intro-glow"></div>
+      <video class="boot-intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">

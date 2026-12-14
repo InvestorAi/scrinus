@@ -408,40 +408,43 @@
      is untouched (this is the landing intro only).
      60/30/10: calm ground, indigo/violet pair in glow/ring, gold smile. */
   #scrinus-intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;
-    background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.18),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.18),transparent 60%),linear-gradient(140deg,#F6F4FC,#FFFFFF 55%,#F0EDFA);
+    background:#171233;
     transition:transform .6s cubic-bezier(.7,0,.2,1),opacity .6s ease;cursor:pointer}
   :root[data-theme="dark"] #scrinus-intro{background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.28),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.45),transparent 60%),linear-gradient(140deg,#171233,#241a52 42%,#3a2a7a 68%,#171233);background-size:100% 100%,100% 100%,190% 190%;animation:introBg 2.6s ease-in-out both}
   /* ring + sweep reveal only after the mark has finished */
   #scrinus-intro::before{content:"";position:absolute;width:min(460px,86vw);aspect-ratio:1;border-radius:50%;
     border:2px solid rgba(124,92,255,.30);border-top-color:#c9972b;border-right-color:transparent;opacity:0;
-    animation:introRing 1.6s linear 1.45s infinite,introFadeIn .5s ease 1.45s both}
+    animation:introRing 1.6s linear .98s infinite,introFadeIn .5s ease .98s both}
   :root[data-theme="dark"] #scrinus-intro::before{border-color:rgba(201,151,43,.35);border-top-color:#c9972b;border-right-color:transparent}
   #scrinus-intro::after{content:"";position:absolute;inset:-20% auto -20% -30%;width:34%;
     background:linear-gradient(100deg,transparent,rgba(201,151,43,.20),transparent);
-    transform:skewX(-18deg);animation:introSweep 1s ease-in-out 1.7s both}
+    transform:skewX(-18deg);animation:introSweep .7s ease-in-out 1.05s both}
   @keyframes introRing{to{transform:rotate(360deg)}}
   @keyframes introSweep{0%{left:-30%;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:115%;opacity:0}}
   @keyframes introFadeIn{from{opacity:0}to{opacity:1}}
   /* exit: the whole intro lifts UP, revealing the frontend beneath */
   #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
   .intro-stage{position:relative;width:min(440px,84vw);height:200px;display:flex;align-items:center;justify-content:center}
-  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:150px;width:auto;animation:introMark 2s cubic-bezier(.2,.9,.25,1) both}
-  @keyframes introMark{0%{opacity:0;transform:translate(-34vw,-48vh) rotate(-150deg) scale(.82)}19%{opacity:1;transform:translate(-16vw,-6vh) rotate(-52deg) scale(.94)}33%{transform:translate(0,2vh) rotate(5deg) scale(1.02)}42%{transform:translate(0,-20px) rotate(0deg)}51%{transform:translate(0,5px)}58%{transform:translate(0,-6px)}63%{opacity:1;transform:none}73%{opacity:1;transform:none}88%{opacity:0;transform:scale(.92)}100%{opacity:0;transform:scale(.92)}}
-  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;animation:introReveal .55s cubic-bezier(.2,.9,.25,1) 1.45s both}
+  #scrinus-intro .intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+  .intro-stage{z-index:2}
+  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:150px;width:auto;animation:introMark 1.45s cubic-bezier(.2,.9,.25,1) both}
+  @keyframes introMark{0%{opacity:0;transform:translate(-34vw,-48vh) scale(.88)}15%{opacity:1;transform:translate(-17vw,-7vh) scale(.96)}33%{transform:translate(0,2vh) scale(1.02)}44%{transform:translate(0,-20px) scale(1)}54%{transform:translate(0,5px)}61%{transform:translate(0,-6px)}66%{opacity:1;transform:none}74%{opacity:0;transform:scale(.94)}100%{opacity:0;transform:scale(.94)}}
+  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;animation:introReveal .5s cubic-bezier(.2,.9,.25,1) .98s both}
   @keyframes introReveal{0%{opacity:0;visibility:hidden;transform:translateY(16px) scale(.97)}100%{opacity:1;visibility:visible;transform:none}}
-  #scrinus-intro .intro-dark{display:none}
+  #scrinus-intro .intro-dark{display:block}
+  #scrinus-intro .intro-light{display:none}
   :root[data-theme="dark"] #scrinus-intro .intro-dark{display:block}
   :root[data-theme="dark"] #scrinus-intro .intro-light{display:none}
   @keyframes introBg{0%{background-position:0 0,0 0,0% 40%}55%{background-position:0 0,0 0,85% 60%}100%{background-position:0 0,0 0,45% 50%}}
   @keyframes introSmile{0%{opacity:0;transform:translateX(-50%) scaleX(.2)}55%{opacity:0}78%{opacity:1;transform:translateX(-50%) scaleX(1.06)}100%{opacity:.95;transform:translateX(-50%) scaleX(1)}}
-  #scrinus-intro .intro-smile{position:absolute;left:50%;top:calc(50% + 62px);width:min(210px,46vw);height:40px;transform:translateX(-50%);border-bottom:4px solid rgba(201,151,43,.95);border-radius:50%;filter:drop-shadow(0 6px 14px rgba(201,151,43,.55));animation:introSmile .6s ease-out .85s both;pointer-events:none}
+  #scrinus-intro .intro-smile{position:absolute;left:50%;top:calc(50% + 62px);width:min(210px,46vw);height:40px;transform:translateX(-50%);border-bottom:4px solid rgba(201,151,43,.95);border-radius:50%;filter:drop-shadow(0 6px 14px rgba(201,151,43,.55));animation:introSmile .45s ease-out .62s both;pointer-events:none}
   @media (prefers-reduced-motion: reduce){#scrinus-intro,#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after,#scrinus-intro .intro-smile{animation:none}#scrinus-intro .intro-mark{display:none}#scrinus-intro .intro-lockup{opacity:1;visibility:visible}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
 </style>
 </head>
 <body>
 
 <!-- Logo intro: mark alone first, then lockup reveal (brief, skippable, once per session) -->
-<div id="scrinus-intro" aria-hidden="true">
+<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v3"><video class="intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
   <div class="intro-stage">
     <img class="intro-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
     <img class="intro-lockup intro-light" src="/assets/scrinus-lockup-transparent.png" alt="" />
@@ -466,8 +469,8 @@
     if (seen) { if (el.parentNode) el.parentNode.removeChild(el); return; }
     window.addEventListener('pointerdown', done, true);
     window.addEventListener('keydown', done, true);
-    setTimeout(done, RM ? 500 : 2600);
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3400);
+    setTimeout(done, RM ? 400 : 1500);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2050);
   })();
 </script>
 
