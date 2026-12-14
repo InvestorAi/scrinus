@@ -45,9 +45,10 @@
 
 const MARK_SRC = '/assets/scrinus-mark-transparent.png';
 const LOCKUP_SRC = '/assets/scrinus-lockup-white.png';
-const EXIT_AT_MS = 3200;   // choreography ends, exit transition begins
+const LOCKUP_LIGHT_SRC = '/assets/scrinus-lockup-transparent.png';
+const EXIT_AT_MS = 2600;   // choreography ends, exit transition begins
 const REMOVE_AFTER_EXIT_MS = 600;
-const HARD_CAP_MS = 4400;  // the overlay can never trap the user
+const HARD_CAP_MS = 3600;  // the overlay can never trap the user
 const ASSET_WAIT_CAP_MS = 900;
 
 export function startBootIntro() {
@@ -67,7 +68,8 @@ export function startBootIntro() {
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">
-          <img class="boot-lockup-img" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-lockup-img boot-lockup-dark" src="${LOCKUP_SRC}" alt="" draggable="false" />
+          <img class="boot-lockup-img boot-lockup-light" src="${LOCKUP_LIGHT_SRC}" alt="" draggable="false" />
           <div class="boot-shine"></div>
         </div>
         <div class="boot-intro-smile"></div>
@@ -119,6 +121,7 @@ export function startBootIntro() {
     };
     probe(MARK_SRC, () => { markOk = true; maybePlay(); });
     probe(LOCKUP_SRC, () => { lockupOk = true; maybePlay(); });
+    probe(LOCKUP_LIGHT_SRC, () => {});
     // If the artwork is slow but not failed, start the show anyway
     // at the wait cap (the <img> elements stream in); if it later
     // errors, the browser shows the lockup area empty for a moment —

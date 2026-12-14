@@ -193,7 +193,7 @@
   .hero-mark{margin-bottom:24px}
   .hero-mark .logo-lockup{width:min(400px,85vw);height:auto;display:block;margin-inline:auto;filter:drop-shadow(0 16px 38px rgba(56,130,246,.28))}
   /* Kinetic headline entrance — lines rise in sequence on load */
-  .hero h1{font-size:clamp(38px,5.6vw,64px);line-height:1.06;font-weight:800;letter-spacing:-.015em;max-width:12.5em;margin-inline:auto}
+  .hero h1{font-size:clamp(32px,5vw,56px);line-height:1.06;font-weight:800;letter-spacing:-.015em;max-width:12.5em;margin-inline:auto}
   .h-line{display:block;overflow:hidden;padding-bottom:.09em;margin-bottom:-.09em}
   .h-line>span{display:inline-block;animation:lineRise .95s cubic-bezier(.19,.7,.22,1) both}
   .h-line:nth-child(2)>span{animation-delay:.14s}
@@ -398,42 +398,55 @@
   .slide .s-text{font-family:Georgia,'Times New Roman',serif;font-weight:600}
   .slide .s-ref{color:#f2d492}
   .card,.step{border-radius:18px}
-  /* Logo intro: original lockup, brief and skippable, once per session.
-     Whole artwork only, opacity/transform motion around it, never
-     sliced or redrawn. Reduced motion: a calm short fade. */
-  /* Colour method 60/30/10: calm indigo ground (60), violet pair in
-     the glow and ring (30), loud gold reserved for the ring head and
-     sweep (10). Never a white intro, in either theme. */
+  /* Logo intro correction (owner, 2026-12-14): the original MARK alone
+     drops from above, rolls left to centre, small jump, smile — no name,
+     tagline or other element visible during the motion. Only after the
+     mark finishes does the original lockup (name + tagline), ring and
+     sweep reveal, then the intro lifts UP. Whole artwork only, scaled,
+     never sliced or redrawn. Reduced motion: a calm short fade.
+     Light truly light; indigo ground only in dark mode. Studio charcoal
+     is untouched (this is the landing intro only).
+     60/30/10: calm ground, indigo/violet pair in glow/ring, gold smile. */
   #scrinus-intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;
-    background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.28),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.45),transparent 60%),linear-gradient(140deg,#171233,#241a52 42%,#3a2a7a 68%,#171233);background-size:100% 100%,100% 100%,190% 190%;animation:introBg 2.6s ease-in-out both;
+    background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.18),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.18),transparent 60%),linear-gradient(140deg,#F6F4FC,#FFFFFF 55%,#F0EDFA);
     transition:transform .6s cubic-bezier(.7,0,.2,1),opacity .6s ease;cursor:pointer}
-  /* ring + light sweep around the original lockup (artwork untouched) */
+  :root[data-theme="dark"] #scrinus-intro{background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.28),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.45),transparent 60%),linear-gradient(140deg,#171233,#241a52 42%,#3a2a7a 68%,#171233);background-size:100% 100%,100% 100%,190% 190%;animation:introBg 2.6s ease-in-out both}
+  /* ring + sweep reveal only after the mark has finished */
   #scrinus-intro::before{content:"";position:absolute;width:min(460px,86vw);aspect-ratio:1;border-radius:50%;
-    border:2px solid rgba(201,151,43,.35);border-top-color:#c9972b;border-right-color:transparent;
-    animation:introRing 1.6s linear infinite}
+    border:2px solid rgba(124,92,255,.30);border-top-color:#c9972b;border-right-color:transparent;opacity:0;
+    animation:introRing 1.6s linear 1.45s infinite,introFadeIn .5s ease 1.45s both}
+  :root[data-theme="dark"] #scrinus-intro::before{border-color:rgba(201,151,43,.35);border-top-color:#c9972b;border-right-color:transparent}
   #scrinus-intro::after{content:"";position:absolute;inset:-20% auto -20% -30%;width:34%;
-    background:linear-gradient(100deg,transparent,rgba(201,151,43,.22),transparent);
-    transform:skewX(-18deg);animation:introSweep 1.5s ease-in-out both}
+    background:linear-gradient(100deg,transparent,rgba(201,151,43,.20),transparent);
+    transform:skewX(-18deg);animation:introSweep 1s ease-in-out 1.7s both}
   @keyframes introRing{to{transform:rotate(360deg)}}
-  @keyframes introSweep{from{left:-30%}to{left:115%}}
+  @keyframes introSweep{0%{left:-30%;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:115%;opacity:0}}
+  @keyframes introFadeIn{from{opacity:0}to{opacity:1}}
   /* exit: the whole intro lifts UP, revealing the frontend beneath */
   #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
-  #scrinus-intro img{width:min(340px,78vw);height:auto;animation:introSettle 1.2s cubic-bezier(.2,.9,.25,1) both}
-  #scrinus-intro .intro-light{display:none}
-  #scrinus-intro .intro-dark{display:block}
-  @keyframes introSettle{0%{opacity:0;transform:translate(-34vw,-48vh) rotate(-150deg) scale(.82)}30%{opacity:1;transform:translate(-16vw,-6vh) rotate(-52deg) scale(.94)}52%{transform:translate(0,2vh) rotate(5deg) scale(1.02)}66%{transform:translate(0,-20px) rotate(0deg)}80%{transform:translate(0,5px)}90%{transform:translate(0,-6px)}100%{opacity:1;transform:none}}
+  .intro-stage{position:relative;width:min(440px,84vw);height:200px;display:flex;align-items:center;justify-content:center}
+  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:150px;width:auto;animation:introMark 2s cubic-bezier(.2,.9,.25,1) both}
+  @keyframes introMark{0%{opacity:0;transform:translate(-34vw,-48vh) rotate(-150deg) scale(.82)}19%{opacity:1;transform:translate(-16vw,-6vh) rotate(-52deg) scale(.94)}33%{transform:translate(0,2vh) rotate(5deg) scale(1.02)}42%{transform:translate(0,-20px) rotate(0deg)}51%{transform:translate(0,5px)}58%{transform:translate(0,-6px)}63%{opacity:1;transform:none}73%{opacity:1;transform:none}88%{opacity:0;transform:scale(.92)}100%{opacity:0;transform:scale(.92)}}
+  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;animation:introReveal .55s cubic-bezier(.2,.9,.25,1) 1.45s both}
+  @keyframes introReveal{0%{opacity:0;visibility:hidden;transform:translateY(16px) scale(.97)}100%{opacity:1;visibility:visible;transform:none}}
+  #scrinus-intro .intro-dark{display:none}
+  :root[data-theme="dark"] #scrinus-intro .intro-dark{display:block}
+  :root[data-theme="dark"] #scrinus-intro .intro-light{display:none}
   @keyframes introBg{0%{background-position:0 0,0 0,0% 40%}55%{background-position:0 0,0 0,85% 60%}100%{background-position:0 0,0 0,45% 50%}}
   @keyframes introSmile{0%{opacity:0;transform:translateX(-50%) scaleX(.2)}55%{opacity:0}78%{opacity:1;transform:translateX(-50%) scaleX(1.06)}100%{opacity:.95;transform:translateX(-50%) scaleX(1)}}
-  #scrinus-intro .intro-smile{position:absolute;left:50%;top:calc(50% + 64px);width:min(210px,46vw);height:40px;transform:translateX(-50%);border-bottom:4px solid rgba(232,197,106,.95);border-radius:50%;filter:drop-shadow(0 6px 14px rgba(201,151,43,.7));animation:introSmile 1.5s ease-out both;pointer-events:none}
-  @media (prefers-reduced-motion: reduce){#scrinus-intro,#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after,#scrinus-intro .intro-smile{animation:none}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
+  #scrinus-intro .intro-smile{position:absolute;left:50%;top:calc(50% + 62px);width:min(210px,46vw);height:40px;transform:translateX(-50%);border-bottom:4px solid rgba(201,151,43,.95);border-radius:50%;filter:drop-shadow(0 6px 14px rgba(201,151,43,.55));animation:introSmile .6s ease-out .85s both;pointer-events:none}
+  @media (prefers-reduced-motion: reduce){#scrinus-intro,#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after,#scrinus-intro .intro-smile{animation:none}#scrinus-intro .intro-mark{display:none}#scrinus-intro .intro-lockup{opacity:1;visibility:visible}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
 </style>
 </head>
 <body>
 
-<!-- Logo intro (original lockup, brief, skippable, once per session) -->
+<!-- Logo intro: mark alone first, then lockup reveal (brief, skippable, once per session) -->
 <div id="scrinus-intro" aria-hidden="true">
-  <img class="intro-light" src="/assets/scrinus-lockup-transparent.png" alt="" />
-  <img class="intro-dark" src="/assets/scrinus-lockup-white.png" alt="" />
+  <div class="intro-stage">
+    <img class="intro-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
+    <img class="intro-lockup intro-light" src="/assets/scrinus-lockup-transparent.png" alt="" />
+    <img class="intro-lockup intro-dark" src="/assets/scrinus-lockup-white.png" alt="" />
+  </div>
   <div class="intro-smile"></div>
 </div>
 <script>
@@ -453,8 +466,8 @@
     if (seen) { if (el.parentNode) el.parentNode.removeChild(el); return; }
     window.addEventListener('pointerdown', done, true);
     window.addEventListener('keydown', done, true);
-    setTimeout(done, RM ? 500 : 1950);
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3000);
+    setTimeout(done, RM ? 500 : 2600);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3400);
   })();
 </script>
 
@@ -563,7 +576,7 @@
 .sigA-in{max-width:1312px;margin:auto}
 .sigA .eyebrow{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:var(--accent);display:flex;gap:12px;align-items:center}
 .sigA .eyebrow:before{content:"";width:38px;height:2px;background:var(--accent)}
-.sigA h2.sig-h{font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-size:clamp(38px,5.4vw,76px);line-height:.96;font-weight:700;text-transform:uppercase;letter-spacing:-.03em;margin:16px 0 12px;max-width:14ch;color:var(--ink)}
+.sigA h2.sig-h{font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-size:clamp(30px,4.8vw,60px);line-height:.96;font-weight:700;text-transform:uppercase;letter-spacing:-.03em;margin:16px 0 12px;max-width:14ch;color:var(--ink)}
 .sigA h2.sig-h .hl{color:var(--accent)}
 .sigA .sub{font-size:clamp(16px,1.6vw,20px);line-height:1.55;color:var(--mut);max-width:58ch}
 .sigA .grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(24px,4vw,56px);align-items:start;margin-top:30px}
@@ -597,7 +610,7 @@
 .sigA .ending{margin-top:26px;background:var(--ink);color:#fff;border-radius:28px;padding:clamp(28px,4vw,52px);display:grid;grid-template-columns:1.2fr .8fr;gap:32px;align-items:center;opacity:.45;transform:translateY(10px);transition:.7s}
 .sigA .ending.ready{opacity:1;transform:none}
 @media(max-width:900px){.sigA .ending{grid-template-columns:1fr}}
-.sigA .ending h3{font-family:'Space Grotesk',sans-serif;font-size:clamp(30px,4vw,52px);line-height:1;text-transform:uppercase;color:#fff}
+.sigA .ending h3{font-family:'Space Grotesk',sans-serif;font-size:clamp(26px,3.6vw,44px);line-height:1;text-transform:uppercase;color:#fff}
 .sigA .ending h3 em{color:var(--sky);font-style:normal}
 .sigA .ending p{opacity:.85;line-height:1.6;margin-top:14px;max-width:52ch}
 .sigA .cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font:700 17px 'Space Grotesk',sans-serif;padding:18px 30px;border-radius:99px}
