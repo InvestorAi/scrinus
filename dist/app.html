@@ -15662,22 +15662,19 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 }
 
 /* ================================================================
-   BOOT INTRO 2026-12-05 (owner: animate the boot logo — After
-   Effects / Alight Motion style). A ~3s logo show over the
-   booting app: mark assembles → lockup wipes in → one glitch
-   pass (clip-path slices on layered copies; artwork untouched)
-   → shine streak → tagline fades up → hold → crossfade out.
-   Skip on any click/key; hard-capped by bootIntro.js. The lockup
-   layers are clip-path regions of the SAME artwork file (mark
-   column < 28.9% width, wordmark right of 31.3% above 76%
-   height, tagline right of 31.3% below 76%) — measured from the
-   artwork's own empty bands; no pixel is redrawn or recoloured.
+   BOOT INTRO v8 (owner, 2026-12-15 21:17: "background video and
+   not unnecessary elements"). Clear full-bleed background video
+   only (clean ambient paper/gold light, deep-ink/gold dark) +
+   original mark alone, then lockup (name + tagline) reveal, then
+   the intro lifts UP. No glow, shine, smile arc, frame or any
+   other decorative element. Skip on any click/key; hard-capped
+   by bootIntro.js; artwork whole, never redrawn or recoloured.
    ================================================================ */
 .boot-intro {
   position: fixed;
   inset: 0;
   z-index: 100000;
-  background: linear-gradient(160deg,#FAF2DE 0%,#F3DEB2 55%,#E2C284 100%);
+  background: #F6E9CC;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -15694,7 +15691,7 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 .boot-lockup-dark { display: none !important; }
 .boot-lockup-light { display: block !important; }
 /* Light truly light; indigo ground only in dark mode. Studio charcoal untouched. */
-:root[data-theme="dark"] .boot-intro { background: linear-gradient(160deg,#171B33 0%,#232946 58%,#1B2038 100%); }
+:root[data-theme="dark"] .boot-intro { background: #1B2038; }
 .boot-video-dark { display: none; }
 :root[data-theme="dark"] .boot-video-light { display: none; }
 :root[data-theme="dark"] .boot-video-dark { display: block; }
@@ -15703,17 +15700,6 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
 :root[data-theme="dark"] .boot-lockup-dark { display: block !important; }
 :root[data-theme="dark"] .boot-lockup-light { display: none !important; }
 .boot-intro.boot-exit { transform: translateY(-100%); opacity: .98; visibility: hidden; pointer-events: none; }
-.boot-intro-glow {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 74vmin;
-  height: 74vmin;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(circle, rgba(43, 125, 225, 0.32) 0%, rgba(56, 189, 248, 0.12) 42%, rgba(56, 189, 248, 0) 68%);
-  opacity: 0.55;
-  pointer-events: none;
-}
 .boot-intro-stage {
   position: relative;
   width: min(600px, 86vw);
@@ -15745,19 +15731,9 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   pointer-events: none;
   user-select: none;
 }
-.boot-shine {
-  position: absolute;
-  top: -12%;
-  bottom: -12%;
-  left: 0;
-  width: 34%;
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.32) 50%, rgba(255, 255, 255, 0) 100%);
-  transform: translateX(-170%) skewX(-14deg);
-  pointer-events: none;
-}
 /* The show itself — animations exist only while .boot-play.
    Clean motion only: opacity and whole-element transforms on the
-   two intact artworks, plus the shine overlay.
+   two intact artworks, over the background video and nothing else.
    NO-OVERLAP RULE (owner, 2026-12-06: "The logo is double here"):
    the mark and the lockup are NEVER on stage at the same time.
    The first cut crossfaded them (mark out 0.85–1.30s while the
@@ -15769,16 +15745,10 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    two-animation fill conflict, whose backwards fill silently
    pinned the mark over its own entrance), and only then does
    the lockup fade in, alone. */
-.boot-play .boot-intro-glow { display: none; }
 .boot-play .boot-intro-mark {
   animation: boot-mark-arc 2.35s cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 .boot-play .boot-intro-lockup { opacity: 0; visibility: hidden; animation: boot-lockup-in 0.9s cubic-bezier(0.22, 0.8, 0.28, 1) 1.75s both; }
-.boot-shine { display: none; }
-@keyframes boot-glow {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); }
-  100% { opacity: 0.9; transform: translate(-50%, -50%) scale(1.08); }
-}
 @keyframes boot-mark-arc {
   /* calm v7: mark alone fades/rises gently, holds, fades out before lockup */
   0% { opacity: 0; transform: translate(-50%, calc(-50% + 30px)) scale(.97); }
@@ -15793,33 +15763,10 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   0% { opacity: 0; visibility: hidden; transform: translateY(16px) scale(0.97); }
   100% { opacity: 1; visibility: visible; transform: none; }
 }
-/* Smile glow arcs beneath the lockup as it lands (owner, 2026-12-14) */
-.boot-intro-smile {
-  position: absolute; left: 50%; bottom: -34px;
-  width: 46%; height: 44px; transform: translateX(-50%);
-  border-bottom: 4px solid rgba(232,197,106,.95); border-radius: 50%;
-  filter: drop-shadow(0 6px 14px rgba(201,151,43,.7));
-  opacity: 0; pointer-events: none;
-}
-.boot-intro-smile { display: none; }
-@keyframes boot-smile {
-  0% { opacity: 0; transform: translateX(-50%) scaleX(.2); }
-  55% { opacity: 0; }
-  78% { opacity: 1; transform: translateX(-50%) scaleX(1.06); }
-  100% { opacity: .95; transform: translateX(-50%) scaleX(1); }
-}
-.boot-intro.boot-reduced .boot-intro-smile { display: none; }
-@keyframes boot-shine {
-  0% { transform: translateX(-170%) skewX(-14deg); }
-  100% { transform: translateX(430%) skewX(-14deg); }
-}
 /* Reduced motion: no show — the lockup simply appears and fades. */
 .boot-intro.boot-reduced .boot-intro-mark { display: none; }
 .boot-intro.boot-reduced .boot-lockup-img,
-.boot-intro.boot-reduced .boot-intro-lockup,
-.boot-intro.boot-reduced .boot-intro-glow,
-.boot-intro.boot-reduced .boot-shine { animation: none !important; }
-.boot-intro.boot-reduced .boot-shine { display: none; }
+.boot-intro.boot-reduced .boot-intro-lockup { animation: none !important; }
 .boot-intro.boot-reduced .boot-intro-lockup { opacity: 1; visibility: visible; }
 
 /* ================================================================

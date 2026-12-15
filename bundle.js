@@ -2170,8 +2170,8 @@ function startBootIntro() {
     overlay.className = "boot-intro" + (reduced ? " boot-reduced" : "");
     overlay.setAttribute("aria-hidden", "true");
     overlay.innerHTML = `
-      <video class="boot-intro-video boot-video-light" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-light-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-light.mp4" type="video/mp4"></video>
-      <video class="boot-intro-video boot-video-dark" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-dark-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-dark.mp4" type="video/mp4"></video>
+      <video class="boot-intro-video boot-video-light" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v8-light-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v8-light.mp4" type="video/mp4"></video>
+      <video class="boot-intro-video boot-video-dark" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v8-dark-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v8-dark.mp4" type="video/mp4"></video>
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">
