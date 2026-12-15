@@ -311,25 +311,24 @@
   footer{border-top:1px solid var(--line);background:var(--bg2);padding:54px 0 0;color:var(--muted2);font-size:14.5px}
   /* Footer is centre-aligned throughout (owner, 2026-12-07): lockup, text
      and both link columns centre on mobile and desktop alike. */
-  .foot-grid{display:grid;grid-template-columns:1fr 1fr;gap:38px;padding-bottom:42px;text-align:center;justify-items:center}
-  /* The brand block spans the full footer width so the lockup sits at the
-     centre of the footer itself; the two link columns centre beneath it. */
-  .foot-brand{grid-column:1/-1}
-  .foot-brand .brand-row{display:flex;align-items:center;justify-content:center;gap:11px}
+  .foot-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:38px;padding-bottom:42px;text-align:left;justify-items:start}
+  /* Footer (owner, 2026-12-15): not centred — brand block on the left
+     alignment axis, link columns balanced beside it; mobile in twos. */
+  .foot-brand .brand-row{display:flex;align-items:center;justify-content:flex-start;gap:11px}
   .foot-brand .logo-mark{height:32px;width:auto;flex:none;display:block}
   .foot-brand .brand-name{font-family:var(--font-display);font-weight:800;font-size:20px;letter-spacing:.05em;color:var(--text)}
   .foot-brand .brand-tag{margin-top:12px;font-family:var(--font-display);font-weight:600;font-size:14px;letter-spacing:.08em;
     background:linear-gradient(92deg,var(--g1),var(--g2),var(--g3));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .foot-brand .brand-line{margin-top:9px;margin-left:auto;margin-right:auto;color:var(--muted);max-width:34ch;line-height:1.55}
+  .foot-brand .brand-line{margin-top:9px;color:var(--muted);max-width:34ch;line-height:1.55}
   .foot-col h4{font-family:var(--font-display);font-size:12.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--text);margin-bottom:13px}
-  .foot-col a{display:block;width:fit-content;margin-left:auto;margin-right:auto;padding:4.5px 0;color:var(--muted);text-decoration:none}
+  .foot-col a{display:block;width:fit-content;padding:4.5px 0;color:var(--muted);text-decoration:none}
   .foot-col a:hover{color:var(--text)}
   .foot-col p{color:var(--muted);line-height:1.55}
   .foot-col p a{display:inline;padding:0;color:var(--accent);word-break:break-all}
   footer a{color:var(--muted);text-decoration:none}
   footer a:hover{color:var(--text)}
-  .foot-bottom{border-top:1px solid var(--line);padding:20px 0 26px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:center;font-size:13.5px;text-align:center}
-  @media (max-width:900px){.foot-grid{grid-template-columns:1fr 1fr}}
+  .foot-bottom{border-top:1px solid var(--line);padding:20px 0 26px;display:flex;gap:12px 22px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13.5px;text-align:left}
+  @media (max-width:900px){.foot-grid{grid-template-columns:1fr 1fr;gap:28px}.foot-brand{grid-column:1/-1}}
   /* Owner, 2026-12-07: the PRODUCT and LEGAL columns stay side by side on
      one horizontal line at EVERY width, ~360px phones included — the pair
      never stacks vertically. */
@@ -398,79 +397,68 @@
   .slide .s-text{font-family:Georgia,'Times New Roman',serif;font-weight:600}
   .slide .s-ref{color:#f2d492}
   .card,.step{border-radius:18px}
-  /* Logo intro correction (owner, 2026-12-14): the original MARK alone
-     drops from above, rolls left to centre, small jump, smile — no name,
-     tagline or other element visible during the motion. Only after the
-     mark finishes does the original lockup (name + tagline), ring and
-     sweep reveal, then the intro lifts UP. Whole artwork only, scaled,
-     never sliced or redrawn. Reduced motion: a calm short fade.
-     Light truly light; indigo ground only in dark mode. Studio charcoal
-     is untouched (this is the landing intro only).
-     60/30/10: calm ground, indigo/violet pair in glow/ring, gold smile. */
+  /* Logo intro v4 (owner, 2026-12-15): changed and slowed down. The
+     original MARK alone rises gently to centre over a clear video
+     background, settles inside soft gold halo pulses, holds, then the
+     original lockup (name + tagline) reveals calmly before the intro
+     lifts UP. No drop-roll-jump, no smile arc, no spinner, no rush.
+     Whole artwork only, scaled, never redrawn or recoloured.
+     Reduced motion: a calm short fade. */
   #scrinus-intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;
     background:#171233;
-    transition:transform .6s cubic-bezier(.7,0,.2,1),opacity .6s ease;cursor:pointer}
-  :root[data-theme="dark"] #scrinus-intro{background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.28),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.45),transparent 60%),linear-gradient(140deg,#171233,#241a52 42%,#3a2a7a 68%,#171233);background-size:100% 100%,100% 100%,190% 190%;animation:introBg 2.6s ease-in-out both}
-  /* ring + sweep reveal only after the mark has finished */
-  #scrinus-intro::before{content:"";position:absolute;width:min(460px,86vw);aspect-ratio:1;border-radius:50%;
-    border:2px solid rgba(124,92,255,.30);border-top-color:#c9972b;border-right-color:transparent;opacity:0;
-    animation:introRing 1.6s linear .98s infinite,introFadeIn .5s ease .98s both}
-  :root[data-theme="dark"] #scrinus-intro::before{border-color:rgba(201,151,43,.35);border-top-color:#c9972b;border-right-color:transparent}
-  #scrinus-intro::after{content:"";position:absolute;inset:-20% auto -20% -30%;width:34%;
-    background:linear-gradient(100deg,transparent,rgba(201,151,43,.20),transparent);
-    transform:skewX(-18deg);animation:introSweep .7s ease-in-out 1.05s both}
-  @keyframes introRing{to{transform:rotate(360deg)}}
-  @keyframes introSweep{0%{left:-30%;opacity:0}15%{opacity:1}85%{opacity:1}100%{left:115%;opacity:0}}
-  @keyframes introFadeIn{from{opacity:0}to{opacity:1}}
+    transition:transform .85s cubic-bezier(.7,0,.2,1),opacity .85s ease;cursor:pointer}
+  :root[data-theme="dark"] #scrinus-intro{background:radial-gradient(720px 420px at 50% 38%,rgba(201,151,43,.28),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.45),transparent 60%),linear-gradient(140deg,#171233,#241a52 42%,#3a2a7a 68%,#171233);background-size:100% 100%,100% 100%,190% 190%;animation:introBg 4.5s ease-in-out both}
+  /* soft halo pulses emit from the mark as it settles */
+  #scrinus-intro::before,#scrinus-intro::after{content:"";position:absolute;left:50%;top:50%;width:min(340px,72vw);aspect-ratio:1;border-radius:50%;
+    border:2px solid rgba(201,151,43,.55);transform:translate(-50%,-50%) scale(.55);opacity:0;pointer-events:none}
+  #scrinus-intro::before{animation:introPulse 2.4s ease-out .55s both}
+  #scrinus-intro::after{border-color:rgba(232,201,122,.45);animation:introPulse 2.4s ease-out 1.05s both}
+  @keyframes introPulse{0%{opacity:0;transform:translate(-50%,-50%) scale(.55)}25%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45)}}
   /* exit: the whole intro lifts UP, revealing the frontend beneath */
   #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
-  .intro-stage{position:relative;width:min(440px,84vw);height:200px;display:flex;align-items:center;justify-content:center}
+  .intro-stage{position:relative;width:min(440px,84vw);height:200px;display:flex;align-items:center;justify-content:center;z-index:2}
   #scrinus-intro .intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
-  .intro-stage{z-index:2}
-  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:150px;width:auto;animation:introMark 1.45s cubic-bezier(.2,.9,.25,1) both}
-  @keyframes introMark{0%{opacity:0;transform:translate(-34vw,-48vh) scale(.88)}15%{opacity:1;transform:translate(-17vw,-7vh) scale(.96)}33%{transform:translate(0,2vh) scale(1.02)}44%{transform:translate(0,-20px) scale(1)}54%{transform:translate(0,5px)}61%{transform:translate(0,-6px)}66%{opacity:1;transform:none}74%{opacity:0;transform:scale(.94)}100%{opacity:0;transform:scale(.94)}}
-  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;animation:introReveal .5s cubic-bezier(.2,.9,.25,1) .98s both}
-  @keyframes introReveal{0%{opacity:0;visibility:hidden;transform:translateY(16px) scale(.97)}100%{opacity:1;visibility:visible;transform:none}}
+  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:150px;width:auto;filter:drop-shadow(0 18px 44px rgba(201,151,43,.35));animation:introMark 2.3s cubic-bezier(.22,.8,.28,1) both}
+  @keyframes introMark{0%{opacity:0;transform:translateY(64px) scale(.9)}30%{opacity:1;transform:translateY(0) scale(1)}55%{opacity:1;transform:translateY(-8px) scale(1.02)}72%{opacity:1;transform:translateY(0) scale(1)}86%{opacity:0;transform:translateY(-10px) scale(.96)}100%{opacity:0;transform:translateY(-10px) scale(.96)}}
+  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;filter:drop-shadow(0 16px 40px rgba(0,0,0,.35));animation:introReveal .9s cubic-bezier(.22,.8,.28,1) 1.75s both}
+  @keyframes introReveal{0%{opacity:0;visibility:hidden;transform:translateY(22px) scale(.97)}100%{opacity:1;visibility:visible;transform:none}}
   #scrinus-intro .intro-dark{display:block}
   #scrinus-intro .intro-light{display:none}
   :root[data-theme="dark"] #scrinus-intro .intro-dark{display:block}
   :root[data-theme="dark"] #scrinus-intro .intro-light{display:none}
   @keyframes introBg{0%{background-position:0 0,0 0,0% 40%}55%{background-position:0 0,0 0,85% 60%}100%{background-position:0 0,0 0,45% 50%}}
-  @keyframes introSmile{0%{opacity:0;transform:translateX(-50%) scaleX(.2)}55%{opacity:0}78%{opacity:1;transform:translateX(-50%) scaleX(1.06)}100%{opacity:.95;transform:translateX(-50%) scaleX(1)}}
-  #scrinus-intro .intro-smile{position:absolute;left:50%;top:calc(50% + 62px);width:min(210px,46vw);height:40px;transform:translateX(-50%);border-bottom:4px solid rgba(201,151,43,.95);border-radius:50%;filter:drop-shadow(0 6px 14px rgba(201,151,43,.55));animation:introSmile .45s ease-out .62s both;pointer-events:none}
-  @media (prefers-reduced-motion: reduce){#scrinus-intro,#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after,#scrinus-intro .intro-smile{animation:none}#scrinus-intro .intro-mark{display:none}#scrinus-intro .intro-lockup{opacity:1;visibility:visible}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
+  @media (prefers-reduced-motion: reduce){#scrinus-intro,#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after{animation:none}#scrinus-intro .intro-mark{display:none}#scrinus-intro .intro-lockup{opacity:1;visibility:visible}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
 </style>
 </head>
 <body>
 
 <!-- Logo intro: mark alone first, then lockup reveal (brief, skippable, once per session) -->
-<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v3"><video class="intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
+<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v4"><video class="intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
   <div class="intro-stage">
     <img class="intro-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
     <img class="intro-lockup intro-light" src="/assets/scrinus-lockup-transparent.png" alt="" />
     <img class="intro-lockup intro-dark" src="/assets/scrinus-lockup-white.png" alt="" />
   </div>
-  <div class="intro-smile"></div>
 </div>
 <script>
   (function () {
     var el = document.getElementById('scrinus-intro');
     if (!el) return;
     var seen = false;
-    try { seen = sessionStorage.getItem('scrinus.intro.seen') === '1'; } catch (e) {}
+    try { seen = sessionStorage.getItem('scrinus.intro.seen.v4') === '1'; } catch (e) {}
     var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     function done() {
       el.classList.add('gone');
-      try { sessionStorage.setItem('scrinus.intro.seen', '1'); } catch (e) {}
-      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 500);
+      try { sessionStorage.setItem('scrinus.intro.seen.v4', '1'); } catch (e) {}
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
       window.removeEventListener('pointerdown', done, true);
       window.removeEventListener('keydown', done, true);
     }
     if (seen) { if (el.parentNode) el.parentNode.removeChild(el); return; }
     window.addEventListener('pointerdown', done, true);
     window.addEventListener('keydown', done, true);
-    setTimeout(done, RM ? 400 : 1500);
-    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2050);
+    setTimeout(done, RM ? 400 : 2950);
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3900);
   })();
 </script>
 
@@ -574,30 +562,38 @@
 <!-- Batch A signature control (owner-approved 2026-12-14): one control, total transformation. Sample data labelled. -->
 <section class="sigA" id="signature" aria-label="The Service Switch — chaos to calm">
 <style>
-.sigA{--paper:#FBF6EC;--ink:#232946;--accent:#C49A3A;--sky:#E8C97A;--mut:#6B6A5E;--line:#E9DFC8;background:var(--paper);color:var(--ink);padding:clamp(36px,6vh,64px) clamp(20px,5vw,64px) 48px;font-family:Inter,system-ui,-apple-system,sans-serif}
+.sigA{--paper:#FBF6EC;--ink:#232946;--accent:#C49A3A;--sky:#E8C97A;--mut:#6B6A5E;--line:#E9DFC8;background:radial-gradient(900px 520px at 85% 0%,rgba(232,201,122,.35),transparent 60%),radial-gradient(800px 520px at 0% 100%,rgba(35,41,70,.10),transparent 55%),var(--paper);color:var(--ink);padding:0 clamp(20px,5vw,64px) 56px;font-family:Inter,system-ui,-apple-system,sans-serif}
+.sigA .sig-track{height:340vh;position:relative}
+.sigA .sig-sticky{position:sticky;top:0;min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:28px 0}
+@keyframes sigFloat{from{transform:translateY(0)}to{transform:translateY(-8px)}}
+@keyframes sigGlow{0%,100%{box-shadow:0 28px 70px rgba(23,27,51,.22),0 0 0 rgba(196,154,58,0)}50%{box-shadow:0 38px 90px rgba(23,27,51,.28),0 0 42px rgba(196,154,58,.28)}}
+.sigA .sig-progress{height:5px;border-radius:99px;background:rgba(255,255,255,.18);margin-top:16px;overflow:hidden}
+.sigA .sig-progress i{display:block;height:100%;width:calc(var(--sigp,0)*100%);background:linear-gradient(90deg,var(--sky),var(--accent));border-radius:99px;transition:width .25s ease}
 .sigA *{box-sizing:border-box}
 .sigA-in{max-width:1312px;margin:auto}
 .sigA .eyebrow{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:var(--accent);display:flex;gap:12px;align-items:center}
 .sigA .eyebrow:before{content:"";width:38px;height:2px;background:var(--accent)}
-.sigA h2.sig-h{font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-size:clamp(30px,4.8vw,60px);line-height:.96;font-weight:700;text-transform:uppercase;letter-spacing:-.03em;margin:16px 0 12px;max-width:14ch;color:var(--ink)}
+.sigA h2.sig-h{font-family:'Space Grotesk',Inter,system-ui,sans-serif;font-size:clamp(28px,3.6vw,46px);line-height:1;font-weight:700;text-transform:uppercase;letter-spacing:-.03em;margin:14px 0 10px;max-width:26ch;color:var(--ink)}
 .sigA h2.sig-h .hl{color:var(--accent)}
 .sigA .sub{font-size:clamp(16px,1.6vw,20px);line-height:1.55;color:var(--mut);max-width:58ch}
-.sigA .grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(24px,4vw,56px);align-items:start;margin-top:30px}
-@media(max-width:900px){.sigA .grid{grid-template-columns:1fr}}
-.sigA .control{background:var(--ink);color:#fff;border-radius:24px;padding:22px;box-shadow:0 24px 60px rgba(0,0,0,.18)}
+.sigA .grid{display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(24px,4vw,56px);align-items:start;margin-top:22px}
+@media(max-width:900px){.sigA .grid{grid-template-columns:1fr;gap:18px;margin-top:16px}.sigA .sig-track{height:320vh}.sigA .sig-sticky{justify-content:flex-start;padding-top:22px}.sigA .beats,.sigA .summary{display:none}.sigA .stage{min-height:0}.sigA h2.sig-h{font-size:27px}.sigA .sub{font-size:15px}}
+.sigA .control{background:linear-gradient(150deg,#171B33,var(--ink) 55%,#2E3560);color:#fff;border:1px solid rgba(232,201,122,.35);border-radius:24px;padding:22px;animation:sigFloat 7s ease-in-out infinite alternate,sigGlow 7s ease-in-out infinite;transition:transform .45s cubic-bezier(.2,.9,.25,1)}
+.sigA .control:hover{animation-play-state:paused}
 .sigA .clabel{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.3em;text-transform:uppercase;opacity:.85;display:flex;justify-content:space-between;gap:12px}
 .sigA .clabel b{color:var(--sky)}
 .sigA .seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .sigA .seg button{flex:1 1 30%;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;padding:14px 10px;border-radius:14px;font:700 14px 'Space Grotesk',sans-serif;cursor:pointer;transition:.35s;min-height:52px}
 .sigA .seg button small{display:block;font:500 11px Inter,sans-serif;opacity:.75;margin-top:3px}
-.sigA .seg button.on{background:var(--accent);border-color:var(--accent);transform:translateY(-2px)}
+.sigA .seg button.on{background:linear-gradient(135deg,var(--sky),var(--accent));border-color:var(--sky);color:#171B33;transform:translateY(-3px) scale(1.02);box-shadow:0 14px 34px rgba(196,154,58,.45)}
 .sigA input[type=range]{width:100%;accent-color:var(--accent);height:36px;cursor:pointer}
 .sigA .beats{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
 .sigA .beat{flex:1 1 15%;border-top:3px solid var(--line);padding-top:10px;font-size:12px;font-weight:700;color:var(--mut);transition:.4s}
 .sigA .beat span{display:block;font-family:ui-monospace,monospace;font-size:10px;letter-spacing:.2em;margin-bottom:4px}
 .sigA .beat.on{border-color:var(--accent);color:var(--ink)}
-.sigA .stage{background:#fff;border:1px solid var(--line);border-radius:28px;padding:clamp(20px,3vw,34px);min-height:380px;box-shadow:0 30px 70px rgba(20,24,29,.10);position:relative;overflow:hidden;color:var(--ink)}
-.sigA .stage:before{content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--accent)}
+.sigA .stage{background:linear-gradient(165deg,#fff,#FFF9EC);border:1px solid var(--line);border-radius:28px;padding:clamp(20px,3vw,30px);min-height:340px;position:relative;overflow:hidden;color:var(--ink);animation:sigFloat 8s ease-in-out infinite alternate-reverse,sigGlow 8s ease-in-out infinite}
+.sigA .stage:hover{animation-play-state:paused}
+.sigA .stage:before{content:"";position:absolute;inset:0 0 auto;height:6px;background:linear-gradient(90deg,var(--accent),var(--sky),var(--accent))}
 .sigA .stage h3{font-size:13px;letter-spacing:.24em;text-transform:uppercase;font-family:ui-monospace,monospace;color:var(--mut);margin-bottom:18px;display:flex;justify-content:space-between;gap:12px}
 .sigA .stage h3 b{color:var(--accent)}
 .sigA .pop{animation:sigpop .65s cubic-bezier(.2,.9,.25,1) both}
@@ -607,33 +603,42 @@
 .sigA .chip.acc{background:var(--accent)}
 .sigA .mut{color:var(--mut)} .sigA .big{font-family:'Space Grotesk',sans-serif;font-weight:700}
 .sigA .mono{font-family:ui-monospace,Menlo,monospace}
-.sigA .summary{margin-top:20px;background:#fff;border:1px dashed var(--accent);border-radius:20px;padding:20px;color:var(--ink)}
+.sigA .summary{margin-top:18px;background:#fff;border:1px dashed var(--accent);border-radius:20px;padding:18px 20px;color:var(--ink);box-shadow:0 18px 44px rgba(23,27,51,.10);animation:sigFloat 9s ease-in-out infinite alternate}
 .sigA .summary h4{font-family:ui-monospace,monospace;font-size:11px;letter-spacing:.28em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
 .sigA .summary p{line-height:1.6;color:var(--mut)} .sigA .summary p b{color:var(--ink)}
-.sigA .ending{margin-top:26px;background:var(--ink);color:#fff;border-radius:28px;padding:clamp(28px,4vw,52px);display:grid;grid-template-columns:1.2fr .8fr;gap:32px;align-items:center;opacity:.45;transform:translateY(10px);transition:.7s}
-.sigA .ending.ready{opacity:1;transform:none}
+.sigA .ending{margin-top:10px;background:linear-gradient(140deg,#171B33,var(--ink) 55%,#3A2F14);color:#fff;border:1px solid rgba(232,201,122,.45);border-radius:28px;padding:clamp(28px,4vw,52px);display:grid;grid-template-columns:1.2fr .8fr;gap:32px;align-items:center;opacity:1;position:relative;overflow:hidden;animation:sigFloat 8.5s ease-in-out infinite alternate,sigGlow 8.5s ease-in-out infinite}
+.sigA .ending:before{content:"";position:absolute;inset:0 0 auto;height:6px;background:linear-gradient(90deg,var(--accent),var(--sky),var(--accent))}
+.sigA .ending:hover{animation-play-state:paused}
 @media(max-width:900px){.sigA .ending{grid-template-columns:1fr}}
 .sigA .ending h3{font-family:'Space Grotesk',sans-serif;font-size:clamp(26px,3.6vw,44px);line-height:1;text-transform:uppercase;color:#fff}
 .sigA .ending h3 em{color:var(--sky);font-style:normal}
 .sigA .ending p{opacity:.85;line-height:1.6;margin-top:14px;max-width:52ch}
-.sigA .cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font:700 17px 'Space Grotesk',sans-serif;padding:18px 30px;border-radius:99px}
+.sigA .cta{display:inline-block;background:linear-gradient(135deg,var(--sky),var(--accent));color:#171B33;text-decoration:none;font:700 17px 'Space Grotesk',sans-serif;padding:18px 30px;border-radius:99px;box-shadow:0 16px 40px rgba(196,154,58,.45);transition:transform .35s cubic-bezier(.2,.9,.25,1),box-shadow .35s}
+.sigA .cta:hover{transform:translateY(-3px) scale(1.02);box-shadow:0 22px 52px rgba(196,154,58,.55)}
 .sigA .cta small{display:block;font:500 12px Inter,sans-serif;opacity:.9;margin-top:4px}
 .sigA .fade{transition:opacity .3s,transform .3s}.sigA .fade.swap{opacity:0;transform:translateY(10px)}
-@media(prefers-reduced-motion:reduce){.sigA *{animation:none!important;transition:none!important}}
+.sigA .sig-sticky{padding-top:84px}
+.sigA .control{padding:18px}.sigA .seg button{padding:11px 10px;min-height:46px}
+.sigA input[type=range]{height:30px}.sigA .beats{margin-top:14px}
+.sigA .summary{padding:14px 18px;margin-top:14px}.sigA .stage{min-height:300px}
+@media(max-width:900px){.sigA div.beats,.sigA div.summary{display:none}.sigA .sig-sticky{padding-top:78px}.sigA .control{padding:14px}.sigA .stage{padding:16px}.sigA .eyebrow{font-size:10px;letter-spacing:.22em}.sigA .seg button{min-height:42px;padding:9px 8px}.sigA .stage .big{font-size:18px!important}.sigA h2.sig-h{margin:10px 0 8px}}
+@media(prefers-reduced-motion:reduce){.sigA *{animation:none!important;transition:none!important}.sigA .sig-track{height:auto}.sigA .sig-sticky{position:static;min-height:0;padding:36px 0}.sigA .beats,.sigA .summary{display:flex}.sigA .summary{display:block}}
 </style>
 <div class="sigA-in">
-<div class="eyebrow">The Service Switch · Try every state</div>
+<div class="sig-track" id="sig-scrinus-track"><div class="sig-sticky">
+<div class="eyebrow">The Service Switch · Scroll — chaos to calm</div>
 <h2 class="sig-h fade" id="sig-scrinus-headline"></h2><p class="sub fade" id="sig-scrinus-sub"></p>
 <div class="grid"><div>
 <div class="control"><div class="clabel"><span>The Service Switch — chaos to calm</span><b id="sig-scrinus-stateno"></b></div>
 <div class="seg"><button>Sunday chaos<small>before</small></button><button>Sunday service<small>calm</small></button><button>Midweek<small>teaching</small></button><button>Youth / meeting<small>ScrinusMeet</small></button><button>Calm confirmed<small>every week</small></button></div>
 <input id="sig-scrinus-range" type="range" min="0" max="4" step="1" value="0" aria-label="The Service Switch — chaos to calm">
-<div style="font-size:13px;opacity:.8;line-height:1.5">One control. Everything here moves with it — headline, picture, summary and the ending. Try every state.</div></div>
+<div style="font-size:13px;opacity:.85;line-height:1.5">Keep scrolling and the switch moves with you. Headline, buttons and the white card change together, state by state. You can also tap a state.</div><div class="sig-progress" aria-hidden="true"><i></i></div></div>
 <div class="beats"><div class="beat"><span>01</span>Sunday chaos</div><div class="beat"><span>02</span>Service runs calm</div><div class="beat"><span>03</span>Midweek teaching</div><div class="beat"><span>04</span>Youth & meetings</div><div class="beat"><span>05</span>Calm, confirmed</div></div>
 <div class="summary"><h4>Live summary — updates with the control</h4><p id="sig-scrinus-summary" class="fade"></p></div>
 </div>
 <div class="stage"><h3><span id="sig-scrinus-stagelabel" class="fade"></span><b>● SAMPLE</b></h3><div id="sig-scrinus-stagebody"></div></div>
 </div>
+</div></div>
 <div class="ending" id="sig-scrinus-ending"><div><h3>Give your media team <em>a calm Sunday.</em></h3><p>Send CHURCH on WhatsApp. We will walk your team through Studio, ScrinusMeet, Scrinus Bible and Scrinus AI together — priced per church, never per seat: Free ₦0, Standard ₦10,000/mo, Pro ₦25,000/mo.</p></div>
 <div><a class="cta" href="https://wa.me/2349029588099?text=CHURCH">WhatsApp CHURCH →<small>+234 902 958 8099 · Scrinus by Brandavox</small></a>
 <p style="font-size:13px;margin-top:14px">Sample service shown to demonstrate the states — illustrated, not a real church. Studio keeps its charcoal broadcast-console look inside the app.</p></div></div>
@@ -646,11 +651,27 @@ function setState(i,anim){cur=i;var s=STATES[i];
  function swap(id,html){var el=document.getElementById(id);if(!el)return;if(anim){el.classList.add('swap');setTimeout(function(){el.innerHTML=html;el.classList.remove('swap')},160)}else el.innerHTML=html}
  swap('sig-scrinus-headline',s.h);swap('sig-scrinus-sub',s.sub);swap('sig-scrinus-summary',s.summary);swap('sig-scrinus-stagelabel',s.label);
  var st=document.getElementById('sig-scrinus-stagebody');st.innerHTML=s.stage;st.classList.remove('pop');void st.offsetWidth;st.classList.add('pop');
- document.getElementById('sig-scrinus-ending').classList.toggle('ready',i===STATES.length-1);
  document.getElementById('sig-scrinus-stateno').textContent='STATE '+(i+1)+' / '+STATES.length;}
-root.querySelectorAll('.seg button').forEach(function(b,j){b.type='button';b.onclick=function(){setState(j,true)}});
-var r=document.getElementById('sig-scrinus-range');if(r)r.oninput=function(e){setState(+e.target.value,true)};
-setState(0,false);})();</script>
+var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var track=document.getElementById('sig-scrinus-track');
+function scrollToState(j){if(RM||!track){setState(j,true);return}
+ var top=track.getBoundingClientRect().top+window.scrollY;
+ var span=Math.max(1,track.offsetHeight-window.innerHeight);
+ window.scrollTo({top:top+span*((j+0.5)/STATES.length),behavior:'smooth'});}
+root.querySelectorAll('.seg button').forEach(function(b,j){b.type='button';b.onclick=function(){scrollToState(j)}});
+var r=document.getElementById('sig-scrinus-range');if(r)r.oninput=function(e){scrollToState(+e.target.value)};
+setState(0,false);
+if(!RM&&track){var ticking=false;
+ function onScroll(){if(ticking)return;ticking=true;requestAnimationFrame(function(){ticking=false;
+  var rect=track.getBoundingClientRect();
+  var span=Math.max(1,track.offsetHeight-window.innerHeight);
+  var p=Math.min(1,Math.max(0,-rect.top/span));
+  root.style.setProperty('--sigp',p.toFixed(4));
+  var idx=Math.min(STATES.length-1,Math.floor(p*STATES.length));
+  if(idx!==cur)setState(idx,true);});}
+ window.addEventListener('scroll',onScroll,{passive:true});
+ window.addEventListener('resize',onScroll,{passive:true});
+ onScroll();}})();</script>
 </section>
 
   <section id="pain">
@@ -768,19 +789,34 @@ setState(0,false);})();</script>
 
   <!-- DOWNLOAD FOR WINDOWS -->
   <section id="download">
+    <style>
+    #download .dl-card{position:relative;overflow:hidden;max-width:980px;margin:auto;background:linear-gradient(140deg,#171B33,#232946 55%,#3A2F14);border:1px solid rgba(232,201,122,.45);border-radius:32px;padding:clamp(32px,5vw,56px);box-shadow:0 38px 90px rgba(23,27,51,.30),0 0 42px rgba(196,154,58,.20);animation:dlFloat 8s ease-in-out infinite alternate}
+    #download .dl-card:before{content:"";position:absolute;inset:0 0 auto;height:6px;background:linear-gradient(90deg,#C49A3A,#E8C97A,#C49A3A)}
+    #download .dl-card:hover{animation-play-state:paused}
+    @keyframes dlFloat{from{transform:translateY(0)}to{transform:translateY(-8px)}}
+    #download .dl-card .kicker{color:#E8C97A}
+    #download .dl-card h2{color:#fff}
+    #download .dl-card .sec-head p{color:rgba(255,255,255,.88)}
+    #download .dl-card .premium-note{color:rgba(255,255,255,.82)}
+    #download .dl-card .btn-primary{background:linear-gradient(135deg,#E8C97A,#C49A3A);color:#171B33;border:none;box-shadow:0 16px 40px rgba(196,154,58,.45);transition:transform .35s cubic-bezier(.2,.9,.25,1),box-shadow .35s}
+    #download .dl-card .btn-primary:hover{transform:translateY(-3px) scale(1.02);box-shadow:0 22px 52px rgba(196,154,58,.55)}
+    @media(prefers-reduced-motion:reduce){#download .dl-card{animation:none}}
+    </style>
     <div class="wrap">
-      <div class="sec-head rv">
+     <div class="dl-card rv">
+      <div class="sec-head">
         <p class="kicker">SCRINUS for Windows</p>
         <h2>Prefer a program, not a browser tab?</h2>
         <p>Download SCRINUS onto your Windows computer and run it like any other program — no browser window to keep open. The complete Bible, your songs and your services work fully offline, and the free plan is included.</p>
       </div>
-      <div class="dl-cta rv">
+      <div class="dl-cta">
         <a class="btn btn-primary" href="/download">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 4v11m0 0 4.2-4.2M12 15l-4.2-4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 19.5h15" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
           Download for Windows
         </a>
         <span class="premium-note">The app keeps itself up to date — every improvement arrives on its own, with nothing to download again.</span>
       </div>
+     </div>
     </div>
   </section>
 
