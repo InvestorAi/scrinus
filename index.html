@@ -488,7 +488,12 @@
       radial-gradient(820px 560px at 6% 98%,rgba(35,41,70,.22),transparent 58%),
       radial-gradient(560px 380px at 50% 46%,rgba(196,154,58,.20),transparent 68%),
       linear-gradient(160deg,#FBF6EC 0%,#F3E5C8 55%,#EAD5AB 100%);
-    transition:transform .85s cubic-bezier(.7,0,.2,1),opacity .85s ease;cursor:pointer}
+    transition:transform .85s cubic-bezier(.7,0,.2,1),opacity .85s ease,visibility .85s;cursor:pointer;
+    animation:introFailsafe .6s ease 3.9s forwards}
+  /* click failsafe (owner, 2026-12-15: buttons/links not working): even
+     if every script fails, the intro stops eating taps by ~4s */
+  @keyframes introFailsafe{to{opacity:0;visibility:hidden;pointer-events:none}}
+  #scrinus-intro .intro-stage,#scrinus-intro img{pointer-events:none}
   :root[data-theme="dark"] #scrinus-intro{background:
       radial-gradient(760px 460px at 82% 6%,rgba(232,201,122,.20),transparent 62%),
       radial-gradient(820px 560px at 6% 98%,rgba(196,154,58,.14),transparent 58%),
@@ -499,7 +504,7 @@
     border-radius:22px;pointer-events:none}
   :root[data-theme="dark"] #scrinus-intro::before{border-color:rgba(232,201,122,.34)}
   /* exit: the whole intro lifts UP, revealing the frontend beneath */
-  #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
+  #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;visibility:hidden;pointer-events:none}
   #scrinus-intro .intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
   #scrinus-intro .intro-video-dark{display:none}
   :root[data-theme="dark"] #scrinus-intro .intro-video-light{display:none}

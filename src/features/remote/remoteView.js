@@ -205,7 +205,7 @@ export class RemoteView {
                 </label>
                 <button class="remote-btn primary-next" id="mt-create" type="button">Create Meeting</button>
                 <button class="remote-btn nav-btn" id="mt-end" type="button" style="display:none">End Meeting</button>
-                <p id="mt-code-line" style="display:none;margin-top:10px">Meeting code: <code id="mt-code"></code><br /><small id="mt-join-url"></small><br /><a id="mt-host-join" href="#" target="_blank" rel="noopener" style="display:none">Join as host (opens the meeting page with host controls)</a></p>
+                <p id="mt-code-line" style="display:none;margin-top:10px">Meeting code: <code id="mt-code"></code><br /><small id="mt-join-url"></small><br /><a id="mt-host-join" href="/meet" target="_blank" rel="noopener" style="display:none">Join as host (opens the meeting page with host controls)</a></p>
                 <div id="mt-host-controls" style="display:none;margin-top:10px">
                   <div style="display:flex;gap:8px;flex-wrap:wrap">
                     <button class="remote-btn nav-btn" id="mt-lock" type="button">🔓 Lock Meeting</button>

@@ -1594,7 +1594,7 @@ var VIEW_LOADERS = {
   "AI Center": () => import("./chunks/aiCenterView-CBU2F3XE.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-UJBL5WS5.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-UNL6FW3G.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-KEQ5MDFM.js").then((m) => m.RemoteView),
+  Remote: () => import("./chunks/remoteView-AVSIVJYZ.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-EY53J76K.js").then((m) => m.AnalyticsView),
   Admin: () => import("./chunks/adminView-KRSPT2UR.js").then((m) => m.AdminView),
   Plans: () => import("./chunks/plansView-KT2NXSF4.js").then((m) => m.PlansView),
