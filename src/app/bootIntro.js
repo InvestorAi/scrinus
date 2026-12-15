@@ -46,9 +46,9 @@
 const MARK_SRC = '/assets/scrinus-mark-transparent.png';
 const LOCKUP_SRC = '/assets/scrinus-lockup-white.png';
 const LOCKUP_LIGHT_SRC = '/assets/scrinus-lockup-transparent.png';
-const EXIT_AT_MS = 1500;   // choreography ends, exit transition begins
+const EXIT_AT_MS = 2950;   // calm v7 timing, same as landing intro   // choreography ends, exit transition begins
 const REMOVE_AFTER_EXIT_MS = 600;
-const HARD_CAP_MS = 2300;  // the overlay can never trap the user
+const HARD_CAP_MS = 3900;  // the overlay can never trap the user
 const ASSET_WAIT_CAP_MS = 900;
 
 export function startBootIntro() {
@@ -64,17 +64,17 @@ export function startBootIntro() {
     overlay.className = 'boot-intro' + (reduced ? ' boot-reduced' : '');
     overlay.setAttribute('aria-hidden', 'true');
     overlay.innerHTML = `
-      <video class="boot-intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
+      <video class="boot-intro-video boot-video-light" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-light-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-light.mp4" type="video/mp4"></video>
+      <video class="boot-intro-video boot-video-dark" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-dark-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-dark.mp4" type="video/mp4"></video>
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">
           <img class="boot-lockup-img boot-lockup-dark" src="${LOCKUP_SRC}" alt="" draggable="false" />
           <img class="boot-lockup-img boot-lockup-light" src="${LOCKUP_LIGHT_SRC}" alt="" draggable="false" />
-          <div class="boot-shine"></div>
         </div>
-        <div class="boot-intro-smile"></div>
       </div>`;
     document.body.appendChild(overlay);
+    overlay.querySelectorAll('video').forEach((v) => { const pr = v.play(); if (pr) pr.catch(() => {}); });
 
     let removed = false;
     let exitStarted = false;

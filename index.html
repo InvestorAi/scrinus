@@ -470,8 +470,11 @@
     .card,.step,.ai-col,.screen-wrap{animation:none!important}
     .card::after,.step::after,.ai-col::after{display:none}
   }
-  /* Logo intro v6 calm (owner, 2026-12-15): the ribbon video and the
-     halo-pulse colour effects are removed. The original MARK alone
+  /* Logo intro v7 (owner, 2026-12-15 evening): CLEAR full-bleed
+     background VIDEO like Strackpoint, in Scrinus colours only —
+     paper/gold light, deep-ink/gold dark, gold light beams and dust,
+     centre calm, never blank/white/washed, no ribbon colours. The
+     original MARK alone
      fades and rises gently to centre on a calm Scrinus ground —
      paper #FBF6EC with sky #E8C97A / gold #C49A3A warmth and an ink
      #232946 wash in light mode, deep ink with the same gold/sky
@@ -497,6 +500,10 @@
   :root[data-theme="dark"] #scrinus-intro::before{border-color:rgba(232,201,122,.34)}
   /* exit: the whole intro lifts UP, revealing the frontend beneath */
   #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
+  #scrinus-intro .intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+  #scrinus-intro .intro-video-dark{display:none}
+  :root[data-theme="dark"] #scrinus-intro .intro-video-light{display:none}
+  :root[data-theme="dark"] #scrinus-intro .intro-video-dark{display:block}
   .intro-stage{position:relative;width:min(440px,86vw);height:200px;display:flex;align-items:center;justify-content:center;z-index:2}
   #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:168px;width:auto;
     filter:drop-shadow(0 14px 34px rgba(35,41,70,.20));animation:introMark 2.35s cubic-bezier(.22,.8,.28,1) both}
@@ -517,7 +524,9 @@
 <body>
 
 <!-- Logo intro: mark alone first, then lockup reveal (brief, skippable, once per session) -->
-<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v6" data-intro-ground="calm-paper-ink" data-cards="scrinus-cards-v5">
+<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v7" data-intro-ground="clear-video" data-cards="scrinus-cards-v5">
+  <video class="intro-video intro-video-light" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-light-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-light.mp4" type="video/mp4" /></video>
+  <video class="intro-video intro-video-dark" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-dark-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-dark.mp4" type="video/mp4" /></video>
   <div class="intro-stage">
     <img class="intro-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
     <img class="intro-lockup intro-light" src="/assets/scrinus-lockup-transparent.png" alt="" />
@@ -529,18 +538,19 @@
     var el = document.getElementById('scrinus-intro');
     if (!el) return;
     var seen = false;
-    try { seen = sessionStorage.getItem('scrinus.intro.seen.v6') === '1'; } catch (e) {}
+    try { seen = sessionStorage.getItem('scrinus.intro.seen.v7') === '1'; } catch (e) {}
     var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     var finished = false;
     function done() {
       if (finished) return; finished = true;
       el.classList.add('gone');
-      try { sessionStorage.setItem('scrinus.intro.seen.v6', '1'); } catch (e) {}
+      try { sessionStorage.setItem('scrinus.intro.seen.v7', '1'); } catch (e) {}
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
       window.removeEventListener('pointerdown', done, true);
       window.removeEventListener('keydown', done, true);
     }
     if (seen || RM) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+    el.querySelectorAll('video').forEach(function (v) { var pr = v.play(); if (pr) pr.catch(function () {}); });
     window.addEventListener('pointerdown', done, true);
     window.addEventListener('keydown', done, true);
     setTimeout(done, 2950);

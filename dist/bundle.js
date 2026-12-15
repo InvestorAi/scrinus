@@ -1596,7 +1596,7 @@ var VIEW_LOADERS = {
   Outputs: () => import("./chunks/outputsView-UNL6FW3G.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-KEQ5MDFM.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-EY53J76K.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-W2V4YBMQ.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-KRSPT2UR.js").then((m) => m.AdminView),
   Plans: () => import("./chunks/plansView-KT2NXSF4.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-EGEFTQNC.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-H6LQWCTA.js").then((m) => m.SettingsView)
@@ -2148,9 +2148,9 @@ var SafeBoundary = class {
 var MARK_SRC = "/assets/scrinus-mark-transparent.png";
 var LOCKUP_SRC = "/assets/scrinus-lockup-white.png";
 var LOCKUP_LIGHT_SRC = "/assets/scrinus-lockup-transparent.png";
-var EXIT_AT_MS = 1500;
+var EXIT_AT_MS = 2950;
 var REMOVE_AFTER_EXIT_MS = 600;
-var HARD_CAP_MS = 2300;
+var HARD_CAP_MS = 3900;
 var ASSET_WAIT_CAP_MS = 900;
 function startBootIntro() {
   try {
@@ -2170,17 +2170,21 @@ function startBootIntro() {
     overlay.className = "boot-intro" + (reduced ? " boot-reduced" : "");
     overlay.setAttribute("aria-hidden", "true");
     overlay.innerHTML = `
-      <video class="boot-intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg.mp4" type="video/mp4"></video>
+      <video class="boot-intro-video boot-video-light" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-light-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-light.mp4" type="video/mp4"></video>
+      <video class="boot-intro-video boot-video-dark" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-v7-dark-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-v7-dark.mp4" type="video/mp4"></video>
       <div class="boot-intro-stage">
         <img class="boot-intro-mark" src="${MARK_SRC}" alt="" draggable="false" />
         <div class="boot-intro-lockup">
           <img class="boot-lockup-img boot-lockup-dark" src="${LOCKUP_SRC}" alt="" draggable="false" />
           <img class="boot-lockup-img boot-lockup-light" src="${LOCKUP_LIGHT_SRC}" alt="" draggable="false" />
-          <div class="boot-shine"></div>
         </div>
-        <div class="boot-intro-smile"></div>
       </div>`;
     document.body.appendChild(overlay);
+    overlay.querySelectorAll("video").forEach((v) => {
+      const pr = v.play();
+      if (pr) pr.catch(() => {
+      });
+    });
     let removed = false;
     let exitStarted = false;
     const remove = () => {
