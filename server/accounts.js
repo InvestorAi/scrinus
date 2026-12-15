@@ -1071,7 +1071,11 @@ async function issueConfirmationCodeThrottled(user, ip, action) {
   }
 }
 
-function emailNotConfirmed(res, user, delivery) {
+// NOTE: `json` is the handler's response helper, passed in — it is not
+// in module scope here. Omitting it made every correct-password login
+// on an unconfirmed account throw ReferenceError -> 500 accounts_error
+// (owner finding, 2026-12-15).
+function emailNotConfirmed(res, json, user, delivery) {
   return json(res, 403, {
     ok: false,
     error: 'email_not_confirmed',
@@ -1713,7 +1717,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   // server.js behind the control key / a platform-admin session
   // (audit E5, 2026-12-06).
   if (req.method === 'GET' && pathname === '/api/v1/accounts/status') {
-    json(res, 200, { ok: true, service: 'scrinus', configured: accountsStatus().configured, build: 'login-stage-diag-1' });
+    json(res, 200, { ok: true, service: 'scrinus', configured: accountsStatus().configured });
     return true;
   }
 
@@ -1840,15 +1844,11 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       // Per-email bucket as well as per-IP (L1): distributed guessing
       // against one account is throttled even from rotating IPs.
       if (authThrottleKey('email:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
-      let stage = 'select';
-      try {
       const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
       const user = rows[0];
-      stage = 'verify';
       // Always run a verify (against a dummy hash when the email is unknown)
       // so the response time does not reveal which emails exist.
       const ok = await verifyPassword(password, user ? user.password_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==');
-      stage = 'branch';
       if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
       if (!user.email_confirmed_at && !user.is_platform_admin) {
         let delivery = 'not_accepted';
@@ -1857,7 +1857,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         } catch (err) {
           console.error('[SCRINUS Accounts] login confirm-code stage failed:', err && err.stack || err);
         }
-        return emailNotConfirmed(res, user, delivery);
+        return emailNotConfirmed(res, json, user, delivery);
       }
       try {
         const session = await createSession(user.id);
@@ -1865,10 +1865,6 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       } catch (err) {
         console.error('[SCRINUS Accounts] login session stage failed:', err && err.stack || err);
         return json(res, 500, { ok: false, error: 'accounts_error', message: 'Sign-in hit a problem on our side. Wait a moment and try again.' }), true;
-      }
-      } catch (err) {
-        console.error('[SCRINUS Accounts] login stage failed:', stage, err && err.stack || err);
-        return json(res, 500, { ok: false, error: 'accounts_error', stage }), true;
       }
     }
 
@@ -1891,7 +1887,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (!matched) return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That phone number and PIN do not match. Check them and try again.' }), true;
       if (!matched.email_confirmed_at && !matched.is_platform_admin) {
         const delivery = await issueConfirmationCodeThrottled(matched, clientIp(req), 'email_code_resend_requested');
-        return emailNotConfirmed(res, matched, delivery);
+        return emailNotConfirmed(res, json, matched, delivery);
       }
       const session = await createSession(matched.id);
       return json(res, 200, { ...(await mePayload(matched)), session }), true;
