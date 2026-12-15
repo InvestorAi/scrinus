@@ -316,13 +316,14 @@ CREATE TABLE IF NOT EXISTS account_data (
   server_updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, store_key)
 );
--- Pricing plans (2026-12-06): the plan set grew from free|premium to
--- free|standard|pro|pro_lifetime ('premium' rows from before the change
--- stay valid and read as Pro in the app). CREATE TABLE above only runs
--- on a fresh database, so the CHECK is widened idempotently here.
+-- Pricing plans (2026-12-06; Founding revised 2026-12-15): the plan set
+-- is free|standard|pro|pro_founding, with 'pro_lifetime' and 'premium'
+-- kept valid ONLY as legacy rows (Lifetime was removed as an option;
+-- churches already on it keep it). CREATE TABLE above only runs on a
+-- fresh database, so the CHECK is widened idempotently here.
 ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_plan_check;
 ALTER TABLE accounts ADD CONSTRAINT accounts_plan_check
-  CHECK (plan IN ('free','standard','pro','pro_lifetime','premium'));
+  CHECK (plan IN ('free','standard','pro','pro_founding','pro_lifetime','premium'));
 -- Platform settings: single-row key/value store for platform-level
 -- configuration the platform admin sets from the Super Admin console —
 -- the bank-transfer payment details shown on the app's Plans & Pricing
@@ -434,7 +435,9 @@ CREATE INDEX IF NOT EXISTS auth_audit_created_idx ON auth_audit(created_at);
 
 // The plan ids the platform admin may assign (PATCH /admin/accounts/:id).
 // 'premium' is accepted as the legacy alias and stored as 'pro'.
-const ASSIGNABLE_PLANS = new Set(['free', 'standard', 'pro', 'pro_lifetime']);
+// 'pro_lifetime' is deliberately NOT assignable: Lifetime was removed
+// as an option on 2026-12-15 (existing rows keep it — see PATCH guard).
+const ASSIGNABLE_PLANS = new Set(['free', 'standard', 'pro', 'pro_founding']);
 function normaliseAssignedPlan(raw) {
   const value = String(raw || '').trim().toLowerCase();
   if (value === 'premium') return 'pro';
@@ -1143,7 +1146,7 @@ async function getAccount(accountId) {
 
 // Plan ranks, mirroring src/core/plans.js (free 0, standard 1, pro 2;
 // 'premium' is the pre-2026-12-06 name of the Pro tier).
-const PLAN_RANKS = { free: 0, standard: 1, pro: 2, pro_lifetime: 2, premium: 2 };
+const PLAN_RANKS = { free: 0, standard: 1, pro: 2, pro_founding: 2, pro_lifetime: 2, premium: 2 }; // pro_lifetime = legacy only
 
 /**
  * The caller's effective plan rank: the highest rank across the accounts
@@ -1204,7 +1207,7 @@ async function mePayload(user) {
 //
 // Plan shape (per church, never per seat): Free reads at 60
 // requests/minute per key; Standard writes too at 300/minute; Pro and
-// Founding Lifetime write at 600/minute. Streaming-related reads need
+// Founding write at 600/minute. Streaming-related reads need
 // Standard+, matching streaming itself. Errors say so plainly.
 // ---------------------------------------------------------------------------
 
@@ -2490,7 +2493,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       if (req.method === 'GET' && pathname === '/api/v1/admin/stats') {
         const users = await pool.query('SELECT COUNT(*)::int AS n FROM users');
         const accounts = await pool.query('SELECT COUNT(*)::int AS n FROM accounts');
-        const premium = await pool.query("SELECT COUNT(*)::int AS n FROM accounts WHERE plan IN ('pro','pro_lifetime','premium')");
+        const premium = await pool.query("SELECT COUNT(*)::int AS n FROM accounts WHERE plan IN ('pro','pro_founding','pro_lifetime','premium')");
         return json(res, 200, { ok: true, users: users.rows[0].n, accounts: accounts.rows[0].n, premiumAccounts: premium.rows[0].n, paidAccounts: premium.rows[0].n }), true;
       }
 
@@ -2710,7 +2713,14 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
         const body = await readBody(req);
         const account = await getAccount(adminAccountMatch[1]);
         if (!account) return json(res, 404, { ok: false, error: 'account_not_found' }), true;
-        const plan = body.plan !== undefined ? normaliseAssignedPlan(body.plan) : normaliseAssignedPlan(account.plan) || 'free';
+        // A church already on legacy pro_lifetime keeps it when the
+        // admin saves without changing the plan; it can never be newly
+        // assigned (normaliseAssignedPlan refuses it for everyone else).
+        const plan = body.plan !== undefined
+          ? (String(body.plan).trim().toLowerCase() === 'pro_lifetime' && account.plan === 'pro_lifetime'
+              ? 'pro_lifetime'
+              : normaliseAssignedPlan(body.plan))
+          : (account.plan === 'pro_lifetime' ? 'pro_lifetime' : normaliseAssignedPlan(account.plan) || 'free');
         const status = body.status !== undefined ? String(body.status) : account.status;
         if (body.plan !== undefined && !plan) return json(res, 400, { ok: false, error: 'invalid_plan' }), true;
         if (!['active', 'suspended'].includes(status)) return json(res, 400, { ok: false, error: 'invalid_status' }), true;

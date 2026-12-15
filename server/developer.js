@@ -27,12 +27,12 @@ const crypto = require('crypto');
 // ---------------------------------------------------------------------------
 
 // Mirrors PLAN_RANKS in server/accounts.js and src/core/plans.js.
-const DEVELOPER_PLAN_RANKS = { free: 0, standard: 1, pro: 2, pro_lifetime: 2, premium: 2 };
+const DEVELOPER_PLAN_RANKS = { free: 0, standard: 1, pro: 2, pro_founding: 2, pro_lifetime: 2, premium: 2 }; // pro_lifetime = legacy entitlement only
 
 // Requests per minute, per API key, by the church's plan. The Free plan
 // is read-only through the API; writes and streaming-related reads need
 // Standard or above (the same tier that unlocks streaming in the app).
-const DEVELOPER_RATE_LIMITS = { free: 60, standard: 300, pro: 600, pro_lifetime: 600, premium: 600 };
+const DEVELOPER_RATE_LIMITS = { free: 60, standard: 300, pro: 600, pro_founding: 600, pro_lifetime: 600, premium: 600 };
 const DEVELOPER_WINDOW_MS = 60_000;
 const DEVELOPER_WRITE_MIN_RANK = 1; // Standard
 const DEVELOPER_MAX_ACTIVE_KEYS = 10;

@@ -195,9 +195,9 @@ function check(name, ok, detail = '') {
     JSON.stringify(dev.normaliseDeveloperScopes(['write'])) === '["read","write"]' &&
     JSON.stringify(dev.normaliseDeveloperScopes([])) === '["read"]' &&
     JSON.stringify(dev.normaliseDeveloperScopes(['admin', 'read'])) === '["read"]');
-  check('developer: plan limits — Free 60 read-only tier, Standard 300, Pro/Lifetime 600',
+  check('developer: plan limits — Free 60 read-only tier, Standard 300, Pro/Founding 600',
     dev.developerRateLimit('free') === 60 && dev.developerRateLimit('standard') === 300 &&
-    dev.developerRateLimit('pro') === 600 && dev.developerRateLimit('pro_lifetime') === 600 &&
+    dev.developerRateLimit('pro') === 600 && dev.developerRateLimit('pro_founding') === 600 && dev.developerRateLimit('pro_lifetime') === 600 &&
     dev.developerPlanRank('free') < dev.DEVELOPER_WRITE_MIN_RANK &&
     dev.developerPlanRank('standard') >= dev.DEVELOPER_WRITE_MIN_RANK);
   const limiter = dev.createDeveloperRateLimiter(60000);
@@ -3955,14 +3955,14 @@ if (process.env.SMOKE_DATABASE_URL) {
   const plansOutputsSrc = readFileSync(new URL('../src/features/outputs/outputsView.js', import.meta.url), 'utf8');
   const plansPhoneSrc = readFileSync(new URL('../src/features/remote/phoneCompanion.js', import.meta.url), 'utf8');
   const plansRemoteSrc = readFileSync(new URL('../src/features/remote/remoteView.js', import.meta.url), 'utf8');
-  check('plans: single config carries the approved prices (NGN + USD mirror + lifetime)',
+  check('plans: single config carries the approved prices (NGN + USD mirror + founding first year, no lifetime for sale)',
     plansSrc.includes('monthly: 10000') && plansSrc.includes('yearly: 100000') &&
     plansSrc.includes('monthly: 25000') && plansSrc.includes('yearly: 250000') &&
-    plansSrc.includes('oneTime: 500000') && plansSrc.includes('yearly: 120') && plansSrc.includes('yearly: 300'));
+    plansSrc.includes('firstYear: 200000') && !plansSrc.includes('oneTime: 500000') && plansSrc.includes('yearly: 120') && plansSrc.includes('yearly: 300'));
   check('plans: the Free meeting cap lives in ONE config place (45 minutes)',
     plansSrc.includes('FREE_MEETING_CAP_MINUTES = 45') && plansSrc.includes('FREE_STUDIO_INPUT_LIMIT = 1'));
   check('plans surface ships: four tiers, current plan, honest manual activation, no checkout',
-    plansJsBody.includes('Plans & Pricing') && plansJsBody.includes('Founding Lifetime') && plansJsBody.includes('LAUNCH OFFER') &&
+    plansJsBody.includes('Plans & Pricing') && plansJsBody.includes('Pro \\u2014 Founding') && plansJsBody.includes('first year') && plansJsBody.includes('pro_founding-first-year') && !plansJsBody.includes('pro_lifetime-once') && plansJsBody.includes('LAUNCH OFFER') &&
     plansJsBody.includes('YOUR CURRENT PLAN') && plansJsBody.includes('Activation is personal for now') &&
     plansJsBody.includes('Pay by bank transfer') && plansJsBody.includes('church name') &&
     !plansJsBody.includes('plan-checkout') && !plansJsBody.toLowerCase().includes('paystack') && !plansJsBody.toLowerCase().includes('flutterwave'));
@@ -3984,7 +3984,7 @@ if (process.env.SMOKE_DATABASE_URL) {
 
   const accountsSrc = readFileSync(new URL('../server/accounts.js', import.meta.url), 'utf8');
   check('plans: server CHECK accepts the new plan ids and keeps legacy premium',
-    accountsSrc.includes("'free','standard','pro','pro_lifetime','premium'") &&
+    accountsSrc.includes("'free','standard','pro','pro_founding','pro_lifetime','premium'") &&
     accountsSrc.includes('DROP CONSTRAINT IF EXISTS accounts_plan_check'));
   check('plans: payment details are platform-admin configured (routes + sanitiser, no seeded numbers)',
     accountsSrc.includes('/api/v1/admin/payment-details') && accountsSrc.includes('PAYMENT_METHOD_FIELDS') &&
@@ -3993,7 +3993,7 @@ if (process.env.SMOKE_DATABASE_URL) {
 
   const { normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured } = await import(new URL('../server/accounts.js', import.meta.url));
   check('plans: admin plan assignment validation (new ids pass, premium→pro, junk refused)',
-    normaliseAssignedPlan('standard') === 'standard' && normaliseAssignedPlan('pro_lifetime') === 'pro_lifetime' &&
+    normaliseAssignedPlan('standard') === 'standard' && normaliseAssignedPlan('pro_founding') === 'pro_founding' && normaliseAssignedPlan('pro_lifetime') === null &&
     normaliseAssignedPlan('premium') === 'pro' && normaliseAssignedPlan('gold') === null && normaliseAssignedPlan('') === null);
   const sanitised = sanitisePaymentDetails({ opay: { accountNumber: '  123  ', accountName: ' Brandavox ' }, bank: { bankName: 'X', accountNumber: '', accountName: 'Y' }, evil: { accountNumber: '1' } });
   check('plans: payment details sanitiser keeps only the known methods/fields, trimmed',
@@ -4078,7 +4078,7 @@ if (process.env.SMOKE_DATABASE_URL) {
 
   const adminConsole = readFileSync(new URL('../web/admin.html', import.meta.url), 'utf8');
   check('plans: Super Admin console assigns the four plans and configures transfer details',
-    adminConsole.includes('pro_lifetime') && adminConsole.includes('data-plan-select') &&
+    adminConsole.includes('pro_founding') && adminConsole.includes('data-plan-select') &&
     adminConsole.includes('/api/v1/admin/payment-details') && adminConsole.includes('pay-opay-number') &&
     adminConsole.includes('Bank transfer details'));
   check('mailer: Super Admin console carries the mailer card in Integrations (status pill + test button)',

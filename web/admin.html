@@ -49,7 +49,7 @@
   .pill{display:inline-block;padding:2px 10px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:.04em}
   .pill.free{background:rgba(164,159,196,.16);color:var(--muted)}
   .pill.premium{background:rgba(245,196,81,.16);color:var(--gold)}
-  .pill.pro,.pill.pro_lifetime{background:rgba(245,196,81,.16);color:var(--gold)}
+  .pill.pro,.pill.pro_founding,.pill.pro_lifetime{background:rgba(245,196,81,.16);color:var(--gold)}
   .pill.standard{background:rgba(56,189,248,.14);color:#38bdf8}
   select{background:var(--panel2);color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:12.5px}
   #pay-form label{display:block;margin:8px 0;font-size:13px;color:var(--muted)}
@@ -476,7 +476,9 @@
       }
       body.innerHTML = list.accounts.map(function (a) {
         var joined = a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '';
-        var planOptions = [['free', 'Free'], ['standard', 'Standard'], ['pro', 'Pro'], ['pro_lifetime', 'Pro — Founding Lifetime']]
+        var planChoices = [['free', 'Free'], ['standard', 'Standard'], ['pro', 'Pro'], ['pro_founding', 'Pro — Founding (₦200,000 first year)']];
+        if (a.plan === 'pro_lifetime') planChoices.push(['pro_lifetime', 'Pro — Founding Lifetime (legacy, existing churches only)']);
+        var planOptions = planChoices
           .map(function (p) {
             var selected = (a.plan === p[0] || (a.plan === 'premium' && p[0] === 'pro')) ? ' selected' : '';
             return '<option value="' + p[0] + '"' + selected + '>' + p[1] + '</option>';

@@ -1,7 +1,8 @@
 /**
  * SCRINUS Plans — the single source of truth for pricing tiers.
  *
- * Owner-approved pricing (2026-12-06): per church, never per seat, naira
+ * Owner-approved pricing (2026-12-06; Founding revised 2026-12-15):
+ * per church, never per seat, naira
  * first. The gates (PlanService.requireFeature) and the Plans & Pricing
  * surface both read THIS file — prices, feature→tier mapping and limits
  * are changed here and only here.
@@ -9,7 +10,11 @@
  *   FREE              ₦0
  *   STANDARD          ₦10,000/mo or ₦100,000/yr   (USD mirror $120/yr)
  *   PRO               ₦25,000/mo or ₦250,000/yr   (USD mirror $300/yr)
- *   FOUNDING LIFETIME ₦500,000 one-time — Pro, first cohort, launch offer
+ *   FOUNDING          ₦200,000 for the first year — Pro, first cohort;
+ *                     renews afterwards at the normal Pro price.
+ *                     (Lifetime was removed as an option 2026-12-15;
+ *                     'pro_lifetime' stays below ONLY as a legacy
+ *                     entitlement for churches already on it.)
  *
  * Extra locations of the same church are half price. Yearly billing is
  * ten months (two months free). NO checkout exists yet: paid plans are
@@ -19,7 +24,8 @@
  * Plan ids on the server were 'free' | 'premium' before this pass;
  * 'premium' is the legacy name of the paid tier and normalises to 'pro'
  * everywhere in the app (see normalisePlanId). The server's CHECK
- * constraint now also accepts 'standard', 'pro' and 'pro_lifetime'.
+ * constraint now also accepts 'standard', 'pro', 'pro_founding' and
+ * legacy 'pro_lifetime'.
  *
  * Gating model (soft gates):
  * - Gates bind to the church ACCOUNT's plan (the session's active
@@ -123,23 +129,40 @@ export const PLANS = {
       'AI listening & scripture detection included'
     ]
   },
-  pro_lifetime: {
-    id: 'pro_lifetime',
-    name: 'Pro — Founding Lifetime',
+  pro_founding: {
+    id: 'pro_founding',
+    name: 'Pro — Founding',
     rank: 2,
     launchOffer: true,
-    priceNgn: { oneTime: 500000 },
+    priceNgn: { firstYear: 200000, yearly: 250000 },
     priceUsd: {},
-    blurb: 'Pro, paid once. A launch offer for the first cohort of churches — no monthly or yearly bills afterwards.',
+    blurb: 'Pro at the founding price for your first year — a launch offer for the first cohort of churches.',
     features: [
       'Everything in Pro',
-      'One payment, yours for good',
+      '₦200,000 covers the whole first year',
+      'Renews afterwards at the normal Pro price (₦250,000/year or ₦25,000/month)',
       'First-cohort founding churches only'
+    ]
+  },
+  // LEGACY ONLY — Lifetime was removed as an option on 2026-12-15.
+  // This entry is never offered for sale (not in PLAN_ORDER, no transfer
+  // option, not assignable to a new church); it exists so churches
+  // already on it keep every Pro feature they were promised.
+  pro_lifetime: {
+    id: 'pro_lifetime',
+    name: 'Pro — Founding Lifetime (legacy)',
+    rank: 2,
+    legacy: true,
+    priceNgn: {},
+    priceUsd: {},
+    blurb: 'Legacy plan for founding churches already on it. No longer offered.',
+    features: [
+      'Everything in Pro'
     ]
   }
 };
 
-export const PLAN_ORDER = ['free', 'standard', 'pro', 'pro_lifetime'];
+export const PLAN_ORDER = ['free', 'standard', 'pro', 'pro_founding'];
 
 /**
  * Feature → the lowest plan that includes it. Features not listed here

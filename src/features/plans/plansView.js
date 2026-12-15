@@ -1,7 +1,8 @@
 /**
  * SCRINUS Plans & Pricing — the plans surface.
  *
- * Renders the four owner-approved tiers (2026-12-06) straight from the
+ * Renders the four owner-approved tiers (Founding ₦200,000 first year
+ * since 2026-12-15; Lifetime removed) straight from the
  * single plan config (src/core/plans.js), marks the church account's
  * current plan, and is honest about activation: there is NO checkout
  * here and no payment flow is faked — paid plans are activated by the
@@ -26,7 +27,7 @@ function transferOptions() {
     options.push({ value: `${id}-monthly`, label: `${plan.name} — monthly`, amount: plan.priceNgn.monthly });
     options.push({ value: `${id}-yearly`, label: `${plan.name} — yearly`, amount: plan.priceNgn.yearly });
   }
-  options.push({ value: 'pro_lifetime-once', label: `${PLANS.pro_lifetime.name} — one-time`, amount: PLANS.pro_lifetime.priceNgn.oneTime });
+  options.push({ value: 'pro_founding-first-year', label: `${PLANS.pro_founding.name} — first year`, amount: PLANS.pro_founding.priceNgn.firstYear });
   return options;
 }
 
@@ -34,8 +35,9 @@ const TRANSFER_METHOD_LABELS = { opay: 'OPay', moniepoint: 'Moniepoint', bank: '
 
 function priceLines(plan) {
   const lines = [];
-  if (plan.priceNgn.oneTime) {
-    lines.push(`<div class="plan-price-main">${formatNgn(plan.priceNgn.oneTime)} <span>one-time</span></div>`);
+  if (plan.priceNgn.firstYear) {
+    lines.push(`<div class="plan-price-main">${formatNgn(plan.priceNgn.firstYear)} <span>first year</span></div>`);
+    lines.push(`<div class="plan-price-alt">then renews at the normal Pro price — ${formatNgn(plan.priceNgn.yearly)} / year or ${formatNgn(PLANS.pro.priceNgn.monthly)} / month</div>`);
   } else if (plan.priceNgn.monthly) {
     lines.push(`<div class="plan-price-main">${formatNgn(plan.priceNgn.monthly)} <span>/ month</span></div>`);
     lines.push(`<div class="plan-price-alt">or ${formatNgn(plan.priceNgn.yearly)} / year — two months free</div>`);
