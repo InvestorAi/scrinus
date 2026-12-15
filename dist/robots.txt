@@ -1,4 +1,10 @@
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /pair/
+Disallow: /meeting/
+Disallow: /phone.html
+Disallow: /health
 
 Sitemap: https://scrinus.brandavox.com/sitemap.xml
