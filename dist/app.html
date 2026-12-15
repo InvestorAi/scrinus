@@ -18164,7 +18164,6 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   color: #7cc4ff; font: inherit; font-weight: 700; text-decoration: underline;
 }
 
-    
 /* Registration confirmation screen (owner, 2026-12-14). Colour
    method 60/30/10: calm warm/indigo surfaces carry the screen, the
    violet pair sits in borders and glow, loud gold is reserved for
@@ -18184,7 +18183,126 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   background: linear-gradient(90deg,#12805c,#34d399);
 }
 #gate-confirm-resend:disabled { opacity: .55; cursor: wait; }
-</style>
+
+/* ================================================================
+   Sign-in / account redesign (owner, 2026-12-15): clear background
+   VIDEO in Scrinus ribbon colours (blue -> violet, no gold), a
+   floating blurred card, light mode TRULY light and dark mode
+   TRULY dark. Replaces the both-themes-dark gold treatment above.
+   ================================================================ */
+.onboarding-container.account-gate { position: relative; isolation: isolate; }
+.gate-bg-video {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; z-index: -1; pointer-events: none;
+}
+:root[data-theme="light"] .gate-bg-dark { display: none; }
+:root[data-theme="dark"] .gate-bg-light { display: none; }
+:root[data-theme="light"] .onboarding-container.account-gate {
+  background: #eef0fc; animation: none;
+}
+:root[data-theme="dark"] .onboarding-container.account-gate {
+  background: #120e33; animation: none;
+}
+/* Aside: message floats over the video, no dark slab in light mode */
+:root[data-theme] .account-gate .onboarding-aside {
+  background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:root[data-theme="light"] .account-gate .onboarding-aside,
+:root[data-theme="light"] .account-gate .onboarding-aside h1,
+:root[data-theme="light"] .account-gate .onboarding-message p,
+:root[data-theme="light"] .account-gate .onboarding-aside .quote,
+:root[data-theme="light"] .account-gate .onboarding-aside .quote span { color: #1b1740; }
+:root[data-theme="light"] .account-gate .onboarding-message p,
+:root[data-theme="light"] .account-gate .onboarding-aside .quote { color: #45406e; }
+:root[data-theme="dark"] .account-gate .onboarding-aside,
+:root[data-theme="dark"] .account-gate .onboarding-aside h1,
+:root[data-theme="dark"] .account-gate .onboarding-message p,
+:root[data-theme="dark"] .account-gate .onboarding-aside .quote { color: #f4f2ff; }
+:root[data-theme="dark"] .account-gate .onboarding-message p,
+:root[data-theme="dark"] .account-gate .onboarding-aside .quote span { color: #c9c4ec; }
+.account-gate .onboarding-message em { color: #7c5cff; }
+:root[data-theme="dark"] .account-gate .onboarding-message em { color: #b45cff; }
+.account-gate .quote { border-left: 3px solid #7c5cff; }
+/* Floating card */
+@keyframes gateCardFloat { 0%,100% { translate: 0 0; } 50% { translate: 0 -9px; } }
+:root[data-theme] .account-gate .form-body {
+  border-radius: 28px; padding: 30px 30px 26px;
+  animation: gateCardFloat 6.4s ease-in-out infinite;
+  transition: box-shadow .45s ease, border-color .45s ease;
+}
+:root[data-theme="light"] .account-gate .form-body {
+  background: rgba(255,255,255,.86);
+  backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid rgba(124,92,255,.35); border-top: 6px solid #7c5cff;
+  color: #1b1740;
+  box-shadow: 0 34px 80px rgba(27,23,64,.22), 0 0 40px rgba(124,92,255,.18), inset 0 1px 0 rgba(255,255,255,.9);
+}
+:root[data-theme="dark"] .account-gate .form-body {
+  background: rgba(18,14,51,.82);
+  backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  border: 1px solid rgba(124,92,255,.55); border-top: 6px solid #7c5cff;
+  color: #f4f2ff;
+  box-shadow: 0 34px 84px rgba(0,0,0,.60), 0 0 46px rgba(124,92,255,.38), inset 0 1px 0 rgba(255,255,255,.10);
+}
+:root[data-theme="light"] .account-gate .form-body h2 { color: #1b1740; }
+:root[data-theme="dark"] .account-gate .form-body h2 { color: #ffffff; }
+:root[data-theme="light"] .account-gate .account-gate-note,
+:root[data-theme="light"] .account-gate .account-gate-status { color: #45406e; background: rgba(124,92,255,.08); }
+:root[data-theme="dark"] .account-gate .account-gate-note,
+:root[data-theme="dark"] .account-gate .account-gate-status { color: #d8d3f5; background: rgba(255,255,255,.07); }
+:root[data-theme="light"] .account-gate .account-gate-status.is-warn { color: #8a5a00; }
+:root[data-theme="light"] .account-gate .account-gate-status.is-ok { color: #0d6e4f; }
+:root[data-theme] .account-gate .account-gate-form label,
+:root[data-theme] .account-gate .gate-phone-panel label {
+  font-size: 11px; letter-spacing: .09em; text-transform: uppercase; font-weight: 700;
+}
+:root[data-theme="light"] .account-gate .account-gate-form label,
+:root[data-theme="light"] .account-gate .gate-phone-panel label { color: #5b4bc4; }
+:root[data-theme="dark"] .account-gate .account-gate-form label,
+:root[data-theme="dark"] .account-gate .gate-phone-panel label { color: #c4b5fd; }
+:root[data-theme="light"] .account-gate .account-gate-form input,
+:root[data-theme="light"] .account-gate .gate-phone-panel input {
+  background: #ffffff; border: 1.5px solid rgba(91,75,196,.35); color: #1b1740; border-radius: 14px;
+}
+:root[data-theme="light"] .account-gate .account-gate-form input::placeholder { color: #8b86ad; }
+:root[data-theme="dark"] .account-gate .account-gate-form input,
+:root[data-theme="dark"] .account-gate .gate-phone-panel input {
+  background: rgba(255,255,255,.09); border: 1.5px solid rgba(167,139,250,.45); color: #ffffff; border-radius: 14px;
+}
+:root[data-theme="dark"] .account-gate .account-gate-form input::placeholder { color: rgba(216,211,245,.72); }
+:root[data-theme] .account-gate .account-gate-form input:focus,
+:root[data-theme] .account-gate .gate-phone-panel input:focus {
+  border-color: #7c5cff; box-shadow: 0 0 0 4px rgba(124,92,255,.25); outline: none;
+}
+:root[data-theme="light"] .account-gate .account-gate-tab,
+:root[data-theme="light"] .account-gate .gate-method-tab {
+  color: #1b1740; background: rgba(124,92,255,.08); border: 1.5px solid rgba(91,75,196,.30); border-radius: 14px;
+}
+:root[data-theme="dark"] .account-gate .account-gate-tab,
+:root[data-theme="dark"] .account-gate .gate-method-tab {
+  color: #f4f2ff; background: rgba(255,255,255,.07); border: 1.5px solid rgba(167,139,250,.40); border-radius: 14px;
+}
+:root[data-theme] .account-gate .account-gate-tab.active,
+:root[data-theme] .account-gate .gate-method-tab.active {
+  background: linear-gradient(120deg,#2563eb,#38b6ff 55%,#7c5cff 130%);
+  color: #ffffff; border-color: transparent;
+  box-shadow: 0 14px 32px rgba(124,92,255,.40);
+}
+:root[data-theme="light"] .account-gate .account-gate-link,
+:root[data-theme="light"] .account-gate .account-gate-device-btn { color: #5b4bc4; }
+:root[data-theme="dark"] .account-gate .account-gate-link,
+:root[data-theme="dark"] .account-gate .account-gate-device-btn { color: #93c5fd; }
+.account-gate .password-reveal-btn { color: inherit; opacity: .75; }
+.account-gate .password-reveal-btn:hover { opacity: 1; }
+@media (max-width: 900px) {
+  :root[data-theme] .account-gate .form-body { padding: 24px 20px 22px; border-radius: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme] .account-gate .form-body { animation: none; }
+  .gate-bg-video { display: none; }
+}
+
+    </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen
       window.addEventListener('error', function(e) {

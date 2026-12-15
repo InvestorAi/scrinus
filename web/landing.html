@@ -469,54 +469,43 @@
     .card,.step,.ai-col,.screen-wrap{animation:none!important}
     .card::after,.step::after,.ai-col::after{display:none}
   }
-  /* Logo intro v6 calm (owner, 2026-12-15): the ribbon video and the
-     halo-pulse colour effects are removed. The original MARK alone
-     fades and rises gently to centre on a calm Scrinus ground —
-     paper #FBF6EC with sky #E8C97A / gold #C49A3A warmth and an ink
-     #232946 wash in light mode, deep ink with the same gold/sky
-     warmth in dark mode — holds, then the original lockup (name +
-     tagline) reveals before the intro lifts UP. No ribbons, no halo
-     pulses, no spinner, no rush (~3s, skippable). Whole artwork only,
-     scaled, never redrawn or recoloured. Reduced motion: no intro. */
+  /* Logo intro v5 (owner, 2026-12-15): ribbon colours changed — blue-to-violet flowing ribbons matching the mark, no gold beams or dust, slowed down. The
+     original MARK alone rises gently to centre over a clear video
+     background, settles inside soft blue-violet halo pulses, holds, then the
+     original lockup (name + tagline) reveals calmly before the intro
+     lifts UP. No drop-roll-jump, no smile arc, no spinner, no rush.
+     Whole artwork only, scaled, never redrawn or recoloured.
+     Reduced motion: a calm short fade. */
   #scrinus-intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;overflow:hidden;
-    background:
-      radial-gradient(760px 460px at 82% 6%,rgba(232,201,122,.62),transparent 62%),
-      radial-gradient(820px 560px at 6% 98%,rgba(35,41,70,.22),transparent 58%),
-      radial-gradient(560px 380px at 50% 46%,rgba(196,154,58,.20),transparent 68%),
-      linear-gradient(160deg,#FBF6EC 0%,#F3E5C8 55%,#EAD5AB 100%);
+    background:#171233;
     transition:transform .85s cubic-bezier(.7,0,.2,1),opacity .85s ease;cursor:pointer}
-  :root[data-theme="dark"] #scrinus-intro{background:
-      radial-gradient(760px 460px at 82% 6%,rgba(232,201,122,.20),transparent 62%),
-      radial-gradient(820px 560px at 6% 98%,rgba(196,154,58,.14),transparent 58%),
-      radial-gradient(560px 380px at 50% 46%,rgba(232,201,122,.10),transparent 68%),
-      linear-gradient(160deg,#171B33 0%,#232946 58%,#1B2038 100%)}
-  /* one calm hairline frame in gold — no ribbons, no pulsing rings */
-  #scrinus-intro::before{content:"";position:absolute;inset:18px;border:1px solid rgba(196,154,58,.40);
-    border-radius:22px;pointer-events:none}
-  :root[data-theme="dark"] #scrinus-intro::before{border-color:rgba(232,201,122,.34)}
+  :root[data-theme="dark"] #scrinus-intro{background:radial-gradient(720px 420px at 50% 38%,rgba(56,182,255,.30),transparent 65%),radial-gradient(900px 600px at 85% 90%,rgba(124,92,255,.45),transparent 60%),linear-gradient(140deg,#171233,#241a52 42%,#3a2a7a 68%,#171233);background-size:100% 100%,100% 100%,190% 190%;animation:introBg 4.5s ease-in-out both}
+  /* soft halo pulses emit from the mark as it settles */
+  #scrinus-intro::before,#scrinus-intro::after{content:"";position:absolute;left:50%;top:50%;width:min(340px,72vw);aspect-ratio:1;border-radius:50%;
+    border:2px solid rgba(56,182,255,.60);transform:translate(-50%,-50%) scale(.55);opacity:0;pointer-events:none}
+  #scrinus-intro::before{animation:introPulse 2.4s ease-out .55s both}
+  #scrinus-intro::after{border-color:rgba(180,92,255,.50);animation:introPulse 2.4s ease-out 1.05s both}
+  @keyframes introPulse{0%{opacity:0;transform:translate(-50%,-50%) scale(.55)}25%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45)}}
   /* exit: the whole intro lifts UP, revealing the frontend beneath */
   #scrinus-intro.gone{transform:translateY(-100%);opacity:.98;pointer-events:none}
-  .intro-stage{position:relative;width:min(440px,86vw);height:200px;display:flex;align-items:center;justify-content:center;z-index:2}
-  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:168px;width:auto;
-    filter:drop-shadow(0 14px 34px rgba(35,41,70,.20));animation:introMark 2.35s cubic-bezier(.22,.8,.28,1) both}
-  @keyframes introMark{0%{opacity:0;transform:translateY(30px) scale(.97)}32%{opacity:1;transform:translateY(0) scale(1)}70%{opacity:1;transform:translateY(0) scale(1)}88%{opacity:0;transform:translateY(-12px) scale(.98)}100%{opacity:0;transform:translateY(-12px) scale(.98)}}
-  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;
-    filter:drop-shadow(0 12px 30px rgba(35,41,70,.18));animation:introReveal .9s cubic-bezier(.22,.8,.28,1) 1.75s both}
-  @keyframes introReveal{0%{opacity:0;visibility:hidden;transform:translateY(16px) scale(.98)}100%{opacity:1;visibility:visible;transform:none}}
-  /* exactly one lockup per theme: navy artwork on paper, white on ink */
-  #scrinus-intro .intro-light{display:block}
-  #scrinus-intro .intro-dark{display:none}
-  :root[data-theme="dark"] #scrinus-intro .intro-light{display:none}
+  .intro-stage{position:relative;width:min(440px,84vw);height:200px;display:flex;align-items:center;justify-content:center;z-index:2}
+  #scrinus-intro .intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+  #scrinus-intro .intro-mark{position:absolute;inset:0;margin:auto;height:150px;width:auto;filter:drop-shadow(0 18px 44px rgba(124,92,255,.50));animation:introMark 2.3s cubic-bezier(.22,.8,.28,1) both}
+  @keyframes introMark{0%{opacity:0;transform:translateY(64px) scale(.9)}30%{opacity:1;transform:translateY(0) scale(1)}55%{opacity:1;transform:translateY(-8px) scale(1.02)}72%{opacity:1;transform:translateY(0) scale(1)}86%{opacity:0;transform:translateY(-10px) scale(.96)}100%{opacity:0;transform:translateY(-10px) scale(.96)}}
+  #scrinus-intro .intro-lockup{position:absolute;inset:0;margin:auto;width:100%;height:auto;opacity:0;visibility:hidden;filter:drop-shadow(0 16px 40px rgba(0,0,0,.35));animation:introReveal .9s cubic-bezier(.22,.8,.28,1) 1.75s both}
+  @keyframes introReveal{0%{opacity:0;visibility:hidden;transform:translateY(22px) scale(.97)}100%{opacity:1;visibility:visible;transform:none}}
+  #scrinus-intro .intro-dark{display:block}
+  #scrinus-intro .intro-light{display:none}
   :root[data-theme="dark"] #scrinus-intro .intro-dark{display:block}
-  @media (max-width:560px){#scrinus-intro::before{inset:12px;border-radius:18px}
-    #scrinus-intro .intro-mark{height:132px}.intro-stage{height:170px}}
-  @media (prefers-reduced-motion: reduce){#scrinus-intro{display:none}}
+  :root[data-theme="dark"] #scrinus-intro .intro-light{display:none}
+  @keyframes introBg{0%{background-position:0 0,0 0,0% 40%}55%{background-position:0 0,0 0,85% 60%}100%{background-position:0 0,0 0,45% 50%}}
+  @media (prefers-reduced-motion: reduce){#scrinus-intro,#scrinus-intro img,#scrinus-intro::before,#scrinus-intro::after{animation:none}#scrinus-intro .intro-mark{display:none}#scrinus-intro .intro-lockup{opacity:1;visibility:visible}#scrinus-intro{transition:opacity .2s ease}#scrinus-intro.gone{transform:none;opacity:0}}
 </style>
 </head>
 <body>
 
 <!-- Logo intro: mark alone first, then lockup reveal (brief, skippable, once per session) -->
-<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v6" data-intro-ground="calm-paper-ink" data-cards="scrinus-cards-v5">
+<div id="scrinus-intro" aria-hidden="true" data-logo-alone-intro="scrinus-v5" data-cards="scrinus-cards-v5"><video class="intro-video" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-v5-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg-v5.mp4" type="video/mp4"></video>
   <div class="intro-stage">
     <img class="intro-mark" src="/assets/scrinus-mark-transparent.png" alt="" />
     <img class="intro-lockup intro-light" src="/assets/scrinus-lockup-transparent.png" alt="" />
@@ -528,21 +517,19 @@
     var el = document.getElementById('scrinus-intro');
     if (!el) return;
     var seen = false;
-    try { seen = sessionStorage.getItem('scrinus.intro.seen.v6') === '1'; } catch (e) {}
+    try { seen = sessionStorage.getItem('scrinus.intro.seen.v5') === '1'; } catch (e) {}
     var RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var finished = false;
     function done() {
-      if (finished) return; finished = true;
       el.classList.add('gone');
-      try { sessionStorage.setItem('scrinus.intro.seen.v6', '1'); } catch (e) {}
+      try { sessionStorage.setItem('scrinus.intro.seen.v5', '1'); } catch (e) {}
       setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
       window.removeEventListener('pointerdown', done, true);
       window.removeEventListener('keydown', done, true);
     }
-    if (seen || RM) { if (el.parentNode) el.parentNode.removeChild(el); return; }
+    if (seen) { if (el.parentNode) el.parentNode.removeChild(el); return; }
     window.addEventListener('pointerdown', done, true);
     window.addEventListener('keydown', done, true);
-    setTimeout(done, 2950);
+    setTimeout(done, RM ? 400 : 2950);
     setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 3900);
   })();
 </script>

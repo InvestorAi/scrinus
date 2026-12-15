@@ -1052,13 +1052,23 @@ async function issueConfirmationCode(user, ip, action) {
 
 /** Issue unless a code went out in the last minute (one a minute). */
 async function issueConfirmationCodeThrottled(user, ip, action) {
-  const { rows } = await pool.query(
-    'SELECT last_sent_at FROM email_confirmations WHERE user_id = $1', [user.id]
-  );
-  if (rows.length && Date.now() - new Date(rows[0].last_sent_at).getTime() < 60 * 1000) {
-    return 'already_sent_recently';
+  // Never let a mail/audit/DB hiccup turn a correct-password sign-in
+  // into a 500 (owner finding, 2026-12-15: unconfirmed login returned
+  // accounts_error instead of the confirm screen). The caller still
+  // answers email_not_confirmed; the confirm screen's Resend is the
+  // recovery road, and the failure is logged server-side only.
+  try {
+    const { rows } = await pool.query(
+      'SELECT last_sent_at FROM email_confirmations WHERE user_id = $1', [user.id]
+    );
+    if (rows.length && Date.now() - new Date(rows[0].last_sent_at).getTime() < 60 * 1000) {
+      return 'already_sent_recently';
+    }
+    return await issueConfirmationCode(user, ip, action);
+  } catch (err) {
+    console.error('[SCRINUS Accounts] confirmation code issue failed:', err && err.message);
+    return 'not_accepted';
   }
-  return issueConfirmationCode(user, ip, action);
 }
 
 function emailNotConfirmed(res, user, delivery) {
@@ -2770,7 +2780,7 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
     // passing the existence check together) is a conflict, not a server
     // fault (audit 2026-12-04).
     if (err && err.code === '23505') return json(res, 409, { ok: false, error: 'already_exists' }), true;
-    console.error('[SCRINUS Accounts] request failed:', err.message);
+    console.error('[SCRINUS Accounts] request failed:', err && err.stack || err);
     return json(res, 500, { ok: false, error: 'accounts_error' }), true;
   }
 }

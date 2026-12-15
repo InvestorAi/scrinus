@@ -24,6 +24,8 @@ export class AccountGateView {
     const customServerHost = getCustomAccountsServerHost();
     return `
       <div class="onboarding-container account-gate">
+        <video class="gate-bg-video gate-bg-light" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-auth-bg-light-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-auth-bg-light.mp4" type="video/mp4" /></video>
+        <video class="gate-bg-video gate-bg-dark" autoplay muted loop playsinline preload="auto" poster="/assets/scrinus-intro-bg-v5-poster.jpg" aria-hidden="true"><source src="/assets/scrinus-intro-bg-v5.mp4" type="video/mp4" /></video>
         <aside class="onboarding-aside">
           <div class="brand-lockup light">
             <img class="brand-mark" src="/assets/scrinus-mark-transparent.png" width="42" height="42" alt="SCRINUS logo" />
@@ -84,14 +86,6 @@ export class AccountGateView {
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>→</span></button>
               <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> — it goes to the email address above and works for one hour.</p>
-              <p class="account-gate-note">Set a security question at signup? <button type="button" id="gate-recover-btn" class="account-gate-link">Recover with my security answer</button></p>
-              <p class="account-gate-note">Just registered? <button type="button" id="gate-confirm-open" class="account-gate-link">Enter your confirmation code</button></p>
-              <div id="gate-recover-box" hidden>
-                <p class="account-gate-note" id="gate-recover-question"></p>
-                <label>Your answer<input id="gate-recover-answer" autocomplete="off" placeholder="Your security answer" /></label>
-                <label>New password (8+ characters)<input id="gate-recover-password" type="password" autocomplete="new-password" placeholder="Choose a new password" /></label>
-                <button type="button" class="primary-button" id="gate-recover-submit">Reset password <span>→</span></button>
-              </div>
             </form>
 
             <form id="gate-signup-form" class="account-gate-form" hidden>
@@ -489,6 +483,8 @@ function friendlyError(err) {
       return err?.message || 'That code is incorrect or has expired. Check the newest email, or resend a new code.';
     case 'email_not_confirmed':
       return err?.message || 'Please confirm your email address first.';
+    case 'accounts_error':
+      return 'Sign-in hit a problem on our side. Wait a moment and try again — your password was not the problem.';
     case 'too_many_attempts':
       return 'Too many attempts in a short time. Wait a few minutes and try again.';
     default:
