@@ -2415,6 +2415,40 @@ function handleRequest(req, res) {
     return;
   }
 
+  // One public address (owner, 2026-12-15): scrinus.brandavox.com is
+  // Scrinus's only public home, so page requests that arrive on the
+  // Render hostname move there permanently, path and query intact.
+  // This server stays the API/backend host: machine traffic and the
+  // pages that only work same-origin with that API are never
+  // redirected — /api/* (incl. /api/v1/health), /health, webhooks and
+  // socket.io; the Super Admin console (/admin), Phone Companion
+  // pairing (/pair/<code>) and ScrinusMeet participant page
+  // (/meeting/<code>), which the public site does not serve and which
+  // call /api/* relative to this origin; uploaded media that exists
+  // only on this server (/phone-media/*, /meeting-media/*); and
+  // /.well-known/*. Only GET/HEAD move: POST/PUT/etc. are API calls,
+  // never page visits. LAN/localhost installs are untouched because
+  // the host check is exact.
+  const requestHost = String(req.headers.host || '').toLowerCase().split(':')[0];
+  if (requestHost === 'scrinus.onrender.com' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const machinePath =
+      pathname === '/api' || pathname.startsWith('/api/') ||
+      pathname === '/health' || pathname === '/healthz' ||
+      pathname.startsWith('/webhook') ||
+      pathname === '/socket.io' || pathname.startsWith('/socket.io/') ||
+      pathname === '/admin' ||
+      pathname.startsWith('/pair/') ||
+      pathname.startsWith('/meeting/') ||
+      pathname.startsWith('/phone-media/') ||
+      pathname.startsWith('/meeting-media/') ||
+      pathname.startsWith('/.well-known/');
+    if (!machinePath) {
+      res.writeHead(308, { Location: `https://scrinus.brandavox.com${parsedUrl.pathname}${parsedUrl.search}` });
+      res.end();
+      return;
+    }
+  }
+
   const origin = String(req.headers.origin || '');
   const sensitive = CORS_SENSITIVE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
   if (!sensitive) {

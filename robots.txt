@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://scrinus.vercel.app/sitemap.xml
+Sitemap: https://scrinus.brandavox.com/sitemap.xml

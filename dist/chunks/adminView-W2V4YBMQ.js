@@ -653,7 +653,7 @@ var AdminView = class _AdminView {
     }
     return `
       <h3 style="margin-top:34px;">Developer API Keys</h3>
-      <p>Connect your church website or tools to this church's Scrinus library \u2014 songs, service plan, announcements, Scrinus Bible lookup and ScrinusMeet rooms. A key only ever reaches <strong>this church's</strong> library. The full guide is on the <a href="https://scrinus.vercel.app/developers" target="_blank" rel="noopener">developers page</a>.</p>
+      <p>Connect your church website or tools to this church's Scrinus library \u2014 songs, service plan, announcements, Scrinus Bible lookup and ScrinusMeet rooms. A key only ever reaches <strong>this church's</strong> library. The full guide is on the <a href="https://scrinus.brandavox.com/developers" target="_blank" rel="noopener">developers page</a>.</p>
       <p style="color:#94a3b8; font-size:12.5px;">Free churches can read through the API. Writing (adding songs, announcements and service moments, creating meetings) is included from the Standard plan. Treat a key like a password: anyone holding it can use it until you revoke it here.</p>
       <div id="sa-api-keys-list"><p style="color:#94a3b8; font-size:12.5px;">Loading your keys\u2026</p></div>
       <div id="sa-api-key-created" style="display:none; margin-top:14px; padding:14px; border:1px solid rgba(52,211,153,0.45); border-radius:10px; background:rgba(52,211,153,0.08);">
