@@ -18229,3 +18229,17 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
   :root[data-theme] .account-gate .form-body { animation: none; }
   .gate-bg-video { display: none; }
 }
+
+/* Forgot-password screens (owner, 2026-12-15): dedicated reset
+   request + "Reset link sent" states inside the gate card, and
+   the security-question box inside the forgot screen. */
+.gate-forgot-sent .primary-button { width: 100%; }
+#gate-forgot-resend:disabled { opacity: .55; cursor: wait; }
+#gate-forgot-submit:disabled { opacity: .65; cursor: wait; }
+#gate-recover-box { margin-top: 14px; }
+#gate-recover-box .primary-button { width: 100%; margin-top: 4px; }
+.account-gate .account-gate-error:empty { display: none; }
+/* Hidden must win inside the gate: tab rows use display:flex,
+   which otherwise overrides the hidden attribute and left the
+   sign-in tabs sitting above the recovery screens. */
+.account-gate [hidden] { display: none !important; }

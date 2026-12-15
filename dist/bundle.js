@@ -1047,8 +1047,40 @@ var AccountGateView = class {
               </label>
               <p class="account-gate-error" id="gate-signin-error"></p>
               <button class="primary-button" type="submit">Sign in <span>\u2192</span></button>
-              <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Email me a reset link</button> \u2014 it goes to the email address above and works for one hour.</p>
+              <p class="account-gate-note">Forgot your password? <button type="button" id="gate-forgot-btn" class="account-gate-link">Reset it here</button></p>
             </form>
+
+            <form id="gate-forgot-form" class="account-gate-form" hidden>
+              <span class="eyebrow">FORGOT PASSWORD</span>
+              <h2>Reset your password</h2>
+              <p class="account-gate-note">Type the email address on your church account and we will email you a reset link. The link works for one hour, can only be used once, and only the newest link works.</p>
+              <label>Email
+                <input name="email" type="email" required autocomplete="email" placeholder="you@yourchurch.org" />
+              </label>
+              <p class="account-gate-error" id="gate-forgot-error" role="alert"></p>
+              <button class="primary-button" type="submit" id="gate-forgot-submit">Email me a reset link <span>\u2192</span></button>
+              <p class="account-gate-note"><button type="button" class="account-gate-link gate-back-signin">\u2190 Back to sign in</button></p>
+              <p class="account-gate-note">Set a security question when you created your account? <button type="button" id="gate-recover-btn" class="account-gate-link">Answer it instead</button></p>
+              <div id="gate-recover-box" hidden>
+                <p class="account-gate-note" id="gate-recover-question"></p>
+                <label>Your answer
+                  <input id="gate-recover-answer" autocomplete="off" placeholder="Your security answer" />
+                </label>
+                <label>New password (8+ characters)
+                  <input id="gate-recover-password" type="password" minlength="8" autocomplete="new-password" placeholder="Choose a new password" />
+                </label>
+                <button class="primary-button" type="button" id="gate-recover-submit">Reset with my answer <span>\u2192</span></button>
+              </div>
+            </form>
+
+            <div id="gate-forgot-sent" class="account-gate-form gate-forgot-sent" hidden>
+              <span class="eyebrow">CHECK YOUR EMAIL</span>
+              <h2>Reset link sent</h2>
+              <p class="account-gate-note" id="gate-forgot-sent-copy"></p>
+              <p class="account-gate-error" id="gate-forgot-sent-error" role="alert"></p>
+              <button class="primary-button" type="button" id="gate-forgot-resend">Resend reset link</button>
+              <p class="account-gate-note"><button type="button" class="account-gate-link gate-back-signin">\u2190 Back to sign in</button></p>
+            </div>
 
             <form id="gate-signup-form" class="account-gate-form" hidden>
               <span class="eyebrow">FREE TO START</span>
@@ -1104,11 +1136,18 @@ var AccountGateView = class {
               <span class="eyebrow">PASSWORD RESET</span>
               <h2>Choose a new password</h2>
               <label>New password (8+ characters)
-                <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a new password" />
+                <span class="password-field">
+                  <input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="Choose a new password" />
+                  <button type="button" class="password-reveal-btn" data-password-reveal aria-label="Show password" aria-pressed="false" title="Show password"><svg class="eye-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12A3 3 0 1 1 9.88 9.88"/><line x1="1" y1="1" x2="23" y2="23"/></svg></button>
+                </span>
               </label>
-              <p class="account-gate-error" id="gate-reset-error"></p>
+              <label>Confirm new password
+                <input name="passwordConfirm" type="password" required minlength="8" autocomplete="new-password" placeholder="Type it again" />
+              </label>
+              <p class="account-gate-error" id="gate-reset-error" role="alert"></p>
               <button class="primary-button" type="submit">Set new password <span>\u2192</span></button>
               <p class="account-gate-note">Setting a new password signs out every other device.</p>
+              <p class="account-gate-note"><button type="button" class="account-gate-link gate-back-signin">\u2190 Back to sign in</button></p>
             </form>
 
             <div class="account-gate-device">
@@ -1132,10 +1171,32 @@ var AccountGateView = class {
       signupForm.hidden = signin;
       tabSignin.classList.toggle("active", signin);
       tabSignup.classList.toggle("active", !signin);
+      const tabs = container.querySelector(".account-gate-tabs");
+      if (tabs) tabs.hidden = false;
+      const device = container.querySelector(".account-gate-device");
+      if (device) device.hidden = false;
+      ["#gate-forgot-form", "#gate-forgot-sent", "#gate-confirm-form", "#gate-reset-form"].forEach((sel) => {
+        const el = container.querySelector(sel);
+        if (el) el.hidden = true;
+      });
       const mt = container.querySelector(".gate-method-tabs");
       if (mt) mt.hidden = !signin;
       const pp = container.querySelector("#gate-phone-panel");
       if (pp && !signin) pp.hidden = true;
+    };
+    const showRecoveryPanel = (selector) => {
+      if (signinForm) signinForm.hidden = true;
+      if (signupForm) signupForm.hidden = true;
+      ["#gate-phone-panel", "#gate-confirm-form", "#gate-forgot-form", "#gate-forgot-sent", "#gate-reset-form"].forEach((sel) => {
+        const el = container.querySelector(sel);
+        if (el) el.hidden = sel !== selector;
+      });
+      const tabs = container.querySelector(".account-gate-tabs");
+      if (tabs) tabs.hidden = true;
+      const mt = container.querySelector(".gate-method-tabs");
+      if (mt) mt.hidden = true;
+      const device = container.querySelector(".account-gate-device");
+      if (device) device.hidden = true;
     };
     const methodEmail = container.querySelector("#gate-method-email");
     const methodPhone = container.querySelector("#gate-method-phone");
@@ -1316,9 +1377,95 @@ var AccountGateView = class {
     wire(container.querySelector("#gate-phone-panel"), container.querySelector("#gate-phone-error"), async (fd) => {
       return AccountsClient.loginPhone({ phone: fd.get("phone"), pin: fd.get("pin") });
     });
+    const forgotForm = container.querySelector("#gate-forgot-form");
+    let forgotEmail = "";
+    let forgotCooldown = 0;
+    let forgotTimer = null;
+    const paintForgotResend = () => {
+      const btn = container.querySelector("#gate-forgot-resend");
+      if (!btn) return;
+      btn.disabled = forgotCooldown > 0;
+      btn.textContent = forgotCooldown > 0 ? `Resend reset link in ${forgotCooldown}s` : "Resend reset link";
+    };
+    const startForgotCooldown = (seconds) => {
+      forgotCooldown = seconds || 60;
+      paintForgotResend();
+      if (forgotTimer) clearInterval(forgotTimer);
+      forgotTimer = setInterval(() => {
+        forgotCooldown -= 1;
+        if (forgotCooldown <= 0) {
+          clearInterval(forgotTimer);
+          forgotCooldown = 0;
+        }
+        paintForgotResend();
+      }, 1e3);
+    };
+    const showForgotSent = (email) => {
+      forgotEmail = email;
+      showRecoveryPanel("#gate-forgot-sent");
+      const copy = container.querySelector("#gate-forgot-sent-copy");
+      if (copy) copy.textContent = `If ${email} has a Scrinus account, a password reset link is on its way to that inbox. Open the newest email and tap the link within one hour to choose a new password. If it is not in your inbox within a few minutes, check spam or promotions before resending.`;
+      const sentError = container.querySelector("#gate-forgot-sent-error");
+      if (sentError) sentError.textContent = "";
+      startForgotCooldown(60);
+    };
+    container.querySelector("#gate-forgot-btn")?.addEventListener("click", () => {
+      showRecoveryPanel("#gate-forgot-form");
+      const emailInput = forgotForm?.querySelector('input[name="email"]');
+      const typed = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
+      if (emailInput && typed) emailInput.value = typed;
+      const errorEl = container.querySelector("#gate-forgot-error");
+      if (errorEl) errorEl.textContent = "";
+      emailInput?.focus();
+    });
+    container.querySelectorAll(".gate-back-signin").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        try {
+          if (window.location.hash.startsWith("#reset=")) {
+            window.history.replaceState(null, "", window.location.pathname + window.location.search);
+          }
+        } catch (e) {
+        }
+        showTab("signin");
+        showMethod(false);
+      });
+    });
+    forgotForm?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errorEl = container.querySelector("#gate-forgot-error");
+      const submitBtn = container.querySelector("#gate-forgot-submit");
+      const email = String(new FormData(forgotForm).get("email") || "").trim();
+      if (errorEl) errorEl.textContent = "";
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Sending reset link\u2026";
+      }
+      try {
+        await AccountsClient.requestPasswordReset(email);
+        showForgotSent(email);
+      } catch (err) {
+        if (errorEl) errorEl.textContent = friendlyError(err);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = "Email me a reset link <span>\u2192</span>";
+        }
+      }
+    });
+    container.querySelector("#gate-forgot-resend")?.addEventListener("click", async () => {
+      if (forgotCooldown > 0 || !forgotEmail) return;
+      const sentError = container.querySelector("#gate-forgot-sent-error");
+      if (sentError) sentError.textContent = "";
+      try {
+        await AccountsClient.requestPasswordReset(forgotEmail);
+        startForgotCooldown(60);
+      } catch (err) {
+        if (sentError) sentError.textContent = friendlyError(err);
+      }
+    });
     container.querySelector("#gate-recover-btn")?.addEventListener("click", async () => {
-      const email = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
-      const errorEl = container.querySelector("#gate-signin-error");
+      const email = String(forgotForm?.querySelector('input[name="email"]')?.value || "").trim();
+      const errorEl = container.querySelector("#gate-forgot-error");
       const box = container.querySelector("#gate-recover-box");
       const qEl = container.querySelector("#gate-recover-question");
       if (!email) {
@@ -1328,41 +1475,32 @@ var AccountGateView = class {
       try {
         const data = await AccountsClient.recoverQuestion(email);
         if (!data.question) {
-          if (errorEl) errorEl.textContent = "No security question is set for that email. Use the email reset link instead.";
+          if (errorEl) errorEl.textContent = "No security question is set for that email. Use the email reset link above instead.";
           return;
         }
+        if (errorEl) errorEl.textContent = "";
         if (qEl) qEl.textContent = data.question;
         if (box) box.hidden = false;
+        container.querySelector("#gate-recover-answer")?.focus();
       } catch (err) {
         if (errorEl) errorEl.textContent = friendlyError(err);
       }
     });
     container.querySelector("#gate-recover-submit")?.addEventListener("click", async () => {
-      const email = String(signinForm?.querySelector('input[name="email"]')?.value || "").trim();
+      const email = String(forgotForm?.querySelector('input[name="email"]')?.value || "").trim();
       const answer = container.querySelector("#gate-recover-answer")?.value || "";
       const password = container.querySelector("#gate-recover-password")?.value || "";
-      const errorEl = container.querySelector("#gate-signin-error");
-      try {
-        const data = await AccountsClient.recoverAnswer({ email, answer, password });
-        if (errorEl) errorEl.textContent = data.message || "Your password has been reset. Sign in with your new password.";
-        const box = container.querySelector("#gate-recover-box");
-        if (box) box.hidden = true;
-      } catch (err) {
-        if (errorEl) errorEl.textContent = friendlyError(err);
-      }
-    });
-    container.querySelector("#gate-forgot-btn")?.addEventListener("click", async () => {
-      const emailInput = signinForm?.querySelector('input[name="email"]');
-      const errorEl = container.querySelector("#gate-signin-error");
-      const email = String(emailInput?.value || "").trim();
-      if (!email) {
-        if (errorEl) errorEl.textContent = "Type your email address above first, then tap \u201CEmail me a reset link\u201D.";
-        emailInput?.focus();
+      const errorEl = container.querySelector("#gate-forgot-error");
+      if (password.length < 8) {
+        if (errorEl) errorEl.textContent = "Please use a new password of at least 8 characters.";
         return;
       }
       try {
-        const data = await AccountsClient.requestPasswordReset(email);
-        if (errorEl) errorEl.textContent = data.message || "If that email has a Scrinus account, a password reset link is on its way.";
+        const data = await AccountsClient.recoverAnswer({ email, answer, password });
+        showTab("signin");
+        showMethod(false);
+        const signinError = container.querySelector("#gate-signin-error");
+        if (signinError) signinError.textContent = data.message || "Your password has been reset. Sign in with your new password.";
       } catch (err) {
         if (errorEl) errorEl.textContent = friendlyError(err);
       }
@@ -1370,25 +1508,33 @@ var AccountGateView = class {
     const resetMatch = typeof window !== "undefined" && window.location.hash.match(/^#reset=(.+)$/);
     if (resetMatch) {
       const resetForm = container.querySelector("#gate-reset-form");
-      if (signinForm) signinForm.hidden = true;
-      if (signupForm) signupForm.hidden = true;
-      if (resetForm) resetForm.hidden = false;
+      showRecoveryPanel("#gate-reset-form");
+      resetForm?.querySelector('input[name="password"]')?.focus();
       resetForm?.addEventListener("submit", async (e) => {
         e.preventDefault();
         const errorEl = container.querySelector("#gate-reset-error");
+        const submitBtn = resetForm.querySelector('button[type="submit"]');
         const fd = new FormData(resetForm);
+        if (String(fd.get("password") || "") !== String(fd.get("passwordConfirm") || "")) {
+          if (errorEl) errorEl.textContent = "The two passwords do not match. Type the same new password in both boxes.";
+          return;
+        }
+        if (errorEl) errorEl.textContent = "";
+        if (submitBtn) submitBtn.disabled = true;
         try {
           await AccountsClient.confirmPasswordReset(decodeURIComponent(resetMatch[1]), fd.get("password"));
           try {
             window.history.replaceState(null, "", window.location.pathname + window.location.search);
           } catch (err) {
           }
-          if (resetForm) resetForm.hidden = true;
           showTab("signin");
+          showMethod(false);
           const signinError = container.querySelector("#gate-signin-error");
           if (signinError) signinError.textContent = "Your password has been reset. Sign in with your new password.";
         } catch (err) {
           if (errorEl) errorEl.textContent = friendlyError(err);
+        } finally {
+          if (submitBtn) submitBtn.disabled = false;
         }
       });
     }
@@ -1424,6 +1570,10 @@ function friendlyError(err) {
       return "Sign-in hit a problem on our side. Wait a moment and try again \u2014 your password was not the problem.";
     case "too_many_attempts":
       return "Too many attempts in a short time. Wait a few minutes and try again.";
+    case "email_unavailable":
+      return err?.message || "Password reset email is unavailable right now. If you set a security question, answer it below instead.";
+    case "reset_link_invalid":
+      return err?.message || "This reset link is invalid or has expired. Go back to sign in and ask for a new one.";
     default:
       return err?.message || "Something went wrong. Please try again.";
   }

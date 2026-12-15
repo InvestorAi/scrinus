@@ -3986,6 +3986,15 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('plans: server CHECK accepts the new plan ids and keeps legacy premium',
     accountsSrc.includes("'free','standard','pro','pro_founding','pro_lifetime','premium'") &&
     accountsSrc.includes('DROP CONSTRAINT IF EXISTS accounts_plan_check'));
+  const gateSrc = readFileSync(new URL('../src/features/accounts/accountGateView.js', import.meta.url), 'utf8');
+  check('accounts: forgot password is a dedicated screen with sent state, resend countdown and security-question recovery inside it',
+    gateSrc.includes('gate-forgot-form') && gateSrc.includes('gate-forgot-sent') &&
+    gateSrc.includes('Reset link sent') && gateSrc.includes('gate-recover-box') &&
+    gateSrc.includes('showRecoveryPanel'));
+  check('accounts: password reset is honest when email is unavailable, audited, and throttled in its own buckets',
+    accountsSrc.includes('email_unavailable') && accountsSrc.includes('password_reset_requested') &&
+    accountsSrc.includes('password_reset_completed') && accountsSrc.includes("'reset-ip:'") &&
+    accountsSrc.includes('Choose a new password</a>'));
   check('plans: payment details are platform-admin configured (routes + sanitiser, no seeded numbers)',
     accountsSrc.includes('/api/v1/admin/payment-details') && accountsSrc.includes('PAYMENT_METHOD_FIELDS') &&
     accountsSrc.includes("opay: ['accountNumber', 'accountName']") &&

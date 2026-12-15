@@ -2011,15 +2011,34 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
     // ---- Password reset (security audit 2026-12-13, M4) -------------------
     // Request always answers the same way whether or not the email
     // exists (no enumeration). The token is hashed at rest, single-use,
-    // and expires in an hour; confirming revokes every session. When
-    // the mailer is not configured the request still answers honestly
-    // in shape — the email simply cannot be sent yet, which the Super
-    // Admin mailer card already reports.
+    // and expires in an hour; confirming revokes every session.
+    // Owner finding 2026-12-15: the reset click appeared to do
+    // nothing and no email arrived, while the screen still promised
+    // one. Two honest fixes: (1) when the mailer is not configured
+    // at all, say so plainly to EVERYONE (a system state, not an
+    // account state, so nothing is enumerated) instead of promising
+    // an email that cannot be sent; (2) every request is audited
+    // with its delivery outcome, so a provider refusal is visible
+    // in the record instead of vanishing into a console line.
+    // Reset also gets its OWN throttle buckets: it previously
+    // shared the sign-in IP bucket, so a few failed sign-ins could
+    // silently lock the reset door behind a generic 429.
     if (req.method === 'POST' && pathname === '/api/v1/accounts/password-reset/request') {
-      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      if (!mailerConfigured()) {
+        return json(res, 503, {
+          ok: false,
+          error: 'email_unavailable',
+          message: 'Password reset email is unavailable right now. If you set a security question on your account, answer it below instead.'
+        }), true;
+      }
+      if (authThrottleKey('reset-ip:' + clientIp(req), 10, 60 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'Too many reset requests in a short time. Wait a few minutes and try again.' }), true;
+      }
       const body = await readBody(req);
       const email = normaliseEmail(body.email);
-      if (authThrottleKey('reset:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      if (authThrottleKey('reset:' + email, 5, 60 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'Too many reset requests for that email. Please use the newest reset link in your inbox, or wait and try again.' }), true;
+      }
       const generic = { ok: true, message: 'If that email has a Scrinus account, a password reset link is on its way.' };
       if (!isPlausibleEmail(email)) return json(res, 200, generic), true;
       const { rows } = await pool.query('SELECT id, name FROM users WHERE email = $1', [email]);
@@ -2031,17 +2050,29 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
           [sha256Hex(token), rows[0].id]
         );
         const resetUrl = `https://scrinus.brandavox.com/app.html#reset=${encodeURIComponent(token)}`;
+        const safeName = String(rows[0].name || 'there').replace(/[<>&"]/g, '');
         const result = await sendMail({
           to: email,
           subject: 'Reset your Scrinus password',
-          text: `Hello ${rows[0].name || 'there'},\n\nSomeone asked to reset the password for this Scrinus account. Open this link within one hour to choose a new password:\n\n${resetUrl}\n\nIf this was not you, ignore this email — your password stays as it is.\n\nScrinus by Brandavox`
+          text: `Hello ${rows[0].name || 'there'},\n\nSomeone asked to reset the password for this Scrinus account. Open this link within one hour to choose a new password:\n\n${resetUrl}\n\nThe link can only be used once, and only the newest reset link works. If this was not you, ignore this email — your password stays as it is.\n\nScrinus by Brandavox`,
+          html: scrinusEmailHtml({
+            title: 'Reset your password',
+            bodyHtml: `<p>Hello ${safeName},</p><p>Someone asked to reset the password for this Scrinus account. Tap the button below within one hour to choose a new password.</p><p style="text-align:center;margin:26px 0"><a href="${resetUrl}" style="display:inline-block;background:linear-gradient(90deg,#38B6FF,#7C5CFF);color:#ffffff;font-weight:800;text-decoration:none;padding:14px 30px;border-radius:14px">Choose a new password</a></p><p>The link can only be used once, and only the newest reset link works. If the button does not open, copy this address into your browser:</p><p style="word-break:break-all;font-size:13px">${resetUrl}</p><p>If this was not you, ignore this email — your password stays as it is.</p>`
+          })
         });
-        if (!result.sent) console.error('[SCRINUS Accounts] Password reset email could not be sent:', result.reason);
+        const delivery = result.sent ? 'accepted' : 'not_accepted';
+        if (!result.sent) console.error('[SCRINUS Accounts] Password reset email could not be sent:', result.reason, result.status || '');
+        await auditAuth(rows[0].id, email, 'password_reset_requested', clientIp(req), {
+          delivery,
+          ...(result.sent ? {} : { reason: result.reason || 'unknown', ...(result.status ? { status: result.status } : {}) })
+        });
       }
       return json(res, 200, generic), true;
     }
     if (req.method === 'POST' && pathname === '/api/v1/accounts/password-reset/confirm') {
-      if (authThrottle(clientIp(req))) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      if (authThrottleKey('reset-confirm-ip:' + clientIp(req), 20, 60 * 60 * 1000)) {
+        return json(res, 429, { ok: false, error: 'too_many_attempts', message: 'Too many attempts in a short time. Wait a few minutes and try again.' }), true;
+      }
       const body = await readBody(req);
       const token = String(body.token || '');
       const password = String(body.password || '');
@@ -2055,6 +2086,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [passwordHash, rows[0].user_id]);
       await pool.query('UPDATE password_resets SET used_at = now() WHERE user_id = $1 AND used_at IS NULL', [rows[0].user_id]);
       await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].user_id]);
+      const { rows: userRows } = await pool.query('SELECT email FROM users WHERE id = $1', [rows[0].user_id]);
+      await auditAuth(rows[0].user_id, userRows[0]?.email || '', 'password_reset_completed', clientIp(req), { method: 'email_link' });
       return json(res, 200, { ok: true, message: 'Your password has been reset. Sign in with your new password.' }), true;
     }
 
