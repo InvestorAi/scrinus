@@ -1847,11 +1847,21 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const ok = await verifyPassword(password, user ? user.password_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==');
       if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
       if (!user.email_confirmed_at && !user.is_platform_admin) {
-        const delivery = await issueConfirmationCodeThrottled(user, clientIp(req), 'email_code_resend_requested');
+        let delivery = 'not_accepted';
+        try {
+          delivery = await issueConfirmationCodeThrottled(user, clientIp(req), 'email_code_resend_requested');
+        } catch (err) {
+          console.error('[SCRINUS Accounts] login confirm-code stage failed:', err && err.stack || err);
+        }
         return emailNotConfirmed(res, user, delivery);
       }
-      const session = await createSession(user.id);
-      return json(res, 200, { ...(await mePayload(user)), session }), true;
+      try {
+        const session = await createSession(user.id);
+        return json(res, 200, { ...(await mePayload(user)), session }), true;
+      } catch (err) {
+        console.error('[SCRINUS Accounts] login session stage failed:', err && err.stack || err);
+        return json(res, 500, { ok: false, error: 'accounts_error', message: 'Sign-in hit a problem on our side. Wait a moment and try again.' }), true;
+      }
     }
 
     // ---- Phone + PIN sign-in (owner, 2026-12-14) ---------------------------
