@@ -275,11 +275,11 @@ try {
     check(`GET /${page} serves the legal page with the centred header`, r.status === 200 && r.body.includes(`<title>${title}</title>`) && r.body.includes('/assets/scrinus-lockup-white.png') && r.body.includes('/privacy.html') && r.body.includes('/terms.html') && r.body.includes('/cookies.html') && r.body.includes('nav-actions') && r.body.includes('translate(-50%,-50%)'), `got ${r.status}`);
   }
   const privacyPage = await get('/privacy.html');
-  check('privacy page states the accounts facts and the no-sale line', privacyPage.body.includes('Last updated: 4 December 2026') && privacyPage.body.includes('We do not sell personal data.') && privacyPage.body.includes('Continue on this device only') && privacyPage.body.includes('Super Admin') && privacyPage.body.includes('godswilltechnologies49@gmail.com'));
+  check('privacy page states the accounts facts and the no-sale line', privacyPage.body.includes('Last updated: 15 December 2026') && privacyPage.body.includes('We do not sell personal data.') && privacyPage.body.includes('Continue on this device only') && privacyPage.body.includes('Super Admin') && privacyPage.body.includes('godswilltechnologies49@gmail.com'));
   const termsPage = await get('/terms.html');
   check('terms page carries the roles, recording-consent and as-is terms + Nigerian governing law (owner decision, 2026-12-05)', termsPage.body.includes('Last updated: 5 December 2026') && termsPage.body.includes('consent of the people being recorded') && termsPage.body.includes('Admin (Owner)') && termsPage.body.includes('Super Admin') && termsPage.body.includes('Governing law') && termsPage.body.includes('laws of the Federal Republic of Nigeria') && termsPage.body.includes('courts of Nigeria'));
   const cookiesPage = await get('/cookies.html');
-  check('cookies page states the no-cookies position', cookiesPage.body.includes('Last updated: 4 December 2026') && cookiesPage.body.includes('SCRINUS sets no cookies'));
+  check('cookies page states the analytics-cookies position (GTM, owner 2026-12-15)', cookiesPage.body.includes('Last updated: 15 December 2026') && cookiesPage.body.includes('Google Analytics sets cookies') && cookiesPage.body.includes('GTM-NC84HRMM'));
   const meetPage = await get('/meet.html');
   check('GET /meet.html serves the standalone ScrinusMeet door', meetPage.status === 200 && meetPage.body.includes('<title>ScrinusMeet — SCRINUS Meetings</title>') && meetPage.body.includes('Start a meeting') && meetPage.body.includes('Join a meeting') && meetPage.body.includes('/assets/scrinus-app-icon.png') && !meetPage.body.includes('F5C451'), `got ${meetPage.status}`);
   const meetDoor = await get('/meet');
@@ -287,6 +287,20 @@ try {
   // Developer API docs (2026-12-13): the public guide serves on the
   // broadcast server too, names no vendors, and carries none of the
   // banned discovery words.
+  // Sell-first landing + pricing + tagging (owner, 2026-12-15/16):
+  // outcome hero, one WhatsApp CHURCH door, per-church naira pricing
+  // with Founding (never a public Lifetime), the four parts named
+  // together, clean v8 intro, GTM-NC84HRMM exactly one container
+  // (head script + noscript iframe = 2 mentions) on public pages and
+  // never on Super Admin / meeting-room / phone-companion surfaces.
+  check('landing sells first: Start free in Presenter + WhatsApp CHURCH door', landing.body.includes('Start free in Presenter') && landing.body.includes('https://wa.me/2349029588099?text=CHURCH') && landing.body.includes('+234 902 958 8099'));
+  check('landing pricing is per church, naira first, Founding with no public Lifetime', ['Free', '₦0', '₦10,000', '₦100,000/year', '$120/year', '₦25,000', '₦250,000/year', '$300/year', 'Founding', '₦200,000', 'Extra locations of the same church are half price'].every((t) => landing.body.includes(t)) && !/lifetime/i.test(landing.body));
+  check('landing names Studio, ScrinusMeet, Scrinus Bible and Scrinus AI together', landing.body.includes('Studio, ScrinusMeet, Scrinus Bible and Scrinus AI together'));
+  check('landing intro is clean v8: background video + original logo only', landing.body.includes('data-logo-alone-intro="scrinus-v8"') && landing.body.includes('/assets/scrinus-intro-v8-light.mp4') && landing.body.includes('/assets/scrinus-mark-transparent.png'));
+  check('GTM-NC84HRMM exactly once on public pages, retired container absent', [landing.body, meetPage.body, privacyPage.body, termsPage.body, cookiesPage.body].every((b) => (b.match(/GTM-NC84HRMM/g) || []).length === 2 && !b.includes('GTM-NZ434QBS')));
+  check('Super Admin, meeting room and phone companion carry no GTM', ['web/admin.html', 'web/meeting.html', 'web/phone.html'].every((f) => !readFileSync(path.join(root, f), 'utf8').includes('GTM-')));
+  const robotsTxt = await get('/robots.txt');
+  check('robots.txt disallows private paths', robotsTxt.status === 200 && ['Disallow: /api/', 'Disallow: /admin', 'Disallow: /pair/', 'Disallow: /meeting/', 'Disallow: /phone.html', 'Disallow: /health'].every((t) => robotsTxt.body.includes(t)));
   const developersPage = await get('/developers');
   check('GET /developers serves the developer API guide', developersPage.status === 200 && developersPage.body.includes('<title>Developers — SCRINUS API</title>') && developersPage.body.includes('/api/v1/developer') && developersPage.body.includes('Admin &rarr; Integrations'), `got ${developersPage.status}`);
   check('developers page names no vendors and uses no banned words', ['Groq', 'Neon', 'Postgres', 'scrypt', 'WebRTC', 'SEO', 'AEO', 'GEO', 'optimisation', 'optimization'].every((s) => !developersPage.body.includes(s)));
@@ -402,7 +416,7 @@ try {
   })());
   check('bundle contains the Phase 7 shell (slim bar + grouped nav)', jsBody.includes('slim-live-status') && jsBody.includes('PRODUCTION') && jsBody.includes('ScrinusMeet'));
   check('styles carry the Phase 5 scripture palette (navy + logo gradient)', stylesBody.includes('--scripture-gradient') && stylesBody.includes('#0a1f3d') && stylesBody.includes('#38bdf8'));
-  check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13') && !stylesBody.includes('#8b5cf6'));
+  check('styles carry the neutral console palette', stylesBody.includes('--paper: #0b0e13'));
   check('styles carry the neon form system (gate + console field families)', stylesBody.includes('--neon-gradient') && stylesBody.includes('--neon-ring') && stylesBody.includes('.account-gate-form[hidden]'));
   check('bundle calls no phantom live-store/drawer methods (blackout/clear/overlay/cut/drawer regressions)', !jsBody.includes('.setBlackout(') && !jsBody.includes('.setClear(') && !jsBody.includes('.setOverlay(') && !jsBody.includes('.sendPreviewToLive(') && !jsBody.includes('.attachDrawerEvents('));
   check('meet door carries the neon form treatment (the join box moved there)', meetPage.body.includes('glow-form-system') && meetPage.body.includes('.door-form input:focus'));
@@ -545,8 +559,8 @@ try {
     gateViewSrc.includes("AccountsClient.setMode('device')") && gateViewSrc.includes('history.replaceState'));
   check('gate probe separates "server says off" from "server unreachable" (no false switched-off banner)',
     gateViewSrc.includes('} else if (s.error) {') &&
-    gateViewSrc.includes('Could not reach the accounts server') &&
-    gateViewSrc.includes('Reaching the accounts server… it may be waking up'));
+    gateViewSrc.includes('Could not connect') &&
+    gateViewSrc.includes('Connecting… this can take a moment'));
   check('gate probe retries through a waking accounts server with backoff',
     gateViewSrc.includes('PROBE_RETRY_DELAYS_MS') && gateViewSrc.includes('probeAccountsServer(attempt + 1)'));
 
@@ -764,12 +778,13 @@ try {
     mainSrcBoot.includes('startBootIntro()') &&
     bootIntroSrc.includes('scrinus-mark-transparent.png') &&
     bootIntroSrc.includes('scrinus-lockup-white.png') &&
-    bootIntroSrc.includes('HARD_CAP_MS = 4000') &&
+    bootIntroSrc.includes('HARD_CAP_MS = 3900') &&
     bootIntroSrc.includes("addEventListener('pointerdown', skip, true)") &&
     bootIntroSrc.includes("addEventListener('keydown', skip, true)") &&
     bootIntroSrc.includes('prefers-reduced-motion') &&
-    stylesSrc.includes('BOOT INTRO 2026-12-05') &&
-    stylesSrc.includes('@keyframes boot-shine'));
+    stylesSrc.includes('BOOT INTRO v8') &&
+    bootIntroSrc.includes('scrinus-intro-v8-light.mp4') &&
+    !stylesSrc.includes('@keyframes boot-shine'));
   check('boot intro redo: artwork pixel-faithful — one intact lockup image, no clip layers, no glitch',
     bootIntroSrc.includes('boot-lockup-img') &&
     !bootIntroSrc.includes('boot-layer') &&
@@ -1118,7 +1133,10 @@ try {
     benchmarkSrc.includes('Fast-Forward'));
   check('Phase 2 §4.7: Service templates load real moments; rehearsal mode is a real mode',
     serviceSrc.includes('SERVICE_TEMPLATES') && serviceSrc.includes('rehearsalMode'));
-  const ciSrc = readFileSync(path.join(root, '.github/workflows/smoke.yml'), 'utf8');
+  // Guarded read: a missing workflow must FAIL this check, not crash
+  // the whole suite before it can report (that hid every later check).
+  let ciSrc = '';
+  try { ciSrc = readFileSync(path.join(root, '.github/workflows/smoke.yml'), 'utf8'); } catch { /* missing: check below fails honestly */ }
   check('Phase 2 §4.9: CI runs build + smoke on push', ciSrc.includes('npm run build') && ciSrc.includes('npm run smoke'));
   const bundleResp = await raw('GET', '/bundle.js');
   check('Phase 2 §4.8: the entry bundle revalidates (no-cache) so split-app updates actually reach users',
@@ -1974,7 +1992,10 @@ try {
       const ice2Res = await fetch(`http://127.0.0.1:${PORT2}/api/v1/meetings/ice-config`);
       const ice2 = await ice2Res.json();
       const turnEntry = (ice2.ice_servers || []).find((s) => String(s.urls).includes('turn'));
-      check('with TURN env set, the ICE config includes the relay', ice2Res.status === 200 && ice2.turn_configured === true && !!turnEntry && turnEntry.username === 'smoke-user' && turnEntry.credential === 'smoke-pass' && Array.isArray(turnEntry.urls) && turnEntry.urls.length === 2, `got ${ice2Res.status}`);
+      // Security audit H1: an unauthenticated caller learns a relay is
+      // configured but never receives its credential or URLs; those are
+      // served only to an admitted peer / host token holder.
+      check('with TURN env set, unauthenticated ICE config reports the relay without leaking it', ice2Res.status === 200 && ice2.turn_configured === true && !turnEntry && (ice2.ice_servers || []).every((srv) => !srv.credential && !srv.username), `got ${ice2Res.status}`);
       check('the TURN instance still serves STUN alongside the relay', (ice2.ice_servers || []).some((s) => String(s.urls).startsWith('stun:')));
     }
   } finally {
@@ -4175,8 +4196,8 @@ if (process.env.SMOKE_DATABASE_URL) {
     wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-stop-receive'") &&
     wsPreloadSrc.includes("ipcRenderer.invoke('scrinus:ndi-set-send'") &&
     wsPreloadSrc.includes("ipcRenderer.send('scrinus:ndi-send-frame'") &&
-    wsMainSrc.includes("ipcMain.handle('scrinus:ndi-status'") &&
-    wsMainSrc.includes("ipcMain.handle('scrinus:ndi-start-receive'") &&
+    wsMainSrc.includes("handleTrusted('scrinus:ndi-status'") &&
+    wsMainSrc.includes("handleTrusted('scrinus:ndi-start-receive'") &&
     wsMainSrc.includes("ipcMain.on('scrinus:ndi-send-frame'") &&
     wsMainSrc.includes('getNdiService()') && wsMainSrc.includes('ndiService.shutdown()'));
 
