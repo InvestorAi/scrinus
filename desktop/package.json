@@ -54,13 +54,29 @@
   },
   "description": "SCRINUS \u2014 AI Church Presentation & Ministry OS for Windows (Brandavox Ltd)",
   "devDependencies": {
-    "electron": "^39.2.0",
+    "electron": "^42.11.18",
     "electron-builder": "^26.0.0",
     "png-to-ico": "^3.0.1"
   },
   "license": "MIT",
   "main": "main.js",
   "name": "scrinus-desktop",
+  "overrides": {
+    "@electron/asar": "^4.3.4",
+    "@electron/universal": {
+      "minimatch": "^11.0.13"
+    },
+    "app-builder-lib": {
+      "minimatch": "^11.0.13",
+      "tar": "^8.1.9"
+    },
+    "node-gyp": {
+      "tar": "^8.1.9"
+    },
+    "rimraf": {
+      "glob": "^14.0.9"
+    }
+  },
   "scripts": {
     "build:icons": "node scripts/build-icons.js",
     "dist": "electron-builder --win nsis",
