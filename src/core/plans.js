@@ -47,7 +47,7 @@ import { AccountsClient } from '../features/accounts/accountsClient.js';
 import { eventBus } from './eventBus.js';
 
 /** The ONE place the Free meeting length is set (minutes). */
-export const FREE_MEETING_CAP_MINUTES = 45;
+export const FREE_MEETING_CAP_MINUTES = 60;
 
 /**
  * The ONE place the Free Studio CAPTURE-input limit is set (owner

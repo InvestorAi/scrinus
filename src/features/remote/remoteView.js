@@ -971,7 +971,7 @@ export class RemoteView {
         openMeetingHostStream();
         eventBus.emit('toast:notify', { type: 'success', title: 'ScrinusMeet Created', message: `Meeting code ${mtSession.code} is open for people to join.` });
         // FREE PLAN CAP (2026-12-06): a Free church's meeting runs up to
-        // the cap in the plan config (45 minutes), then this console ends
+        // the cap in the plan config (60 minutes), then this console ends
         // it and says why. The limit was already stated in the panel and
         // is restated in the status line the moment the meeting opens.
         const capMinutes = PlanService.meetingCapMinutes();

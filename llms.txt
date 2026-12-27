@@ -8,7 +8,7 @@ Scrinus is an AI church presentation and ministry platform made by Brandavox Ltd
 - Songs and lyrics presentation for worship.
 - Service planning, so the flow of a service can be prepared and run from one console.
 - Phone companion: a phone can send a photo of handwritten notes and have it turned into text, and can share photos, videos and a live camera feed with the service.
-- ScrinusMeet: video meetings that people can join by link or QR code, with a waiting room and host controls, up to 50 people per room. Free church accounts: meetings up to 45 minutes. Standard, Pro and Founding: rooms up to 2 hours each — open a new room to continue.
+- ScrinusMeet: video meetings that people can join by link or QR code, with a waiting room and host controls, up to 50 people per room. Free church accounts: meetings up to 60 minutes. Standard, Pro and Founding: rooms up to 2 hours each — open a new room to continue.
 - Streaming and recording: on Standard and above, Scrinus is streaming ready — it prepares destinations and keys for your streaming software, which sends the stream — and records the service on your device. A meeting participant can also record a ScrinusMeet meeting on their own device, with a recording indicator shown to everyone.
 
 Scrinus runs in a web browser. Pricing is per church, never per seat: Free ₦0; Standard ₦10,000/month or ₦100,000/year; Pro ₦25,000/month or ₦250,000/year; Founding ₦200,000 for the first year (first cohort, Pro features, renews afterwards at the normal Pro price). Extra locations of the same church are half price.
