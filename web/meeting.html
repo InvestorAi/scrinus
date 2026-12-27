@@ -118,7 +118,16 @@
   .btn-primary { box-shadow:none; }
   .btn-primary:hover { filter:brightness(1.1); }
   .btn-ghost:hover { border-color:rgba(56,189,248,.55); box-shadow:0 0 14px rgba(99,102,241,.3); }
-  button:focus-visible, input:focus-visible, textarea:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
+  .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+  .skip-link { position:absolute; left:-9999px; top:8px; z-index:100; background:var(--panel); color:var(--text); padding:10px 16px; border-radius:10px; border:1px solid var(--accent); }
+  .skip-link:focus { left:8px; }
+  @media (prefers-reduced-motion: reduce) {
+    .tile .reaction-float { animation:none; opacity:0; }
+    .rec-dot { animation:none; }
+    #chatPanel { transition:none; }
+    * { scroll-behavior:auto !important; }
+  }
 
   /* Light mode (default): pale surfaces, navy text, same brand accents.
      Video tiles stay black in both themes. */
@@ -139,13 +148,14 @@
 </style>
 </head>
 <body>
-<div class="wrap">
+<a class="skip-link" href="#mainContent">Skip to meeting controls</a>
+<div class="wrap" id="mainContent" role="main" tabindex="-1">
   <div class="brand"><img class="brand-mark" src="/assets/scrinus-app-icon.png" alt="SCRINUS logo" /><h1>SCRINUS ScrinusMeet</h1></div>
   <p class="sub">You are joining meeting <span class="code-chip" id="codeChip">······</span> <span id="roomName"></span>. Video and voice travel directly between the people in the meeting where possible — small groups (about 2–6) work best.</p>
   <p class="sub" id="netNote" style="margin-top:-10px"></p>
 
   <div class="rec-badge hidden" id="recBadge"><span class="rec-dot"></span><span id="recText">Recording</span></div>
-  <div id="toast" class="hidden"></div>
+  <div id="toast" class="hidden" role="status" aria-live="polite"></div>
   <button id="unmuteBar" class="hidden" type="button">🔊 Tap to hear everyone</button>
 
   <div class="card" id="joinCard">
@@ -153,7 +163,7 @@
     <input type="text" id="peerName" value="" placeholder="e.g. Pastor John" maxlength="60" />
     <div style="height:12px"></div>
     <button class="btn-primary" id="joinBtn">Join Meeting</button>
-    <p class="status" id="joinStatus" style="margin-top:10px"></p>
+    <p class="status" id="joinStatus" style="margin-top:10px" role="status" aria-live="polite"></p>
   </div>
 
   <div class="card hidden" id="waitingCard">
@@ -165,16 +175,16 @@
 
   <div id="meetingArea" class="hidden">
     <div class="viewbar">
-      <button class="btn-ghost active" id="viewGalleryBtn" type="button">▦ Gallery</button>
-      <button class="btn-ghost" id="viewSpeakerBtn" type="button">🎤 Speaker</button>
-      <button class="btn-ghost" id="rosterBtn" type="button">👥 People <span id="rosterCount"></span></button>
-      <button class="btn-ghost" id="chatBtn" type="button">💬 Chat<span class="badge hidden" id="chatBadge">0</span></button>
-      <button class="btn-ghost" id="boardBtn" type="button">🖊 Whiteboard</button>
-      <button class="btn-ghost" id="qaBtn" type="button">❓ Q&amp;A<span class="badge hidden" id="qaBadge">0</span></button>
+      <button class="btn-ghost active" id="viewGalleryBtn" type="button" aria-pressed="true">▦ Gallery</button>
+      <button class="btn-ghost" id="viewSpeakerBtn" type="button" aria-pressed="false">🎤 Speaker</button>
+      <button class="btn-ghost" id="rosterBtn" type="button" aria-pressed="false">👥 People <span id="rosterCount"></span></button>
+      <button class="btn-ghost" id="chatBtn" type="button" aria-pressed="false">💬 Chat<span class="badge hidden" id="chatBadge">0</span></button>
+      <button class="btn-ghost" id="boardBtn" type="button" aria-pressed="false">🖊 Whiteboard</button>
+      <button class="btn-ghost" id="qaBtn" type="button" aria-pressed="false">❓ Q&amp;A<span class="badge hidden" id="qaBadge">0</span></button>
     </div>
 
     <div id="stageArea" class="hidden"></div>
-    <div class="grid" id="grid"></div>
+    <div class="grid" id="grid" aria-label="Participant videos"></div>
 
     <div class="card hidden" id="pollCard"></div>
 
@@ -183,7 +193,7 @@
       <p class="status" style="margin-bottom:10px">Ask a question, upvote the ones you also want answered. The host marks each one answered as they go.</p>
       <div id="qaList"></div>
       <form id="qaForm" style="display:flex;gap:8px;margin-top:10px">
-        <input type="text" id="qaInput" placeholder="Type your question…" maxlength="500" autocomplete="off" style="flex:1" />
+        <label class="sr-only" for="qaInput">Your question</label><input type="text" id="qaInput" placeholder="Type your question…" maxlength="500" autocomplete="off" style="flex:1" />
         <button class="btn-primary" type="submit" style="width:auto">Ask</button>
       </form>
     </div>
@@ -195,7 +205,7 @@
 
     <div class="card hidden" id="boardPanel">
       <label>Shared whiteboard — everyone sees your drawing</label>
-      <canvas id="boardCanvas" width="960" height="600"></canvas>
+      <canvas id="boardCanvas" width="960" height="600" role="img" aria-label="Shared whiteboard. Draw with mouse or touch; everyone in the meeting sees it."></canvas>
       <div class="swatches" id="boardSwatches"></div>
       <div class="controls">
         <button class="btn-ghost" id="boardClearBtn" type="button">Clear Board</button>
@@ -204,7 +214,8 @@
     </div>
 
     <div class="card hidden" id="hostBar">
-      <label>Host controls</label>
+      <label id="hostBarLabel">Host controls</label>
+      <p class="status" id="cohostNote" style="margin-bottom:8px"></p>
       <div id="waitingSection" class="hidden">
         <p class="status" style="margin-bottom:4px"><strong style="color:var(--text)">Waiting room</strong> — these people are waiting to join:</p>
         <div id="waitingList"></div>
@@ -218,7 +229,7 @@
       <label for="pollQuestion">New poll</label>
       <input type="text" id="pollQuestion" placeholder="Question" maxlength="200" />
       <div style="height:8px"></div>
-      <textarea id="pollOptions" rows="3" placeholder="One option per line (2–5 options)"></textarea>
+      <label for="pollOptions">Poll options, one per line</label><textarea id="pollOptions" rows="3" placeholder="One option per line (2–5 options)"></textarea>
       <div style="height:8px"></div>
       <button class="btn-ghost" id="pollCreateBtn" type="button" style="width:100%">Start Poll</button>
     </div>
@@ -228,12 +239,12 @@
         <button class="btn-ghost" id="muteBtn" type="button">🎙 Mute</button>
         <button class="btn-ghost" id="camBtn" type="button">📷 Camera Off</button>
         <button class="btn-ghost" id="shareBtn" type="button">🖥 Share Screen</button>
-        <button class="btn-ghost" id="handBtn" type="button">✋ Raise Hand</button>
+        <button class="btn-ghost" id="handBtn" type="button" aria-pressed="false">✋ Raise Hand</button>
         <button class="btn-ghost" id="recordBtn" type="button">⏺ Record</button>
         <button class="btn-danger" id="leaveBtn" type="button">Leave Meeting</button>
       </div>
       <div class="reactions" id="reactions"></div>
-      <p class="status" id="connStatus" style="margin-top:10px">Connecting…</p>
+      <p class="status" id="connStatus" style="margin-top:10px" role="status" aria-live="polite">Connecting…</p>
       <div class="controls" style="margin-top:12px">
         <button class="btn-ghost" id="exportChatBtn" type="button">⬇ Chat CSV</button>
         <button class="btn-ghost" id="exportPollBtn" type="button">⬇ Poll CSV</button>
@@ -252,10 +263,10 @@
 
   <aside id="chatPanel" aria-label="Meeting chat">
     <header><strong>Meeting Chat</strong><button class="btn-ghost mini-btn" id="chatCloseBtn" type="button">Close</button></header>
-    <div id="chatMsgs"></div>
+    <div id="chatMsgs" aria-live="polite" aria-label="Chat messages"></div>
     <form id="chatForm">
-      <input type="text" id="chatInput" placeholder="Type a message…" maxlength="1000" autocomplete="off" />
-      <label for="chatFile" class="btn-ghost" style="padding:12px 14px;border-radius:12px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:15px;margin:0">📎</label>
+      <label class="sr-only" for="chatInput">Chat message</label><input type="text" id="chatInput" placeholder="Type a message…" maxlength="1000" autocomplete="off" />
+      <label for="chatFile" class="btn-ghost" aria-label="Attach a file to chat" title="Attach a file" style="padding:12px 14px;border-radius:12px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:15px;margin:0">📎</label>
       <input type="file" id="chatFile" class="hidden" />
       <button class="btn-primary" type="submit" style="width:auto">Send</button>
     </form>
@@ -270,7 +281,7 @@
 
   <div class="card">
     <label>Activity</label>
-    <ul class="log" id="log"><li>Waiting to join…</li></ul>
+    <ul class="log" id="log" aria-live="polite" aria-label="Meeting activity"><li>Waiting to join…</li></ul>
   </div>
 </div>
 
@@ -356,6 +367,8 @@
   let myToken = null;
   let myName = '';
   let isHost = false;
+  let isCoHost = false;
+  const canModerate = () => isHost || isCoHost;
   let inMeeting = false;
   let roomLocked = false;
   let localStream = null;
@@ -375,7 +388,7 @@
   const peers = new Map();     // peerId -> RTC entry
   const departedPeerIds = new Set(); // peerIds that left: late join-time work must not resurrect them
   const tiles = new Map();     // tileKey -> { key, el, video, kind, peerId, name }
-  const roster = new Map();    // peerId (incl. self) -> { name, isHost, handRaised }
+  const roster = new Map();    // peerId (incl. self) -> { name, isHost, isCoHost, handRaised }
   const renderedChat = new Set();
   const analysers = new Map(); // audioKey (peerId | 'self') -> { node, buf }
   let audioCtx = null;
@@ -943,15 +956,29 @@
     if (!list) return;
     list.innerHTML = '';
     const rows = [...roster.entries()].map(([id, p]) => ({ id, ...p }));
-    rows.sort((a, b) => (Number(b.handRaised) - Number(a.handRaised)) || (Number(b.isHost) - Number(a.isHost)) || a.name.localeCompare(b.name));
+    rows.sort((a, b) => (Number(b.handRaised) - Number(a.handRaised)) || (Number(b.isHost) - Number(a.isHost)) || (Number(b.isCoHost) - Number(a.isCoHost)) || a.name.localeCompare(b.name));
     $('rosterCount').textContent = rows.length ? `(${rows.length})` : '';
     for (const p of rows) {
       const row = document.createElement('div');
       row.className = 'roster-row';
       const who = document.createElement('span');
       who.className = 'who';
-      who.textContent = `${p.handRaised ? '✋ ' : ''}${p.name}${p.id === myId ? ' (you)' : ''}${p.isHost ? ' · host' : ''}`;
+      who.textContent = `${p.handRaised ? '✋ ' : ''}${p.name}${p.id === myId ? ' (you)' : ''}${p.isHost ? ' · host' : p.isCoHost ? ' · co-host' : ''}`;
       row.appendChild(who);
+      if (isHost && p.id !== myId && !p.isHost) {
+        const co = document.createElement('button');
+        co.className = 'btn-ghost mini-btn';
+        co.type = 'button';
+        co.textContent = p.isCoHost ? 'Remove co-host' : 'Make co-host';
+        co.setAttribute('aria-pressed', p.isCoHost ? 'true' : 'false');
+        co.addEventListener('click', async () => {
+          try {
+            await hostAction('/api/v1/meetings/cohost', { target_id: p.id, cohost: !p.isCoHost });
+            log(p.isCoHost ? `You removed co-host controls from ${p.name}.` : `${p.name} is now a co-host — they can admit people, ask everyone to mute, run polls and mark questions answered. Only you can remove people, lock or end the meeting.`);
+          } catch (err) { toast(err.message || "That didn't go through — try again"); }
+        });
+        row.appendChild(co);
+      }
       if (isHost && p.id !== myId) {
         const btn = document.createElement('button');
         btn.className = 'btn-danger mini-btn';
@@ -1106,7 +1133,7 @@
     total.style.marginTop = '8px';
     total.textContent = `${currentPoll.total} vote${currentPoll.total === 1 ? '' : 's'}${currentPoll.open ? '' : ' · final result'}`;
     card.appendChild(total);
-    if (isHost && currentPoll.open) {
+    if (canModerate() && currentPoll.open) {
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'btn-ghost';
@@ -1172,7 +1199,7 @@
       body.appendChild(meta);
       row.appendChild(vote);
       row.appendChild(body);
-      if (isHost) {
+      if (canModerate()) {
         const mark = document.createElement('button');
         mark.type = 'button';
         mark.className = 'btn-ghost mini-btn';
@@ -1241,7 +1268,7 @@
       [['time', 'name', 'question', 'upvotes', 'answered'], ...currentQa.map((q) => [q.at, q.name, q.text, q.upvotes, q.answered ? 'yes' : 'no'])]);
   });
   $('exportAttendanceBtn').addEventListener('click', () => {
-    const rows = [...roster.entries()].map(([id, p]) => [p.name, p.isHost ? 'host' : 'participant', p.joinedAt || '', id === myId ? 'you' : '']);
+    const rows = [...roster.entries()].map(([id, p]) => [p.name, p.isHost ? 'host' : p.isCoHost ? 'co-host' : 'participant', p.joinedAt || '', id === myId ? 'you' : '']);
     if (!rows.length) { toast('Nobody to export yet.'); return; }
     downloadCsv(`scrinus-meeting-${MEETING_CODE}-attendance-${exportStamp()}.csv`,
       [['name', 'role', 'joined_at', 'note'], ...rows]);
@@ -1567,7 +1594,7 @@
   function renderWaiting(waiting) {
     const section = $('waitingSection');
     const list = $('waitingList');
-    if (!isHost) return;
+    if (!canModerate()) return;
     list.innerHTML = '';
     section.classList.toggle('hidden', !waiting.length);
     for (const p of waiting) {
@@ -1644,7 +1671,7 @@
     on('signal', (m) => handleSignal(m.from, m.data));
     on('peer-joined', (m) => {
       log(`${m.name} joined the meeting.`);
-      roster.set(m.peer_id, { name: m.name, isHost: !!m.is_host, handRaised: !!m.hand_raised, joinedAt: new Date().toISOString() });
+      roster.set(m.peer_id, { name: m.name, isHost: !!m.is_host, isCoHost: !!m.is_cohost, handRaised: !!m.hand_raised, joinedAt: new Date().toISOString() });
       renderRoster();
       ensurePeer(m.peer_id, m.name); // the joiner sends the offer; we answer
       updateConnStatus();
@@ -1738,6 +1765,22 @@
       renderPoll();
     });
     on('qa', (m) => { currentQa = m.qa || []; renderQa(); });
+    on('cohost', (m) => {
+      const p = roster.get(m.peer_id);
+      if (p) { p.isCoHost = !!m.is_cohost; renderRoster(); }
+      if (m.peer_id !== myId) log(m.is_cohost ? `${m.name} is now a co-host.` : `${m.name} is no longer a co-host.`);
+      renderQa();
+    });
+    on('role', (m) => {
+      isCoHost = !!m.is_cohost;
+      const self = roster.get(myId);
+      if (self) self.isCoHost = isCoHost;
+      refreshHostBar();
+      renderRoster();
+      renderQa();
+      log(isCoHost ? 'The host made you a co-host — your controls are below the video.' : 'The host removed your co-host controls.');
+      toast(isCoHost ? 'You are now a co-host.' : 'Co-host controls removed.');
+    });
     on('whiteboard', (m) => {
       if (m.action === 'stroke') {
         boardState.strokes.push(m.stroke);
@@ -1784,6 +1827,7 @@
         myToken = data.token;
       }
       isHost = !!data.is_host;
+      isCoHost = !!data.is_cohost;
       if (data.state === 'waiting') {
         inMeeting = false;
         $('meetingArea').classList.add('hidden');
@@ -1971,19 +2015,32 @@
     updateDeviceButtons();
   }
 
+  // Host bar: the host sees everything; a co-host sees the safe subset
+  // (waiting room, ask-all-to-mute, polls). Lock and End stay host-only
+  // and are hidden from co-hosts — the server refuses them anyway.
+  function refreshHostBar() {
+    const bar = $('hostBar');
+    if (!bar) return;
+    bar.classList.toggle('hidden', !canModerate());
+    $('lockBtn').classList.toggle('hidden', !isHost);
+    $('endBtn').classList.toggle('hidden', !isHost);
+    $('hostBarLabel').textContent = isHost ? 'Host controls' : 'Co-host controls';
+    $('cohostNote').textContent = isHost
+      ? 'Make someone a co-host from the People list and they can admit guests, ask everyone to mute, run polls and mark questions answered. Removing people, locking and ending the meeting stay with you.'
+      : 'You are a co-host: you can admit guests, ask everyone to mute, run polls and mark questions answered. Removing people, locking and ending the meeting stay with the host.';
+    if (isHost) $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
+  }
+
   function enterMeeting(payload) {
     inMeeting = true;
     roomLocked = !!(payload.room && payload.room.locked);
     $('joinCard').classList.add('hidden');
     $('waitingCard').classList.add('hidden');
     $('meetingArea').classList.remove('hidden');
-    if (isHost) {
-      $('hostBar').classList.remove('hidden');
-      $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
-    }
-    roster.set(myId, { name: myName, isHost, handRaised: false, joinedAt: new Date().toISOString() });
+    refreshHostBar();
+    roster.set(myId, { name: myName, isHost, isCoHost, handRaised: false, joinedAt: new Date().toISOString() });
     for (const p of payload.peers || []) {
-      roster.set(p.peer_id, { name: p.name, isHost: !!p.is_host, handRaised: !!p.hand_raised, joinedAt: p.joined_at || '' });
+      roster.set(p.peer_id, { name: p.name, isHost: !!p.is_host, isCoHost: !!p.is_cohost, handRaised: !!p.hand_raised, joinedAt: p.joined_at || '' });
       if (p.hand_raised) tileHand(`cam:${p.peer_id}`, true);
     }
     renderRoster();
@@ -2046,8 +2103,9 @@
       myId = data.peer_id;
       myToken = data.token;
       isHost = !!data.is_host;
+      isCoHost = !!data.is_cohost;
       $('roomName').textContent = data.room?.name ? `— ${data.room.name}` : '';
-      log(`You joined as “${myName}”${isHost ? ' (host)' : ''}.`);
+      log(`You joined as “${myName}”${isHost ? ' (host)' : isCoHost ? ' (co-host)' : ''}.`);
       openSignaling();
       if (data.state === 'waiting') {
         $('joinCard').classList.add('hidden');

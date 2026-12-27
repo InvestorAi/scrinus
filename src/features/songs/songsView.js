@@ -27,6 +27,14 @@ export class SongsView {
             <button class="secondary-button" id="btn-song-setlist">
               Build Worship Setlist
             </button>
+            <button class="secondary-button" id="btn-song-import">
+              Import Songs
+            </button>
+            <button class="secondary-button" id="btn-song-export">
+              Export Library
+            </button>
+            <input type="file" id="song-import-file" class="sr-only" tabindex="-1" aria-hidden="true"
+              accept=".txt,.md,.cho,.chordpro,.crd,.xml,.json,text/plain,text/markdown,application/json,text/xml" />
           </div>
         </div>
 
@@ -42,6 +50,7 @@ export class SongsView {
             </div>
 
             <div class="song-search-wrap">
+              <label class="sr-only" for="song-search-input">Search songs by title, artist, or lyric phrase</label>
               <input type="text" id="song-search-input" placeholder="Search by title, artist, or lyric phrase..." />
             </div>
 
@@ -95,7 +104,7 @@ export class SongsView {
       sectionsContainer.innerHTML = (currentSong.sections || [])
         .map(
           (sec, idx) => `
-        <div class="lyric-section-card ${idx === activeSectionIndex ? 'active-section' : ''}" data-idx="${idx}">
+        <div class="lyric-section-card ${idx === activeSectionIndex ? 'active-section' : ''}" data-idx="${idx}" tabindex="0" role="button" aria-pressed="${idx === activeSectionIndex}" aria-label="Preview ${esc(sec.name)}">
           <div class="lyric-section-tag">
             <span class="section-type ${esc(sec.type)}">${esc(sec.name)}</span>
             <kbd>${idx + 1}</kbd>
@@ -116,6 +125,14 @@ export class SongsView {
 
         card.addEventListener('click', (e) => {
           if (e.target.tagName.toLowerCase() === 'button') return;
+          activeSectionIndex = idx;
+          renderSections();
+          sendSectionToPreview(sec);
+        });
+        card.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          if (e.target.tagName.toLowerCase() === 'button') return;
+          e.preventDefault();
           activeSectionIndex = idx;
           renderSections();
           sendSectionToPreview(sec);
@@ -226,7 +243,7 @@ export class SongsView {
       catalogList.innerHTML = filtered
         .map(
           (s) => `
-        <div class="song-item-row ${currentSong && currentSong.id === s.id ? 'selected' : ''}" data-id="${esc(s.id)}">
+        <div class="song-item-row ${currentSong && currentSong.id === s.id ? 'selected' : ''}" data-id="${esc(s.id)}" tabindex="0" role="button" aria-pressed="${!!(currentSong && currentSong.id === s.id)}" aria-label="Select ${esc(s.title)}">
           <div class="song-icon">♫</div>
           <div class="song-item-info">
             <strong>${esc(s.title)}</strong>
@@ -239,12 +256,16 @@ export class SongsView {
         .join('');
 
       catalogList.querySelectorAll('.song-item-row').forEach((row) => {
-        row.addEventListener('click', () => {
+        const pick = () => {
           const id = row.dataset.id;
           currentSong = allSongs.find((s) => s.id === id);
           activeSectionIndex = 0;
           renderCatalog(searchInput ? searchInput.value : '');
           renderSections();
+        };
+        row.addEventListener('click', pick);
+        row.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); }
         });
       });
     };
@@ -400,6 +421,245 @@ export class SongsView {
           eventBus.emit('toast:notify', { type: 'success', title: 'Song Added', message: `${title} added to library.` });
         }
       });
+    });
+
+
+    // ---- Song import / export (2026-12-27) ----
+    // Imports the church's OWN lyric files, parsed on this device:
+    // plain text / Markdown with [Verse 1] [Chorus] headings (or blank
+    // lines between sections), ChordPro ({title:}, {artist:}, {key:},
+    // {start_of_chorus}… chords in [brackets] are stripped), OpenLyrics
+    // XML, and Scrinus library JSON (the Export format below, one song
+    // or many). No licensed catalogue is fetched or claimed — the file
+    // the operator picks is the only source. Duplicates (same title and
+    // artist, case-insensitive) are skipped and reported, never doubled.
+    const MAX_IMPORT_BYTES = 512 * 1024;
+    const MAX_IMPORT_SONGS = 200;
+    const cleanLine = (v, n = 200) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const sectionType = (name) => {
+      const n = String(name || '').toLowerCase();
+      if (n.includes('chorus')) return 'chorus';
+      if (n.includes('bridge')) return 'bridge';
+      if (n.includes('pre')) return 'pre-chorus';
+      if (n.includes('ending') || n.includes('outro') || n.includes('tag')) return 'ending';
+      if (n.includes('intro')) return 'intro';
+      return 'verse';
+    };
+    const makeSections = (raw) => raw
+      .map((sec, i) => ({
+        id: 'sec_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+        name: cleanLine(sec.name, 60) || `Section ${i + 1}`,
+        type: sectionType(sec.name),
+        lyrics: String(sec.lyrics || '').replace(/\r\n/g, '\n').trim().slice(0, 8000)
+      }))
+      .filter((sec) => sec.lyrics)
+      .slice(0, 40);
+    const normaliseSong = (raw, fallbackTitle) => {
+      if (!raw || typeof raw !== 'object') return null;
+      const sections = makeSections(Array.isArray(raw.sections) ? raw.sections : []);
+      if (!sections.length) return null;
+      return {
+        id: 'song_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+        title: cleanLine(raw.title, 160) || fallbackTitle || 'Untitled Song',
+        artist: cleanLine(raw.artist, 160) || 'Church Worship Team',
+        key: cleanLine(raw.key, 20) || 'C',
+        tempo: cleanLine(raw.tempo, 30) || '70 BPM',
+        ccli: cleanLine(raw.ccli, 30),
+        tags: ['Worship', 'Imported'],
+        sections
+      };
+    };
+    const parseTextSong = (text, fallbackTitle) => {
+      const lines = text.replace(/\r\n/g, '\n').split('\n');
+      let title = '', artist = '', key = '', tempo = '', ccli = '';
+      const sections = [];
+      let current = null;
+      const push = () => { if (current && current.lyrics.trim()) sections.push(current); current = null; };
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        const meta = line.match(/^(title|artist|author|key|tempo|bpm|ccli)\s*:\s*(.+)$/i);
+        if (meta && !sections.length && !current) {
+          const v = meta[2].trim();
+          const k = meta[1].toLowerCase();
+          if (k === 'title') title = v;
+          else if (k === 'artist' || k === 'author') artist = v;
+          else if (k === 'key') key = v;
+          else if (k === 'ccli') ccli = v;
+          else tempo = /bpm/i.test(v) ? v : `${v} BPM`;
+          continue;
+        }
+        const head = line.match(/^\[([^\]]{1,60})\]$/) || line.match(/^#{1,3}\s+(.{1,60})$/);
+        if (head && /(verse|chorus|bridge|pre|intro|ending|outro|tag|refrain)/i.test(head[1])) {
+          push();
+          current = { name: head[1].trim(), lyrics: '' };
+          continue;
+        }
+        if (!line) {
+          // A blank line ends an unheaded section; headed sections keep going.
+          if (current && !current.headed && current.lyrics.trim()) push();
+          else if (current) current.lyrics += '\n';
+          continue;
+        }
+        if (!current) current = { name: `Verse ${sections.length + 1}`, lyrics: '' };
+        if (head) current.headed = true;
+        current.lyrics += (current.lyrics ? '\n' : '') + rawLine.replace(/\s+$/, '');
+      }
+      push();
+      return normaliseSong({ title, artist, key, tempo, ccli, sections }, fallbackTitle);
+    };
+    const parseChordPro = (text, fallbackTitle) => {
+      let title = '', artist = '', key = '', tempo = '', ccli = '';
+      const sections = [];
+      let current = null;
+      const push = () => { if (current && current.lyrics.trim()) sections.push(current); current = null; };
+      for (const rawLine of text.replace(/\r\n/g, '\n').split('\n')) {
+        const dir = rawLine.trim().match(/^\{\s*([a-z_]+)\s*(?::\s*([^}]*))?\}$/i);
+        if (dir) {
+          const name = dir[1].toLowerCase();
+          const value = (dir[2] || '').trim();
+          if (name === 'title' || name === 't') title = value;
+          else if (name === 'artist' || name === 'composer' || name === 'author') artist = value;
+          else if (name === 'key') key = value;
+          else if (name === 'tempo') tempo = /bpm/i.test(value) ? value : `${value} BPM`;
+          else if (name === 'ccli') ccli = value;
+          else if (name.startsWith('start_of_')) {
+            push();
+            const kind = name.replace('start_of_', '').replace(/_/g, ' ');
+            current = { name: value || kind.replace(/\b\w/g, (c) => c.toUpperCase()), lyrics: '' };
+          } else if (name.startsWith('end_of_')) push();
+          else if (name === 'comment' || name === 'c') {
+            if (/(verse|chorus|bridge|pre|intro|ending|outro|tag|refrain)/i.test(value)) {
+              push();
+              current = { name: value, lyrics: '' };
+            }
+          }
+          continue;
+        }
+        const lyric = rawLine.replace(/\[[^\]]{1,12}\]/g, '').replace(/\s+$/, '');
+        if (!lyric.trim()) { if (current) current.lyrics += '\n'; continue; }
+        if (!current) current = { name: `Verse ${sections.length + 1}`, lyrics: '' };
+        current.lyrics += (current.lyrics ? '\n' : '') + lyric;
+      }
+      push();
+      return normaliseSong({ title, artist, key, tempo, ccli, sections }, fallbackTitle);
+    };
+    const parseOpenLyrics = (text, fallbackTitle) => {
+      // Browser DOMParser does not resolve external entities; text is
+      // read with textContent only and re-escaped on render by esc().
+      const doc = new DOMParser().parseFromString(text, 'text/xml');
+      if (doc.querySelector('parsererror')) return null;
+      const pick = (sel) => doc.querySelector(sel)?.textContent?.trim() || '';
+      const sections = [...doc.querySelectorAll('lyrics verse')].map((verse, i) => {
+        const name = verse.getAttribute('name') || `Verse ${i + 1}`;
+        const lyrics = [...verse.querySelectorAll('lines')].map((l) =>
+          [...l.childNodes].map((n) => (n.nodeName === 'br' ? '\n' : n.textContent || '')).join('')
+        ).join('\n').trim();
+        return { name: name.replace(/^v(\d+)$/i, 'Verse $1').replace(/^c(\d*)$/i, 'Chorus $1').trim(), lyrics };
+      });
+      return normaliseSong({
+        title: pick('properties titles title'),
+        artist: pick('properties authors author'),
+        key: pick('properties key'),
+        tempo: pick('properties tempo'),
+        ccli: pick('properties ccliNo'),
+        sections
+      }, fallbackTitle);
+    };
+    const parseImport = (text, fileName) => {
+      const fallbackTitle = cleanLine(fileName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '), 160);
+      const lower = fileName.toLowerCase();
+      if (lower.endsWith('.json')) {
+        const data = JSON.parse(text);
+        const list = Array.isArray(data) ? data : (Array.isArray(data?.songs) ? data.songs : [data]);
+        return list.slice(0, MAX_IMPORT_SONGS).map((raw) => normaliseSong(raw, fallbackTitle)).filter(Boolean);
+      }
+      if (lower.endsWith('.xml')) {
+        const song = parseOpenLyrics(text, fallbackTitle);
+        return song ? [song] : [];
+      }
+      if (/\.(cho|chordpro|crd)$/.test(lower) || /^\s*\{/.test(text)) {
+        const song = parseChordPro(text, fallbackTitle);
+        return song ? [song] : [];
+      }
+      const song = parseTextSong(text, fallbackTitle);
+      return song ? [song] : [];
+    };
+
+    const importInput = container.querySelector('#song-import-file');
+    container.querySelector('#btn-song-import')?.addEventListener('click', () => {
+      Modal.open({
+        title: 'Import Songs',
+        content: `
+          <p style="margin-bottom:10px;">Bring in lyric files your church already has. Scrinus reads them on this device — nothing is uploaded.</p>
+          <ul style="margin:0 0 10px 18px;line-height:1.7;">
+            <li><strong>Text / Markdown</strong> — put <code>[Verse 1]</code>, <code>[Chorus]</code> headings above each part, or leave a blank line between parts. Optional first lines: <code>Title:</code>, <code>Artist:</code>, <code>Key:</code>, <code>CCLI:</code></li>
+            <li><strong>ChordPro</strong> (.cho) — title, artist and key are read; chords are removed from the lyrics.</li>
+            <li><strong>OpenLyrics</strong> (.xml) — verses and chorus as stored in the file.</li>
+            <li><strong>Scrinus JSON</strong> — a library you exported from Scrinus, one song or many.</li>
+          </ul>
+          <p style="margin:0;">Songs already in the library (same title and artist) are skipped, so importing twice does not double your library.</p>`,
+        confirmText: 'Choose File',
+        onConfirm: () => importInput?.click()
+      });
+    });
+    importInput?.addEventListener('change', async () => {
+      const file = importInput.files && importInput.files[0];
+      importInput.value = '';
+      if (!file) return;
+      if (file.size > MAX_IMPORT_BYTES) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'File Too Large', message: 'Song files are limited to 512 KB. Split a big library file and import it in parts.' });
+        return;
+      }
+      let songs = [];
+      try {
+        songs = parseImport(await file.text(), file.name);
+      } catch (e) {
+        songs = [];
+      }
+      if (!songs.length) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Nothing Imported', message: 'Scrinus could not find song lyrics in that file. Check it is a text, ChordPro, OpenLyrics or Scrinus JSON file with lyrics inside.' });
+        return;
+      }
+      const known = new Set(allSongs.map((x) => `${String(x.title).toLowerCase()}|${String(x.artist || '').toLowerCase()}`));
+      let added = 0, skipped = 0;
+      for (const song of songs) {
+        const key = `${song.title.toLowerCase()}|${song.artist.toLowerCase()}`;
+        if (known.has(key)) { skipped++; continue; }
+        known.add(key);
+        await db.set(TABLE_NAMES.SONGS, song);
+        allSongs.push(song);
+        added++;
+        if (added === 1) { currentSong = song; activeSectionIndex = 0; }
+      }
+      renderCatalog(searchInput ? searchInput.value : '');
+      renderSections();
+      eventBus.emit('toast:notify', {
+        type: added ? 'success' : 'info',
+        title: added ? 'Songs Imported' : 'Already In Library',
+        message: `${added} song(s) added${skipped ? `, ${skipped} skipped as duplicates` : ''}. Open a song to check its sections before Sunday.`
+      });
+    });
+    container.querySelector('#btn-song-export')?.addEventListener('click', () => {
+      if (!allSongs.length) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'No Songs Yet', message: 'Add or import songs first, then export the library.' });
+        return;
+      }
+      const payload = {
+        format: 'scrinus-song-library',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        songs: allSongs.map(({ title, artist, key, tempo, ccli, sections }) => ({
+          title, artist, key, tempo, ccli,
+          sections: (sections || []).map(({ name, type, lyrics }) => ({ name, type, lyrics }))
+        }))
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `scrinus-songs-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      eventBus.emit('toast:notify', { type: 'success', title: 'Library Exported', message: `${allSongs.length} song(s) saved as a JSON file on this device. Import it on another computer to move the library.` });
     });
 
     renderCatalog();

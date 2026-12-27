@@ -300,12 +300,123 @@ export class StudioView {
   // and is untouched.)
 
   // Broadcast Presets List
+  // Studio presets (2026-12-27): loading one APPLIES its settings —
+  // mixer faders/mutes, output shape and grade, overlay channels,
+  // verse layout/theme and audio ducking. Inputs themselves are not
+  // stored (a camera or file on this computer may not exist next
+  // week), and no preset claims hardware it cannot see. Churches save
+  // their own presets below; those live on this device.
   static presetsList = [
-    { id: 'preset_sun', name: 'Sunday Live Service', desc: 'Full broadcast setup with PTZ cams, scripture overlays, and live stream telemetry' },
-    { id: 'preset_mid', name: 'Wednesday Midweek Bible Study', desc: 'Scripture-focused template with high-contrast text and dual camera angles' },
-    { id: 'preset_yth', name: 'Youth Revival Service', desc: 'Dynamic motion worship graphics, fast fade transitions, and energetic color themes' },
-    { id: 'preset_conf', name: 'Global Miracle Conference', desc: 'Multi-camera ISO recording, guest speaker lower thirds, and external NDI distribution' }
+    { id: 'preset_sun', name: 'Sunday Live Service', desc: 'Balanced mixer, lower-third + scripture pill overlays, ducking on so media dips under the pulpit mic',
+      settings: { volumes: { master: 85, ch1: 78, ch2: 68, ch3: 60 }, mutes: { master: false, ch1: false, ch2: false, ch3: false }, aspect: '16:9', grade: 'neutral', overlays: { 1: true, 2: false, 3: true, 4: false }, verseLayout: 'full', bibleTheme: 'lower-third', ducking: { enabled: true, amount: 25 } } },
+    { id: 'preset_mid', name: 'Wednesday Midweek Bible Study', desc: 'Pulpit mic forward, media low, full-screen verse theme for teaching',
+      settings: { volumes: { master: 80, ch1: 88, ch2: 35, ch3: 40 }, mutes: { master: false, ch1: false, ch2: false, ch3: false }, aspect: '16:9', grade: 'neutral', overlays: { 1: true, 2: false, 3: true, 4: false }, verseLayout: 'full', bibleTheme: 'fullscreen', ducking: { enabled: true, amount: 20 } } },
+    { id: 'preset_yth', name: 'Youth Revival Service', desc: 'Worship and media up, vivid grade, picture-in-picture overlay on',
+      settings: { volumes: { master: 90, ch1: 75, ch2: 88, ch3: 78 }, mutes: { master: false, ch1: false, ch2: false, ch3: false }, aspect: '16:9', grade: 'vivid', overlays: { 1: true, 2: true, 3: true, 4: false }, verseLayout: 'lt', bibleTheme: 'pill', ducking: { enabled: true, amount: 35 } } },
+    { id: 'preset_conf', name: 'Conference / Guest Speaker', desc: 'Warm grade, clock overlay on, guest lower third ready, media ducked hard under speech',
+      settings: { volumes: { master: 85, ch1: 85, ch2: 55, ch3: 50 }, mutes: { master: false, ch1: false, ch2: false, ch3: false }, aspect: '16:9', grade: 'warm', overlays: { 1: true, 2: false, 3: true, 4: true }, verseLayout: 'full', bibleTheme: 'lower-third', ducking: { enabled: true, amount: 15 } } }
   ];
+
+  // Audio ducking: while the pulpit microphone is live and speaking,
+  // media/worship video sound in the monitors dips to `amount` percent
+  // of its fader level, then returns after a short hold. It only ever
+  // touches video elements this browser is playing — a worship band
+  // coming through a hardware mixer is not in the browser and is not
+  // claimed to be ducked.
+  static duckingEnabled = false;
+  static duckingAmount = 25; // percent of media level kept while ducked
+  static _duckFactor = 1;
+  static _duckHoldUntil = 0;
+  static _duckPrefsLoaded = false;
+  static loadDuckingPrefs() {
+    if (this._duckPrefsLoaded) return;
+    this._duckPrefsLoaded = true;
+    try {
+      const raw = localStorage.getItem('scrinus_studio_ducking_v1');
+      if (raw) {
+        const prefs = JSON.parse(raw);
+        this.duckingEnabled = !!prefs.enabled;
+        if ([15, 25, 35, 50].includes(Number(prefs.amount))) this.duckingAmount = Number(prefs.amount);
+      }
+    } catch (e) { /* private mode — defaults stand */ }
+  }
+  static saveDuckingPrefs() {
+    try {
+      localStorage.setItem('scrinus_studio_ducking_v1', JSON.stringify({ enabled: this.duckingEnabled, amount: this.duckingAmount }));
+    } catch (e) { /* storage unavailable — setting lasts for this session */ }
+  }
+  static customPresets() {
+    try {
+      const raw = localStorage.getItem('scrinus_studio_presets_v1');
+      const list = raw ? JSON.parse(raw) : [];
+      return Array.isArray(list) ? list.filter((p) => p && p.name && p.settings).slice(0, 24) : [];
+    } catch (e) { return []; }
+  }
+  static storeCustomPresets(list) {
+    try { localStorage.setItem('scrinus_studio_presets_v1', JSON.stringify(list.slice(0, 24))); return true; }
+    catch (e) { return false; }
+  }
+  static presetSnapshot() {
+    return {
+      volumes: { ...this.channelVolumes },
+      mutes: { ...this.channelMutes },
+      aspect: this.outputAspect,
+      grade: this.outputGrade,
+      overlays: { ...this.activeOverlays },
+      verseLayout: this.activeVerseLayout,
+      bibleTheme: this.bibleShowManualTheme,
+      ducking: { enabled: this.duckingEnabled, amount: this.duckingAmount }
+    };
+  }
+  static applyPreset(name, settings, root) {
+    if (!settings || typeof settings !== 'object') return false;
+    const clampVol = (v, fallback) => Math.min(100, Math.max(0, Number.isFinite(Number(v)) ? Number(v) : fallback));
+    for (const ch of ['master', 'ch1', 'ch2', 'ch3']) {
+      if (settings.volumes) this.channelVolumes[ch] = clampVol(settings.volumes[ch], this.channelVolumes[ch]);
+      if (settings.mutes) this.channelMutes[ch] = !!settings.mutes[ch];
+    }
+    if (['16:9', '9:16', '4:3'].includes(settings.aspect)) this.outputAspect = settings.aspect;
+    if (['neutral', 'warm', 'vivid'].includes(settings.grade)) this.outputGrade = settings.grade;
+    if (settings.overlays) {
+      for (const ch of [1, 2, 3, 4]) this.activeOverlays[ch] = !!settings.overlays[ch];
+    }
+    if (['full', 'lt', 'stage'].includes(settings.verseLayout)) this.activeVerseLayout = settings.verseLayout;
+    if (['lower-third', 'fullscreen', 'pill', 'alpha'].includes(settings.bibleTheme)) this.bibleShowManualTheme = settings.bibleTheme;
+    if (settings.ducking) {
+      this.duckingEnabled = !!settings.ducking.enabled;
+      if ([15, 25, 35, 50].includes(Number(settings.ducking.amount))) this.duckingAmount = Number(settings.ducking.amount);
+      this.saveDuckingPrefs();
+    }
+    this.activePreset = name;
+    // Reflect into the live controls so what the operator sees is what loaded.
+    if (root) {
+      const label = root.querySelector('#vmix-preset-label');
+      if (label) label.textContent = `✦ ${name}`;
+      root.querySelectorAll('.vstrip-fader').forEach((fader) => {
+        const ch = fader.dataset.channel;
+        if (ch in this.channelVolumes) fader.value = this.channelVolumes[ch];
+        const dbEl = root.querySelector(`#db-${ch}`);
+        if (dbEl) {
+          dbEl.textContent = this.channelMutes[ch] ? 'MUTED' : this.calculateDb(this.channelVolumes[ch]);
+          dbEl.classList.toggle('is-muted', !!this.channelMutes[ch]);
+        }
+      });
+      root.querySelectorAll('.vstrip-mute-btn').forEach((btn) => {
+        const ch = btn.dataset.channel;
+        btn.classList.toggle('active-mute', !!this.channelMutes[ch]);
+        btn.setAttribute('aria-pressed', this.channelMutes[ch] ? 'true' : 'false');
+      });
+      const duckToggle = root.querySelector('#ducking-toggle');
+      if (duckToggle) duckToggle.checked = this.duckingEnabled;
+      const duckAmount = root.querySelector('#ducking-amount');
+      if (duckAmount) duckAmount.value = String(this.duckingAmount);
+      const duckState = root.querySelector('#ducking-state');
+      if (duckState) duckState.textContent = this.duckingEnabled ? 'On' : 'Off';
+      try { this.updateMonitors(root); } catch (e) { /* monitors repaint on next live change */ }
+    }
+    ProgramRecorder.setMixerMuted(this.channelMutes.master || this.channelMutes.ch1);
+    return true;
+  }
 
   // Order of Service Setlist (for Service Playlist Modal)
   static servicePlaylist = [];
@@ -407,6 +518,7 @@ export class StudioView {
    * Main Render Method: Authentic vMix 26/27 Broadcast Control Room
    */
   static render() {
+    this.loadDuckingPrefs();
     const previewInput = this.inputsList.find(i => i.isPreview) || null;
     const liveInput = this.inputsList.find(i => i.isLive) || null;
 
@@ -472,7 +584,7 @@ export class StudioView {
               <span class="slim-live-dot"></span>
               <span class="slim-live-label">${shellOnAir ? 'ON AIR' : 'STANDBY'}</span>
             </div>
-            <div class="vmix-preset-pill" id="btn-vmix-preset-trigger" title="Active Broadcast Preset: Click to switch">
+            <div class="vmix-preset-pill" id="btn-vmix-preset-trigger" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Studio preset: ${esc(this.activePreset)}. Activate to switch or save a preset" title="Active Studio Preset: Click to switch or save your own">
               <span id="vmix-preset-label">✦ ${this.activePreset}</span>
               <small style="opacity: 0.6;">▾</small>
             </div>
@@ -783,8 +895,8 @@ export class StudioView {
             <div class="vaudio-header">
               <strong>Audio Mixer</strong>
               <div class="vaudio-header-tabs">
-                <span class="vaudio-tab ${this.audioTabMode === 'master' ? 'active' : ''}" data-audio-tab="master">Master</span>
-                <span class="vaudio-tab ${this.audioTabMode === 'inputs' ? 'active' : ''}" data-audio-tab="inputs">Inputs</span>
+                <button type="button" class="vaudio-tab ${this.audioTabMode === 'master' ? 'active' : ''}" data-audio-tab="master" aria-pressed="${this.audioTabMode === 'master'}">Master</button>
+                <button type="button" class="vaudio-tab ${this.audioTabMode === 'inputs' ? 'active' : ''}" data-audio-tab="inputs" aria-pressed="${this.audioTabMode === 'inputs'}">Inputs</button>
               </div>
             </div>
 
@@ -801,11 +913,11 @@ export class StudioView {
                   </div>
                 </div>
                 <div class="vstrip-fader-track">
-                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="master" min="0" max="100" value="${this.channelVolumes.master}" />
+                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="master" min="0" max="100" value="${this.channelVolumes.master}" aria-label="Master volume" />
                 </div>
                 <span class="vstrip-db" id="db-master">0.0 dB</span>
-                <button class="vstrip-mute-btn ${this.channelMutes.master ? 'active-mute' : ''}" data-channel="master">M</button>
-                <button class="vstrip-audio-btn ${this.channelAudios.master ? 'active' : ''}" data-channel="master">Audio</button>
+                <button type="button" class="vstrip-mute-btn ${this.channelMutes.master ? 'active-mute' : ''}" data-channel="master" aria-label="Mute Master" aria-pressed="${!!this.channelMutes.master}">M</button>
+                <button type="button" class="vstrip-audio-btn ${this.channelAudios.master ? 'active' : ''}" data-channel="master" aria-label="Toggle Master audio" aria-pressed="${!!this.channelAudios.master}">Audio</button>
               </div>
 
               <!-- Channel 1: Pulpit Mic -->
@@ -817,11 +929,11 @@ export class StudioView {
                   </div>
                 </div>
                 <div class="vstrip-fader-track">
-                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch1" min="0" max="100" value="${this.channelVolumes.ch1}" />
+                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch1" min="0" max="100" value="${this.channelVolumes.ch1}" aria-label="Pulpit microphone volume" />
                 </div>
                 <span class="vstrip-db" id="db-ch1">-6.8 dB</span>
-                <button class="vstrip-mute-btn ${this.channelMutes.ch1 ? 'active-mute' : ''}" data-channel="ch1">M</button>
-                <button class="vstrip-audio-btn ${this.channelAudios.ch1 ? 'active' : ''}" data-channel="ch1">Audio</button>
+                <button type="button" class="vstrip-mute-btn ${this.channelMutes.ch1 ? 'active-mute' : ''}" data-channel="ch1" aria-label="Mute Pulpit microphone" aria-pressed="${!!this.channelMutes.ch1}">M</button>
+                <button type="button" class="vstrip-audio-btn ${this.channelAudios.ch1 ? 'active' : ''}" data-channel="ch1" aria-label="Toggle Pulpit microphone audio" aria-pressed="${!!this.channelAudios.ch1}">Audio</button>
               </div>
 
               <!-- Channel 2: Worship Band — no live input reaches the browser for this channel -->
@@ -831,11 +943,11 @@ export class StudioView {
                   <span>No live<br/>input</span>
                 </div>
                 <div class="vstrip-fader-track">
-                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch2" min="0" max="100" value="${this.channelVolumes.ch2}" />
+                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch2" min="0" max="100" value="${this.channelVolumes.ch2}" aria-label="Worship volume" />
                 </div>
                 <span class="vstrip-db" id="db-ch2">-10.8 dB</span>
-                <button class="vstrip-mute-btn ${this.channelMutes.ch2 ? 'active-mute' : ''}" data-channel="ch2">M</button>
-                <button class="vstrip-audio-btn ${this.channelAudios.ch2 ? 'active' : ''}" data-channel="ch2">Audio</button>
+                <button type="button" class="vstrip-mute-btn ${this.channelMutes.ch2 ? 'active-mute' : ''}" data-channel="ch2" aria-label="Mute Worship" aria-pressed="${!!this.channelMutes.ch2}">M</button>
+                <button type="button" class="vstrip-audio-btn ${this.channelAudios.ch2 ? 'active' : ''}" data-channel="ch2" aria-label="Toggle Worship audio" aria-pressed="${!!this.channelAudios.ch2}">Audio</button>
               </div>
 
               <!-- Channel 3: Video Media — no live input reaches the browser for this channel -->
@@ -845,12 +957,26 @@ export class StudioView {
                   <span>No live<br/>input</span>
                 </div>
                 <div class="vstrip-fader-track">
-                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch3" min="0" max="100" value="${this.channelVolumes.ch3}" />
+                  <input type="range" class="vstrip-fader" orient="vertical" data-channel="ch3" min="0" max="100" value="${this.channelVolumes.ch3}" aria-label="Media volume" />
                 </div>
                 <span class="vstrip-db" id="db-ch3">-14.0 dB</span>
-                <button class="vstrip-mute-btn ${this.channelMutes.ch3 ? 'active-mute' : ''}" data-channel="ch3">M</button>
-                <button class="vstrip-audio-btn ${this.channelAudios.ch3 ? 'active' : ''}" data-channel="ch3">Audio</button>
+                <button type="button" class="vstrip-mute-btn ${this.channelMutes.ch3 ? 'active-mute' : ''}" data-channel="ch3" aria-label="Mute Media" aria-pressed="${!!this.channelMutes.ch3}">M</button>
+                <button type="button" class="vstrip-audio-btn ${this.channelAudios.ch3 ? 'active' : ''}" data-channel="ch3" aria-label="Toggle Media audio" aria-pressed="${!!this.channelAudios.ch3}">Audio</button>
               </div>
+            </div>
+            <div class="vaudio-ducking" style="padding:10px 12px;border-top:1px solid rgba(255,255,255,0.08);">
+              <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-size:12px;">
+                <input type="checkbox" id="ducking-toggle" ${this.duckingEnabled ? 'checked' : ''} />
+                <span><strong>Audio ducking</strong> · <span id="ducking-state">${this.duckingEnabled ? 'On' : 'Off'}</span></span>
+              </label>
+              <label for="ducking-amount" style="display:block;margin-top:8px;font-size:11px;opacity:.85;">Media level while the pulpit mic is speaking</label>
+              <select id="ducking-amount" style="width:100%;margin-top:4px;">
+                <option value="15" ${this.duckingAmount === 15 ? 'selected' : ''}>15% — speech clearly on top</option>
+                <option value="25" ${this.duckingAmount === 25 ? 'selected' : ''}>25% — gentle dip</option>
+                <option value="35" ${this.duckingAmount === 35 ? 'selected' : ''}>35% — light dip</option>
+                <option value="50" ${this.duckingAmount === 50 ? 'selected' : ''}>50% — half level</option>
+              </select>
+              <p style="margin:8px 0 0;font-size:11px;line-height:1.5;opacity:.75;">Dips worship/media video sound playing in this browser when the pulpit microphone hears speech, then brings it back. Sound from a hardware mixer never reaches the browser, so it is not ducked here.</p>
             </div>
           </aside>
         </div>
@@ -2446,30 +2572,111 @@ export class StudioView {
    * Render Preset Selector Modal
    */
   static renderPresetModal() {
+    const custom = this.customPresets();
+    const item = (p, isCustom) => `
+              <div class="vmodal-preset-item ${this.activePreset === p.name ? 'active' : ''}" data-preset-name="${esc(p.name)}" data-preset-custom="${isCustom ? '1' : ''}" tabindex="0" role="button" aria-pressed="${this.activePreset === p.name}" aria-label="Load preset ${esc(p.name)}">
+                <div>
+                  <strong style="color:#ffffff;font-size:12px;">${esc(p.name)}</strong>
+                  <small style="display:block;color:#8fa598;margin-top:2px;">${esc(p.desc || 'Your saved mixer, output, overlay and ducking settings')}</small>
+                </div>
+                <span style="display:flex;gap:6px;align-items:center;">
+                  ${isCustom ? `<button type="button" class="mini-tool-btn" data-preset-remove="${esc(p.name)}" aria-label="Remove your preset ${esc(p.name)}">Remove</button>` : ''}
+                  <button type="button" class="mini-tool-btn ${this.activePreset === p.name ? 'primary' : ''}">${this.activePreset === p.name ? 'Active' : 'Load'}</button>
+                </span>
+              </div>`;
     return `
       <div class="vmix-asset-modal-backdrop ${this.activeModal === 'preset' ? 'show' : ''}" id="vmix-preset-modal">
-        <div class="vmodal-dialog-sm">
+        <div class="vmodal-dialog-sm" role="dialog" aria-modal="true" aria-label="Studio presets">
           <div class="vmix-modal-header">
             <div class="modal-title-group">
-              <span class="modal-badge">BROADCAST PRESET</span>
+              <span class="modal-badge">STUDIO PRESET</span>
               <h3>Switch Service Preset</h3>
             </div>
-            <button class="modal-close-btn" data-close-modal="preset">✕</button>
+            <button type="button" class="modal-close-btn" data-close-modal="preset" aria-label="Close presets">✕</button>
           </div>
           <div class="vmodal-dialog-body">
-            ${this.presetsList.map(p => `
-              <div class="vmodal-preset-item ${this.activePreset === p.name ? 'active' : ''}" data-preset-name="${p.name}">
-                <div>
-                  <strong style="color:#ffffff;font-size:12px;">${p.name}</strong>
-                  <small style="display:block;color:#8fa598;margin-top:2px;">${p.desc}</small>
-                </div>
-                <button class="mini-tool-btn ${this.activePreset === p.name ? 'primary' : ''}">${this.activePreset === p.name ? 'Active' : 'Load'}</button>
+            <p style="margin:0 0 10px;font-size:12px;line-height:1.6;color:#8fa598;">Loading a preset applies its mixer levels, output shape and grade, overlay channels, verse layout and ducking. Your inputs stay as they are.</p>
+            ${this.presetsList.map((p) => item(p, false)).join('')}
+            ${custom.length ? `<h4 style="margin:14px 0 6px;font-size:12px;color:#ffffff;">Your presets (saved on this device)</h4>${custom.map((p) => item(p, true)).join('')}` : ''}
+            <div style="margin-top:14px;border-top:1px solid rgba(255,255,255,0.08);padding-top:12px;">
+              <label for="preset-save-name" style="display:block;font-size:12px;margin-bottom:6px;">Save the current setup as your preset</label>
+              <div style="display:flex;gap:8px;">
+                <input type="text" id="preset-save-name" maxlength="60" placeholder="e.g. Sunday Morning — Main Hall" style="flex:1;" />
+                <button type="button" class="mini-tool-btn primary" id="btn-preset-save">Save preset</button>
               </div>
-            `).join('')}
+              <p style="margin:8px 0 0;font-size:11px;line-height:1.5;color:#8fa598;">Saving with the same name updates that preset. Presets are stored on this computer only.</p>
+            </div>
           </div>
         </div>
       </div>
     `;
+  }
+  static refreshPresetModal(root) {
+    const modal = root.querySelector('#vmix-preset-modal');
+    if (!modal) return;
+    const holder = document.createElement('div');
+    holder.innerHTML = this.renderPresetModal();
+    const fresh = holder.firstElementChild;
+    if (fresh) {
+      modal.innerHTML = fresh.innerHTML;
+      modal.classList.add('show');
+    }
+    this.bindPresetModal(root);
+  }
+  static bindPresetModal(root) {
+    const modal = root.querySelector('#vmix-preset-modal');
+    if (!modal) return;
+    modal.querySelector('[data-close-modal="preset"]')?.addEventListener('click', () => this.closeModal('preset', root));
+    modal.querySelectorAll('.vmodal-preset-item').forEach((item) => {
+      const load = () => {
+        const name = item.dataset.presetName;
+        const found = item.dataset.presetCustom
+          ? this.customPresets().find((p) => p.name === name)
+          : this.presetsList.find((p) => p.name === name);
+        if (!found || !this.applyPreset(name, found.settings, root)) {
+          toastManager.show('That preset could not be loaded.');
+          return;
+        }
+        this.closeModal('preset', root);
+        toastManager.show(`Preset loaded: "${name}" — mixer, output, overlays and ducking applied.`);
+      };
+      item.addEventListener('click', (e) => {
+        if (e.target.closest('[data-preset-remove]')) return;
+        load();
+      });
+      item.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); load(); }
+      });
+    });
+    modal.querySelectorAll('[data-preset-remove]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const name = btn.dataset.presetRemove;
+        this.storeCustomPresets(this.customPresets().filter((p) => p.name !== name));
+        toastManager.show(`Your preset "${name}" was removed from this device.`);
+        this.refreshPresetModal(root);
+      });
+    });
+    modal.querySelector('#btn-preset-save')?.addEventListener('click', () => {
+      const input = modal.querySelector('#preset-save-name');
+      const name = String(input?.value || '').trim().slice(0, 60);
+      if (!name) {
+        toastManager.show('Give the preset a name first, for example "Sunday Morning".');
+        input?.focus();
+        return;
+      }
+      const list = this.customPresets().filter((p) => p.name.toLowerCase() !== name.toLowerCase());
+      list.unshift({ name, savedAt: new Date().toISOString(), settings: this.presetSnapshot() });
+      if (!this.storeCustomPresets(list)) {
+        toastManager.show('This browser could not store the preset — storage may be full or blocked.');
+        return;
+      }
+      this.activePreset = name;
+      const label = root.querySelector('#vmix-preset-label');
+      if (label) label.textContent = `✦ ${name}`;
+      toastManager.show(`Preset "${name}" saved on this device. Load it any time from the preset switcher.`);
+      this.refreshPresetModal(root);
+    });
   }
 
   /**
@@ -2505,12 +2712,12 @@ export class StudioView {
             <div class="vmodal-field-group" style="margin-top: 4px;">
               <div class="vsimulcast-header-bar">
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <label style="font-size: 11px; font-weight: 800; color: #fff;">Streaming Destinations (prepare for your streaming software)</label>
+                  <label style="font-size: 11px; font-weight: 800; color: #fff;">Simulcast Platforms (Stream Everywhere at Once)</label>
                   <span class="vsimulcast-badge" id="simulcast-count-badge">${activeCount} enabled · ${readyCount} ready (key saved)</span>
                 </div>
                 <div class="vsimulcast-quick-actions">
-                  <button class="mini-tool-btn primary" id="btn-simulcast-select-all" title="Enable all streaming destinations">⚡ Enable All Destinations</button>
-                  <button class="mini-tool-btn" id="btn-simulcast-select-top4" title="Enable YouTube, Facebook, TikTok & Instagram">Top 4 (YT, FB, TikTok, IG)</button>
+                  <button class="mini-tool-btn primary" id="btn-simulcast-select-all" title="Activate all streaming destinations">⚡ Stream on All Platforms</button>
+                  <button class="mini-tool-btn" id="btn-simulcast-select-top4" title="Activate YouTube, Facebook, TikTok & Instagram">Top 4 (YT, FB, TikTok, IG)</button>
                   <button class="mini-tool-btn" id="btn-simulcast-clear-all" title="Deactivate all">Clear</button>
                 </div>
               </div>
@@ -2523,7 +2730,7 @@ export class StudioView {
 
             <div class="vmodal-actions-row">
               <button class="mini-tool-btn" data-close-modal="settings">Cancel</button>
-              <button class="aeux-pill-btn-emerald" id="btn-save-settings">Save & Apply Destination Settings</button>
+              <button class="aeux-pill-btn-emerald" id="btn-save-settings">Save & Apply Simulcast Settings</button>
             </div>
           </div>
         </div>
@@ -2849,8 +3056,15 @@ export class StudioView {
    */
   static attachHeaderEvents(root) {
     // Preset Trigger
-    root.querySelector('#btn-vmix-preset-trigger')?.addEventListener('click', () => {
-      this.openModal('preset', root);
+    const presetTrigger = root.querySelector('#btn-vmix-preset-trigger');
+    const openPresets = () => {
+      this.activeModal = 'preset';
+      this.refreshPresetModal(root);
+      root.querySelector('#vmix-preset-modal .vmodal-preset-item')?.focus();
+    };
+    presetTrigger?.addEventListener('click', openPresets);
+    presetTrigger?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPresets(); }
     });
 
     // Stream / Record / Output Window handlers MOVED to the bottom
@@ -3316,7 +3530,7 @@ export class StudioView {
     root.querySelectorAll('.vaudio-tab').forEach(tab => {
       tab.addEventListener('click', () => {
         this.audioTabMode = tab.dataset.audioTab || 'master';
-        root.querySelectorAll('.vaudio-tab').forEach(t => t.classList.toggle('active', t === tab));
+        root.querySelectorAll('.vaudio-tab').forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-pressed', t === tab ? 'true' : 'false'); });
       });
     });
 
@@ -3340,6 +3554,7 @@ export class StudioView {
         const ch = btn.dataset.channel;
         this.channelMutes[ch] = !this.channelMutes[ch];
         btn.classList.toggle('active-mute', this.channelMutes[ch]);
+        btn.setAttribute('aria-pressed', this.channelMutes[ch] ? 'true' : 'false');
 
         const dbEl = root.querySelector(`#db-${ch}`);
         if (dbEl) {
@@ -3369,9 +3584,37 @@ export class StudioView {
         const ch = btn.dataset.channel;
         this.channelAudios[ch] = !this.channelAudios[ch];
         btn.classList.toggle('active', this.channelAudios[ch]);
+        btn.setAttribute('aria-pressed', this.channelAudios[ch] ? 'true' : 'false');
         toastManager.show(`Channel [${ch.toUpperCase()}] Audio ${this.channelAudios[ch] ? 'Enabled' : 'Disabled'}`);
       });
     });
+
+    // Audio ducking toggle + amount (persisted on this device)
+    this.loadDuckingPrefs();
+    const duckToggle = root.querySelector('#ducking-toggle');
+    const duckAmount = root.querySelector('#ducking-amount');
+    if (duckToggle) {
+      duckToggle.checked = this.duckingEnabled;
+      duckToggle.addEventListener('change', () => {
+        this.duckingEnabled = !!duckToggle.checked;
+        this.saveDuckingPrefs();
+        const state = root.querySelector('#ducking-state');
+        if (state) state.textContent = this.duckingEnabled ? 'On' : 'Off';
+        toastManager.show(this.duckingEnabled
+          ? 'Audio ducking on — media sound will dip while the pulpit mic hears speech.'
+          : 'Audio ducking off — media sound stays at its fader level.');
+      });
+    }
+    if (duckAmount) {
+      duckAmount.value = String(this.duckingAmount);
+      duckAmount.addEventListener('change', () => {
+        const value = Number(duckAmount.value);
+        if ([15, 25, 35, 50].includes(value)) {
+          this.duckingAmount = value;
+          this.saveDuckingPrefs();
+        }
+      });
+    }
   }
 
   /**
@@ -3662,17 +3905,8 @@ export class StudioView {
       });
     });
 
-    // Preset Modal Selection
-    root.querySelectorAll('.vmodal-preset-item').forEach(item => {
-      item.addEventListener('click', () => {
-        const pName = item.dataset.presetName;
-        this.activePreset = pName;
-        const label = root.querySelector('#vmix-preset-label');
-        if (label) label.textContent = `✦ ${pName}`;
-        this.closeModal('preset', root);
-        toastManager.show(`Loaded Broadcast Preset: "${pName}"`);
-      });
-    });
+    // Preset Modal Selection (built-in + your saved presets)
+    this.bindPresetModal(root);
 
     // Multi-Platform Simulcast Destination Toggles
     const updateSimulcastUI = () => {
@@ -5906,6 +6140,32 @@ export class StudioView {
       if (ml) ml.style.height = `${Math.min(100, Math.max(0, masterLevel))}%`;
       if (mr) mr.style.height = `${Math.min(100, Math.max(0, masterLevel))}%`;
       if (ch1) ch1.style.height = `${Math.min(100, Math.max(0, ch1Level))}%`;
+
+      // Audio ducking + Media fader, applied to the media/worship
+      // videos this browser is actually playing in the monitors
+      // (camera elements excluded — they are muted by design). The
+      // Media (ch3) and Master faders set the base level; while the
+      // pulpit mic hears speech the level dips to the chosen percent
+      // and returns after an 800 ms hold so it does not pump between
+      // words. Ramps are smoothed per tick to avoid clicks.
+      const now = Date.now();
+      if (this.duckingEnabled && micLevel >= 12 && !this.channelMutes.ch1) {
+        this._duckHoldUntil = now + 800;
+      }
+      const duckTarget = (this.duckingEnabled && now < this._duckHoldUntil)
+        ? this.duckingAmount / 100
+        : 1;
+      this._duckFactor += (duckTarget - this._duckFactor) * 0.35;
+      if (Math.abs(duckTarget - this._duckFactor) < 0.01) this._duckFactor = duckTarget;
+      const mediaBase = (this.channelMutes.master || this.channelMutes.ch3 || !this.channelAudios.ch3)
+        ? 0
+        : (this.channelVolumes.master / 100) * (this.channelVolumes.ch3 / 100);
+      const mediaVolume = Math.min(1, Math.max(0, mediaBase * this._duckFactor));
+      root.querySelectorAll('video.screen-full-media-video:not([data-camera-input])').forEach((video) => {
+        if (!video.muted && Math.abs(video.volume - mediaVolume) > 0.01) {
+          try { video.volume = mediaVolume; } catch (e) { /* element gone */ }
+        }
+      });
     }, 120);
   }
 

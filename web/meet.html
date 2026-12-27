@@ -92,6 +92,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   .btn-primary:hover { filter:brightness(1.1); }
   .btn-ghost:hover { border-color:rgba(56,189,248,.55); }
   button:focus-visible, a:focus-visible, .check input:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
+  .skip-link{position:absolute;left:-9999px;top:8px;z-index:100;padding:10px 16px;border-radius:10px}
+  .skip-link:focus{left:8px}
+  select:focus-visible{outline:2px solid rgba(56,189,248,.75);outline-offset:2px}
 
   /* Light mode (default): pale surfaces, navy text, same brand accents.
      Video tiles stay black in both themes. */
@@ -123,11 +126,12 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 </style>
 </head>
 <body>
+<a class="skip-link" href="#mainContent">Skip to meeting options</a>
 <!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NC84HRMM"
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
-<div class="wrap">
+<div class="wrap" id="mainContent" role="main" tabindex="-1">
   <div class="brand">
     <img class="brand-mark" src="/assets/scrinus-app-icon.png" alt="" aria-hidden="true" />
     <div>
@@ -146,7 +150,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <!-- START A MEETING -->
     <section class="card" aria-labelledby="startHead">
       <h2 id="startHead">Start a meeting</h2>
-      <p class="hint">Open a room and share the link or the code. The room stays open for two hours, or until the last person leaves, and holds up to 50 people. Open a new room to continue after two hours.</p>
+      <p class="hint">Open a room and share the link or the code. The room stays open for two hours, or until the last person leaves.</p>
       <form class="door-form" id="startForm" autocomplete="off">
         <label for="mtTitle">Meeting name</label>
         <input type="text" id="mtTitle" maxlength="80" placeholder="e.g. Midweek Fellowship" />
