@@ -3980,8 +3980,22 @@ if (process.env.SMOKE_DATABASE_URL) {
     plansSrc.includes('monthly: 10000') && plansSrc.includes('yearly: 100000') &&
     plansSrc.includes('monthly: 25000') && plansSrc.includes('yearly: 250000') &&
     plansSrc.includes('firstYear: 200000') && !plansSrc.includes('oneTime: 500000') && plansSrc.includes('yearly: 120') && plansSrc.includes('yearly: 300'));
-  check('plans: the Free meeting cap lives in ONE config place (45 minutes)',
-    plansSrc.includes('FREE_MEETING_CAP_MINUTES = 45') && plansSrc.includes('FREE_STUDIO_INPUT_LIMIT = 1'));
+  check('plans: the Free meeting cap lives in ONE config place (60 minutes, owner 2026-12-27)',
+    plansSrc.includes('FREE_MEETING_CAP_MINUTES = 60') && plansSrc.includes('FREE_STUDIO_INPUT_LIMIT = 1'));
+  const plansServerSrc = readFileSync(path.join(root, 'server.js'), 'utf8');
+  const plansLandingSrc = readFileSync(path.join(root, 'web/landing.html'), 'utf8');
+  check('plans: server enforces the Free 60-minute room, paid rooms keep 2 hours (2026-12-27)',
+    plansServerSrc.includes('FREE_MEETING_TTL_MS = 60 * 60 * 1000') &&
+    plansServerSrc.includes('MEETING_TTL_MS = 2 * 60 * 60 * 1000') &&
+    plansServerSrc.includes('room.ttlMs = FREE_MEETING_TTL_MS') &&
+    plansServerSrc.includes('MEETING_MAX_PEERS_PER_ROOM = 50'));
+  check('plans: landing copy carries the approved prices and lengths, no Lifetime offer',
+    plansLandingSrc.includes('meetings up to 60 minutes') &&
+    plansLandingSrc.includes('rooms up to 2 hours each') &&
+    plansLandingSrc.includes('₦10,000') && plansLandingSrc.includes('₦25,000') &&
+    plansLandingSrc.includes('₦200,000 covers the whole first year') &&
+    plansLandingSrc.includes('activated manually') &&
+    !plansLandingSrc.includes('45 minutes') && !plansLandingSrc.includes('Lifetime'));
   check('plans surface ships: four tiers, current plan, honest manual activation, no checkout',
     plansJsBody.includes('Plans & Pricing') && plansJsBody.includes('Pro \\u2014 Founding') && plansJsBody.includes('first year') && plansJsBody.includes('pro_founding-first-year') && !plansJsBody.includes('pro_lifetime-once') && plansJsBody.includes('LAUNCH OFFER') &&
     plansJsBody.includes('YOUR CURRENT PLAN') && plansJsBody.includes('Activation is personal for now') &&
@@ -4051,7 +4065,7 @@ if (process.env.SMOKE_DATABASE_URL) {
   setPlanSession('free');
   check('plans: a Free church is gated from Pro/Standard actions but never from Free features',
     PlanService.hasFeature('ai_listening') === false && PlanService.hasFeature('studio_record') === false &&
-    PlanService.hasFeature('stage_display') === false && PlanService.meetingCapMinutes() === 45 &&
+    PlanService.hasFeature('stage_display') === false && PlanService.meetingCapMinutes() === 60 &&
     PlanService.captureInputLimit() === 1 && PlanService.currentPlanId() === 'free');
   setPlanSession('standard');
   check('plans: a Standard church gets Studio actions but not the AI suite',
@@ -4097,7 +4111,7 @@ if (process.env.SMOKE_DATABASE_URL) {
     PlanService.hasFeature('streaming') === true && PlanService.requireFeature('streaming', 'start streaming') === true);
   check('plans: plan copy states the rulings plainly (Free camera wording, Standard streaming)',
     plansSrc.includes('one camera input; scriptures, songs, announcements and slides unlimited') &&
-    plansSrc.includes('Live streaming (simulcast) to YouTube, Facebook and more'));
+    plansSrc.includes('Streaming ready — send to YouTube, Facebook and more with your streaming software'));
   const plansStudioSrc = readFileSync(new URL('../src/features/studio/studioView.js', import.meta.url), 'utf8');
   check('plans: stream start is gated at the bottom-bar choke point and the stop path is not',
     plansStudioSrc.includes("requireFeature('streaming'") && plansStudioSrc.includes("badgeHtml('streaming')") &&

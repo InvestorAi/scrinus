@@ -673,6 +673,12 @@ function pushMjpegFrame(code, buffer) {
 // server only broadcasts the recording state so everyone can see it.
 const meetingRooms = new Map(); // code -> room
 const MEETING_TTL_MS = 2 * 60 * 60 * 1000;
+// Owner-approved plan lengths (2026-12-27): a signed-in Free church's
+// room closes after 60 minutes; Standard, Pro and Founding rooms run
+// up to 2 hours. Rooms opened with no church account (the public Meet
+// door, device-only mode) keep the 2-hour room life — no plan exists
+// to gate by there, the same soft-gate precedent as the client.
+const FREE_MEETING_TTL_MS = 60 * 60 * 1000;
 // Presence grace: how long a seat survives a dropped signalling stream
 // before the peer is removed. 30 seconds proved far too short in the
 // owner's first real test (2026-12-04 audit F5): a network blink, a tab
@@ -792,6 +798,7 @@ function newMeetingRoom(name, lobby) {
     name: String(name || 'SCRINUS Meeting').slice(0, 80),
     hostToken: crypto.randomBytes(16).toString('hex'),
     createdAt: Date.now(),
+    ttlMs: MEETING_TTL_MS, // narrowed to the Free length at create when the creator's plan is Free
     peers: new Map(), // peerId -> peer
     everHadPeers: false,
     lobby: !!lobby,
@@ -812,7 +819,7 @@ function newMeetingRoom(name, lobby) {
 function getMeetingRoom(code) {
   const room = meetingRooms.get(code);
   if (!room) return null;
-  if (Date.now() - room.createdAt > MEETING_TTL_MS) {
+  if (Date.now() - room.createdAt > (room.ttlMs || MEETING_TTL_MS)) {
     closeMeetingRoom(room);
     return null;
   }
@@ -870,7 +877,7 @@ function developerMeetingSummary(room) {
     participantCount: meetingAdmitted(room).length,
     waitingCount: meetingWaitingList(room).length,
     createdAt: new Date(room.createdAt).toISOString(),
-    expiresAt: new Date(room.createdAt + MEETING_TTL_MS).toISOString(),
+    expiresAt: new Date(room.createdAt + (room.ttlMs || MEETING_TTL_MS)).toISOString(),
     joinPath: `/meeting/${room.code}`
   };
 }
@@ -1382,7 +1389,15 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (accountsStatus().configured) {
         try {
           const creator = await authenticateAccountRequest(req);
-          if (creator) room.accountId = await getSoleAccountIdForUser(creator.id);
+          if (creator) {
+            room.accountId = await getSoleAccountIdForUser(creator.id);
+            // Plan length, enforced server-side (2026-12-27): a signed-in
+            // Free church gets the 60-minute room; Standard and above
+            // (rank 1+) and the platform admin keep 2 hours.
+            if (!creator.is_platform_admin && (await getCallerMaxPlanRank(creator.id)) < 1) {
+              room.ttlMs = FREE_MEETING_TTL_MS;
+            }
+          }
         } catch (e) { /* unbound room — the meeting itself is unaffected */ }
       }
       return apiJson(res, 201, {
@@ -1391,7 +1406,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         name: room.name,
         lobby: room.lobby,
         meeting_path: `/meeting/${room.code}`,
-        expires_in_seconds: MEETING_TTL_MS / 1000
+        expires_in_seconds: (room.ttlMs || MEETING_TTL_MS) / 1000
       });
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/join') {

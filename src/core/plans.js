@@ -1,7 +1,8 @@
 /**
  * SCRINUS Plans — the single source of truth for pricing tiers.
  *
- * Owner-approved pricing (2026-12-06; Founding revised 2026-12-15):
+ * Owner-approved pricing (2026-12-06; Founding revised 2026-12-15;
+ * Free meeting length set to 60 minutes 2026-12-27):
  * per church, never per seat, naira
  * first. The gates (PlanService.requireFeature) and the Plans & Pricing
  * surface both read THIS file — prices, feature→tier mapping and limits

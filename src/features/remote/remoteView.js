@@ -922,9 +922,18 @@ export class RemoteView {
       if (mtStatus) mtStatus.textContent = 'Creating the meeting room…';
       try {
         const lobby = !!container.querySelector('#mt-lobby')?.checked;
+        // Send the church session only to the Scrinus accounts server
+        // itself, so it can apply the plan's meeting length (Free 60
+        // minutes; Standard and above 2 hours). A church-run meeting
+        // server never receives the platform session token.
+        const sessionToken = PlanService.session()?.token;
+        const createHeaders = { 'Content-Type': 'application/json' };
+        if (sessionToken && mtBase === resolveAccountsBaseUrl()) {
+          createHeaders.Authorization = `Bearer ${sessionToken}`;
+        }
         const res = await fetch(mtApi('/api/v1/meetings/create'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: createHeaders,
           body: JSON.stringify({ name: `${mtChurch.name} Meeting`, lobby })
         });
         if (!res.ok) throw new Error('server_unavailable');
