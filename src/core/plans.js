@@ -122,11 +122,10 @@ export const PLANS = {
     blurb: 'The AI church desk: SCRINUS listens, detects and takes notes.',
     features: [
       'Everything in Standard',
-      'AI listening with automatic scripture detection',
+      'AI listening with automatic scripture detection (being finished and tested)',
       'Live captions and translation',
       'AI sermon notes, written from the live transcript',
-      'The full AI suite (Copilot and AI tools)',
-      'AI listening & scripture detection included'
+      'The full AI suite (Copilot and AI tools)'
     ]
   },
   pro_founding: {

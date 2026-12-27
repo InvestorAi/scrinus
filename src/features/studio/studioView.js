@@ -386,6 +386,23 @@ export class StudioView {
     return this.streamDestinations.filter(d => d.enabled);
   }
 
+  // Honesty rule (2026-12-27): enabled is not ready. A destination is
+  // only ready when it is enabled AND a stream key is saved for it,
+  // and even then Scrinus is not on air — the browser encodes no
+  // RTMP, so the church's own streaming software sends the feed.
+  static getReadyDestinations() {
+    return this.streamDestinations.filter(d => d.enabled && d.keyConfigured);
+  }
+
+  static getUnconfiguredDestinations() {
+    return this.streamDestinations.filter(d => d.enabled && !d.keyConfigured);
+  }
+
+  static destinationBadge(dest) {
+    if (!dest.enabled) return 'STANDBY';
+    return dest.keyConfigured ? '● SIMULCAST READY' : 'ENABLED — NO KEY SAVED';
+  }
+
   /**
    * Main Render Method: Authentic vMix 26/27 Broadcast Control Room
    */
@@ -402,6 +419,7 @@ export class StudioView {
     const liveSub = liveInput ? liveInput.sub : 'SCRINUS Broadcast';
 
     const activeDestCount = this.getActiveDestinations().length;
+    const readyDestCount = this.getReadyDestinations().length;
 
     // SINGLE BAR (owner, 2026-12-05): in Studio mode the shell does
     // NOT render its top strip — this bar carries the shell details
@@ -863,8 +881,8 @@ export class StudioView {
               <span class="rec-audio-meter"><span class="rec-audio-meter-fill" id="rec-audio-meter-fill"></span></span>
               <span class="rec-audio-note" id="rec-audio-note"></span>
             </span>
-            <button class="vaction-btn ${this.isStreaming ? 'active-stream' : ''}" id="btn-bottom-stream" title="Simulcast Stream to ${activeDestCount} Platforms">
-              <span>🔴</span> <span id="btn-bottom-stream-text">${this.isStreaming ? 'Stream ' + this.formatDuration(this.streamSeconds) + ` (${activeDestCount} LIVE)` : `Stream (${activeDestCount})`}</span> ${PlanService.badgeHtml('streaming')}
+            <button class="vaction-btn ${this.isStreaming ? 'active-stream' : ''}" id="btn-bottom-stream" title="Simulcast stream: ${readyDestCount} ready with a key saved, of ${activeDestCount} enabled. Scrinus does not send the stream itself — your streaming software does.">
+              <span>🔴</span> <span id="btn-bottom-stream-text">${this.isStreaming ? 'Stream ready ' + this.formatDuration(this.streamSeconds) + ` (${readyDestCount} ready — hand off)` : `Stream (${activeDestCount})`}</span> ${PlanService.badgeHtml('streaming')}
             </button>
             <button class="vaction-btn ${this.isExternalActive ? 'active-cyan' : ''}" id="btn-bottom-external" title="Open the program output in its own full-screen window">
               <span>🖥</span> Output Window
@@ -887,7 +905,7 @@ export class StudioView {
             <span id="vtelemetry-inputs">${this.inputsList.length} input${this.inputsList.length === 1 ? '' : 's'}</span>
             <span id="vtelemetry-pvw">PVW: ${previewInput ? esc(previewInput.title) : '—'}</span>
             <span id="vtelemetry-pgm">PGM: ${liveInput ? esc(liveInput.title) : '—'}</span>
-            <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${activeDestCount} ON AIR` : (this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED')}</span>
+            <span class="vdiag-tag" id="vdiag-tag">${this.isStreaming ? `SIMULCAST: ${readyDestCount} READY — NOT ON AIR UNTIL YOUR ENCODER SENDS` : (this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED')}</span>
           </div>
         </footer>
 
@@ -2459,6 +2477,7 @@ export class StudioView {
    */
   static renderSettingsModal() {
     const activeCount = this.getActiveDestinations().length;
+    const readyCount = this.getReadyDestinations().length;
 
     return `
       <div class="vmix-asset-modal-backdrop ${this.activeModal === 'settings' ? 'show' : ''}" id="vmix-settings-modal">
@@ -2487,7 +2506,7 @@ export class StudioView {
               <div class="vsimulcast-header-bar">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <label style="font-size: 11px; font-weight: 800; color: #fff;">Simulcast Platforms (Stream Everywhere at Once)</label>
-                  <span class="vsimulcast-badge" id="simulcast-count-badge">${activeCount} of ${this.streamDestinations.length} Active</span>
+                  <span class="vsimulcast-badge" id="simulcast-count-badge">${activeCount} enabled · ${readyCount} ready (key saved)</span>
                 </div>
                 <div class="vsimulcast-quick-actions">
                   <button class="mini-tool-btn primary" id="btn-simulcast-select-all" title="Activate all streaming destinations">⚡ Stream on All Platforms</button>
@@ -2530,8 +2549,8 @@ export class StudioView {
               <span class="vdest-aspect-tag ${isVertical ? 'vertical' : ''}">${dest.aspect}</span>
             </div>
             <div class="vdest-badges">
-              <span class="vdest-status-badge ${dest.enabled ? 'live' : 'standby'}" id="status-badge-${dest.id}">
-                ${dest.enabled ? '● SIMULCAST READY' : 'STANDBY'}
+              <span class="vdest-status-badge ${dest.enabled && dest.keyConfigured ? 'live' : 'standby'}" id="status-badge-${dest.id}">
+                ${this.destinationBadge(dest)}
               </span>
             </div>
           </div>
@@ -3468,16 +3487,33 @@ export class StudioView {
     // destination count and the stream timer readout live on the button.
     const streamBtn = root.querySelector('#btn-bottom-stream');
     streamBtn?.addEventListener('click', async () => {
-      const activeCount = this.getActiveDestinations().length;
       // PLAN GATE (2026-12-06, owner ruling): live streaming /
       // simulcast is a Standard-and-above action. Only the START is
       // gated — stopping a stream that is already running is never
       // gated, so no church can ever be locked into (or out of
       // stopping) a live broadcast by a plan change.
       if (!this.isStreaming && !PlanService.requireFeature('streaming', 'start streaming')) return;
-      if (!this.isStreaming && activeCount === 0) {
-        toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings before going live.');
-        return;
+      let readyCount = this.getReadyDestinations().length;
+      if (!this.isStreaming) {
+        if (this.getActiveDestinations().length === 0) {
+          toastManager.show('No stream destinations are enabled. Enable at least one destination in the Simulcast Settings first.');
+          return;
+        }
+        // Saved-key state is only refreshed when the settings modal
+        // opens, so ask the server again before judging readiness —
+        // otherwise a church with a saved key could be refused, or a
+        // removed key could still read as ready.
+        await this.refreshStreamDestinationState(root);
+        const ready = this.getReadyDestinations();
+        const missing = this.getUnconfiguredDestinations();
+        readyCount = ready.length;
+        if (ready.length === 0) {
+          toastManager.show('No stream key is saved yet, so nothing can go out. Save a stream key for at least one enabled destination in Admin → Integrations first. Scrinus itself does not send the stream — your streaming software does, using that saved key.');
+          return;
+        }
+        if (missing.length) {
+          toastManager.show(`Not ready, no key saved: ${missing.map(d => d.name).join(', ')}. Those destinations are left out until a key is saved in Admin → Integrations.`);
+        }
       }
       this.isStreaming = !this.isStreaming;
       streamBtn.classList.toggle('active-stream', this.isStreaming);
@@ -3497,14 +3533,20 @@ export class StudioView {
         this.streamTimerInterval = setInterval(() => {
           this.streamSeconds++;
           const strText = root.querySelector('#btn-bottom-stream-text');
-          if (strText) strText.textContent = `Stream ${this.formatDuration(this.streamSeconds)} (${activeCount} LIVE)`;
+          if (strText) strText.textContent = `Stream ready ${this.formatDuration(this.streamSeconds)} (${readyCount} ready — hand off)`;
         }, 1000);
-        toastManager.show(`🔴 Simulcast state LIVE for ${activeCount} destination(s). SCRINUS does not encode RTMP in the browser — your streaming software sends the feed using the keys saved for each destination.`, 'success');
+        toastManager.show(`Stream ready for ${readyCount} destination(s). Scrinus does not encode or send RTMP in the browser, so you are not on air yet — start your streaming software with the saved key for each destination, and check that platform itself to confirm you are live.`, 'success');
       } else {
         clearInterval(this.streamTimerInterval);
         const strText = root.querySelector('#btn-bottom-stream-text');
-        if (strText) strText.textContent = `Stream (${activeCount})`;
-        toastManager.show('Simulcast Streaming Stopped');
+        if (strText) strText.textContent = `Stream (${this.getActiveDestinations().length})`;
+        toastManager.show('Stream ready state off. If your streaming software is still sending, stop it there too — Scrinus was never sending the feed itself.');
+      }
+      const diagTag = root.querySelector('#vdiag-tag');
+      if (diagTag) {
+        diagTag.textContent = this.isStreaming
+          ? `SIMULCAST: ${readyCount} READY — NOT ON AIR UNTIL YOUR ENCODER SENDS`
+          : (this.isExternalActive ? 'OUTPUT WINDOW: OPEN' : 'OUTPUT WINDOW: CLOSED');
       }
       this.updateMonitors(root);
     });
@@ -3635,13 +3677,14 @@ export class StudioView {
     // Multi-Platform Simulcast Destination Toggles
     const updateSimulcastUI = () => {
       const activeCount = this.getActiveDestinations().length;
+      const readyCount = this.getReadyDestinations().length;
       const countBadge = root.querySelector('#simulcast-count-badge');
-      if (countBadge) countBadge.textContent = `${activeCount} of ${this.streamDestinations.length} Active`;
+      if (countBadge) countBadge.textContent = `${activeCount} enabled · ${readyCount} ready (key saved)`;
 
       const streamBtn = root.querySelector('#btn-bottom-stream');
       const streamText = root.querySelector('#btn-bottom-stream-text');
       if (streamBtn && !this.isStreaming) {
-        streamBtn.title = `Simulcast Stream to ${activeCount} Platforms`;
+        streamBtn.title = `Simulcast stream: ${readyCount} ready with a key saved, of ${activeCount} enabled. Scrinus does not send the stream itself — your streaming software does.`;
       }
       if (streamText && !this.isStreaming) {
         streamText.textContent = `Stream (${activeCount})`;
@@ -3659,8 +3702,8 @@ export class StudioView {
 
           const badge = root.querySelector(`#status-badge-${id}`);
           if (badge) {
-            badge.className = `vdest-status-badge ${dest.enabled ? 'live' : 'standby'}`;
-            badge.textContent = dest.enabled ? '● SIMULCAST READY' : 'STANDBY';
+            badge.className = `vdest-status-badge ${dest.enabled && dest.keyConfigured ? 'live' : 'standby'}`;
+            badge.textContent = this.destinationBadge(dest);
           }
           updateSimulcastUI();
         }
@@ -3672,12 +3715,19 @@ export class StudioView {
       this.streamDestinations.forEach(d => { d.enabled = true; });
       root.querySelectorAll('.vdest-card').forEach(card => card.classList.add('is-active'));
       root.querySelectorAll('[data-dest-toggle]').forEach(chk => { chk.checked = true; });
-      root.querySelectorAll('.vdest-status-badge').forEach(b => {
-        b.className = 'vdest-status-badge live';
-        b.textContent = '● SIMULCAST READY';
+      this.streamDestinations.forEach(d => {
+        const badge = root.querySelector(`#status-badge-${d.id}`);
+        if (badge) {
+          badge.className = `vdest-status-badge ${d.keyConfigured ? 'live' : 'standby'}`;
+          badge.textContent = this.destinationBadge(d);
+        }
       });
       updateSimulcastUI();
-      toastManager.show(`All ${this.streamDestinations.length} Platforms Activated for Simultaneous Streaming!`);
+      const readyAll = this.getReadyDestinations();
+      const missingAll = this.getUnconfiguredDestinations();
+      toastManager.show(missingAll.length
+        ? `All ${this.streamDestinations.length} destinations enabled, but only ${readyAll.length} ready — no key saved yet for: ${missingAll.map(d => d.name).join(', ')}. Save each key in Admin → Integrations before those can go out.`
+        : `All ${this.streamDestinations.length} destinations enabled and ready, each with a key saved. Your streaming software still sends the feed — Scrinus does not go on air by itself.`);
     });
 
     // Simulcast Batch Action: Top 4 Platforms (YouTube, Facebook, TikTok, Instagram)
@@ -3691,12 +3741,16 @@ export class StudioView {
         if (chk) chk.checked = d.enabled;
         const badge = root.querySelector(`#status-badge-${d.id}`);
         if (badge) {
-          badge.className = `vdest-status-badge ${d.enabled ? 'live' : 'standby'}`;
-          badge.textContent = d.enabled ? '● SIMULCAST READY' : 'STANDBY';
+          badge.className = `vdest-status-badge ${d.enabled && d.keyConfigured ? 'live' : 'standby'}`;
+          badge.textContent = this.destinationBadge(d);
         }
       });
       updateSimulcastUI();
-      toastManager.show('Top 4 Platforms Activated: YouTube, Facebook, TikTok, Instagram');
+      const readyTop4 = this.getReadyDestinations();
+      const missingTop4 = this.getUnconfiguredDestinations();
+      toastManager.show(missingTop4.length
+        ? `Top 4 enabled (YouTube, Facebook, TikTok, Instagram), but only ${readyTop4.length} ready — no key saved yet for: ${missingTop4.map(d => d.name).join(', ')}.`
+        : 'Top 4 enabled and ready, each with a key saved: YouTube, Facebook, TikTok, Instagram. Your streaming software still sends the feed.');
     });
 
     // Simulcast Batch Action: Clear All
@@ -3718,9 +3772,13 @@ export class StudioView {
       // above). Ingest addresses and stream keys are platform-held:
       // nothing key-shaped is read, stored or rendered here.
       const activeDests = this.getActiveDestinations();
+      const readyDests = this.getReadyDestinations();
+      const missingDests = this.getUnconfiguredDestinations();
       this.closeModal('settings', root);
       updateSimulcastUI();
-      toastManager.show(`Saved Simulcast Settings: ${activeDests.length} Destinations Active @ ${br} kbps`);
+      toastManager.show(missingDests.length
+        ? `Saved simulcast choices: ${activeDests.length} enabled, ${readyDests.length} ready with a key saved. Still no key for: ${missingDests.map(d => d.name).join(', ')}.`
+        : `Saved simulcast choices: ${activeDests.length} enabled, ${readyDests.length} ready with a key saved.`);
     });
 
     // Save Output Settings
@@ -3845,6 +3903,11 @@ export class StudioView {
         if (rtmpEl) rtmpEl.textContent = dest.rtmp;
         const keyEl = root?.querySelector(`[data-dest-key-state="${dest.id}"]`);
         if (keyEl) keyEl.textContent = dest.keyConfigured ? 'Saved — held securely by the platform, never shown in the app.' : 'Not saved yet.';
+        const badgeEl = root?.querySelector(`#status-badge-${dest.id}`);
+        if (badgeEl) {
+          badgeEl.className = `vdest-status-badge ${dest.enabled && dest.keyConfigured ? 'live' : 'standby'}`;
+          badgeEl.textContent = this.destinationBadge(dest);
+        }
       }
     } catch { /* defaults stand */ }
   }
