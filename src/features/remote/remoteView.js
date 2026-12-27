@@ -186,7 +186,7 @@ export class RemoteView {
               </div>
               <div class="qr-instructions">
                 <strong>ScrinusMeet — small-group video, on this network or over the internet</strong>
-                <p id="mt-status">Create a meeting and people can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
+                <p id="mt-status">Sign in to your church account to start a meeting on Scrinus online. People can then join from any phone or laptop with the code or QR — guests need no app install and no account. They appear here as they join.</p>
                 ${PlanService.meetingCapMinutes() ? `<p class="plan-meeting-cap-note"><small>Your church is on the Free plan: ScrinusMeet meetings can run up to ${PlanService.meetingCapMinutes()} minutes, and the meeting ends when the limit is reached. Standard, Pro and Founding rooms run up to 2 hours each — open a new room to continue.</small></p>` : ''}
                 <div id="mt-location" style="margin:8px 0">
                   <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
@@ -923,9 +923,11 @@ export class RemoteView {
       try {
         const lobby = !!container.querySelector('#mt-lobby')?.checked;
         // Send the church session only to the Scrinus accounts server
-        // itself, so it can apply the plan's meeting length (Free 60
-        // minutes; Standard and above 2 hours). A church-run meeting
-        // server never receives the platform session token.
+        // itself: starting a meeting there requires sign-in (owner
+        // 2026-12-27), and the server applies the plan's meeting
+        // length (Free 60 minutes; Standard and above 2 hours). A
+        // church-run meeting server never receives the platform
+        // session token.
         const sessionToken = PlanService.session()?.token;
         const createHeaders = { 'Content-Type': 'application/json' };
         if (sessionToken && mtBase === resolveAccountsBaseUrl()) {
@@ -936,7 +938,12 @@ export class RemoteView {
           headers: createHeaders,
           body: JSON.stringify({ name: `${mtChurch.name} Meeting`, lobby })
         });
-        if (!res.ok) throw new Error('server_unavailable');
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const err = new Error(data.message || 'server_unavailable');
+          err.code = data.error || '';
+          throw err;
+        }
         mtSession = await res.json();
         mtLocked = false;
         mtPoll = null;
@@ -972,9 +979,10 @@ export class RemoteView {
         if (chatBox) chatBox.style.display = 'block';
         const chatLog = container.querySelector('#mt-chat-log');
         if (chatLog) chatLog.innerHTML = '';
+        const roomMinutes = Math.max(1, Math.round((Number(mtSession.expires_in_seconds) || 7200) / 60));
         if (mtStatus) mtStatus.textContent = mtSession.lobby
-          ? `${internet ? 'Internet meeting' : 'Meeting'} is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves, and holds up to 50 people.`
-          : `${internet ? 'Internet meeting' : 'Meeting'} is open. People join by scanning the QR code or opening the link${internet ? ' from anywhere, on their own connection' : ''}. The room closes 2 hours after creation, or when the last person leaves, and holds up to 50 people.`;
+          ? `${internet ? 'Internet meeting' : 'Meeting'} is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes ${roomMinutes} minutes after creation, or when the last person leaves, and holds up to 50 people.`
+          : `${internet ? 'Internet meeting' : 'Meeting'} is open. People join by scanning the QR code or opening the link${internet ? ' from anywhere, on their own connection' : ''}. The room closes ${roomMinutes} minutes after creation, or when the last person leaves, and holds up to 50 people.`;
         renderMeetingParticipants([]);
         renderMeetingWaiting([]);
         openMeetingHostStream();
@@ -999,9 +1007,11 @@ export class RemoteView {
           }, capMinutes * 60 * 1000));
         }
       } catch (err) {
-        if (mtStatus) mtStatus.textContent = internet
-          ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
-          : 'Could not reach the Scrinus server to create the meeting. Meetings run through the server this console is connected to — check the connection and try again.';
+        if (mtStatus) mtStatus.textContent = err && err.code === 'sign_in_required'
+          ? 'Sign in to your church account to start a meeting. Guests can still join by link or code with no account.'
+          : internet
+            ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
+            : 'Could not reach the Scrinus server to create the meeting. Meetings run through the server this console is connected to — check the connection and try again.';
         mtBase = resolveAccountsBaseUrl();
       }
     });

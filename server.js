@@ -673,11 +673,13 @@ function pushMjpegFrame(code, buffer) {
 // server only broadcasts the recording state so everyone can see it.
 const meetingRooms = new Map(); // code -> room
 const MEETING_TTL_MS = 2 * 60 * 60 * 1000;
-// Owner-approved plan lengths (2026-12-27): a signed-in Free church's
-// room closes after 60 minutes; Standard, Pro and Founding rooms run
-// up to 2 hours. Rooms opened with no church account (the public Meet
-// door, device-only mode) keep the 2-hour room life — no plan exists
-// to gate by there, the same soft-gate precedent as the client.
+// Owner-approved plan lengths and Meet gate (2026-12-27): starting a
+// meeting on a server with church accounts configured requires a
+// signed-in church account (the platform control key also counts, as
+// the owner's credential). Guests still join by link/code with no
+// account. A signed-in Free church's room closes after 60 minutes;
+// Standard, Pro and Founding rooms run up to 2 hours. A self-hosted
+// server with accounts not configured stays in open LAN mode.
 const FREE_MEETING_TTL_MS = 60 * 60 * 1000;
 // Presence grace: how long a seat survives a dropped signalling stream
 // before the peer is removed. 30 seconds proved far too short in the
@@ -698,7 +700,7 @@ const MEETING_FILE_MAX_BYTES = 10 * 1024 * 1024;
 // (the ScrinusMeet front door), so the room/peer/file totals are bounded
 // server-side. A mesh meeting is small-group technology — 50 peers is
 // far past usable — and chat files get a per-room plus a global byte
-// budget so unauthenticated rooms cannot fill the disk. Rooms nobody
+// budget so rooms cannot fill the disk. Rooms nobody
 // ever joined expire fast instead of holding a slot for the full TTL.
 const MEETING_MAX_ROOMS = 200;
 const MEETING_MAX_PEERS_PER_ROOM = 50;
@@ -1368,6 +1370,24 @@ async function handleApi(req, res, pathname, parsedUrl) {
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/create') {
       if (rateLimited(req, 'meetings-create', 10)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many meetings created — wait a moment and try again.' });
+      // Owner Meet gate (2026-12-27): on a server with church accounts
+      // configured (the public Scrinus server), only a signed-in church
+      // account may START a meeting. Guests still join by link/code
+      // with no account — the join route below is unchanged. The
+      // platform control key counts as the owner's credential. A
+      // self-hosted server with accounts not configured stays in open
+      // LAN mode, where no sign-in exists to require.
+      let creator = null;
+      if (accountsStatus().configured) {
+        try {
+          creator = await authenticateAccountRequest(req);
+        } catch (e) {
+          return apiJson(res, 503, { error: 'sign_in_unavailable', message: 'Sign-in could not be checked right now. Please try again in a moment.' });
+        }
+        if (!creator && !(effectiveControlKey() && controlKeyOk(req))) {
+          return apiJson(res, 401, { error: 'sign_in_required', message: 'Sign in to your church account to start a meeting. Guests can still join by link or code with no account.' });
+        }
+      }
       // H2: bound the total live rooms. Sweep expired rooms first so
       // the cap counts real rooms, not corpses awaiting their TTL.
       for (const code of [...meetingRooms.keys()]) getMeetingRoom(code);
@@ -1377,28 +1397,27 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const body = await apiReadBody(req).catch(() => ({}));
       const room = newMeetingRoom(body.name, body.lobby === true);
       // Pentest P2: bind the room to the creator's console identity
-      // when one is presented (session or control key), so meeting
-      // notifications reach that church's console only. Credential-less
-      // creation stays possible (the meeting page's own flow) and the
-      // room is then unbound — see notifyMeetingConsoles.
+      // (session or control key), so meeting notifications reach that
+      // church's console only — see notifyMeetingConsoles.
       room.consoleIdentity = await consoleCallerIdentity(req, parsedUrl, pathname);
       // Developer API (2026-12-13): when the creator signed in and
       // belongs to exactly one church, the room belongs to that church
-      // and appears in its developer API meeting list. Ambiguous or
-      // credential-less creation stays unbound, as before.
-      if (accountsStatus().configured) {
+      // and appears in its developer API meeting list. Ambiguous
+      // membership stays unbound, as before.
+      if (creator) {
         try {
-          const creator = await authenticateAccountRequest(req);
-          if (creator) {
-            room.accountId = await getSoleAccountIdForUser(creator.id);
-            // Plan length, enforced server-side (2026-12-27): a signed-in
-            // Free church gets the 60-minute room; Standard and above
-            // (rank 1+) and the platform admin keep 2 hours.
-            if (!creator.is_platform_admin && (await getCallerMaxPlanRank(creator.id)) < 1) {
-              room.ttlMs = FREE_MEETING_TTL_MS;
-            }
+          room.accountId = await getSoleAccountIdForUser(creator.id);
+          // Plan length, enforced server-side (2026-12-27): a signed-in
+          // Free church gets the 60-minute room; Standard and above
+          // (rank 1+) and the platform admin keep 2 hours.
+          if (!creator.is_platform_admin && (await getCallerMaxPlanRank(creator.id)) < 1) {
+            room.ttlMs = FREE_MEETING_TTL_MS;
           }
-        } catch (e) { /* unbound room — the meeting itself is unaffected */ }
+        } catch (e) {
+          // The plan could not be proven, so the room keeps the Free
+          // length rather than granting 2 hours on a failed check.
+          if (!creator.is_platform_admin) room.ttlMs = FREE_MEETING_TTL_MS;
+        }
       }
       return apiJson(res, 201, {
         code: room.code,

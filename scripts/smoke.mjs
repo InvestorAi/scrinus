@@ -3989,6 +3989,17 @@ if (process.env.SMOKE_DATABASE_URL) {
     plansServerSrc.includes('MEETING_TTL_MS = 2 * 60 * 60 * 1000') &&
     plansServerSrc.includes('room.ttlMs = FREE_MEETING_TTL_MS') &&
     plansServerSrc.includes('MEETING_MAX_PEERS_PER_ROOM = 50'));
+  const plansMeetSrc = readFileSync(path.join(root, 'web/meet.html'), 'utf8');
+  check('plans: starting a meeting requires sign-in, guests join with no account (owner 2026-12-27)',
+    plansServerSrc.includes("error: 'sign_in_required'") &&
+    plansServerSrc.includes('Sign in to your church account to start a meeting. Guests can still join by link or code with no account.') &&
+    plansServerSrc.indexOf("error: 'sign_in_required'") < plansServerSrc.indexOf('const room = newMeetingRoom(body.name') &&
+    plansMeetSrc.includes('scrinus.accounts.session') &&
+    plansMeetSrc.includes("headers.Authorization = 'Bearer ' + token") &&
+    plansMeetSrc.includes('Sign in to your church account to start a meeting') &&
+    plansMeetSrc.includes('guests need no account') &&
+    plansMeetSrc.includes('Free rooms run up to 60 minutes; Standard, Pro and Founding rooms run up to 2 hours each') &&
+    plansRemoteSrc.includes("err.code === 'sign_in_required'"));
   check('plans: landing copy carries the approved prices and lengths, no Lifetime offer',
     plansLandingSrc.includes('meetings up to 60 minutes') &&
     plansLandingSrc.includes('rooms up to 2 hours each') &&
