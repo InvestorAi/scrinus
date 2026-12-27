@@ -2712,12 +2712,12 @@ export class StudioView {
             <div class="vmodal-field-group" style="margin-top: 4px;">
               <div class="vsimulcast-header-bar">
                 <div style="display: flex; align-items: center; gap: 8px;">
-                  <label style="font-size: 11px; font-weight: 800; color: #fff;">Simulcast Platforms (Stream Everywhere at Once)</label>
+                  <label style="font-size: 11px; font-weight: 800; color: #fff;">Streaming Destinations (prepare for your streaming software)</label>
                   <span class="vsimulcast-badge" id="simulcast-count-badge">${activeCount} enabled · ${readyCount} ready (key saved)</span>
                 </div>
                 <div class="vsimulcast-quick-actions">
-                  <button class="mini-tool-btn primary" id="btn-simulcast-select-all" title="Activate all streaming destinations">⚡ Stream on All Platforms</button>
-                  <button class="mini-tool-btn" id="btn-simulcast-select-top4" title="Activate YouTube, Facebook, TikTok & Instagram">Top 4 (YT, FB, TikTok, IG)</button>
+                  <button class="mini-tool-btn primary" id="btn-simulcast-select-all" title="Enable all streaming destinations">⚡ Enable All Destinations</button>
+                  <button class="mini-tool-btn" id="btn-simulcast-select-top4" title="Enable YouTube, Facebook, TikTok & Instagram">Top 4 (YT, FB, TikTok, IG)</button>
                   <button class="mini-tool-btn" id="btn-simulcast-clear-all" title="Deactivate all">Clear</button>
                 </div>
               </div>
@@ -2730,7 +2730,7 @@ export class StudioView {
 
             <div class="vmodal-actions-row">
               <button class="mini-tool-btn" data-close-modal="settings">Cancel</button>
-              <button class="aeux-pill-btn-emerald" id="btn-save-settings">Save & Apply Simulcast Settings</button>
+              <button class="aeux-pill-btn-emerald" id="btn-save-settings">Save & Apply Destination Settings</button>
             </div>
           </div>
         </div>
