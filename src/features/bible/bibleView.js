@@ -31,6 +31,26 @@ import { esc, escHighlight } from '../../core/html.js';
 // the active theme choice now persist on this device.
 const CUSTOM_THEMES_KEY = 'scrinus.versestage.customThemes';
 const ACTIVE_THEME_KEY = 'scrinus.versestage.activeTheme';
+// Bible study tools (2026-12-27): bookmarks with notes and recent
+// searches live on this device only — no account, no sync claim.
+const BOOKMARKS_KEY = 'scrinus.bible.bookmarks';
+const RECENT_SEARCHES_KEY = 'scrinus.bible.recentSearches';
+
+function loadBookmarks() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BOOKMARKS_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((b) => b && b.book && b.chapter && b.verse) : [];
+  } catch (e) { return []; }
+}
+function saveBookmarks(list) {
+  try { localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(list.slice(0, 200))); } catch (e) { /* session only */ }
+}
+function loadRecentSearches() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((q) => typeof q === 'string' && q) : [];
+  } catch (e) { return []; }
+}
 
 function loadCustomThemes() {
   try {
@@ -512,6 +532,21 @@ export class BibleView {
                       </div>
                     `).join('')}
                   </div>
+                </div>
+
+                <!-- Study tools: parallel compare, bookmarks, recent searches -->
+                <div id="bshow-panel-study" class="bshow-divider">
+                  <div class="bshow-panel-header" style="height: 18px; font-size: 10px; margin-bottom: 3px;">
+                    <span>Study — Compare &amp; Bookmarks</span>
+                  </div>
+                  <div id="bshow-compare-box" style="font-size: 11px; line-height: 1.55; color: #d4d4d8;"></div>
+                  <div style="display: flex; gap: 4px; margin-top: 6px;">
+                    <button class="bshow-ctrl-btn" id="bshow-btn-bookmark" style="flex: 1; font-size: 10px; padding: 3px;">🔖 Bookmark verse</button>
+                    <button class="bshow-ctrl-btn" id="bshow-btn-compare-refresh" style="flex: 1; font-size: 10px; padding: 3px;">Compare WEB / KJV</button>
+                  </div>
+                  <input type="text" class="bshow-search-input" id="bshow-bookmark-note" placeholder="Note for this bookmark (optional)" maxlength="200" style="margin-top: 4px;" />
+                  <div class="bshow-history-box" id="bshow-bookmarks-list" style="margin-top: 6px;"></div>
+                  <div id="bshow-recent-searches" style="margin-top: 6px; font-size: 10px; color: #8fa598;"></div>
                 </div>
               </div>
             </div>
@@ -1157,6 +1192,12 @@ export class BibleView {
     const executeSearch = () => {
       const q = searchInput?.value.trim();
       if (!q) return;
+      try {
+        const recent = loadRecentSearches().filter((item) => item.toLowerCase() !== q.toLowerCase());
+        recent.unshift(q);
+        localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(recent.slice(0, 8)));
+      } catch (e) { /* session only */ }
+      this.refreshStudyPanel(root);
       const results = ScriptureEngine.searchVerses(q, this.activeVersion);
       const browser = root.querySelector('#bshow-verses-browser');
       const header = root.querySelector('#bshow-browser-header-ref');
@@ -1204,6 +1245,7 @@ export class BibleView {
 
     // 13. History Panel
     this.attachHistoryEvents(root);
+    this.attachStudyEvents(root);
 
     // 14. AutoPlay Engine
     root.querySelector('#bshow-btn-autoplay')?.addEventListener('click', () => {
@@ -1506,6 +1548,109 @@ export class BibleView {
     }
 
     this.refreshHistoryList(root);
+    this.refreshStudyPanel(root);
+  }
+
+
+  /**
+   * Study panel (2026-12-27): the active verse in both bundled
+   * translations side by side (exact text or an honest not-loaded
+   * note — never substituted), bookmarks with notes on this device,
+   * and recent searches.
+   */
+  static refreshStudyPanel(root) {
+    const compareBox = root.querySelector('#bshow-compare-box');
+    if (compareBox) {
+      const rows = BUNDLED_TRANSLATIONS.map((version) => {
+        const text = ScriptureEngine.getVerseText(this.activeBook, this.activeChapter, this.activeVerse, version);
+        return `<div style="margin-bottom:6px;"><strong style="color:#5EE3FF;">${esc(version)}</strong> ${esc(this.activeBook)} ${this.activeChapter}:${this.activeVerse}<br/>${text ? esc(text) : '<em style="color:#a1a1aa;">Text not loaded yet in this translation.</em>'}</div>`;
+      });
+      compareBox.innerHTML = rows.join('');
+    }
+    const list = root.querySelector('#bshow-bookmarks-list');
+    if (list) {
+      const bookmarks = loadBookmarks();
+      list.innerHTML = bookmarks.length ? '' : '<div style="font-size:10.5px;color:#8fa598;padding:4px;">No bookmarks yet. Bookmark the active verse and it will wait for you here on this device.</div>';
+      bookmarks.forEach((b, idx) => {
+        const row = document.createElement('div');
+        row.className = 'bshow-history-item';
+        row.style.cssText = 'display:flex;gap:6px;align-items:flex-start;';
+        const label = document.createElement('span');
+        label.style.flex = '1';
+        label.textContent = `🔖 ${b.book} ${b.chapter}:${b.verse} (${b.version || 'WEB'})${b.note ? ' — ' + b.note : ''}`;
+        label.title = 'Open this verse';
+        label.addEventListener('click', () => {
+          this.loadReference(b.book, b.chapter, b.verse, b.version || this.activeVersion);
+          this.updateScriptureDisplay(root);
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'bshow-vact-btn';
+        remove.textContent = '×';
+        remove.title = 'Remove this bookmark from this device';
+        remove.addEventListener('click', () => {
+          const next = loadBookmarks();
+          next.splice(idx, 1);
+          saveBookmarks(next);
+          this.refreshStudyPanel(root);
+          toastManager.show('Bookmark removed from this device');
+        });
+        row.appendChild(label);
+        row.appendChild(remove);
+        list.appendChild(row);
+      });
+    }
+    const recent = root.querySelector('#bshow-recent-searches');
+    if (recent) {
+      const searches = loadRecentSearches();
+      recent.innerHTML = '';
+      if (searches.length) {
+        const head = document.createElement('div');
+        head.textContent = 'Recent searches:';
+        recent.appendChild(head);
+        searches.forEach((q) => {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'bshow-ctrl-btn';
+          chip.style.cssText = 'font-size:9.5px;padding:2px 6px;margin:2px 2px 0 0;';
+          chip.textContent = q;
+          chip.addEventListener('click', () => {
+            const input = root.querySelector('#bshow-search-text');
+            if (input) input.value = q;
+            root.querySelector('#bshow-btn-run-search')?.click();
+          });
+          recent.appendChild(chip);
+        });
+      }
+    }
+  }
+
+  static attachStudyEvents(root) {
+    root.querySelector('#bshow-btn-bookmark')?.addEventListener('click', () => {
+      const note = (root.querySelector('#bshow-bookmark-note')?.value || '').trim().slice(0, 200);
+      const bookmarks = loadBookmarks();
+      const entry = {
+        book: this.activeBook,
+        chapter: this.activeChapter,
+        verse: this.activeVerse,
+        version: this.activeVersion,
+        note,
+        at: new Date().toISOString()
+      };
+      const existing = bookmarks.findIndex((b) => b.book === entry.book && b.chapter === entry.chapter && b.verse === entry.verse && b.version === entry.version);
+      if (existing !== -1) bookmarks.splice(existing, 1);
+      bookmarks.unshift(entry);
+      saveBookmarks(bookmarks);
+      const noteInput = root.querySelector('#bshow-bookmark-note');
+      if (noteInput) noteInput.value = '';
+      this.refreshStudyPanel(root);
+      toastManager.show(`Bookmarked ${entry.book} ${entry.chapter}:${entry.verse} on this device`);
+    });
+    root.querySelector('#bshow-btn-compare-refresh')?.addEventListener('click', () => {
+      this.refreshStudyPanel(root);
+      root.querySelector('#bshow-panel-study')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    this.refreshStudyPanel(root);
   }
 
   /**

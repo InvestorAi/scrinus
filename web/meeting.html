@@ -170,12 +170,23 @@
       <button class="btn-ghost" id="rosterBtn" type="button">👥 People <span id="rosterCount"></span></button>
       <button class="btn-ghost" id="chatBtn" type="button">💬 Chat<span class="badge hidden" id="chatBadge">0</span></button>
       <button class="btn-ghost" id="boardBtn" type="button">🖊 Whiteboard</button>
+      <button class="btn-ghost" id="qaBtn" type="button">❓ Q&amp;A<span class="badge hidden" id="qaBadge">0</span></button>
     </div>
 
     <div id="stageArea" class="hidden"></div>
     <div class="grid" id="grid"></div>
 
     <div class="card hidden" id="pollCard"></div>
+
+    <div class="card hidden" id="qaCard">
+      <label>Questions for the host</label>
+      <p class="status" style="margin-bottom:10px">Ask a question, upvote the ones you also want answered. The host marks each one answered as they go.</p>
+      <div id="qaList"></div>
+      <form id="qaForm" style="display:flex;gap:8px;margin-top:10px">
+        <input type="text" id="qaInput" placeholder="Type your question…" maxlength="500" autocomplete="off" style="flex:1" />
+        <button class="btn-primary" type="submit" style="width:auto">Ask</button>
+      </form>
+    </div>
 
     <div class="card hidden" id="rosterPanel">
       <label>People in this meeting</label>
@@ -223,6 +234,13 @@
       </div>
       <div class="reactions" id="reactions"></div>
       <p class="status" id="connStatus" style="margin-top:10px">Connecting…</p>
+      <div class="controls" style="margin-top:12px">
+        <button class="btn-ghost" id="exportChatBtn" type="button">⬇ Chat CSV</button>
+        <button class="btn-ghost" id="exportPollBtn" type="button">⬇ Poll CSV</button>
+        <button class="btn-ghost" id="exportQaBtn" type="button">⬇ Q&amp;A CSV</button>
+        <button class="btn-ghost" id="exportAttendanceBtn" type="button">⬇ Attendance CSV</button>
+      </div>
+      <p class="status" style="margin-top:6px">Exports download to this device only — chat, poll result, questions and who is here now.</p>
     </div>
 
     <div class="card hidden" id="connBanner">
@@ -349,6 +367,9 @@
   let pinnedKey = null;
   let activeSpeakerKey = null;
   let currentPoll = null;
+  let currentQa = [];
+  const myQaVotes = new Set();
+  const chatLog = []; // every chat message seen, for export
   let myVote = null;           // option index, -1 = voted (choice unknown after a 409), null = not voted
   let unreadChat = 0;
   const peers = new Map();     // peerId -> RTC entry
@@ -960,6 +981,7 @@
   function renderChat(m) {
     if (!m || renderedChat.has(m.id)) return;
     renderedChat.add(m.id);
+    chatLog.push(m);
     const box = $('chatMsgs');
     const div = document.createElement('div');
     div.className = `msg${m.peer_id === myId ? ' own' : ''}`;
@@ -1100,6 +1122,130 @@
       card.appendChild(close);
     }
   }
+
+
+  // ------------------------------------------------------------------ Q&A queue
+  function renderQa() {
+    const list = $('qaList');
+    if (!list) return;
+    const open = currentQa.filter((q) => !q.answered).length;
+    const badge = $('qaBadge');
+    if (badge) {
+      badge.textContent = open;
+      badge.classList.toggle('hidden', open === 0);
+    }
+    list.innerHTML = '';
+    if (!currentQa.length) {
+      const p = document.createElement('p');
+      p.className = 'status';
+      p.textContent = 'No questions yet — yours could be the first.';
+      list.appendChild(p);
+      return;
+    }
+    currentQa.forEach((q) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);' + (q.answered ? 'opacity:.55' : '');
+      const vote = document.createElement('button');
+      vote.type = 'button';
+      vote.className = 'btn-ghost mini-btn';
+      vote.textContent = `▲ ${q.upvotes}`;
+      vote.title = myQaVotes.has(q.id) ? 'Remove your upvote' : 'Upvote this question';
+      vote.disabled = !!q.answered;
+      vote.addEventListener('click', async () => {
+        try {
+          const data = await api('/api/v1/meetings/qa/upvote', { method: 'POST', body: JSON.stringify({ ...creds(), question_id: q.id }) });
+          if (myQaVotes.has(q.id)) myQaVotes.delete(q.id); else myQaVotes.add(q.id);
+          currentQa = data.qa || [];
+          renderQa();
+        } catch (err) { toast("That didn't go through — try again"); }
+      });
+      const body = document.createElement('div');
+      body.style.flex = '1';
+      const text = document.createElement('div');
+      text.textContent = q.text;
+      if (q.answered) text.style.textDecoration = 'line-through';
+      const meta = document.createElement('div');
+      meta.className = 'status';
+      meta.style.marginTop = '2px';
+      meta.textContent = `${q.name} · ${new Date(q.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${q.answered ? ' · answered' : ''}`;
+      body.appendChild(text);
+      body.appendChild(meta);
+      row.appendChild(vote);
+      row.appendChild(body);
+      if (isHost) {
+        const mark = document.createElement('button');
+        mark.type = 'button';
+        mark.className = 'btn-ghost mini-btn';
+        mark.textContent = q.answered ? 'Reopen' : 'Mark answered';
+        mark.addEventListener('click', async () => {
+          try {
+            const data = await hostAction('/api/v1/meetings/qa/answer', { question_id: q.id, answered: !q.answered });
+            currentQa = data.qa || [];
+            renderQa();
+          } catch (err) { toast("That didn't go through — try again"); }
+        });
+        row.appendChild(mark);
+      }
+      list.appendChild(row);
+    });
+  }
+  $('qaBtn').addEventListener('click', () => {
+    $('qaCard').classList.toggle('hidden');
+    renderQa();
+  });
+  $('qaForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = $('qaInput');
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = '';
+    try {
+      const data = await api('/api/v1/meetings/qa/ask', { method: 'POST', body: JSON.stringify({ ...creds(), text }) });
+      currentQa = data.qa || [];
+      renderQa();
+    } catch (err) {
+      input.value = text;
+      toast("That didn't go through — try again");
+    }
+  });
+
+  // ------------------------------------------------------------------ exports
+  function csvCell(value) {
+    const text = String(value ?? '');
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+  function downloadCsv(name, rows) {
+    const blob = new Blob([rows.map((row) => row.map(csvCell).join(',')).join('\n')], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  const exportStamp = () => new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  $('exportChatBtn').addEventListener('click', () => {
+    if (!chatLog.length) { toast('No chat messages to export yet.'); return; }
+    downloadCsv(`scrinus-meeting-${MEETING_CODE}-chat-${exportStamp()}.csv`,
+      [['time', 'name', 'kind', 'message'], ...chatLog.map((m) => [m.at || '', m.name || '', m.kind || 'text', m.kind === 'file' && m.file ? m.file.name : (m.text || '')])]);
+  });
+  $('exportPollBtn').addEventListener('click', () => {
+    if (!currentPoll) { toast('No poll to export yet.'); return; }
+    downloadCsv(`scrinus-meeting-${MEETING_CODE}-poll-${exportStamp()}.csv`,
+      [['question', currentPoll.question], ['option', 'votes', 'percent'],
+       ...currentPoll.options.map((option, idx) => [option, currentPoll.counts[idx] || 0, currentPoll.total ? Math.round(((currentPoll.counts[idx] || 0) / currentPoll.total) * 100) : 0]),
+       ['total votes', currentPoll.total, ''], ['status', currentPoll.open ? 'open' : 'closed', '']]);
+  });
+  $('exportQaBtn').addEventListener('click', () => {
+    if (!currentQa.length) { toast('No questions to export yet.'); return; }
+    downloadCsv(`scrinus-meeting-${MEETING_CODE}-qa-${exportStamp()}.csv`,
+      [['time', 'name', 'question', 'upvotes', 'answered'], ...currentQa.map((q) => [q.at, q.name, q.text, q.upvotes, q.answered ? 'yes' : 'no'])]);
+  });
+  $('exportAttendanceBtn').addEventListener('click', () => {
+    const rows = [...roster.entries()].map(([id, p]) => [p.name, p.isHost ? 'host' : 'participant', p.joinedAt || '', id === myId ? 'you' : '']);
+    if (!rows.length) { toast('Nobody to export yet.'); return; }
+    downloadCsv(`scrinus-meeting-${MEETING_CODE}-attendance-${exportStamp()}.csv`,
+      [['name', 'role', 'joined_at', 'note'], ...rows]);
+  });
 
   // ------------------------------------------------------------------ recording
   let rec = null;
@@ -1498,7 +1644,7 @@
     on('signal', (m) => handleSignal(m.from, m.data));
     on('peer-joined', (m) => {
       log(`${m.name} joined the meeting.`);
-      roster.set(m.peer_id, { name: m.name, isHost: !!m.is_host, handRaised: !!m.hand_raised });
+      roster.set(m.peer_id, { name: m.name, isHost: !!m.is_host, handRaised: !!m.hand_raised, joinedAt: new Date().toISOString() });
       renderRoster();
       ensurePeer(m.peer_id, m.name); // the joiner sends the offer; we answer
       updateConnStatus();
@@ -1591,6 +1737,7 @@
       currentPoll = m.poll;
       renderPoll();
     });
+    on('qa', (m) => { currentQa = m.qa || []; renderQa(); });
     on('whiteboard', (m) => {
       if (m.action === 'stroke') {
         boardState.strokes.push(m.stroke);
@@ -1834,9 +1981,9 @@
       $('hostBar').classList.remove('hidden');
       $('lockBtn').textContent = roomLocked ? '🔒 Meeting Locked — Unlock' : '🔓 Lock Meeting';
     }
-    roster.set(myId, { name: myName, isHost, handRaised: false });
+    roster.set(myId, { name: myName, isHost, handRaised: false, joinedAt: new Date().toISOString() });
     for (const p of payload.peers || []) {
-      roster.set(p.peer_id, { name: p.name, isHost: !!p.is_host, handRaised: !!p.hand_raised });
+      roster.set(p.peer_id, { name: p.name, isHost: !!p.is_host, handRaised: !!p.hand_raised, joinedAt: p.joined_at || '' });
       if (p.hand_raised) tileHand(`cam:${p.peer_id}`, true);
     }
     renderRoster();
@@ -1846,6 +1993,7 @@
       currentPoll = payload.poll;
       renderPoll();
     }
+    if (Array.isArray(payload.qa)) { currentQa = payload.qa; renderQa(); }
     for (const stroke of payload.whiteboard || []) {
       boardState.strokes.push(stroke);
       drawStroke(stroke);

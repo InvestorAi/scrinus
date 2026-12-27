@@ -60,6 +60,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   .card h2 { font-size:16px; margin-bottom:5px; }
   .card .hint { color:var(--muted); font-size:13px; line-height:1.5; margin-bottom:12px; }
   label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
+  .door-form input[type="text"], .door-form input[type="datetime-local"], .door-form select { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:10px 12px; font-size:16px; font-family:inherit; margin-bottom:12px; }
   .door-form input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:10px 12px; font-size:16px; font-family:inherit; margin-bottom:12px; }
   .door-form input.code { letter-spacing:.18em; text-transform:uppercase; font-weight:600; }
   .check { display:flex; gap:10px; align-items:flex-start; margin:2px 0 16px; cursor:pointer; }
@@ -185,6 +186,39 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </section>
   </div>
 
+  <!-- SCHEDULE A MEETING (2026-12-27): calendar file + WhatsApp invite.
+       Rooms live for two hours, so a future invite honestly carries the
+       Meet door and tells the host to open the room at the time; an
+       invite for a room already open carries its real link and code. -->
+  <section class="card" aria-labelledby="scheduleHead" style="margin-top:14px;">
+    <h2 id="scheduleHead">Schedule a meeting</h2>
+    <p class="hint">Pick a date and time, then download a calendar invite (.ics) or send the invitation on WhatsApp. A ScrinusMeet room stays open for two hours, so for a future meeting the host opens the room at the agreed time and shares the code — the invite says exactly that. If you just opened a room above and the meeting is within two hours, the invite carries that room's real link and code.</p>
+    <form class="door-form" id="scheduleForm" autocomplete="off">
+      <label for="schedTitle">Meeting name</label>
+      <input type="text" id="schedTitle" maxlength="80" placeholder="e.g. Midweek Fellowship" />
+      <label for="schedWhen">Date and time</label>
+      <input type="datetime-local" id="schedWhen" />
+      <label for="schedDuration">Length</label>
+      <select id="schedDuration">
+        <option value="30">30 minutes</option>
+        <option value="45">45 minutes</option>
+        <option value="60" selected>1 hour</option>
+        <option value="90">1 hour 30 minutes</option>
+        <option value="120">2 hours</option>
+      </select>
+      <label class="check" for="schedWeekly">
+        <input type="checkbox" id="schedWeekly" />
+        <span>Repeat weekly<small>The calendar invite repeats every week at this time. The host opens a fresh room each week and shares the new code.</small></span>
+      </label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-ghost" id="schedIcs" type="button" style="flex:1;">Download calendar invite (.ics)</button>
+        <button class="btn-ghost" id="schedWhatsApp" type="button" style="flex:1;">Send on WhatsApp</button>
+        <button class="btn-ghost" id="schedCopy" type="button" style="flex:1;">Copy invitation</button>
+      </div>
+      <p class="status" id="schedStatus" role="status"></p>
+    </form>
+  </section>
+
   <footer>
     <p>SCRINUS — A Brandavox Ltd product. Meetings also live inside the <a href="/app.html">Presenter</a> for churches running a service; this page is the same meeting room, reached directly. <a href="/privacy.html">Privacy</a> &middot; <a href="/terms.html">Terms</a></p>
   </footer>
@@ -246,6 +280,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     /* ---- Start ---- */
     var startForm = $('startForm'), startBtn = $('startBtn'), startStatus = $('startStatus');
     var roomBox = $('roomBox');
+    var openRoom = null; // { code, guest, openedAt } once a room is created here
 
     function createRoom(name, lobby, attempt) {
       // The meeting house rests when nobody has visited for a while; the
@@ -286,6 +321,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       startStatus.textContent = 'Opening your meeting room…';
       createRoom(name, lobby, 1).then(function (room) {
         var guest = BASE + (room.meeting_path || ('/meeting/' + room.code));
+        openRoom = { code: room.code, guest: guest, openedAt: Date.now() };
+        if (!$('schedTitle').value) $('schedTitle').value = name;
         $('roomCode').textContent = room.code;
         $('guestLink').value = guest;
         $('enterRoom').href = guest + '#h=' + encodeURIComponent(room.host_token);
@@ -297,6 +334,89 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         startBtn.disabled = false;
         startStatus.innerHTML = '<span class="err">The meeting house did not answer. Check your connection and try again in a moment.</span>';
       });
+    });
+
+
+    /* ---- Schedule: .ics + WhatsApp invitation ---- */
+    function icsEscape(text) {
+      return String(text || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    }
+    function icsStamp(date) {
+      return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    }
+    function scheduleDetails() {
+      var title = ($('schedTitle').value || '').trim() || ($('mtTitle').value || '').trim() || 'ScrinusMeet Meeting';
+      var whenRaw = $('schedWhen').value;
+      var when = whenRaw ? new Date(whenRaw) : null;
+      if (!when || isNaN(when.getTime())) return null;
+      var durationMin = Number($('schedDuration').value) || 60;
+      var weekly = $('schedWeekly').checked;
+      var door = location.origin + '/meet';
+      // The open room is only honest to invite people into while it is
+      // still alive (two hours from opening) and the meeting starts
+      // inside that window.
+      var roomUsable = openRoom && !weekly &&
+        when.getTime() >= openRoom.openedAt - 5 * 60 * 1000 &&
+        when.getTime() <= openRoom.openedAt + 2 * 60 * 60 * 1000;
+      var joinLines = roomUsable
+        ? ['Join here: ' + openRoom.guest, 'Meeting code: ' + openRoom.code, 'No download needed. Guests need no account — just your name.']
+        : ['At the meeting time, the host opens the room here: ' + door, 'The host will share the meeting code in this chat when the room opens.', 'No download needed. Guests need no account — just your name.'];
+      var whenText = when.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+      var inviteText = title + '\n' + whenText + (weekly ? ' (every week)' : '') + '\n' + joinLines.join('\n');
+      return { title: title, when: when, durationMin: durationMin, weekly: weekly, door: door, roomUsable: roomUsable, joinLines: joinLines, inviteText: inviteText };
+    }
+    function needSchedule() {
+      var details = scheduleDetails();
+      if (!details) {
+        $('schedStatus').innerHTML = '<span class="err">Please pick the meeting date and time first.</span>';
+        $('schedWhen').focus();
+        return null;
+      }
+      return details;
+    }
+    $('schedIcs').addEventListener('click', function () {
+      var d = needSchedule();
+      if (!d) return;
+      var end = new Date(d.when.getTime() + d.durationMin * 60000);
+      var lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//SCRINUS//ScrinusMeet//EN',
+        'BEGIN:VEVENT',
+        'UID:scrinusmeet-' + d.when.getTime() + '@scrinus.brandavox.com',
+        'DTSTAMP:' + icsStamp(new Date()),
+        'DTSTART:' + icsStamp(d.when),
+        'DTEND:' + icsStamp(end),
+        'SUMMARY:' + icsEscape(d.title),
+        'DESCRIPTION:' + icsEscape(d.joinLines.join('\n')),
+        'LOCATION:' + icsEscape(d.roomUsable ? openRoom.guest : d.door)
+      ];
+      if (d.weekly) lines.push('RRULE:FREQ=WEEKLY');
+      lines.push('BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(d.title + ' starts in 15 minutes'), 'END:VALARM');
+      lines.push('END:VEVENT', 'END:VCALENDAR');
+      var blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'scrinusmeet-invite.ics';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      $('schedStatus').innerHTML = '<span class="ok">Calendar invite downloaded.</span> ' + (d.roomUsable ? 'It carries your open room link and code.' : 'It carries the Meet door — open the room at the meeting time and share the code.');
+    });
+    $('schedWhatsApp').addEventListener('click', function () {
+      var d = needSchedule();
+      if (!d) return;
+      window.open('https://wa.me/?text=' + encodeURIComponent(d.inviteText), '_blank', 'noopener');
+      $('schedStatus').textContent = 'WhatsApp opened with the invitation ready — pick who receives it.';
+    });
+    $('schedCopy').addEventListener('click', function () {
+      var d = needSchedule();
+      if (!d) return;
+      function done() { $('schedStatus').innerHTML = '<span class="ok">Invitation copied.</span> Paste it anywhere.'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(d.inviteText).then(done, function () { $('schedStatus').textContent = d.inviteText; });
+      } else {
+        $('schedStatus').textContent = d.inviteText;
+      }
     });
 
     $('copyLink').addEventListener('click', function () {

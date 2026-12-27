@@ -105,7 +105,7 @@ export const PLANS = {
     features: [
       'Everything in Free',
       'Full Studio — multiple camera inputs, overlays and on-screen alerts',
-      'Live streaming (simulcast) to YouTube, Facebook and more',
+      'Streaming ready — send to YouTube, Facebook and more with your streaming software (OBS and similar); Scrinus prepares the destinations and keys',
       'Record the service (Program feed or full screen)',
       'Stage / confidence display',
       'Phone companion, clicker and phone camera',
@@ -173,7 +173,7 @@ export const FEATURES = {
   studio_overlays: { label: 'Studio overlays', minPlan: 'standard' },
   studio_alerts: { label: 'On-screen audience alerts', minPlan: 'standard' },
   studio_record: { label: 'Recording', minPlan: 'standard' },
-  streaming: { label: 'Live streaming (simulcast)', minPlan: 'standard' },
+  streaming: { label: 'Streaming ready (hand off to your streaming software)', minPlan: 'standard' },
   stage_display: { label: 'Stage / confidence display', minPlan: 'standard' },
   phone_companion: { label: 'Phone companion, clicker and phone camera', minPlan: 'standard' },
   ccli_export: { label: 'CCLI usage report export', minPlan: 'standard' },

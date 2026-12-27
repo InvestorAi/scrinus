@@ -686,6 +686,7 @@ const MEETING_STREAM_GRACE_MS = 5 * 60 * 1000;
 // removeMeetingPeer.
 const MEETING_RESUME_TOMBSTONE_MS = 10 * 60 * 1000;
 const MEETING_CHAT_CAP = 100;
+const MEETING_QA_CAP = 100; // Q&A queue questions kept per room (2026-12-27)
 const MEETING_FILE_MAX_BYTES = 10 * 1024 * 1024;
 // Abuse caps (security audit 2026-12-13, H2): meeting creation is open
 // (the ScrinusMeet front door), so the room/peer/file totals are bounded
@@ -798,6 +799,7 @@ function newMeetingRoom(name, lobby) {
     chat: [],         // message objects, oldest dropped past MEETING_CHAT_CAP
     chatFileBytes: 0, // bytes of chat files on disk for this room (H2 budget)
     poll: null,       // { id, question, options, votes: Map(peerId -> optionIndex), open, createdAt }
+    qa: [],           // Q&A queue: { id, peerId, name, text, at, answered, upvotes: Set(peerId) }
     recording: null,  // { by, name, at } while someone is recording locally
     whiteboard: [],   // stroke objects, oldest dropped past MEETING_WHITEBOARD_CAP
     hostStreams: new Set(), // SSE responses of remote hosts (see /meetings/host-stream)
@@ -895,6 +897,16 @@ function meetingPollSummary(room) {
   const counts = poll.options.map(() => 0);
   for (const idx of poll.votes.values()) if (counts[idx] !== undefined) counts[idx]++;
   return { id: poll.id, question: poll.question, options: poll.options, counts, total: poll.votes.size, open: poll.open };
+}
+// Q&A queue summary (2026-12-27): unanswered first, most upvoted first,
+// so the host answers what the room most wants answered. Voter ids are
+// never exposed — only the count.
+function meetingQaSummary(room) {
+  return [...(room.qa || [])]
+    .sort((a, b) => (a.answered === b.answered
+      ? (b.upvotes.size - a.upvotes.size) || a.at.localeCompare(b.at)
+      : a.answered ? 1 : -1))
+    .map((q) => ({ id: q.id, peer_id: q.peerId, name: q.name, text: q.text, at: q.at, answered: !!q.answered, upvotes: q.upvotes.size }));
 }
 function meetingRoomInfo(room) {
   return { code: room.code, name: room.name, lobby: room.lobby, locked: room.locked };
@@ -1418,6 +1430,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         peers: existing,
         chat: room.chat,
         poll: meetingPollSummary(room),
+        qa: meetingQaSummary(room),
         whiteboard: room.whiteboard,
         recording: room.recording
       });
@@ -1451,6 +1464,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         peers: meetingAdmittedList(room).filter((p) => p.peer_id !== peer.id),
         chat: room.chat,
         poll: meetingPollSummary(room),
+        qa: meetingQaSummary(room),
         whiteboard: room.whiteboard,
         recording: room.recording
       });
@@ -1571,7 +1585,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
         participants: meetingAdmittedList(room),
         waiting: meetingWaitingList(room),
         recording: room.recording,
-        poll: meetingPollSummary(room)
+        poll: meetingPollSummary(room),
+        qa: meetingQaSummary(room)
       });
       const heartbeat = setInterval(() => {
         try {
@@ -1630,6 +1645,7 @@ async function handleApi(req, res, pathname, parsedUrl) {
         peers: meetingAdmittedList(room).filter((p) => p.peer_id !== target.id),
         chat: room.chat,
         poll: meetingPollSummary(room),
+        qa: meetingQaSummary(room),
         whiteboard: room.whiteboard,
         recording: room.recording
       });
@@ -1888,6 +1904,65 @@ async function handleApi(req, res, pathname, parsedUrl) {
       notifyMeetingConsoles('meeting.poll', { code: room.code, poll: summary });
       return apiJson(res, 200, { ok: true, poll: summary });
     }
+    // --- Q&A queue (2026-12-27): admitted participants ask and upvote;
+    //     only the host marks a question answered. Same auth and rate
+    //     limits as chat/polls; waiting-room guests see nothing. ---
+    if (req.method === 'POST' && pathname === '/api/v1/meetings/qa/ask') {
+      const body = await apiReadBody(req).catch(() => ({}));
+      const room = getMeetingRoom(String(body.code || ''));
+      if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
+      const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
+      if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token. Rejoin the meeting.' });
+      if (peer.state !== 'admitted') return apiJson(res, 403, { error: 'peer_waiting', message: 'Questions open once the host admits you.' });
+      if (rateLimitedKey(peer.id, 'meetings-qa-ask', 20)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many questions — wait a moment.' });
+      const text = String(body.text || '').trim().slice(0, 500);
+      if (!text) return apiJson(res, 400, { error: 'empty_question', message: 'The question is empty.' });
+      if (!Array.isArray(room.qa)) room.qa = [];
+      room.qa.push({
+        id: 'qa_' + crypto.randomBytes(6).toString('hex'),
+        peerId: peer.id,
+        name: peer.name,
+        text,
+        at: new Date().toISOString(),
+        answered: false,
+        upvotes: new Set()
+      });
+      if (room.qa.length > MEETING_QA_CAP) room.qa.splice(0, room.qa.length - MEETING_QA_CAP);
+      const qa = meetingQaSummary(room);
+      broadcastMeetingPeers(room, 'qa', { qa });
+      notifyMeetingConsoles('meeting.qa', { code: room.code, qa });
+      return apiJson(res, 201, { ok: true, qa });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/meetings/qa/upvote') {
+      const body = await apiReadBody(req).catch(() => ({}));
+      const room = getMeetingRoom(String(body.code || ''));
+      if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
+      const peer = meetingAuthPeer(room, String(body.peer_id || ''), String(body.token || ''));
+      if (!peer) return apiJson(res, 401, { error: 'unauthorized', message: 'Unknown meeting participant or token. Rejoin the meeting.' });
+      if (peer.state !== 'admitted') return apiJson(res, 403, { error: 'peer_waiting', message: 'You are in the waiting room.' });
+      if (rateLimitedKey(peer.id, 'meetings-qa-upvote', 60)) return apiJson(res, 429, { error: 'rate_limited', message: 'Too many votes — wait a moment.' });
+      const question = (room.qa || []).find((q) => q.id === String(body.question_id || ''));
+      if (!question) return apiJson(res, 404, { error: 'question_not_found', message: 'That question is no longer in the queue.' });
+      if (question.upvotes.has(peer.id)) question.upvotes.delete(peer.id);
+      else question.upvotes.add(peer.id);
+      const qa = meetingQaSummary(room);
+      broadcastMeetingPeers(room, 'qa', { qa });
+      notifyMeetingConsoles('meeting.qa', { code: room.code, qa });
+      return apiJson(res, 200, { ok: true, qa });
+    }
+    if (req.method === 'POST' && pathname === '/api/v1/meetings/qa/answer') {
+      const body = await apiReadBody(req).catch(() => ({}));
+      const room = getMeetingRoom(String(body.code || ''));
+      if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has already ended.' });
+      if (!meetingAuthHost(room, body)) return apiJson(res, 401, { error: 'unauthorized', message: 'Only the host can mark a question answered.' });
+      const question = (room.qa || []).find((q) => q.id === String(body.question_id || ''));
+      if (!question) return apiJson(res, 404, { error: 'question_not_found', message: 'That question is no longer in the queue.' });
+      question.answered = body.answered !== false;
+      const qa = meetingQaSummary(room);
+      broadcastMeetingPeers(room, 'qa', { qa });
+      notifyMeetingConsoles('meeting.qa', { code: room.code, qa });
+      return apiJson(res, 200, { ok: true, qa });
+    }
     if (req.method === 'GET' && pathname === '/api/v1/meetings/participants') {
       const room = getMeetingRoom(parsedUrl.searchParams.get('code') || '');
       if (!room) return apiJson(res, 404, { error: 'meeting_not_found', message: 'This meeting has ended.' });
@@ -1905,7 +1980,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
           waiting: [],
           self: { peer_id: peer.id, state: peer.state },
           recording: null,
-          poll: null
+          poll: null,
+          qa: []
         });
       }
       return apiJson(res, 200, {
@@ -1913,7 +1989,8 @@ async function handleApi(req, res, pathname, parsedUrl) {
         participants: meetingAdmittedList(room),
         waiting: meetingWaitingList(room),
         recording: room.recording,
-        poll: meetingPollSummary(room)
+        poll: meetingPollSummary(room),
+        qa: meetingQaSummary(room)
       });
     }
     if (req.method === 'POST' && pathname === '/api/v1/meetings/end') {

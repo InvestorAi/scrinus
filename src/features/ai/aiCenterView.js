@@ -237,6 +237,9 @@ export class AICenterView {
             </div>
             <div class="sermon-export-actions">
               <button class="secondary-button small" id="ai-btn-export-txt">Export TXT</button>
+              <button class="secondary-button small" id="ai-btn-export-transcript">Transcript TXT</button>
+              <button class="secondary-button small" id="ai-btn-export-srt">Captions SRT</button>
+              <button class="secondary-button small" id="ai-btn-export-vtt">Captions VTT</button>
               <button class="secondary-button small" id="ai-btn-export-md">Export Markdown</button>
               <button class="primary-button small" id="ai-btn-print-pdf">Print / PDF <span>⎙</span></button>
             </div>
@@ -748,6 +751,71 @@ export class AICenterView {
       if (!requirePermission('can_export_sermons', 'print the sermon report')) return;
       SermonIntelligence.printReport();
     });
+
+    // Caption / transcript exports (2026-12-27). Timing comes from each
+    // segment's elapsedMs stamp; older segments without one are spaced
+    // by word count, and the file says so in its first cue only when
+    // that fallback was used.
+    const captionCues = () => {
+      const segments = aiStore.getState().transcriptSegments || [];
+      let cursor = 0;
+      let estimated = false;
+      const cues = segments.filter((seg) => seg && seg.text).map((seg) => {
+        const words = String(seg.text).trim().split(/\s+/).filter(Boolean).length;
+        const durMs = Math.min(7000, Math.max(2000, words * 400));
+        let start;
+        if (typeof seg.elapsedMs === 'number') {
+          start = Math.max(seg.elapsedMs, cursor);
+        } else {
+          estimated = true;
+          start = cursor;
+        }
+        const end = start + durMs;
+        cursor = end + 120;
+        return { start, end, text: String(seg.text).trim() };
+      });
+      return { cues, estimated };
+    };
+    const cueTime = (ms, sep) => {
+      const total = Math.max(0, Math.round(ms));
+      const h = Math.floor(total / 3600000).toString().padStart(2, '0');
+      const m = Math.floor((total % 3600000) / 60000).toString().padStart(2, '0');
+      const sec = Math.floor((total % 60000) / 1000).toString().padStart(2, '0');
+      const milli = (total % 1000).toString().padStart(3, '0');
+      return `${h}:${m}:${sec}${sep}${milli}`;
+    };
+    const exportCaptions = (kind) => {
+      if (!requirePermission('can_export_sermons', 'export captions')) return;
+      const { cues, estimated } = captionCues();
+      if (!cues.length) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Nothing to Export Yet', message: 'Start AI Listening and let the transcript build first, then export captions.' });
+        return;
+      }
+      const sep = kind === 'srt' ? ',' : '.';
+      const body = cues.map((cue, i) => `${kind === 'srt' ? `${i + 1}\n` : ''}${cueTime(cue.start, sep)} --> ${cueTime(cue.end, sep)}\n${cue.text}`).join('\n\n');
+      const content = kind === 'vtt' ? `WEBVTT\n\n${body}\n` : `${body}\n`;
+      SermonIntelligence.downloadFile(`sermon-captions-scrinus.${kind}`, content, kind === 'vtt' ? 'text/vtt' : 'application/x-subrip');
+      if (estimated) {
+        eventBus.emit('toast:notify', { type: 'info', title: 'Caption Timing Estimated', message: 'Some older transcript segments had no timing stamp, so their caption times were spaced by word count.' });
+      }
+    };
+    container.querySelector('#ai-btn-export-srt')?.addEventListener('click', () => exportCaptions('srt'));
+    container.querySelector('#ai-btn-export-vtt')?.addEventListener('click', () => exportCaptions('vtt'));
+    container.querySelector('#ai-btn-export-transcript')?.addEventListener('click', () => {
+      if (!requirePermission('can_export_sermons', 'export the transcript')) return;
+      const segments = aiStore.getState().transcriptSegments || [];
+      if (!segments.length) {
+        eventBus.emit('toast:notify', { type: 'warning', title: 'Nothing to Export Yet', message: 'Start AI Listening and let the transcript build first, then export it.' });
+        return;
+      }
+      const churchName = appStore.getState().church?.name || 'SCRINUS';
+      const lines = [`${churchName} — sermon transcript`, `Exported ${new Date().toLocaleString()}`, ''];
+      segments.forEach((seg) => {
+        if (seg && seg.text) lines.push(`[${seg.timestamp || ''}] ${seg.speaker || 'Speaker'}: ${seg.text}`);
+      });
+      SermonIntelligence.downloadFile('sermon-transcript-scrinus.txt', lines.join('\n'), 'text/plain');
+    });
+
 
     container.querySelectorAll('.btn-copy-repurpose').forEach((btn) => {
       btn.addEventListener('click', () => {

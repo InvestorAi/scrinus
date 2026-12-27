@@ -150,6 +150,87 @@ export class PreflightDiagnostics {
       ok: true
     });
 
+    // Camera permission — real permission state, same as microphone.
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        checks.push({ name: 'Camera', status: 'This browser does not expose camera capture', ok: false });
+      } else if (navigator.permissions?.query) {
+        const perm = await navigator.permissions.query({ name: 'camera' });
+        checks.push({
+          name: 'Camera',
+          status: perm.state === 'granted' ? 'Camera permission granted' : perm.state === 'denied' ? 'Camera permission is BLOCKED in this browser' : 'Available — the browser will ask for permission when a camera starts',
+          ok: perm.state !== 'denied'
+        });
+      } else {
+        checks.push({ name: 'Camera', status: 'Capture available (permission state not reported by this browser)', ok: true });
+      }
+    } catch (e) {
+      checks.push({ name: 'Camera', status: 'Could not be checked in this browser', ok: false });
+    }
+
+    // Devices present — counts only; labels stay hidden until permission
+    // is granted, and the check says exactly that.
+    try {
+      if (navigator.mediaDevices?.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter((d) => d.kind === 'videoinput').length;
+        const mics = devices.filter((d) => d.kind === 'audioinput').length;
+        const speakers = devices.filter((d) => d.kind === 'audiooutput').length;
+        checks.push({
+          name: 'Devices Seen by This Browser',
+          status: `${cams} camera(s), ${mics} microphone(s), ${speakers} speaker output(s)`,
+          ok: cams + mics > 0
+        });
+      }
+    } catch (e) { /* device list unavailable — other checks still stand */ }
+
+    // Connection quality — the browser's own estimate, labelled as an
+    // estimate. Streaming needs upload headroom; this never claims a
+    // measured speed test.
+    try {
+      const conn = navigator.connection;
+      if (conn && (conn.effectiveType || conn.downlink)) {
+        checks.push({
+          name: 'Connection Estimate (browser-reported)',
+          status: `${conn.effectiveType || 'type unknown'}${conn.downlink ? `, about ${conn.downlink} Mbps down` : ''}${conn.rtt ? `, round-trip about ${conn.rtt} ms` : ''}. Estimate only — test upload before streaming; keep 1.5x headroom over your stream bitrate.`,
+          ok: true,
+          neutral: true
+        });
+      } else {
+        checks.push({
+          name: 'Connection Estimate (browser-reported)',
+          status: 'This browser does not report connection quality. Test upload speed before streaming and keep 1.5x headroom over your stream bitrate.',
+          ok: true,
+          neutral: true
+        });
+      }
+    } catch (e) { /* estimate unavailable */ }
+
+    // Local storage room — real estimate where the browser offers it,
+    // so recording/exports do not fail silently on a full disk quota.
+    try {
+      if (navigator.storage?.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && est.quota) {
+          const freeGb = Math.max(0, (est.quota - (est.usage || 0)) / 1073741824);
+          checks.push({
+            name: 'Local Storage Room',
+            status: `About ${freeGb.toFixed(1)} GB free in this browser's storage for recordings and exports`,
+            ok: freeGb > 0.2
+          });
+        }
+      }
+    } catch (e) { /* storage estimate unavailable */ }
+
+    // Streaming hand-off reminder — neutral, honest: Scrinus prepares
+    // destinations/keys, the encoder sends.
+    checks.push({
+      name: 'Streaming Hand-Off',
+      status: 'Scrinus prepares your destinations and keys in Admin. Your streaming software (OBS and similar) sends the picture — you are on air only when it is sending. The hand-off kit on the Livestream page walks through it.',
+      ok: true,
+      neutral: true
+    });
+
     // Output windows — the browser cannot detect physical displays; say so.
     checks.push({
       name: 'Auditorium / Stage Displays',

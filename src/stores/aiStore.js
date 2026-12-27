@@ -192,6 +192,13 @@ class AIStore {
 
   addTranscriptSegment(segment) {
     this.interimTranscript = '';
+    // Caption-export timing (2026-12-27): stamp each segment with its
+    // offset from the first segment of this transcript, so SRT/VTT
+    // exports carry real timing instead of guessed spacing.
+    if (!this._transcriptStartMs) this._transcriptStartMs = Date.now();
+    if (segment && typeof segment.elapsedMs !== 'number') {
+      segment.elapsedMs = Math.max(0, Date.now() - this._transcriptStartMs);
+    }
     this.transcriptSegments.push(segment);
 
     // Sliding window cap to prevent memory bloat over multi-hour sermons
@@ -351,6 +358,7 @@ class AIStore {
   }
 
   clearTranscript() {
+    this._transcriptStartMs = null;
     this.transcriptSegments = [];
     this.interimTranscript = '';
     this.notify();
