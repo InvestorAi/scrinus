@@ -187,7 +187,7 @@ export class RemoteView {
               <div class="qr-instructions">
                 <strong>ScrinusMeet — small-group video, on this network or over the internet</strong>
                 <p id="mt-status">Create a meeting and people can join from any phone or laptop with the code or QR — no app install and no account. They appear here as they join.</p>
-                ${PlanService.meetingCapMinutes() ? `<p class="plan-meeting-cap-note"><small>Your church is on the Free plan: ScrinusMeet meetings can run up to ${PlanService.meetingCapMinutes()} minutes, and the meeting ends when the limit is reached. Standard and Pro meetings are unlimited.</small></p>` : ''}
+                ${PlanService.meetingCapMinutes() ? `<p class="plan-meeting-cap-note"><small>Your church is on the Free plan: ScrinusMeet meetings can run up to ${PlanService.meetingCapMinutes()} minutes, and the meeting ends when the limit is reached. Standard, Pro and Founding rooms run up to 2 hours each — open a new room to continue.</small></p>` : ''}
                 <div id="mt-location" style="margin:8px 0">
                   <label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px">
                     <input type="radio" name="mt-loc" id="mt-loc-local" checked />
@@ -964,8 +964,8 @@ export class RemoteView {
         const chatLog = container.querySelector('#mt-chat-log');
         if (chatLog) chatLog.innerHTML = '';
         if (mtStatus) mtStatus.textContent = mtSession.lobby
-          ? `${internet ? 'Internet meeting' : 'Meeting'} is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves.`
-          : `${internet ? 'Internet meeting' : 'Meeting'} is open. People join by scanning the QR code or opening the link${internet ? ' from anywhere, on their own connection' : ''}. The room closes 2 hours after creation, or when the last person leaves.`;
+          ? `${internet ? 'Internet meeting' : 'Meeting'} is open with a waiting room. People join by scanning the QR code or opening the link; they wait here until you admit them. The room closes 2 hours after creation, or when the last person leaves, and holds up to 50 people.`
+          : `${internet ? 'Internet meeting' : 'Meeting'} is open. People join by scanning the QR code or opening the link${internet ? ' from anywhere, on their own connection' : ''}. The room closes 2 hours after creation, or when the last person leaves, and holds up to 50 people.`;
         renderMeetingParticipants([]);
         renderMeetingWaiting([]);
         openMeetingHostStream();
@@ -980,12 +980,12 @@ export class RemoteView {
           clearMeetingCapTimers();
           if (capMinutes > 5) {
             mtCapTimers.push(setTimeout(() => {
-              eventBus.emit('toast:notify', { type: 'warning', title: 'Meeting Ending Soon', message: `This Free plan meeting ends in 5 minutes (${capMinutes}-minute limit). Standard and Pro meetings are unlimited.` });
+              eventBus.emit('toast:notify', { type: 'warning', title: 'Meeting Ending Soon', message: `This Free plan meeting ends in 5 minutes (${capMinutes}-minute limit). Standard, Pro and Founding rooms run up to 2 hours each — open a new room to continue.` });
             }, (capMinutes - 5) * 60 * 1000));
           }
           mtCapTimers.push(setTimeout(async () => {
             try { await mtHostPost('/api/v1/meetings/end', {}); } catch (err) { /* the room also expires on its own */ }
-            resetMeetingPanel(`The Free plan meeting limit of ${capMinutes} minutes was reached, so the meeting has ended. Standard and Pro plans have unlimited meetings — see Plans & Pricing.`);
+            resetMeetingPanel(`The Free plan meeting limit of ${capMinutes} minutes was reached, so the meeting has ended. Standard, Pro and Founding rooms run up to 2 hours each — see Plans & Pricing.`);
             eventBus.emit('toast:notify', { type: 'info', title: 'ScrinusMeet Ended', message: `The Free plan ${capMinutes}-minute meeting limit was reached.` });
           }, capMinutes * 60 * 1000));
         }

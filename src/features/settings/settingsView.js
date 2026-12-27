@@ -307,8 +307,8 @@ export class SettingsView {
             <!-- 9. STREAMING & RECORDING PANE -->
             <div class="settings-pane" id="pane-streaming" style="display:none;">
               <span class="eyebrow">BROADCAST TRANSMISSION</span>
-              <h3>Multi-Platform Simulcasting & Master Capture</h3>
-              <p>Manage simultaneous live streaming to YouTube, Facebook, TikTok, Twitch, and local archival recordings.</p>
+              <h3>Streaming-Ready Destinations & Local Recording</h3>
+              <p>Prepare your YouTube, Facebook, TikTok and Twitch destinations and keys for your streaming software — Scrinus does not send the stream itself — and record locally on this device.</p>
 
               <div class="settings-form-grid">
                 <label>Broadcast Resolution Preference
@@ -329,7 +329,7 @@ export class SettingsView {
               <div class="setting-toggle-row">
                 <div>
                   <strong>Auto-Record on Stream Start</strong>
-                  <small>When the Studio stream state goes live, also start a local recording (you will be asked to pick the screen to record).</small>
+                  <small>When the Studio stream-ready state is switched on, also start a local recording (you will be asked to pick the screen to record).</small>
                 </div>
                 <button class="toggle-switch ${settings.autoRecordOnStream ? 'on' : ''}" id="set-toggle-autorecord" title="Toggle Auto-Record"><i></i></button>
               </div>

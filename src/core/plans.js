@@ -91,7 +91,7 @@ export const PLANS = {
       'Announcements with the footer ticker',
       'One screen output',
       'Church Studio — one camera input; scriptures, songs, announcements and slides unlimited',
-      `ScrinusMeet meetings up to ${FREE_MEETING_CAP_MINUTES} minutes`,
+      `ScrinusMeet meetings up to ${FREE_MEETING_CAP_MINUTES} minutes, up to 50 people per room`,
       'No watermark, ever'
     ]
   },
@@ -101,16 +101,16 @@ export const PLANS = {
     rank: 1,
     priceNgn: { monthly: 10000, yearly: 100000 },
     priceUsd: { yearly: 120 },
-    blurb: 'The full production desk: Studio, stage display and unlimited meetings.',
+    blurb: 'The full production desk: Studio, stage display and ScrinusMeet rooms up to 2 hours each.',
     features: [
       'Everything in Free',
       'Full Studio — multiple camera inputs, overlays and on-screen alerts',
       'Streaming ready — send to YouTube, Facebook and more with your streaming software (OBS and similar); Scrinus prepares the destinations and keys',
-      'Record the service (Program feed or full screen)',
+      'Record the service on your device (Program feed or full screen)',
       'Stage / confidence display',
       'Phone companion, clicker and phone camera',
       'CCLI song-usage report with CSV export',
-      'Unlimited ScrinusMeet meetings'
+      'ScrinusMeet rooms up to 2 hours each, up to 50 people per room — open a new room to continue'
     ]
   },
   pro: {
@@ -177,7 +177,7 @@ export const FEATURES = {
   stage_display: { label: 'Stage / confidence display', minPlan: 'standard' },
   phone_companion: { label: 'Phone companion, clicker and phone camera', minPlan: 'standard' },
   ccli_export: { label: 'CCLI usage report export', minPlan: 'standard' },
-  meetings_unlimited: { label: 'Unlimited ScrinusMeet meetings', minPlan: 'standard' },
+  meetings_unlimited: { label: 'ScrinusMeet rooms up to 2 hours each', minPlan: 'standard' },
   ai_listening: { label: 'AI listening and scripture detection', minPlan: 'pro' },
   ai_suite: { label: 'The AI suite', minPlan: 'pro' }
 };
