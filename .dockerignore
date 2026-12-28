@@ -1,0 +1,10 @@
+.git
+node_modules
+desktop
+load-tests
+dist
+phone-media
+meeting-media
+*.log
+.env
+.env.*
