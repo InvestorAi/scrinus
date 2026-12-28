@@ -18273,6 +18273,23 @@ html[data-console-density="compact"] .page { padding: 14px 18px; }
    sign-in tabs sitting above the recovery screens. */
 .account-gate [hidden] { display: none !important; }
 
+
+/* Accessibility pass (2026-12-27): screen-reader-only text, visible
+   keyboard focus inside the Studio (previously excluded), focusable
+   song rows/cards and preset items, and reduced-motion respect. */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.scrinus-desktop-root.is-studio-mode button:focus-visible,
+.scrinus-desktop-root.is-studio-mode a:focus-visible,
+.scrinus-desktop-root.is-studio-mode input:focus-visible,
+.scrinus-desktop-root.is-studio-mode select:focus-visible,
+.scrinus-desktop-root.is-studio-mode [tabindex]:focus-visible,
+.song-item-row:focus-visible,
+.lyric-section-card:focus-visible,
+.vmodal-preset-item:focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+@media (prefers-reduced-motion: reduce){
+  .scrinus-desktop-root *, .account-gate *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+
     </style>
     <script>
       // Global error listener to display diagnostic notices instead of blank screen

@@ -41,7 +41,10 @@ import { DesktopBridge } from '../../core/desktopBridge.js';
 const SESSION_KEY = 'scrinus.accounts.session';
 const MODE_KEY = 'scrinus.accounts.mode';
 const SERVER_URL_KEY = 'scrinus.accounts.serverUrl';
-const PRODUCTION_ACCOUNTS_SERVER = 'https://scrinus.onrender.com';
+const PRODUCTION_ACCOUNTS_SERVER = 'https://scrinus-investorai.fly.dev';
+const SECONDARY_ACCOUNTS_SERVER = 'https://scrinus.onrender.com';
+const FALLBACK_TTL_MS = 60 * 1000;
+let fallbackUntil = 0;
 
 /** Membership role (accounts API) → in-app RBAC role id (schema.js). */
 export const ACCOUNT_ROLE_TO_APP_ROLE = {
@@ -61,7 +64,7 @@ export const ACCOUNT_ROLE_TO_APP_ROLE = {
 export function getCustomAccountsServerHost() {
   try {
     const override = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
-    if (!override || override === PRODUCTION_ACCOUNTS_SERVER) return null;
+    if (!override || override === PRODUCTION_ACCOUNTS_SERVER || override === SECONDARY_ACCOUNTS_SERVER) return null;
     try {
       return new URL(override).host || null;
     } catch (e) {
@@ -70,6 +73,11 @@ export function getCustomAccountsServerHost() {
   } catch (e) {
     return null;
   }
+}
+
+function productionBaseUrl() {
+  if (Date.now() < fallbackUntil) return SECONDARY_ACCOUNTS_SERVER;
+  return PRODUCTION_ACCOUNTS_SERVER;
 }
 
 export function resolveAccountsBaseUrl() {
@@ -84,13 +92,13 @@ export function resolveAccountsBaseUrl() {
   // inside the shell, so bridge presence (never the hostname) selects
   // the production accounts server, or the base the shell provides.
   if (DesktopBridge.isDesktop()) {
-    return DesktopBridge.getAccountsBaseUrl() || PRODUCTION_ACCOUNTS_SERVER;
+    return DesktopBridge.getAccountsBaseUrl() || productionBaseUrl();
   }
   try {
     const host = window.location.hostname || '';
     if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app') ||
         host === 'brandavox.com' || host.endsWith('.brandavox.com')) {
-      return PRODUCTION_ACCOUNTS_SERVER;
+      return productionBaseUrl();
     }
   } catch (e) { /* not in a browser */ }
   const meetingsUrl = MeetingSettings.getPublicUrl();
@@ -171,14 +179,35 @@ export class AccountsClient {
     const session = readSession();
     const headers = { 'Content-Type': 'application/json' };
     if (auth && session?.token) headers.Authorization = `Bearer ${session.token}`;
+    const primaryBase = resolveAccountsBaseUrl();
+    const init = {
+      method,
+      headers,
+      body: body === null ? undefined : JSON.stringify(body)
+    };
     let res;
+    let primaryErr = null;
     try {
-      res = await fetch(`${resolveAccountsBaseUrl()}/api/v1${path}`, {
-        method,
-        headers,
-        body: body === null ? undefined : JSON.stringify(body)
-      });
+      res = await fetch(`${primaryBase}/api/v1${path}`, init);
     } catch (e) {
+      primaryErr = e;
+    }
+    const gatewayDown = res && (res.status === 502 || res.status === 503 || res.status === 504);
+    if ((primaryErr || gatewayDown) && primaryBase === PRODUCTION_ACCOUNTS_SERVER) {
+      try {
+        const secondaryRes = await fetch(`${SECONDARY_ACCOUNTS_SERVER}/api/v1${path}`, init);
+        if (secondaryRes.status !== 502 && secondaryRes.status !== 503 && secondaryRes.status !== 504) {
+          fallbackUntil = Date.now() + FALLBACK_TTL_MS;
+          res = secondaryRes;
+          primaryErr = null;
+        } else if (!res) {
+          res = secondaryRes;
+        }
+      } catch (e) {
+        if (!res && !primaryErr) primaryErr = e;
+      }
+    }
+    if (!res) {
       const err = new Error('Could not connect. Check your connection and try again.');
       err.code = 'network_error';
       throw err;

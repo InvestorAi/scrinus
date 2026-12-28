@@ -14,13 +14,13 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta name="color-scheme" content="light dark" />
 <title>ScrinusMeet — SCRINUS Meetings</title>
 <link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
-<meta name="description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
+<meta name="description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Sign in to start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
 <link rel="canonical" href="https://scrinus.brandavox.com/meet.html" />
 <link rel="apple-touch-icon" href="/assets/scrinus-app-icon.png" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Scrinus" />
 <meta property="og:title" content="ScrinusMeet — SCRINUS Meetings" />
-<meta property="og:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
+<meta property="og:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Sign in to start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
 <meta property="og:url" content="https://scrinus.brandavox.com/meet.html" />
 <meta property="og:image" content="https://scrinus.brandavox.com/assets/scrinus-lockup-white.png" />
 <meta property="og:image:width" content="1529" />
@@ -28,7 +28,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <meta property="og:image:alt" content="Scrinus logo" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="ScrinusMeet — SCRINUS Meetings" />
-<meta name="twitter:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
+<meta name="twitter:description" content="ScrinusMeet is the meeting room of SCRINUS — and it stands on its own. Sign in to start a video meeting here, or join one with a code or link. Waiting room and host controls included; guests need no downloads and no account." />
 <meta name="twitter:image" content="https://scrinus.brandavox.com/assets/scrinus-lockup-white.png" />
 <meta name="twitter:image:alt" content="Scrinus logo" />
 <script>
@@ -60,6 +60,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   .card h2 { font-size:16px; margin-bottom:5px; }
   .card .hint { color:var(--muted); font-size:13px; line-height:1.5; margin-bottom:12px; }
   label { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); margin-bottom:6px; }
+  .door-form input[type="text"], .door-form input[type="datetime-local"], .door-form select { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:10px 12px; font-size:16px; font-family:inherit; margin-bottom:12px; }
   .door-form input[type="text"] { width:100%; background:#0c0a18; border:1px solid var(--line); border-radius:10px; color:var(--text); padding:10px 12px; font-size:16px; font-family:inherit; margin-bottom:12px; }
   .door-form input.code { letter-spacing:.18em; text-transform:uppercase; font-weight:600; }
   .check { display:flex; gap:10px; align-items:flex-start; margin:2px 0 16px; cursor:pointer; }
@@ -91,6 +92,9 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   .btn-primary:hover { filter:brightness(1.1); }
   .btn-ghost:hover { border-color:rgba(56,189,248,.55); }
   button:focus-visible, a:focus-visible, .check input:focus-visible { outline:2px solid rgba(56,189,248,.75); outline-offset:2px; }
+  .skip-link{position:absolute;left:-9999px;top:8px;z-index:100;padding:10px 16px;border-radius:10px}
+  .skip-link:focus{left:8px}
+  select:focus-visible{outline:2px solid rgba(56,189,248,.75);outline-offset:2px}
 
   /* Light mode (default): pale surfaces, navy text, same brand accents.
      Video tiles stay black in both themes. */
@@ -122,11 +126,12 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 </style>
 </head>
 <body>
+<a class="skip-link" href="#mainContent">Skip to meeting options</a>
 <!-- Google Tag Manager (noscript) -->
 <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NC84HRMM"
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
-<div class="wrap">
+<div class="wrap" id="mainContent" role="main" tabindex="-1">
   <div class="brand">
     <img class="brand-mark" src="/assets/scrinus-app-icon.png" alt="" aria-hidden="true" />
     <div>
@@ -139,13 +144,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </nav>
   </div>
 
-  <p class="lede"><strong>ScrinusMeet is a meeting room that stands on its own.</strong> Start a meeting here, or join one with a code — no downloads, and guests need no account. You do not need the Presenter console to meet: this page is the front door, and the room itself is one click inside.</p>
+  <p class="lede"><strong>ScrinusMeet is a meeting room that stands on its own.</strong> Sign in to your church account to start a meeting here, or join one with a code — no downloads, and guests need no account. You do not need the Presenter console to meet: this page is the front door, and the room itself is one click inside.</p>
 
   <div class="doors">
     <!-- START A MEETING -->
     <section class="card" aria-labelledby="startHead">
       <h2 id="startHead">Start a meeting</h2>
-      <p class="hint">Open a room and share the link or the code. The room stays open for two hours, or until the last person leaves.</p>
+      <p class="hint">Sign in to your church account to open a room and share the link or the code. Free rooms run up to 60 minutes; Standard, Pro and Founding rooms run up to 2 hours each. Every room holds up to 50 people. <a href="/app.html#account">Sign in or create a free church account</a>.</p>
       <form class="door-form" id="startForm" autocomplete="off">
         <label for="mtTitle">Meeting name</label>
         <input type="text" id="mtTitle" maxlength="80" placeholder="e.g. Midweek Fellowship" />
@@ -185,6 +190,39 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </section>
   </div>
 
+  <!-- SCHEDULE A MEETING (2026-12-27): calendar file + WhatsApp invite.
+       A future invite honestly carries the Meet door and tells the
+       signed-in host to open the room at the time; an invite for a room
+       already open carries its real link, code and expiry. -->
+  <section class="card" aria-labelledby="scheduleHead" style="margin-top:14px;">
+    <h2 id="scheduleHead">Schedule a meeting</h2>
+    <p class="hint">Pick a date and time, then download a calendar invite (.ics) or send the invitation on WhatsApp. For a future meeting, the host signs in and opens the room at the agreed time and shares the code — the invite says exactly that. If you just opened a room above and the meeting starts before that room expires, the invite carries that room's real link and code.</p>
+    <form class="door-form" id="scheduleForm" autocomplete="off">
+      <label for="schedTitle">Meeting name</label>
+      <input type="text" id="schedTitle" maxlength="80" placeholder="e.g. Midweek Fellowship" />
+      <label for="schedWhen">Date and time</label>
+      <input type="datetime-local" id="schedWhen" />
+      <label for="schedDuration">Length</label>
+      <select id="schedDuration">
+        <option value="30">30 minutes</option>
+        <option value="45">45 minutes</option>
+        <option value="60" selected>1 hour</option>
+        <option value="90">1 hour 30 minutes</option>
+        <option value="120">2 hours</option>
+      </select>
+      <label class="check" for="schedWeekly">
+        <input type="checkbox" id="schedWeekly" />
+        <span>Repeat weekly<small>The calendar invite repeats every week at this time. The signed-in host opens a fresh room each week and shares the new code.</small></span>
+      </label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn-ghost" id="schedIcs" type="button" style="flex:1;">Download calendar invite (.ics)</button>
+        <button class="btn-ghost" id="schedWhatsApp" type="button" style="flex:1;">Send on WhatsApp</button>
+        <button class="btn-ghost" id="schedCopy" type="button" style="flex:1;">Copy invitation</button>
+      </div>
+      <p class="status" id="schedStatus" role="status"></p>
+    </form>
+  </section>
+
   <footer>
     <p>SCRINUS — A Brandavox Ltd product. Meetings also live inside the <a href="/app.html">Presenter</a> for churches running a service; this page is the same meeting room, reached directly. <a href="/privacy.html">Privacy</a> &middot; <a href="/terms.html">Terms</a></p>
   </footer>
@@ -217,6 +255,35 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
     function $(id) { return document.getElementById(id); }
 
+    // Owner Meet gate (2026-12-27): starting a meeting needs the
+    // signed-in church session the Presenter saved on this origin
+    // (scrinus.accounts.session). Guests join with no account. The
+    // session token is sent ONLY to the Scrinus accounts server itself
+    // — never to a church-run meeting server named in local storage.
+    function accountsBase() {
+      var override = '';
+      try { override = (localStorage.getItem('scrinus.accounts.serverUrl') || '').trim().replace(/\/+$/, ''); } catch (e) { /* storage unavailable */ }
+      if (override) return override;
+      var host = location.hostname || '';
+      if (host === 'scrinus.vercel.app' || /\.vercel\.app$/.test(host) || host === 'brandavox.com' || /\.brandavox\.com$/.test(host)) {
+        return 'https://scrinus.onrender.com';
+      }
+      return location.origin;
+    }
+    function sessionToken() {
+      try {
+        var raw = localStorage.getItem('scrinus.accounts.session');
+        var parsed = raw ? JSON.parse(raw) : null;
+        if (!parsed || !parsed.token) return '';
+        var expiresMs = typeof parsed.expiresAt === 'number' ? parsed.expiresAt : Date.parse(parsed.expiresAt || '');
+        if (isFinite(expiresMs) && expiresMs <= Date.now()) return '';
+        return String(parsed.token);
+      } catch (e) { return ''; }
+    }
+    function signInPrompt() {
+      return '<span class="err">Sign in to your church account to start a meeting.</span> <a href="/app.html#account">Sign in or create a free church account</a>, then come back to this page. Guests can still join by link or code with no account.';
+    }
+
     function extractCode(value) {
       var v = (value || '').trim();
       var m = v.match(/\/meeting\/([A-Za-z0-9]{4,10})/i);
@@ -246,6 +313,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     /* ---- Start ---- */
     var startForm = $('startForm'), startBtn = $('startBtn'), startStatus = $('startStatus');
     var roomBox = $('roomBox');
+    var openRoom = null; // { code, guest, openedAt, expiresAt } once a room is created here
 
     function createRoom(name, lobby, attempt) {
       // The meeting house rests when nobody has visited for a while; the
@@ -256,20 +324,29 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       var wakeNote = setTimeout(function () {
         startStatus.innerHTML = '<span class="warn">Connecting… this can take a moment. Hold on…</span>';
       }, 6000);
+      var headers = { 'Content-Type': 'application/json' };
+      var token = sessionToken();
+      if (token && BASE === accountsBase()) headers.Authorization = 'Bearer ' + token;
       return fetch(BASE + '/api/v1/meetings/create', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
         body: JSON.stringify({ name: name, lobby: lobby }),
         signal: ctrl ? ctrl.signal : undefined
       }).then(function (res) {
         clearTimeout(wakeNote); if (timer) clearTimeout(timer);
         return res.json().catch(function () { return {}; }).then(function (data) {
-          if (!res.ok) throw new Error(data.message || 'create_failed');
+          if (!res.ok) {
+            var err = new Error(data.message || 'create_failed');
+            err.status = res.status;
+            err.code = data.error || '';
+            err.noRetry = true; // the server answered plainly — do not retry a refusal
+            throw err;
+          }
           return data;
         });
       }).catch(function (err) {
         clearTimeout(wakeNote); if (timer) clearTimeout(timer);
-        if (attempt < 2) {
+        if (!err.noRetry && attempt < 2) {
           startStatus.innerHTML = '<span class="warn">Still connecting — trying once more…</span>';
           return new Promise(function (resolve) { setTimeout(resolve, 3000); })
             .then(function () { return createRoom(name, lobby, attempt + 1); });
@@ -282,21 +359,119 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       e.preventDefault();
       var name = ($('mtTitle').value || '').trim() || 'ScrinusMeet Meeting';
       var lobby = $('mtLobby').checked;
+      if (BASE === accountsBase() && !sessionToken()) {
+        startStatus.innerHTML = signInPrompt();
+        return;
+      }
       startBtn.disabled = true;
       startStatus.textContent = 'Opening your meeting room…';
       createRoom(name, lobby, 1).then(function (room) {
         var guest = BASE + (room.meeting_path || ('/meeting/' + room.code));
+        var openedAt = Date.now();
+        var roomMinutes = Math.max(1, Math.round((Number(room.expires_in_seconds) || 7200) / 60));
+        openRoom = { code: room.code, guest: guest, openedAt: openedAt, expiresAt: openedAt + roomMinutes * 60 * 1000, roomMinutes: roomMinutes };
+        if (!$('schedTitle').value) $('schedTitle').value = name;
         $('roomCode').textContent = room.code;
         $('guestLink').value = guest;
         $('enterRoom').href = guest + '#h=' + encodeURIComponent(room.host_token);
         roomBox.classList.remove('hidden');
         startForm.classList.add('hidden');
-        startStatus.innerHTML = '<span class="ok">Your meeting is open.</span> Share the link or the code, then enter the room to admit your guests.';
+        startStatus.innerHTML = '<span class="ok">Your meeting is open for up to ' + roomMinutes + ' minutes.</span> Share the link or the code, then enter the room to admit your guests.';
         roomBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }).catch(function () {
+      }).catch(function (err) {
         startBtn.disabled = false;
-        startStatus.innerHTML = '<span class="err">The meeting house did not answer. Check your connection and try again in a moment.</span>';
+        if (err && err.code === 'sign_in_required') {
+          startStatus.innerHTML = signInPrompt();
+        } else if (err && err.noRetry && err.message && err.message !== 'create_failed') {
+          startStatus.innerHTML = '<span class="err"></span>';
+          startStatus.firstChild.textContent = err.message;
+        } else {
+          startStatus.innerHTML = '<span class="err">The meeting house did not answer. Check your connection and try again in a moment.</span>';
+        }
       });
+    });
+
+
+    /* ---- Schedule: .ics + WhatsApp invitation ---- */
+    function icsEscape(text) {
+      return String(text || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+    }
+    function icsStamp(date) {
+      return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    }
+    function scheduleDetails() {
+      var title = ($('schedTitle').value || '').trim() || ($('mtTitle').value || '').trim() || 'ScrinusMeet Meeting';
+      var whenRaw = $('schedWhen').value;
+      var when = whenRaw ? new Date(whenRaw) : null;
+      if (!when || isNaN(when.getTime())) return null;
+      var durationMin = Number($('schedDuration').value) || 60;
+      var weekly = $('schedWeekly').checked;
+      var door = location.origin + '/meet';
+      // The open room is only honest to invite people into while it is
+      // still alive (its real plan expiry) and the meeting starts
+      // inside that window.
+      var roomUsable = openRoom && !weekly &&
+        when.getTime() >= openRoom.openedAt - 5 * 60 * 1000 &&
+        when.getTime() <= openRoom.expiresAt;
+      var joinLines = roomUsable
+        ? ['Join here: ' + openRoom.guest, 'Meeting code: ' + openRoom.code, 'No download needed. Guests need no account — just your name.']
+        : ['At the meeting time, the host signs in and opens the room here: ' + door, 'The host will share the meeting code in this chat when the room opens.', 'No download needed. Guests need no account — just your name.'];
+      var whenText = when.toLocaleString([], { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+      var inviteText = title + '\n' + whenText + (weekly ? ' (every week)' : '') + '\n' + joinLines.join('\n');
+      return { title: title, when: when, durationMin: durationMin, weekly: weekly, door: door, roomUsable: roomUsable, joinLines: joinLines, inviteText: inviteText };
+    }
+    function needSchedule() {
+      var details = scheduleDetails();
+      if (!details) {
+        $('schedStatus').innerHTML = '<span class="err">Please pick the meeting date and time first.</span>';
+        $('schedWhen').focus();
+        return null;
+      }
+      return details;
+    }
+    $('schedIcs').addEventListener('click', function () {
+      var d = needSchedule();
+      if (!d) return;
+      var end = new Date(d.when.getTime() + d.durationMin * 60000);
+      var lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//SCRINUS//ScrinusMeet//EN',
+        'BEGIN:VEVENT',
+        'UID:scrinusmeet-' + d.when.getTime() + '@scrinus.brandavox.com',
+        'DTSTAMP:' + icsStamp(new Date()),
+        'DTSTART:' + icsStamp(d.when),
+        'DTEND:' + icsStamp(end),
+        'SUMMARY:' + icsEscape(d.title),
+        'DESCRIPTION:' + icsEscape(d.joinLines.join('\n')),
+        'LOCATION:' + icsEscape(d.roomUsable ? openRoom.guest : d.door)
+      ];
+      if (d.weekly) lines.push('RRULE:FREQ=WEEKLY');
+      lines.push('BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEscape(d.title + ' starts in 15 minutes'), 'END:VALARM');
+      lines.push('END:VEVENT', 'END:VCALENDAR');
+      var blob = new Blob([lines.join('\r\n')], { type: 'text/calendar' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'scrinusmeet-invite.ics';
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      $('schedStatus').innerHTML = '<span class="ok">Calendar invite downloaded.</span> ' + (d.roomUsable ? 'It carries your open room link and code.' : 'It carries the Meet door — sign in and open the room at the meeting time and share the code.');
+    });
+    $('schedWhatsApp').addEventListener('click', function () {
+      var d = needSchedule();
+      if (!d) return;
+      window.open('https://wa.me/?text=' + encodeURIComponent(d.inviteText), '_blank', 'noopener');
+      $('schedStatus').textContent = 'WhatsApp opened with the invitation ready — pick who receives it.';
+    });
+    $('schedCopy').addEventListener('click', function () {
+      var d = needSchedule();
+      if (!d) return;
+      function done() { $('schedStatus').innerHTML = '<span class="ok">Invitation copied.</span> Paste it anywhere.'; }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(d.inviteText).then(done, function () { $('schedStatus').textContent = d.inviteText; });
+      } else {
+        $('schedStatus').textContent = d.inviteText;
+      }
     });
 
     $('copyLink').addEventListener('click', function () {

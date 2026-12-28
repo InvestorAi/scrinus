@@ -2544,7 +2544,7 @@ function corsOriginAllowed(origin) {
   const host = url.hostname.toLowerCase();
   if (host === 'brandavox.com' || host.endsWith('.brandavox.com')) return true;
   if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app')) return true;
-  if (host === 'scrinus.onrender.com') return true;
+  if (host === 'scrinus.onrender.com' || host === 'scrinus-investorai.fly.dev') return true;
   if (host === 'localhost' || host.endsWith('.local')) return true;
   if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === '::1') return true;
   return false;
@@ -2587,7 +2587,7 @@ function handleRequest(req, res) {
   // never page visits. LAN/localhost installs are untouched because
   // the host check is exact.
   const requestHost = String(req.headers.host || '').toLowerCase().split(':')[0];
-  if (requestHost === 'scrinus.onrender.com' && (req.method === 'GET' || req.method === 'HEAD')) {
+  if ((requestHost === 'scrinus.onrender.com' || requestHost === 'scrinus-investorai.fly.dev') && (req.method === 'GET' || req.method === 'HEAD')) {
     const machinePath =
       pathname === '/api' || pathname.startsWith('/api/') ||
       pathname === '/health' || pathname === '/healthz' ||

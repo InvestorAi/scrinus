@@ -1,22 +1,22 @@
 import {
   AccountSync
-} from "./chunks/chunk-E4YHTWSW.js";
+} from "./chunks/chunk-5VVAFBYH.js";
 import {
   pendingStudioInputs
 } from "./chunks/chunk-H2HIYLLL.js";
 import {
   CommandPalette
-} from "./chunks/chunk-ORWKYH3S.js";
+} from "./chunks/chunk-KXCW2EDJ.js";
 import {
   aiStore
-} from "./chunks/chunk-NL53Z7EI.js";
+} from "./chunks/chunk-6Q4FREWE.js";
 import {
   presentationStore
 } from "./chunks/chunk-SD3FTRVD.js";
 import {
   AccountsClient,
   getCustomAccountsServerHost
-} from "./chunks/chunk-GN2YEQ5W.js";
+} from "./chunks/chunk-GYAXDD55.js";
 import "./chunks/chunk-JDSGMSIZ.js";
 import "./chunks/chunk-4NB6T5OD.js";
 import "./chunks/chunk-RRKDXXUG.js";
@@ -336,11 +336,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-UNL6FW3G.js");
+      const { OutputsView } = await import("./chunks/outputsView-67KCUFUX.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-UNL6FW3G.js");
+      const { OutputsView } = await import("./chunks/outputsView-67KCUFUX.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -702,6 +702,75 @@ var PreflightDiagnostics = class {
       name: "Internet Connection",
       status: navigator.onLine ? "Online (cloud features available)" : "Offline \u2014 SCRINUS continues fully on local data",
       ok: true
+    });
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        checks.push({ name: "Camera", status: "This browser does not expose camera capture", ok: false });
+      } else if (navigator.permissions?.query) {
+        const perm = await navigator.permissions.query({ name: "camera" });
+        checks.push({
+          name: "Camera",
+          status: perm.state === "granted" ? "Camera permission granted" : perm.state === "denied" ? "Camera permission is BLOCKED in this browser" : "Available \u2014 the browser will ask for permission when a camera starts",
+          ok: perm.state !== "denied"
+        });
+      } else {
+        checks.push({ name: "Camera", status: "Capture available (permission state not reported by this browser)", ok: true });
+      }
+    } catch (e) {
+      checks.push({ name: "Camera", status: "Could not be checked in this browser", ok: false });
+    }
+    try {
+      if (navigator.mediaDevices?.enumerateDevices) {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter((d) => d.kind === "videoinput").length;
+        const mics = devices.filter((d) => d.kind === "audioinput").length;
+        const speakers = devices.filter((d) => d.kind === "audiooutput").length;
+        checks.push({
+          name: "Devices Seen by This Browser",
+          status: `${cams} camera(s), ${mics} microphone(s), ${speakers} speaker output(s)`,
+          ok: cams + mics > 0
+        });
+      }
+    } catch (e) {
+    }
+    try {
+      const conn = navigator.connection;
+      if (conn && (conn.effectiveType || conn.downlink)) {
+        checks.push({
+          name: "Connection Estimate (browser-reported)",
+          status: `${conn.effectiveType || "type unknown"}${conn.downlink ? `, about ${conn.downlink} Mbps down` : ""}${conn.rtt ? `, round-trip about ${conn.rtt} ms` : ""}. Estimate only \u2014 test upload before streaming; keep 1.5x headroom over your stream bitrate.`,
+          ok: true,
+          neutral: true
+        });
+      } else {
+        checks.push({
+          name: "Connection Estimate (browser-reported)",
+          status: "This browser does not report connection quality. Test upload speed before streaming and keep 1.5x headroom over your stream bitrate.",
+          ok: true,
+          neutral: true
+        });
+      }
+    } catch (e) {
+    }
+    try {
+      if (navigator.storage?.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && est.quota) {
+          const freeGb = Math.max(0, (est.quota - (est.usage || 0)) / 1073741824);
+          checks.push({
+            name: "Local Storage Room",
+            status: `About ${freeGb.toFixed(1)} GB free in this browser's storage for recordings and exports`,
+            ok: freeGb > 0.2
+          });
+        }
+      }
+    } catch (e) {
+    }
+    checks.push({
+      name: "Streaming Hand-Off",
+      status: "Scrinus prepares your destinations and keys in Admin. Your streaming software (OBS and similar) sends the picture \u2014 you are on air only when it is sending. The hand-off kit on the Livestream page walks through it.",
+      ok: true,
+      neutral: true
     });
     checks.push({
       name: "Auditorium / Stage Displays",
@@ -1581,25 +1650,25 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-CP2UYGMH.js").then((m) => m.StudioView),
-  Dashboard: () => import("./chunks/dashboardView-6CJUR5AN.js").then((m) => m.DashboardView),
+  Studio: () => import("./chunks/studioView-57MU36Y6.js").then((m) => m.StudioView),
+  Dashboard: () => import("./chunks/dashboardView-T6IPX3BP.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AHMQ5JWI.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-22I4JCGT.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-X2MCOIHQ.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-MWPRRKHP.js").then((m) => m.BibleView),
+  Present: () => import("./chunks/presentationView-7LW6QAKB.js").then((m) => m.PresentationView),
+  Bible: () => import("./chunks/bibleView-W3WECV2R.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-MQDR4TJ7.js").then((m) => m.CustomScriptureView),
-  Songs: () => import("./chunks/songsView-VP2EHHOZ.js").then((m) => m.SongsView),
+  Songs: () => import("./chunks/songsView-YP6HR3HN.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-FZ6LOEB2.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-GCGTE64W.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-CBU2F3XE.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-UJBL5WS5.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-UNL6FW3G.js").then((m) => m.OutputsView),
-  Remote: () => import("./chunks/remoteView-AVSIVJYZ.js").then((m) => m.RemoteView),
-  Analytics: () => import("./chunks/analyticsView-EY53J76K.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-KRSPT2UR.js").then((m) => m.AdminView),
-  Plans: () => import("./chunks/plansView-KT2NXSF4.js").then((m) => m.PlansView),
+  Sermons: () => import("./chunks/sermonsView-5AZDTEHY.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-QNYKIBV6.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-366P4DM3.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-67KCUFUX.js").then((m) => m.OutputsView),
+  Remote: () => import("./chunks/remoteView-TQWVXIOI.js").then((m) => m.RemoteView),
+  Analytics: () => import("./chunks/analyticsView-AP34OEI5.js").then((m) => m.AnalyticsView),
+  Admin: () => import("./chunks/adminView-DICVXS7Q.js").then((m) => m.AdminView),
+  Plans: () => import("./chunks/plansView-KNJ7NKN7.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-EGEFTQNC.js").then((m) => m.ChurchView),
-  Settings: () => import("./chunks/settingsView-H6LQWCTA.js").then((m) => m.SettingsView)
+  Settings: () => import("./chunks/settingsView-HJWZASA7.js").then((m) => m.SettingsView)
 };
 var AppRouter = class _AppRouter {
   static init() {
@@ -2022,7 +2091,7 @@ var AppRouter = class _AppRouter {
       appStore.setActiveView(current === "Studio" ? "Dashboard" : "Studio");
     });
     root.querySelector("#top-btn-copilot")?.addEventListener("click", async () => {
-      const { AICopilot } = await import("./chunks/aiCopilot-XOODAKKA.js");
+      const { AICopilot } = await import("./chunks/aiCopilot-SMZQQ46H.js");
       AICopilot.open();
     });
     root.querySelector("#top-btn-cmd")?.addEventListener("click", () => CommandPalette.open());
@@ -2282,7 +2351,7 @@ async function bootstrap() {
   }).catch((err) => {
   });
   try {
-    const { initControlClient } = await import("./chunks/controlClient-XJ3NC5SP.js");
+    const { initControlClient } = await import("./chunks/controlClient-FHOXHZGS.js");
     await initControlClient();
   } catch (err) {
   }
