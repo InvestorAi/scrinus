@@ -2058,6 +2058,7 @@ try {
   check('app ships the remote host-stream client', jsBody.includes('/api/v1/meetings/host-stream'));
   const meetConfig = await get('/api/v1/meetings/config');
   check('meetings config publishes the public meeting-house URL for fresh browsers', meetConfig.status === 200 && meetConfig.body.includes('public_url') && meetConfig.body.includes('internet_meetings'), `got ${meetConfig.status}`);
+  check('guest join opens on Brandavox, Fly server behind scenes', meetPage.body.includes('https://scrinus.brandavox.com') && meetPage.body.includes('GUEST +') && readFileSync(path.join(root,'vercel.json'),'utf8').includes('/meeting/:code') && readFileSync(path.join(root,'web/meeting.html'),'utf8').includes('API_BASE'));
 
   // CORS: a console on another origin must be able to preflight a JSON
   // POST (create/chat/upload) and read API responses at all.

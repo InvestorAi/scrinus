@@ -6,7 +6,8 @@ primary_region = 'lhr'
 [env]
   NODE_ENV = 'production'
   PORT = '8080'
-  SCRINUS_PUBLIC_URL = 'https://scrinus-investorai.fly.dev'
+  SCRINUS_PUBLIC_URL = 'https://scrinus.brandavox.com'
+  SCRINUS_MEET_SERVER_URL = 'https://scrinus-investorai.fly.dev'
 
 [http_service]
   internal_port = 8080

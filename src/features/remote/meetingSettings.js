@@ -21,6 +21,9 @@
 
 const PUBLIC_URL_KEY = 'scrinus.meetings.publicUrl';
 export const PRODUCTION_MEETINGS_SERVER = 'https://scrinus-investorai.fly.dev';
+// Guest-facing front door: join links/QR open on Brandavox; Fly is only
+// the meeting server behind the scenes (owner, 2026-12-29).
+export const PRODUCTION_GUEST_URL = 'https://scrinus.brandavox.com';
 
 function read(key) {
   try {
@@ -77,6 +80,18 @@ export class MeetingSettings {
   /** Effective public meetings server base URL ('' = local only). */
   static getPublicUrl() {
     return this.getOverrideUrl() || defaultPublicUrl();
+  }
+
+  /** Guest-facing base for join link/QR. Production rooms open on
+   *  scrinus.brandavox.com even though the meeting server is Fly;
+   *  a church-run override server keeps its own guest address. */
+  static getGuestUrl() {
+    const override = this.getOverrideUrl();
+    if (override) return override;
+    const server = defaultPublicUrl();
+    if (!server) return '';
+    if (server === PRODUCTION_MEETINGS_SERVER) return PRODUCTION_GUEST_URL;
+    return server;
   }
 
   static setPublicUrl(url) {

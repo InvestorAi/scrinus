@@ -252,6 +252,13 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       return location.origin;
     }
     var BASE = meetingsBase();
+    // Guest-facing front door: join links open on Brandavox; BASE (Fly)
+    // is only the meeting server behind the scenes.
+    function guestBase() {
+      if (BASE === 'https://scrinus-investorai.fly.dev') return 'https://scrinus.brandavox.com';
+      return BASE;
+    }
+    var GUEST = guestBase();
 
     function $(id) { return document.getElementById(id); }
 
@@ -307,7 +314,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         return;
       }
       joinStatus.textContent = 'Taking you to the meeting…';
-      window.location.href = BASE + '/meeting/' + encodeURIComponent(code);
+      window.location.href = GUEST + '/meeting/' + encodeURIComponent(code);
     });
 
     /* ---- Start ---- */
@@ -366,7 +373,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       startBtn.disabled = true;
       startStatus.textContent = 'Opening your meeting room…';
       createRoom(name, lobby, 1).then(function (room) {
-        var guest = BASE + (room.meeting_path || ('/meeting/' + room.code));
+        var guest = GUEST + (room.meeting_path || ('/meeting/' + room.code));
         var openedAt = Date.now();
         var roomMinutes = Math.max(1, Math.round((Number(room.expires_in_seconds) || 7200) / 60));
         openRoom = { code: room.code, guest: guest, openedAt: openedAt, expiresAt: openedAt + roomMinutes * 60 * 1000, roomMinutes: roomMinutes };

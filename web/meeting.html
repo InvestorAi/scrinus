@@ -349,7 +349,7 @@
       const headers = { 'x-meeting-code': MEETING_CODE };
       if (myId && myToken) { headers['x-meeting-peer-id'] = myId; headers['x-meeting-token'] = myToken; }
       if (HOST_TOKEN) headers['x-meeting-host-token'] = HOST_TOKEN;
-      const res = await fetch('/api/v1/meetings/ice-config', { signal: ctrl.signal, headers });
+      const res = await fetch(API_BASE + '/api/v1/meetings/ice-config', { signal: ctrl.signal, headers });
       clearTimeout(timer);
       if (!res.ok) return false;
       const data = await res.json();
@@ -393,8 +393,12 @@
   const analysers = new Map(); // audioKey (peerId | 'self') -> { node, buf }
   let audioCtx = null;
 
+  // Guest page opens on scrinus.brandavox.com; the meeting server (Fly)
+  // stays behind the scenes, so API/signalling calls go there directly.
+  const API_BASE = (/(^|\.)brandavox\.com$/.test(location.hostname) || /\.vercel\.app$/.test(location.hostname))
+    ? 'https://scrinus-investorai.fly.dev' : '';
   async function api(path, options = {}) {
-    const res = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...options });
+    const res = await fetch(API_BASE + path, { headers: { 'Content-Type': 'application/json' }, ...options });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       const err = new Error(data.message || data.error || `Request failed (${res.status})`);
@@ -1666,7 +1670,7 @@
   // ------------------------------------------------------------------ signaling channel
   function openSignaling() {
     if (events) { try { events.close(); } catch (e) { /* already closed */ } events = null; }
-    events = new EventSource(`/api/v1/meetings/stream?code=${encodeURIComponent(MEETING_CODE)}&peer_id=${encodeURIComponent(myId)}&token=${encodeURIComponent(myToken)}`);
+    events = new EventSource(`${API_BASE}/api/v1/meetings/stream?code=${encodeURIComponent(MEETING_CODE)}&peer_id=${encodeURIComponent(myId)}&token=${encodeURIComponent(myToken)}`);
     const on = (name, fn) => events.addEventListener(name, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { /* malformed event */ } });
     on('signal', (m) => handleSignal(m.from, m.data));
     on('peer-joined', (m) => {

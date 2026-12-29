@@ -1129,8 +1129,11 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // Public meeting-house config: lets any fresh browser/device learn
     // where internet meetings live without manual Admin entry.
     if (req.method === 'GET' && pathname === '/api/v1/meetings/config') {
-      const publicUrl = requestPublicUrl(req);
-      return apiJson(res, 200, { ok: true, public_url: publicUrl, internet_meetings: !!publicUrl });
+      // Split addresses: guests open scrinus.brandavox.com; the Fly
+      // meeting server stays behind the scenes.
+      const serverUrl = String(process.env.SCRINUS_MEET_SERVER_URL || '').trim().replace(/\/+$/, '') || requestPublicUrl(req);
+      const guestUrl = configuredPublicUrl() || (serverUrl.includes('fly.dev') ? 'https://scrinus.brandavox.com' : serverUrl);
+      return apiJson(res, 200, { ok: true, public_url: guestUrl, guest_url: guestUrl, meeting_server_url: serverUrl, internet_meetings: !!serverUrl });
     }
 
     // Public developer API (2026-12-13): per-church API keys created in

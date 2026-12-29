@@ -736,7 +736,7 @@ export class RemoteView {
       mtLocInternet.disabled = true;
       if (mtLocHint) mtLocHint.innerHTML = '<small>Internet ScrinusMeet is not available from this local host yet. Use local mode for guests on the church Wi-Fi, or open Scrinus online to invite guests from anywhere.</small>';
     } else if (mtLocHint && mtPublicUrl) {
-      mtLocHint.innerHTML = `<small>Internet meetings will run on <strong>${esc(mtPublicUrl)}</strong> — the join link and QR point there.</small>`;
+      mtLocHint.innerHTML = `<small>Guests join from <strong>${esc(MeetingSettings.getGuestUrl())}</strong> — the join link and QR open there.</small>`;
     }
 
     const renderMeetingParticipants = (participants) => {
@@ -948,10 +948,12 @@ export class RemoteView {
         mtLocked = false;
         mtPoll = null;
         renderMeetingPoll();
-        // The join link + QR are built from the base the room was created
-        // on — the public server for internet meetings, never from this
+        // Guest-facing join link + QR: internet rooms open on the
+        // Brandavox front door (scrinus.brandavox.com); the Fly meeting
+        // server stays behind the scenes. Local rooms keep this
         // console's own address.
-        const joinUrl = `${mtBase || location.origin}${mtSession.meeting_path}`;
+        const guestBase = internet ? (MeetingSettings.getGuestUrl() || mtBase) : (mtBase || location.origin);
+        const joinUrl = `${guestBase}${mtSession.meeting_path}`;
         if (mtQrBox) {
           mtQrBox.innerHTML = qrSvg(joinUrl, { moduleSize: 5 });
           mtQrBox.style.background = '#fff';
