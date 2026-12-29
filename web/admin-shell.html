@@ -52,6 +52,20 @@
         return res.text();
       })
       .then(function (html) {
+        // The console document written here inherits this shell's CSP.
+        // When the server served this shell with a per-response nonce
+        // (meta csp-nonce), stamp it onto the console's own script and
+        // style elements so they run under script-src 'nonce-…' with
+        // no 'unsafe-inline'. On the static host the same scripts are
+        // covered by their CSP hashes and no meta is present.
+        var meta = document.querySelector('meta[name="csp-nonce"]');
+        var nonce = meta ? meta.getAttribute('content') : '';
+        if (nonce) {
+          html = html.replace(/<(script|style)(?=[\s>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi,
+            function (tag, name, attrs) {
+              return /\snonce\s*=/i.test(attrs) ? tag : '<' + name + ' nonce="' + nonce + '"' + attrs + '>';
+            });
+        }
         document.open();
         document.write(html);
         document.close();

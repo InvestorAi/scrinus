@@ -138,6 +138,57 @@ function apiSse(res, event, payload) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
 }
 
+// --- Content Security Policy (2026-12-29) -----------------------------------
+// Inline scripts run only with a per-response nonce stamped onto the
+// page's own <script>/<style> elements (stampHtmlNonce below) —
+// 'unsafe-inline' is gone from script-src, and script-src-attr 'none'
+// refuses inline event handlers. The static public site enforces the
+// same policy with build-generated hashes instead of a nonce (see
+// scripts/build_standalone.js, which rewrites vercel.json).
+// Deliberately still broad, with reasons:
+//  - connect-src https:/wss: — a church may point the console at its
+//    own meeting house (operator override) and the AI listening
+//    stream connects to the transcription provider; both are
+//    operator-chosen https/wss endpoints CSP cannot enumerate.
+//  - img-src/media-src https: — churches present images and video
+//    hosted at URLs they supply.
+//  - style-src-attr 'unsafe-inline' — the app renders thousands of
+//    style attributes; style injection cannot execute script.
+// frame-src is narrowed to self + the tag manager noscript frame:
+// no embed feature loads third-party frames.
+function cspPolicy(nonce, isHttps) {
+  const n = nonce ? ` 'nonce-${nonce}'` : '';
+  return (
+    `default-src 'self'; script-src 'self'${n} https://www.googletagmanager.com; ` +
+    `script-src-elem 'self'${n} https://www.googletagmanager.com; script-src-attr 'none'; ` +
+    `style-src 'self'${n} https://fonts.googleapis.com; ` +
+    `style-src-elem 'self'${n} https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; ` +
+    "font-src 'self' https://fonts.gstatic.com data:; " +
+    "img-src 'self' data: blob: https: https://www.googletagmanager.com https://www.google-analytics.com; " +
+    "media-src 'self' data: blob: https:; " +
+    "connect-src 'self' https: wss: https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com; " +
+    "frame-src 'self' https://www.googletagmanager.com; worker-src 'self' blob:; " +
+    "manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; " +
+    "frame-ancestors 'self'" +
+    // Only on HTTPS responses: a LAN install served over plain HTTP
+    // must not be told to upgrade its own subresources to HTTPS.
+    (isHttps ? '; upgrade-insecure-requests' : '')
+  );
+}
+
+// Stamp the response nonce onto the page's own script/style elements
+// and publish it in a meta tag for the two places that write a child
+// document (Super Admin console) — the child inherits this CSP, so
+// its elements need the same nonce. Only ever applied to HTML this
+// server renders from its own files, never to uploaded content.
+function stampHtmlNonce(html, nonce) {
+  const stamped = html.replace(
+    /<(script|style)(?=[\s>])((?:[^>"']|"[^"]*"|'[^']*')*)>/gi,
+    (tag, name, attrs) => (/\snonce\s*=/i.test(attrs) ? tag : `<${name} nonce="${nonce}"${attrs}>`)
+  );
+  return stamped.replace(/<head(?=[\s>])[^>]*>/i, (head) => `${head}<meta name="csp-nonce" content="${nonce}" />`);
+}
+
 // --- Security hardening (audit 2026-12-04) -----------------------------------
 // Timing-safe string comparison for every token check (peer tokens, host
 // tokens, phone tokens, the control key). Length is checked first because
@@ -171,6 +222,18 @@ function rateLimited(req, bucket, limit, windowMs = 60_000) {
     }
   }
   entry.count += 1;
+  // Standard rate-limit headers on the response (counts only), so
+  // clients can back off before refusal; Retry-After when refused.
+  try {
+    if (req.res && !req.res.headersSent) {
+      req.res.setHeader('X-RateLimit-Limit', String(limit));
+      req.res.setHeader('X-RateLimit-Remaining', String(Math.max(limit - entry.count, 0)));
+      req.res.setHeader('X-RateLimit-Reset', String(Math.ceil((entry.windowStart + windowMs) / 1000)));
+      if (entry.count > limit) {
+        req.res.setHeader('Retry-After', String(Math.max(1, Math.ceil((entry.windowStart + windowMs - now) / 1000))));
+      }
+    }
+  } catch (e) { /* headers are advisory */ }
   return entry.count > limit;
 }
 
@@ -2725,17 +2788,21 @@ function handleRequest(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // CSP enforced (security audit 2026-12-13, L6): the same policy the
-  // public Vercel site has enforced in production. unsafe-inline stays
-  // for the inline boot scripts/styles.
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https: https://www.googletagmanager.com https://www.google-analytics.com; media-src 'self' data: blob: https:; connect-src 'self' https: wss: https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com; frame-src 'self' https: https://www.googletagmanager.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'");
+  // CSP enforced with a per-response nonce (2026-12-29, see
+  // cspPolicy above): the HTML this request returns is stamped with
+  // the same nonce where it is served below.
+  const cspNonce = crypto.randomBytes(16).toString('base64');
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const isHttps = forwardedProto === 'https' || !!(req.socket && req.socket.encrypted);
+  res.setHeader('Content-Security-Policy', cspPolicy(cspNonce, isHttps));
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()');
   // Pentest P5 (2026-12-06): HSTS on HTTPS responses only — the public
   // deployment terminates TLS at its proxy (x-forwarded-proto), while
   // LAN installs serve plain HTTP and must not be pinned to HTTPS.
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  if (forwardedProto === 'https' || (req.socket && req.socket.encrypted)) {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  // Two years + subdomains, matching the other Brandavox products;
+  // no preload token (domain-wide owner decision).
+  if (isHttps) {
+    res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
   }
 
   if (req.method === 'OPTIONS') {
@@ -2788,7 +2855,7 @@ function handleRequest(req, res) {
         'X-Robots-Tag': 'noindex, nofollow',
         'Referrer-Policy': 'no-referrer'
       });
-      res.end(html);
+      res.end(stampHtmlNonce(html, cspNonce));
     });
     return;
   }
@@ -2804,7 +2871,7 @@ function handleRequest(req, res) {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' });
-      res.end(html);
+      res.end(stampHtmlNonce(html, cspNonce));
     });
     return;
   }
@@ -2821,7 +2888,7 @@ function handleRequest(req, res) {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(html.replaceAll('__PAIR_CODE__', pairMatch[1].toUpperCase()));
+      res.end(stampHtmlNonce(html.replaceAll('__PAIR_CODE__', pairMatch[1].toUpperCase()), cspNonce));
     });
     return;
   }
@@ -2838,7 +2905,7 @@ function handleRequest(req, res) {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(html);
+      res.end(stampHtmlNonce(html, cspNonce));
     });
     return;
   }
@@ -2855,7 +2922,7 @@ function handleRequest(req, res) {
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      res.end(html.replaceAll('__MEETING_CODE__', meetingMatch[1].toUpperCase()));
+      res.end(stampHtmlNonce(html.replaceAll('__MEETING_CODE__', meetingMatch[1].toUpperCase()), cspNonce));
     });
     return;
   }
@@ -2871,7 +2938,7 @@ function handleRequest(req, res) {
   const DENIED_FILES = new Set([
     'server.js', 'server.ps1', 'start-server.bat',
     'package.json', 'package-lock.json',
-    'vercel.json', 'netlify.toml', '.gitignore'
+    'vercel.json', 'netlify.toml', '.gitignore', 'Dockerfile', 'fly.toml'
   ]);
   const denied = pathname !== '/.well-known/security.txt' && (
     segments.some((s) => s.startsWith('.')) || // .git, .github, .env, any dotfile/dir
@@ -2901,7 +2968,7 @@ function handleRequest(req, res) {
       // honest 404, never the app shell in disguise.
       if (path.extname(pathname)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end(`404 Not Found: ${pathname}`);
+        res.end('404 Not Found');
         return;
       }
       filePath = path.join(ROOT_DIR, 'app.html');
@@ -2910,7 +2977,7 @@ function handleRequest(req, res) {
     fs.stat(filePath, (statErr, finalStats) => {
       if (statErr || !finalStats.isFile()) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end(`404 Not Found: ${pathname}`);
+        res.end('404 Not Found');
         return;
       }
 
@@ -2933,6 +3000,29 @@ function handleRequest(req, res) {
         if (['.html', '.htm', '.xhtml', '.svg', '.xml', '.js', '.mjs'].includes(ext)) {
           extraHeaders['Content-Disposition'] = 'attachment';
         }
+      }
+
+      // HTML pages are stamped with this response's CSP nonce (see
+      // stampHtmlNonce). Uploaded HTML is excluded: it keeps the
+      // sandbox policy above and is never trusted with a nonce.
+      if (ext === '.html' && !isUpload) {
+        fs.readFile(filePath, 'utf8', (readErr, html) => {
+          if (readErr) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('404 Not Found');
+            return;
+          }
+          const body = stampHtmlNonce(html, cspNonce);
+          res.writeHead(200, {
+            'Content-Length': Buffer.byteLength(body),
+            'Content-Type': contentType,
+            'Cache-Control': 'no-cache',
+            ...extraHeaders
+          });
+          if (req.method === 'HEAD') res.end();
+          else res.end(body);
+        });
+        return;
       }
 
       // Range request handling for video and audio playback

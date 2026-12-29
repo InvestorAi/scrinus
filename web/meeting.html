@@ -285,8 +285,11 @@
   </div>
 </div>
 
+<script type="application/json" id="scrinus-room-code">"__MEETING_CODE__"</script>
 <script>
-  const MEETING_CODE = "__MEETING_CODE__";
+  // The code rides in a JSON data block (server-substituted), so this
+  // script's text never changes per room and its CSP hash stays valid.
+  const MEETING_CODE = JSON.parse(document.getElementById('scrinus-room-code').textContent);
   document.getElementById('codeChip').textContent = MEETING_CODE;
   const $ = (id) => document.getElementById(id);
   const logEl = $('log');

@@ -1,0 +1,164 @@
+/* SCRINUS output-window styles. External file (not inline <style>) so the
+   console CSP needs no 'unsafe-inline' for style elements (2026-12-29).
+   The verse-stage rules mirror VERSE_STAGE_CSS in src/features/bible/verseStage.js. */
+/* FULL-BLEED RULE (owner, 2026-12-08): the output adds
+   NOTHING of its own around content — no backdrop wash, no
+   border/frame, no padding box, and NO CHROME AT ALL: no
+   on-air header, no title line, no next-in-queue footer,
+   no sync status, and no baked-in clock. What is staged is
+   what shows, filling the whole screen exactly as it is;
+   the empty state is plain black. The ONE element the
+   screen can add is the Clock card, and only while the
+   operator has that card staged from the Studio dock — it
+   renders as its own distinct card, never as chrome. */
+body { background:#000; color:#fff; font-family:sans-serif; margin:0; padding:0; box-sizing:border-box; height:100vh; user-select:none; overflow:hidden; }
+.stage-main { position:fixed; inset:0; margin:0; }
+.notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }
+/* Program layers in the main area: the live Program picture
+   (camera/media) or the verse stage, above the notes. */
+#pv-canvas, #pv-img, #pv-video { display:none; position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:3; }
+#stage-verse { display:none; position:absolute; inset:0; z-index:2; }
+/* The staged Clock card: its own card element in the
+   top-right corner, shown only while the Clock card is
+   staged (liveStore.stageClockStaged). Solid card styling
+   of its own — it borrows no backdrop from the output. */
+#stage-clock { display:none; position:absolute; top:28px; right:28px; z-index:6; background:#101c26; border:2px solid #33505f; border-radius:16px; padding:16px 26px; box-shadow:0 10px 30px rgba(0,0,0,0.55); text-align:center; }
+#stage-clock-time { font-size:44px; font-weight:bold; color:#ffffff; font-family:monospace; letter-spacing:0.02em; }
+/* Church logo bug (◆ Logo switch): the church's own logo
+   artwork in the top-right corner, proportional scale
+   only. The corner is shared with the staged Clock card —
+   while the card is shown the bug drops below it rather
+   than covering it. */
+#stage-logo { display:none; position:absolute; top:28px; right:28px; max-width:15%; max-height:15%; width:auto; height:auto; z-index:7; pointer-events:none; }
+#stage-logo.below-clock { top:136px; }
+/* Layout composition (zones + overlay on live), rendered
+   from the LIVE_STATE composition payload — same grid
+   geometry as the audience output and the Studio. */
+#stage-composition { display:none; position:absolute; inset:0; z-index:4; }
+.comp-grid { position:absolute; inset:0; display:grid; gap:0; }
+.comp-grid.layout-single { grid-template-columns:1fr; grid-template-rows:1fr; grid-template-areas:'z0'; }
+.comp-grid.layout-twos { grid-template-columns:1fr 1fr; grid-template-rows:1fr; grid-template-areas:'z0 z1'; }
+.comp-grid.layout-threes { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z0 z2'; }
+.comp-grid.layout-more { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z2 z3'; }
+.comp-zone { position:relative; overflow:hidden; }
+.comp-zone-inner { position:absolute; inset:0; }
+.comp-zone-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4%; container-type:inline-size; }
+.comp-zone-eyebrow { font-size:4cqw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:0.6em; }
+.comp-zone-title { font-size:9cqw; font-weight:800; letter-spacing:-0.02em; line-height:1.15; color:#fff; }
+.comp-zone-body { font-size:6.5cqw; font-weight:500; line-height:1.4; color:#d2dedc; white-space:pre-wrap; }
+.comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; background:#05080a; font-size:14px; font-weight:600; text-align:center; padding:4%; }
+.comp-overlay-box { z-index:8; }
+/* Content blanking on the stage screen: Clear Screen
+   (isClear) and the Stage Display power switch
+   (isStageDisplayOff) hide every content layer, the
+   staged Clock card included. */
+body.stage-blank .stage-main > * { display:none !important; }
+.verse-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  display: flex;
+  color: var(--vs-ink);
+  overflow: hidden;
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  box-sizing: border-box;
+}
+.verse-stage-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6cqw 9cqw;
+  gap: 2.4cqw;
+  box-sizing: border-box;
+}
+.verse-stage-ref {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  color: var(--vs-accent);
+  max-width: 100%;
+}
+.verse-stage-rule {
+  display: block;
+  width: 8cqw;
+  height: 1px;
+  background: var(--vs-accent);
+  opacity: 0.55;
+  flex-shrink: 1;
+}
+.verse-stage-ref-text {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-size: 16px;
+  font-size: 3cqw;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.verse-stage-text {
+  margin: 0;
+  max-width: 94%;
+  font-size: 30px;
+  font-size: 5.9cqw;
+  line-height: 1.42;
+  font-weight: 500;
+  text-wrap: balance;
+}
+.verse-stage.vs-len-m .verse-stage-text { font-size: 24px; font-size: 4.9cqw; }
+.verse-stage.vs-len-l .verse-stage-text { font-size: 19px; font-size: 4cqw; line-height: 1.5; }
+.verse-stage-version {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-size: 10px;
+  font-size: 1.85cqw;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-transform: uppercase;
+  color: var(--vs-soft);
+}
+.verse-stage[data-refpos="bottom"] .verse-stage-ref { order: 2; }
+.verse-stage[data-refpos="bottom"] .verse-stage-text { order: 1; }
+.verse-stage[data-refpos="bottom"] .verse-stage-version { order: 3; }
+.verse-stage[data-layout="lower-third"] .verse-stage-inner {
+  justify-content: flex-end;
+  align-items: stretch;
+  text-align: left;
+  padding: 0;
+  gap: 0;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-ref,
+.verse-stage[data-layout="lower-third"] .verse-stage-text,
+.verse-stage[data-layout="lower-third"] .verse-stage-version {
+  margin-left: 7cqw;
+  margin-right: 7cqw;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-ref {
+  margin-bottom: 1.6cqw;
+  padding-top: 3.4cqw;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 -1px 0 0 rgba(0, 0, 0, 0.12);
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-rule { display: none; }
+.verse-stage[data-layout="lower-third"] .verse-stage-ref-text { text-indent: 0; }
+.verse-stage[data-layout="lower-third"] .verse-stage-text {
+  border-left: 0.55cqw solid var(--vs-accent);
+  padding-left: 3.2cqw;
+  font-size: 22px;
+  font-size: 4.3cqw;
+  max-width: 88%;
+}
+.verse-stage[data-layout="lower-third"].vs-len-m .verse-stage-text { font-size: 19px; font-size: 3.8cqw; }
+.verse-stage[data-layout="lower-third"].vs-len-l .verse-stage-text { font-size: 16px; font-size: 3.3cqw; }
+.verse-stage[data-layout="lower-third"] .verse-stage-version {
+  margin-top: 1.6cqw;
+  padding-bottom: 4.6cqw;
+  text-indent: 0;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-inner {
+  background: linear-gradient(180deg, transparent 34%, rgba(0, 0, 0, 0.34) 62%, rgba(0, 0, 0, 0.52) 100%);
+}

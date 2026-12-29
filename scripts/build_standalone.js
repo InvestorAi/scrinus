@@ -252,6 +252,79 @@ if (fs.existsSync(assetsDir)) {
   fs.cpSync(assetsDir, path.join(distDir, 'assets'), { recursive: true });
 }
 
+
+// CSP hashes for the static public site (2026-12-29): the same policy
+// server.js enforces with a per-response nonce, expressed with
+// sha256 hashes of every inline <script>/<style> element the site
+// publishes, so script-src needs no 'unsafe-inline'. Regenerated on
+// every build — editing an inline boot script or style block updates
+// vercel.json automatically instead of silently breaking the page.
+// web/admin-shell.html, web/admin.html and web/meeting.html are
+// included because the public site rewrites /admin and /meeting/*
+// to the Fly server and the platform header may apply there too;
+// their inline scripts are hash-stable (the meeting code rides in a
+// JSON data block, not inside the script text).
+const crypto = require('crypto');
+function inlineHashes(html, tag) {
+  const hashes = [];
+  const re = new RegExp('<' + tag + '(?![^>]*\\bsrc=)[^>]*>([\\s\\S]*?)</' + tag + '>', 'gi');
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    if (tag === 'script' && /type\s*=\s*["']application\/json["']/i.test(m[0])) continue;
+    hashes.push("'sha256-" + crypto.createHash('sha256').update(m[1], 'utf8').digest('base64') + "'");
+  }
+  return hashes;
+}
+const cspPages = [
+  'index.html', 'app.html', 'meet.html', 'privacy.html', 'terms.html',
+  'cookies.html', 'developers.html',
+  path.join('web', 'admin-shell.html'), path.join('web', 'admin.html'),
+  path.join('web', 'meeting.html'), path.join('web', 'phone.html'),
+];
+const scriptHashes = new Set();
+const styleHashes = new Set();
+for (const page of cspPages) {
+  const html = fs.readFileSync(path.join(rootDir, page), 'utf8');
+  inlineHashes(html, 'script').forEach((h) => scriptHashes.add(h));
+  inlineHashes(html, 'style').forEach((h) => styleHashes.add(h));
+}
+const scriptSrc = ["'self'", ...scriptHashes, 'https://www.googletagmanager.com'].join(' ');
+const styleSrc = ["'self'", ...styleHashes, 'https://fonts.googleapis.com'].join(' ');
+const csp = [
+  "default-src 'self'",
+  `script-src ${scriptSrc}`,
+  `script-src-elem ${scriptSrc}`,
+  "script-src-attr 'none'",
+  `style-src ${styleSrc}`,
+  `style-src-elem ${styleSrc}`,
+  "style-src-attr 'unsafe-inline'",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https: https://www.googletagmanager.com https://www.google-analytics.com",
+  "media-src 'self' data: blob: https:",
+  "connect-src 'self' https: wss: https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com",
+  "frame-src 'self' https://www.googletagmanager.com",
+  "worker-src 'self' blob:",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+  'upgrade-insecure-requests',
+].join('; ');
+const vercelPath = path.join(rootDir, 'vercel.json');
+const vercel = JSON.parse(fs.readFileSync(vercelPath, 'utf8'));
+const globalHeaders = vercel.headers.find((h) => h.source === '/(.*)');
+const cspHeader = globalHeaders.headers.find((h) => h.key === 'Content-Security-Policy');
+cspHeader.value = csp;
+if (!globalHeaders.headers.some((h) => h.key === 'Strict-Transport-Security')) {
+  globalHeaders.headers.push({
+    key: 'Strict-Transport-Security',
+    value: 'max-age=63072000; includeSubDomains',
+  });
+}
+fs.writeFileSync(vercelPath, JSON.stringify(vercel) + '\n', 'utf8');
+console.log(`CSP hashes written to vercel.json (${scriptHashes.size} scripts, ${styleHashes.size} styles).`);
+
 console.log('Successfully generated the site (landing + app) at root and in dist/!');
 console.log('Application (app.html) size: ' + (Buffer.byteLength(standaloneHtml, 'utf8') / 1024).toFixed(2) + ' KB');
 console.log('Entry bundle (bundle.js) size: ' + (fs.statSync(bundlePath).size / 1024).toFixed(2) + ' KB');

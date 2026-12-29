@@ -121,8 +121,11 @@
     <ul class="log" id="log"><li>Waiting to connect…</li></ul>
   </div>
 
+<script type="application/json" id="scrinus-room-code">"__PAIR_CODE__"</script>
 <script>
-  const PAIR_CODE = "__PAIR_CODE__";
+  // The code rides in a JSON data block (server-substituted), so this
+  // script's text never changes per room and its CSP hash stays valid.
+  const PAIR_CODE = JSON.parse(document.getElementById('scrinus-room-code').textContent);
   document.getElementById('codeChip').textContent = PAIR_CODE;
   const logEl = document.getElementById('log');
   function log(msg) {

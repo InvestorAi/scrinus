@@ -342,26 +342,29 @@ Return ONLY valid JSON.`;
     if (!win) return;
     const content = this.exportAsMarkdown().replace(/\n/g, '<br/>');
 
+    // External stylesheet + opener-triggered print: this window
+    // inherits the console CSP, so inline style/script here would
+    // force 'unsafe-inline' on the whole app (2026-12-29).
     win.document.write(`
       <!DOCTYPE html>
       <html>
       <head>
         <title>Sermon Notes Export - SCRINUS</title>
-        <style>
-          body { font-family: 'Georgia', serif; line-height: 1.6; padding: 40px; color: #111; }
-          h1, h2, h3 { font-family: 'Helvetica Neue', sans-serif; }
-          hr { border: 0; border-top: 1px solid #ccc; margin: 20px 0; }
-        </style>
+        <link rel="stylesheet" href="/assets/print-report.css" />
       </head>
       <body>
         <div>${content}</div>
-        <script>
-          window.onload = () => { window.print(); };
-        </script>
       </body>
       </html>
     `);
     win.document.close();
+    var printWhenReady = function () {
+      try {
+        if (win.document.readyState === 'complete') { win.focus(); win.print(); return; }
+      } catch (e) { return; }
+      setTimeout(printWhenReady, 50);
+    };
+    printWhenReady();
   }
 }
 

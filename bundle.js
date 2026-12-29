@@ -336,11 +336,11 @@ var MENU_CONFIG = {
   OUTPUT: [
     { label: "Output Display Manager", action: () => appStore.setActiveView("Outputs") },
     { label: "Launch Stage Display Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-USEKQ7Q2.js");
+      const { OutputsView } = await import("./chunks/outputsView-YEEVAITH.js");
       OutputsView.openStageWindow();
     } },
     { label: "Launch Main Screen Window", action: async () => {
-      const { OutputsView } = await import("./chunks/outputsView-USEKQ7Q2.js");
+      const { OutputsView } = await import("./chunks/outputsView-YEEVAITH.js");
       OutputsView.openMainWindow();
     } }
   ],
@@ -1650,22 +1650,22 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-COCPCVM3.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-FCVPGIEX.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-CUMJLX6E.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AHMQ5JWI.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-22I4JCGT.js").then((m) => m.AnnouncementsView),
   Present: () => import("./chunks/presentationView-ICGBP4W6.js").then((m) => m.PresentationView),
-  Bible: () => import("./chunks/bibleView-W3WECV2R.js").then((m) => m.BibleView),
+  Bible: () => import("./chunks/bibleView-W7LOVDZ7.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-MQDR4TJ7.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-YP6HR3HN.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-FZ6LOEB2.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-BT2NKZCH.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-ZKSRBNX2.js").then((m) => m.AICenterView),
-  Stream: () => import("./chunks/streamView-T7LF76DH.js").then((m) => m.StreamView),
-  Outputs: () => import("./chunks/outputsView-USEKQ7Q2.js").then((m) => m.OutputsView),
+  Sermons: () => import("./chunks/sermonsView-OZA3LVTA.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-MLIR5GDQ.js").then((m) => m.AICenterView),
+  Stream: () => import("./chunks/streamView-VBGN7YRM.js").then((m) => m.StreamView),
+  Outputs: () => import("./chunks/outputsView-YEEVAITH.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-RHRFQO4K.js").then((m) => m.RemoteView),
   Analytics: () => import("./chunks/analyticsView-P5JTR5YQ.js").then((m) => m.AnalyticsView),
-  Admin: () => import("./chunks/adminView-BKGSZF75.js").then((m) => m.AdminView),
+  Admin: () => import("./chunks/adminView-ZDR7MBMW.js").then((m) => m.AdminView),
   Plans: () => import("./chunks/plansView-Z7JPRPBL.js").then((m) => m.PlansView),
   Church: () => import("./chunks/churchView-EGEFTQNC.js").then((m) => m.ChurchView),
   Settings: () => import("./chunks/settingsView-SJSKTTMQ.js").then((m) => m.SettingsView)
@@ -2004,10 +2004,11 @@ var AppRouter = class _AppRouter {
           <div style="background:rgba(223,101,78,0.15); border:1px solid #df654e; border-radius:12px; padding:32px; max-width:600px;">
             <h2 style="color:#df654e; margin-bottom:12px;">SCRINUS Workspace Recovery</h2>
             <p style="color:#a0b0b8; margin-bottom:20px;">Something went wrong while rendering the workspace \u2014 the service is unaffected.</p>
-            <button onclick="localStorage.removeItem('scrinus.app.state.v2'); localStorage.removeItem('keryx.app.state.v2'); localStorage.removeItem('keryx.app.state.v1'); window.location.reload();" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Workspace State &amp; Reload</button>
+            <button data-recovery-action="reset-workspace" style="background:#df654e; color:#fff; border:none; padding:12px 24px; border-radius:8px; font-weight:bold; cursor:pointer;">Reset Workspace State &amp; Reload</button>
           </div>
         </div>
       `;
+      this.wireRecoveryButtons(root);
     }
   }
   static _viewCache = {};
@@ -2038,8 +2039,8 @@ var AppRouter = class _AppRouter {
             <h3>Failed to load view: ${esc(name)}</h3>
             <p style="color:var(--text-secondary, #9aa3ab); max-width:520px; margin:8px auto 0;">SCRINUS was updated while this tab was open, so this screen's saved copy is out of date. Reload to pick up the fresh copy \u2014 your work is stored and will still be here.</p>
             <p style="font-size:12px; opacity:0.75;">${esc(this._viewErrors[name].message || "The view chunk could not be loaded.")}</p>
-            <button onclick="location.reload();" style="padding:10px 22px; margin-top:14px; cursor:pointer; background:#2b7de1; color:white; border:none; border-radius:6px; font-weight:600;">Reload SCRINUS</button>
-            <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:10px 18px; margin-top:14px; margin-left:8px; cursor:pointer; background:transparent; color:var(--text-secondary, #9aa3ab); border:1px solid var(--border, #3a3a40); border-radius:6px;">Return to Dashboard</button>
+            <button data-recovery-action="reload" style="padding:10px 22px; margin-top:14px; cursor:pointer; background:#2b7de1; color:white; border:none; border-radius:6px; font-weight:600;">Reload SCRINUS</button>
+            <button data-recovery-action="dashboard-reload" style="padding:10px 18px; margin-top:14px; margin-left:8px; cursor:pointer; background:transparent; color:var(--text-secondary, #9aa3ab); border:1px solid var(--border, #3a3a40); border-radius:6px;">Return to Dashboard</button>
           </div>
         `;
       }
@@ -2057,12 +2058,34 @@ var AppRouter = class _AppRouter {
         <div style="padding:40px; text-align:center; color:#df654e;">
           <h3>Failed to load view: ${activeView}</h3>
           <p>${e.message}</p>
-          <button onclick="window.location.hash='#Dashboard'; location.reload();" style="padding:8px 16px; margin-top:12px; cursor:pointer; background:#df654e; color:white; border:none; border-radius:6px;">Return to Dashboard</button>
+          <button data-recovery-action="dashboard-reload" style="padding:8px 16px; margin-top:12px; cursor:pointer; background:#df654e; color:white; border:none; border-radius:6px;">Return to Dashboard</button>
         </div>
       `;
     }
   }
+  // Recovery buttons carry data-recovery-action instead of inline
+  // onclick handlers, so CSP script-src-attr 'none' can refuse inline
+  // event handlers everywhere (2026-12-29).
+  static wireRecoveryButtons(root) {
+    root.querySelectorAll("[data-recovery-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const action = btn.dataset.recoveryAction;
+        if (action === "reset-workspace") {
+          localStorage.removeItem("scrinus.app.state.v2");
+          localStorage.removeItem("keryx.app.state.v2");
+          localStorage.removeItem("keryx.app.state.v1");
+          window.location.reload();
+        } else if (action === "dashboard-reload") {
+          window.location.hash = "#Dashboard";
+          window.location.reload();
+        } else {
+          window.location.reload();
+        }
+      });
+    });
+  }
   static attachShellEvents(root, activeView) {
+    this.wireRecoveryButtons(root);
     const menuBar = root.querySelector("#mega-menu-bar");
     if (menuBar) MegaMenuController.attachEvents(menuBar);
     root.querySelectorAll("[data-nav-target]").forEach((btn) => {

@@ -346,6 +346,7 @@ try {
     }
   }
   const jsBody = bundleBody + '\n' + chunkBodies.join('\n');
+  const outputsSrcStageTicker = readFileSync(new URL('../src/features/outputs/outputsView.js', import.meta.url), 'utf8');
   check('code-split: the entry bundle is lean (views ship as chunks)', bundleBody.length < 400 * 1024 && chunkBodies.length >= 5,
     `entry=${bundleBody.length}B chunks=${chunkBodies.length}`);
   const stylesBody = (await get('/styles.css')).body;
@@ -438,7 +439,7 @@ try {
     });
   })());
   check('app ships the Intake inbox with photo-to-text + filing destinations', jsBody.includes('Intake Inbox') && jsBody.includes('Extract Text') && jsBody.includes('Add to Announcements') && jsBody.includes('Add to Lyrics') && jsBody.includes('Add to Songs'));
-  check('app ships the announcements library + footer ticker (church-entered text only)', jsBody.includes('Your Announcements') && jsBody.includes('Include in footer ticker') && jsBody.includes('activeTicker') && jsBody.includes('ticker-bar') && jsBody.includes('tickerScroll'));
+  check('app ships the announcements library + footer ticker (church-entered text only)', jsBody.includes('Your Announcements') && jsBody.includes('Include in footer ticker') && jsBody.includes('activeTicker') && outputsSrcStageTicker.includes('ticker-bar') && readFileSync(new URL('../assets/output-main.css', import.meta.url), 'utf8').includes('tickerScroll'));
   check('app ships audience alerts with blank-fill preset templates', jsBody.includes('On-Screen Alert Messages') && jsBody.includes('Nursery call') && jsBody.includes('parent or guardian of {name}') && jsBody.includes('activeAlert'));
   check('app ships the Studio Phone Camera input on the shared pairing', jsBody.includes('Add Phone Camera') && jsBody.includes('Show Pairing QR') && jsBody.includes('phone-camera') && jsBody.includes('phoneCompanion'));
   check('app ships CCLI song fields + the usage report with CSV export', jsBody.includes('CCLI Number') && jsBody.includes('song_usage') && jsBody.includes('Songs Taken Live') && jsBody.includes('scrinus-song-usage.csv'));
@@ -894,8 +895,9 @@ try {
     studioSrcDP.includes("BibleView.stageHTML('sb')") &&
     studioSrcDP.includes('verseStageHTML') &&
     !studioSrcDP.includes('2026 BROADCAST') &&
-    outputsViewSrc.includes('VERSE_STAGE_CSS') &&
-    outputsViewSrc.includes('renderStage') &&
+    outputsViewSrc.includes('/assets/output-window.js') &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('renderVerseStageInto') &&
+    readFileSync(new URL('../assets/output-main.css', import.meta.url), 'utf8').includes('.verse-stage') &&
     !outputsViewSrc.includes('7c3aed') &&
     stylesSrc.includes('BIBLE DESIGN PASS 2026-12-06') &&
     stylesSrc.includes('.verse-stage-ref-text') &&
@@ -949,7 +951,7 @@ try {
     bridgeSrc.includes('function paintProgramTo(ctx, width, height)') &&
     bridgeSrc.includes('unregisterOutputWindow') &&
     outputsViewSrc.includes('export function buildOutputDocumentHTML') &&
-    outputsViewSrc.includes('window.PV_SURFACE = ') &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('window.PV_SURFACE = config.surface') &&
     outputsViewSrc.includes('mainWindow.document.write(buildOutputDocumentHTML(state))') &&
     studioSrcDP.includes('ProgramRecorder.promptMode') &&
     studioSrcDP.includes('ProgramRecorder.modeLabel()') &&
@@ -1025,7 +1027,7 @@ try {
   // live behaviour of P1/P2 is proven against the accounts-backed
   // deployment; here the wiring and the open-mode invariants are pinned.
   const appHeadersHttps = await raw('GET', '/app.html', { 'x-forwarded-proto': 'https' });
-  check('P5: HTTPS responses carry HSTS; plain HTTP is not pinned', String(appHeadersHttps.headers['strict-transport-security'] || '').includes('max-age=31536000') && !('strict-transport-security' in appHeaders.headers));
+  check('P5: HTTPS responses carry HSTS; plain HTTP is not pinned', String(appHeadersHttps.headers['strict-transport-security'] || '').includes('max-age=63072000') && !('strict-transport-security' in appHeaders.headers));
   const pentestRemoteSrc = readFileSync(path.join(root, 'src/features/remote/remoteView.js'), 'utf8');
   check('P3: remote view escapes the preview title and countdown', pentestRemoteSrc.includes('esc(liveState.preview?.title') && pentestRemoteSrc.includes('esc(liveState.activeCountdown?.formatted'));
   const pentestServerSrc = readFileSync(path.join(root, 'server.js'), 'utf8');
@@ -1109,6 +1111,26 @@ try {
   // bundle/source assertions in this suite).
   const outputsSrc = readFileSync(path.join(root, 'src/features/outputs/outputsView.js'), 'utf8');
   check('output windows escape live content before document.write', outputsSrc.includes('esc(state.currentLive.title') && outputsSrc.includes('esc(liveText)') && outputsSrc.includes('esc(notes)'));
+  // CSP hardening (2026-12-29): no 'unsafe-inline' scripts on either
+  // surface — server.js nonces its pages, vercel.json carries
+  // build-generated hashes — and no inline event handlers in the app
+  // shell or output documents.
+  const serverSrcCsp = readFileSync(path.join(root, 'server.js'), 'utf8');
+  const vercelCsp = JSON.parse(readFileSync(path.join(root, 'vercel.json'), 'utf8'))
+    .headers.find((h) => h.source === '/(.*)').headers
+    .find((h) => h.key === 'Content-Security-Policy').value;
+  check('CSP: script-src has no unsafe-inline on server or static site; attr handlers refused',
+    !serverSrcCsp.includes("script-src 'self' 'unsafe-inline'") &&
+    !vercelCsp.split(';').some((d) => d.trim().startsWith('script-src') && d.includes("'unsafe-inline'")) &&
+    serverSrcCsp.includes("script-src-attr 'none'") &&
+    vercelCsp.includes("script-src-attr 'none'") &&
+    vercelCsp.includes("'sha256-") &&
+    outputsSrc.includes('/assets/output-main.css') &&
+    readFileSync(path.join(root, 'src/app/router.js'), 'utf8').includes('data-recovery-action') &&
+    !readFileSync(path.join(root, 'src/app/router.js'), 'utf8').includes('onclick='));
+  check('static server denies repo metadata files and does not echo 404 paths',
+    serverSrcCsp.includes("'Dockerfile', 'fly.toml'") &&
+    !serverSrcCsp.includes('404 Not Found: ${pathname}'));
   const toastSrc = readFileSync(path.join(root, 'src/components/toast.js'), 'utf8');
   check('toasts escape title and message', toastSrc.includes('esc(title)') && toastSrc.includes('esc(message)'));
   const serviceSrc = readFileSync(path.join(root, 'src/features/service/serviceView.js'), 'utf8');
@@ -3756,15 +3778,18 @@ if (process.env.SMOKE_DATABASE_URL) {
   const outputsSrcStage = readFileSync(new URL('../src/features/outputs/outputsView.js', import.meta.url), 'utf8');
   const bridgeSrcStage = readFileSync(new URL('../src/core/programVideoBridge.js', import.meta.url), 'utf8');
   check('outputs: stage window mirrors the live Program camera (bridge frames layer in the stage doc) and an orphaned output window is re-adopted — watchdog re-request carries the surface role, bridge re-registers the EXISTING window, document never rewritten',
-    outputsSrcStage.includes("window.PV_SURFACE = 'stage'") &&
-    outputsSrcStage.includes('pvLastFrameAt') && outputsSrcStage.includes('PROGRAM_SOURCE_REQUEST') &&
+    outputsSrcStage.includes("outputConfigScript('stage', state)") &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('pvLastFrameAt') &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('PROGRAM_SOURCE_REQUEST') &&
     outputsSrcStage.includes('setOutputAdoptionHandler') &&
     bridgeSrcStage.includes('setOutputAdoptionHandler') && bridgeSrcStage.includes("role === 'stage'"));
   check('outputs: FULL-BLEED — output documents add no backdrop, frame or padding box around content (plain black bodies, content edge to edge, video layer covers); the verse stage keeps its own designed background',
-    outputsSrcStage.includes('body { background:#000;') && !outputsSrcStage.includes('background:#0d1417') &&
-    !outputsSrcStage.includes('padding:6vw') && !outputsSrcStage.includes('max-width:1400px') &&
-    !outputsSrcStage.includes('background:#0a0f12; color:#fff; font-family:sans-serif') &&
-    !outputsSrcStage.includes('object-fit:contain') && outputsSrcStage.includes('object-fit:cover'));
+    (() => { const mainCss = readFileSync(new URL('../assets/output-main.css', import.meta.url), 'utf8');
+      const stageCss = readFileSync(new URL('../assets/output-stage.css', import.meta.url), 'utf8');
+      return mainCss.includes('body { background:#000;') && stageCss.includes('body { background:#000;') &&
+        !mainCss.includes('background:#0d1417') && !mainCss.includes('padding:6vw') &&
+        !mainCss.includes('max-width:1400px') && !mainCss.includes('object-fit:contain') &&
+        mainCss.includes('object-fit:cover'); })());
   // Stage Display cleanup (owner, 2026-12-08, after reviewing a live
   // screenshot): the stage document loses ALL of its chrome — the
   // on-air header and the title under it, the next-in-queue footer,
@@ -3774,9 +3799,11 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('outputs: stage document carries NO chrome (owner, 2026-12-08) — no on-air header, no title line under it, no next-in-queue footer, no sync line; the staged content fills the whole screen',
     !stageDocSrc.includes('ON-AIR STAGE CONFIDENCE') && !stageDocSrc.includes('Next in queue') &&
     !stageDocSrc.includes('Hardware Sync Active') && !stageDocSrc.includes('stage-next') &&
-    !stageDocSrc.includes('stage-title') && stageDocSrc.includes('position:fixed; inset:0'));
+    !stageDocSrc.includes('stage-title') &&
+    readFileSync(new URL('../assets/output-stage.css', import.meta.url), 'utf8').includes('position:fixed; inset:0'));
   check('outputs: the stage clock exists ONLY as the staged Clock card — the stage document renders its own clock card element, shown exactly while liveStore.stageClockStaged is set; the orphan re-adoption marker follows the clock card',
-    stageDocSrc.includes('id="stage-clock"') && stageDocSrc.includes('s.stageClockStaged') &&
+    stageDocSrc.includes('id="stage-clock"') &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('s.stageClockStaged') &&
     outputsSrcStage.includes("doc.getElementById('stage-clock')") && !outputsSrcStage.includes("doc.getElementById('stage-next')"));
   const { liveStore: liveStoreClock } = await import(new URL('../src/stores/liveStore.js', import.meta.url));
   check('liveStore: the stage clock staged flag defaults off, rides getState and the undo/recovery snapshot, and toggles through its setter',
@@ -3884,8 +3911,8 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('logo: both output documents draw the bug — audience #logo-overlay from renderOverlays with the pumped-frames stand-down (frames already carry it, never drawn twice), stage #stage-logo dropping below the staged Clock card — and the bridge paints it into the composition so recordings, streams and the NDI send carry it',
     outputsSrcStage.includes('id="logo-overlay"') &&
     outputsSrcStage.includes('id="stage-logo"') &&
-    outputsSrcStage.includes('below-clock') &&
-    outputsSrcStage.includes("pvMode.kind === 'frames'") &&
+    readFileSync(new URL('../assets/output-stage.css', import.meta.url), 'utf8').includes('#stage-logo.below-clock') &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes("pvMode.kind === 'frames'") &&
     bridgeSrcLogo.includes('ChurchLogo.drawOnto(ctx, W, H)'));
   check('logo: the account profile carries the branding (the settings sync store snapshots and applies churchBranding; a payload without the field leaves device branding untouched)',
     syncSrcLogo.includes('churchBranding: { ...(appStore.getState().church.branding || {}) }') &&
@@ -3975,15 +4002,18 @@ if (process.env.SMOKE_DATABASE_URL) {
   check('layouts: both output documents render the composition from the payload (audience #composition, stage #stage-composition) with the shared OUTPUT_COMPOSITION_JS renderer — zones fall back to their own media when the bridge carries no frames for them, the overlay stands down when the frames carry it, and the logo bug is placed from the payload settings (applyLogoPlacement)',
     outputsSrcStage.includes('id="composition"') &&
     outputsSrcStage.includes('id="stage-composition"') &&
-    outputsSrcStage.includes('renderCompositionInto') &&
-    outputsSrcStage.includes('applyLogoPlacement'));
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('renderCompositionInto') &&
+    readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8').includes('applyLogoPlacement'));
   const announceSvcSrc = readFileSync(new URL('../src/features/announcements/announcementService.js', import.meta.url), 'utf8');
   check('outputs: announcements carry NO scene background (owner: "remove that background entirely") — the payload builder attaches no background, the announcement path in both output documents is bare text on black (audience eyebrow is a label with no fill; stage renders the text as plain notes), and the ONLY gradient anywhere in the output documents is the scripture verse stage\u2019s own designed background',
     announceSvcSrc.includes("type: 'announcement'") && !announceSvcSrc.includes('gradient') && !announceSvcSrc.includes('bg:') &&
-    (outputsSrcStage.split('radial-gradient').length - 1) === 1 && !outputsSrcStage.includes('linear-gradient') &&
-    outputsSrcStage.includes("stage.style.background = t.bg || 'radial-gradient") &&
-    outputsSrcStage.includes('body.announcement-mode #screen-eyebrow { display:block; }') &&
-    outputsSrcStage.includes('.notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }'));
+    (() => { const ow = readFileSync(new URL('../assets/output-window.js', import.meta.url), 'utf8');
+      const mainCss = readFileSync(new URL('../assets/output-main.css', import.meta.url), 'utf8');
+      const stageCss = readFileSync(new URL('../assets/output-stage.css', import.meta.url), 'utf8');
+      return (ow.split('radial-gradient').length - 1) === 1 && !ow.includes('linear-gradient') &&
+        ow.includes("stage.style.background = t.bg || 'radial-gradient") &&
+        mainCss.includes('body.announcement-mode #screen-eyebrow { display:block; }') &&
+        stageCss.includes('.notes { font-size:32px; line-height:1.4; color:#e0e8e7; font-weight:500; overflow-y:auto; height:100%; box-sizing:border-box; }'); })());
   check('outputs: sweep — no other text content type gets a scene backdrop either: the output documents branch ONLY on scripture (designed verse stage) / announcement / standby, never on song, title or countdown, so songs, title/text slides and notices all render through the same bare title/text path on black',
     !outputsSrcStage.includes("=== 'song'") && !outputsSrcStage.includes("=== 'title'") &&
     !outputsSrcStage.includes("=== 'countdown'") && !outputsSrcStage.includes("=== 'notice'"));

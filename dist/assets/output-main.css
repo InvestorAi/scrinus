@@ -1,0 +1,178 @@
+/* SCRINUS output-window styles. External file (not inline <style>) so the
+   console CSP needs no 'unsafe-inline' for style elements (2026-12-29).
+   The verse-stage rules mirror VERSE_STAGE_CSS in src/features/bible/verseStage.js. */
+/* FULL-BLEED RULE (owner, 2026-12-08): the output adds
+   NOTHING of its own around content — no backdrop wash, no
+   border/frame, no padding box. Slides, images and video
+   render edge to edge exactly as they are; the empty state
+   is plain black. (Scripture's verse stage was already
+   fixed inset-0 and keeps its own designed background —
+   that background is the content's, not the output's.) */
+body { background:#000; color:#fff; font-family:'Inter', sans-serif; margin:0; height:100vh; display:flex; align-items:center; justify-content:center; padding:0; box-sizing:border-box; text-align:center; overflow:hidden; user-select:none; }
+.slide-box { width:100%; margin:0; transition:opacity 0.25s ease; }
+h1 { font-size:4.2vw; margin:0 0 24px 0; letter-spacing:-0.03em; line-height:1.2; font-weight:800; color:#fff; }
+p { font-size:2.8vw; color:#d2dedc; line-height:1.4; margin:0; font-weight:500; }
+.blackout { opacity:0 !important; }
+/* Scripture mode: the shared verse stage fills the window
+   (VERSE_STAGE_CSS injected below); the plain title/text
+   elements step aside. */
+#screen-stage { display:none; position:fixed; inset:0; z-index:5; }
+body.scripture-mode #screen-stage { display:block; }
+body.scripture-mode #screen-title, body.scripture-mode #screen-text { display:none; }
+.verse-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  display: flex;
+  color: var(--vs-ink);
+  overflow: hidden;
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  box-sizing: border-box;
+}
+.verse-stage-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6cqw 9cqw;
+  gap: 2.4cqw;
+  box-sizing: border-box;
+}
+.verse-stage-ref {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  color: var(--vs-accent);
+  max-width: 100%;
+}
+.verse-stage-rule {
+  display: block;
+  width: 8cqw;
+  height: 1px;
+  background: var(--vs-accent);
+  opacity: 0.55;
+  flex-shrink: 1;
+}
+.verse-stage-ref-text {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-size: 16px;
+  font-size: 3cqw;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-indent: 0.32em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.verse-stage-text {
+  margin: 0;
+  max-width: 94%;
+  font-size: 30px;
+  font-size: 5.9cqw;
+  line-height: 1.42;
+  font-weight: 500;
+  text-wrap: balance;
+}
+.verse-stage.vs-len-m .verse-stage-text { font-size: 24px; font-size: 4.9cqw; }
+.verse-stage.vs-len-l .verse-stage-text { font-size: 19px; font-size: 4cqw; line-height: 1.5; }
+.verse-stage-version {
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
+  font-size: 10px;
+  font-size: 1.85cqw;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-transform: uppercase;
+  color: var(--vs-soft);
+}
+.verse-stage[data-refpos="bottom"] .verse-stage-ref { order: 2; }
+.verse-stage[data-refpos="bottom"] .verse-stage-text { order: 1; }
+.verse-stage[data-refpos="bottom"] .verse-stage-version { order: 3; }
+.verse-stage[data-layout="lower-third"] .verse-stage-inner {
+  justify-content: flex-end;
+  align-items: stretch;
+  text-align: left;
+  padding: 0;
+  gap: 0;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-ref,
+.verse-stage[data-layout="lower-third"] .verse-stage-text,
+.verse-stage[data-layout="lower-third"] .verse-stage-version {
+  margin-left: 7cqw;
+  margin-right: 7cqw;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-ref {
+  margin-bottom: 1.6cqw;
+  padding-top: 3.4cqw;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 -1px 0 0 rgba(0, 0, 0, 0.12);
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-rule { display: none; }
+.verse-stage[data-layout="lower-third"] .verse-stage-ref-text { text-indent: 0; }
+.verse-stage[data-layout="lower-third"] .verse-stage-text {
+  border-left: 0.55cqw solid var(--vs-accent);
+  padding-left: 3.2cqw;
+  font-size: 22px;
+  font-size: 4.3cqw;
+  max-width: 88%;
+}
+.verse-stage[data-layout="lower-third"].vs-len-m .verse-stage-text { font-size: 19px; font-size: 3.8cqw; }
+.verse-stage[data-layout="lower-third"].vs-len-l .verse-stage-text { font-size: 16px; font-size: 3.3cqw; }
+.verse-stage[data-layout="lower-third"] .verse-stage-version {
+  margin-top: 1.6cqw;
+  padding-bottom: 4.6cqw;
+  text-indent: 0;
+}
+.verse-stage[data-layout="lower-third"] .verse-stage-inner {
+  background: linear-gradient(180deg, transparent 34%, rgba(0, 0, 0, 0.34) 62%, rgba(0, 0, 0, 0.52) 100%);
+}
+#screen-eyebrow { display:none; font-size:1.1vw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:18px; }
+/* Announcements (owner, 2026-12-08: "remove that background
+   entirely"): the announcement text renders on plain black
+   exactly as typed — NO scene background of any kind behind
+   it: no gradient, no glow, no backdrop. The eyebrow is a
+   text label only and carries no fill. The same holds for
+   every non-scripture text content (songs, titles, notices):
+   all of it renders through this same bare title/text path.
+   The only designed background in this document is the
+   scripture verse stage's own (content-level, below). */
+body.announcement-mode #screen-eyebrow { display:block; }
+/* Program video layer: the live Program picture (camera /
+   media) pumped from the Studio — beneath the ticker and
+   alert overlays, above the slide surface. */
+#pv-canvas, #pv-img, #pv-video { display:none; position:fixed; inset:0; width:100%; height:100%; object-fit:cover; background:#000; z-index:4; }
+/* Church logo bug (◆ Logo switch): the church's own logo
+   artwork in the top-right corner, above the slide and
+   video layers, below the ticker and alert. Proportional
+   scale only — the artwork is never stretched. */
+#logo-overlay { display:none; position:fixed; top:3%; right:2.5%; max-width:17%; max-height:16%; width:auto; height:auto; z-index:15; pointer-events:none; }
+/* Layout composition (zones + overlay on live): rendered
+   from the LIVE_STATE composition payload; the grid
+   geometry matches the Studio Program monitor exactly. */
+#composition { display:none; position:fixed; inset:0; z-index:6; }
+.comp-grid { position:absolute; inset:0; display:grid; gap:0; }
+.comp-grid.layout-single { grid-template-columns:1fr; grid-template-rows:1fr; grid-template-areas:'z0'; }
+.comp-grid.layout-twos { grid-template-columns:1fr 1fr; grid-template-rows:1fr; grid-template-areas:'z0 z1'; }
+.comp-grid.layout-threes { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z0 z2'; }
+.comp-grid.layout-more { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; grid-template-areas:'z0 z1' 'z2 z3'; }
+.comp-zone { position:relative; overflow:hidden; }
+.comp-zone-inner { position:absolute; inset:0; }
+.comp-zone-text { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:4%; container-type:inline-size; }
+.comp-zone-eyebrow { font-size:4cqw; font-weight:800; letter-spacing:0.35em; color:#f5b83d; margin-bottom:0.6em; }
+.comp-zone-title { font-size:9cqw; font-weight:800; letter-spacing:-0.02em; line-height:1.15; color:#fff; }
+.comp-zone-body { font-size:6.5cqw; font-weight:500; line-height:1.4; color:#d2dedc; white-space:pre-wrap; }
+.comp-zone-placeholder { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#5b6b72; background:#05080a; font-size:14px; font-weight:600; text-align:center; padding:4%; }
+.comp-overlay-box { z-index:8; }
+/* Footer ticker: scrolling crawl fed only by church-entered
+   announcements flagged for the ticker (liveStore.activeTicker). */
+#ticker-bar { display:none; position:fixed; left:0; right:0; bottom:0; height:52px; background:#0a0f12; border-top:2px solid #f5b83d; overflow:hidden; z-index:20; }
+#ticker-track { display:inline-flex; white-space:nowrap; height:52px; align-items:center; animation-name:tickerScroll; animation-timing-function:linear; animation-iteration-count:infinite; will-change:transform; }
+.ticker-chunk { font-size:22px; font-weight:600; color:#f3f4f6; padding-right:5em; }
+@keyframes tickerScroll { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+/* Audience alert: sits ABOVE the ticker (higher z-index, offset
+   bottom) so it takes visual precedence without stopping it. */
+#alert-overlay { display:none; position:fixed; left:50%; bottom:76px; transform:translateX(-50%); max-width:82%; background:#991b1b; color:#fff; border:2px solid #fca5a5; border-radius:10px; padding:18px 30px; z-index:30; box-shadow:0 12px 40px rgba(0,0,0,0.6); align-items:center; gap:14px; }
+#alert-overlay .alert-badge { background:#fff; color:#991b1b; font-size:13px; font-weight:900; letter-spacing:0.12em; padding:4px 10px; border-radius:9999px; white-space:nowrap; }
+#alert-text { font-size:2vw; font-weight:700; line-height:1.3; }
