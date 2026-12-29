@@ -119,7 +119,7 @@ export class AdminView {
             <div class="settings-pane sa-pane" id="sa-pane-network">
               <span class="eyebrow">INTEGRATIONS · SCRINUSMEET NETWORK</span>
               <h3>ScrinusMeet over the Internet</h3>
-              <p>ScrinusMeet normally runs on this computer's SCRINUS server, for people on the church network. To let guests join from anywhere, run a SCRINUS server at a public internet address and put its address here.</p>
+              <p>Guests can join over the internet by default: Scrinus uses its public meeting house automatically, with no setup in this browser. Only change the address below if your church runs its own public Scrinus server.</p>
 
               <div class="settings-meetings-card" style="background:rgba(56,132,255,0.07); border:1px solid rgba(56,132,255,0.3); border-radius:12px; padding:20px; margin-top:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -130,13 +130,13 @@ export class AdminView {
                 </div>
                 <div class="settings-form-grid" style="margin-top:16px;">
                   <label style="grid-column: span 2;">Public ScrinusMeet Server URL
-                    <input type="text" id="sa-meetings-public-url" value="${esc(MeetingSettings.getPublicUrl())}" placeholder="e.g. https://meet.yourchurch.org — leave empty to disable internet meetings" style="margin-top:6px;" />
+                    <input type="text" id="sa-meetings-public-url" value="${esc(MeetingSettings.getOverrideUrl())}" placeholder="Automatic: ${esc(MeetingSettings.getPublicUrl() || 'local only on this network')} — enter an address only for your own public server" style="margin-top:6px;" />
                   </label>
                 </div>
                 <div style="margin-top:14px;">
                   <button class="primary-button" id="sa-btn-save-meeting-net" type="button">Save ScrinusMeet Network Settings</button>
                 </div>
-                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants. On strict networks — some offices, hotels and mobile carriers — no direct path exists, and the meeting server relays the video and voice for those guests instead. The relay settings live with the platform and reach every participant and guest automatically — there is nothing for the church to configure. The Public ScrinusMeet Server URL above simply tells this console where the meeting house lives, and it is saved in this browser only.</p>
+                <p style="color:#c8d4dc; font-size:13px; line-height:1.55; margin:14px 0 0; padding:12px 14px; background:rgba(0,0,0,0.25); border-radius:8px;">How connecting works: meetings first try a direct connection between participants. On strict networks — some offices, hotels and mobile carriers — no direct path exists, and the meeting server relays the video and voice for those guests instead. The relay settings live with the platform and reach every participant and guest automatically — there is nothing for the church to configure. The public meeting house is automatic on Scrinus online. An address entered above is an optional override for a church-run public server and is saved in this browser only; leave it empty to use the automatic address. Local mode remains available in the ScrinusMeet panel for guests on the church Wi-Fi.</p>
               </div>
             </div>
 
@@ -443,7 +443,7 @@ export class AdminView {
         meetingsPill.textContent = on ? '\u25cf Internet ScrinusMeet On' : '\u25cb Local ScrinusMeet Only';
       }
       notify('success', 'ScrinusMeet Network Settings Saved \u2713',
-        on ? 'The ScrinusMeet panel can now hold meetings on your public server, so guests can join from anywhere.' : 'Internet ScrinusMeet is off. ScrinusMeet runs on this network only.');
+        on ? 'Guests can join ScrinusMeet from anywhere over the internet. Local mode remains available for the church Wi-Fi.' : 'No public meeting house is available on this local host. ScrinusMeet runs on this network only.');
     });
 
     // ---- Data: backup export / import ----

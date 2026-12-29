@@ -310,7 +310,7 @@ try {
   // runs without a database unless the environment provides one).
   const devNoKey = await get('/api/v1/developer/church');
   check('developer API refuses a request with no key (401, or 503 unconfigured)', [401, 503].includes(devNoKey.status) && (devNoKey.body.includes('api_key_required') || devNoKey.body.includes('accounts_not_configured')), `got ${devNoKey.status}`);
-  check('meet door creates on the same meetings API the console uses', meetPage.body.includes('/api/v1/meetings/create') && meetPage.body.includes('scrinus.meetings.publicUrl') && meetPage.body.includes('https://scrinus.onrender.com'));
+  check('meet door creates on the same meetings API the console uses', meetPage.body.includes('/api/v1/meetings/create') && meetPage.body.includes('scrinus.meetings.publicUrl') && meetPage.body.includes('https://scrinus-investorai.fly.dev'));
   // Owner's security rule (2026-12-04): public pages name NO vendors or
   // technologies — no stack details, no attack-surface map.
   const stackNames = ['Groq', 'OCR', 'Neon', 'Render', 'Vercel', 'Postgres', 'scrypt', 'WebRTC', 'STUN', 'TURN', 'Whisper', 'github.com'];
@@ -2056,6 +2056,8 @@ try {
   const meetingSettingsSrc = readFileSync(path.join(root, 'src/features/remote/meetingSettings.js'), 'utf8');
   check('app ships the internet-meeting settings (public address only — relay config is platform-side now)', jsBody.includes('scrinus.meetings.publicUrl') && !meetingSettingsSrc.includes("getItem('scrinus.turn") && !meetingSettingsSrc.includes('setTurn'));
   check('app ships the remote host-stream client', jsBody.includes('/api/v1/meetings/host-stream'));
+  const meetConfig = await get('/api/v1/meetings/config');
+  check('meetings config publishes the public meeting-house URL for fresh browsers', meetConfig.status === 200 && meetConfig.body.includes('public_url') && meetConfig.body.includes('internet_meetings'), `got ${meetConfig.status}`);
 
   // CORS: a console on another origin must be able to preflight a JSON
   // POST (create/chat/upload) and read API responses at all.
@@ -2255,7 +2257,12 @@ try {
     PermissionsEngine.hasPermission({ role: 'role_owner' }, 'can_access_super_admin') === true &&
     PermissionsEngine.getRoleDefinition('role_super_admin').id === 'role_admin' &&
     PermissionsEngine.getRoleDefinition('role_super_admin').name === 'Admin');
-  const { MeetingSettings } = await import(new URL('features/remote/meetingSettings.js', srcRoot));
+  const { MeetingSettings, defaultPublicUrl } = await import(new URL('features/remote/meetingSettings.js', srcRoot));
+  check('internet meetings default on with no browser setup (public origin / Brandavox host, local host stays local)',
+    defaultPublicUrl({ hostname: 'scrinus-investorai.fly.dev', protocol: 'https:', origin: 'https://scrinus-investorai.fly.dev' }) === 'https://scrinus-investorai.fly.dev' &&
+    defaultPublicUrl({ hostname: 'scrinus.brandavox.com', protocol: 'https:', origin: 'https://scrinus.brandavox.com' }) === 'https://scrinus-investorai.fly.dev' &&
+    defaultPublicUrl({ hostname: 'localhost', protocol: 'http:', origin: 'http://localhost:8080' }) === '' &&
+    defaultPublicUrl({ hostname: '192.168.1.20', protocol: 'http:', origin: 'http://192.168.1.20:8080' }) === '');
   MeetingSettings.setPublicUrl('https://scrinus.onrender.com');
   check('meeting settings keep only the public meeting-house address (relay config moved platform-side)',
     globalThis.localStorage.getItem('scrinus.meetings.publicUrl') === 'https://scrinus.onrender.com' &&
@@ -2985,7 +2992,7 @@ try {
   localStorage.removeItem('scrinus.meetings.publicUrl');
   globalThis.window = { location: { hostname: '127.0.0.1' }, scrinusDesktop: { isDesktopApp: true } };
   check('accounts base: desktop bridge present on localhost resolves the production server',
-    resolveAccountsBaseUrl() === 'https://scrinus.onrender.com');
+    resolveAccountsBaseUrl() === 'https://scrinus-investorai.fly.dev');
   globalThis.window = { location: { hostname: '127.0.0.1' }, scrinusDesktop: { isDesktopApp: true, accountsBaseUrl: 'https://accounts.example.org/' } };
   check('accounts base: a shell-provided accounts base wins inside the desktop app',
     resolveAccountsBaseUrl() === 'https://accounts.example.org');
@@ -2998,7 +3005,7 @@ try {
     resolveAccountsBaseUrl() === '');
   globalThis.window = { location: { hostname: 'scrinus.vercel.app' } };
   check('accounts base: the public website still resolves the production server',
-    resolveAccountsBaseUrl() === 'https://scrinus.onrender.com');
+    resolveAccountsBaseUrl() === 'https://scrinus-investorai.fly.dev');
   delete globalThis.window;
 
   // ---- Full-codebase audit 2026-12-04: client regressions ----

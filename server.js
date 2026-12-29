@@ -20,6 +20,30 @@ const { initAccounts, handleAccountsApi, handleDeveloperApi, getSoleAccountIdFor
 const DEFAULT_PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8080;
 const ROOT_DIR = __dirname;
 
+// Public ScrinusMeet address (owner, 2026-12-29): internet guests must
+// work with no per-browser setup. Deployments may pin the address with
+// SCRINUS_PUBLIC_URL (or SCRINUS_MEET_PUBLIC_URL); otherwise the server
+// reports its own public origin from the request. This is a public URL,
+// never a secret.
+function configuredPublicUrl() {
+  const raw = String(process.env.SCRINUS_PUBLIC_URL || process.env.SCRINUS_MEET_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || u.username || u.password) return '';
+    return u.origin;
+  } catch (e) { return ''; }
+}
+function requestPublicUrl(req) {
+  const configured = configuredPublicUrl();
+  if (configured) return configured;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (!host) return '';
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() ||
+    (/(^|\.)fly\.dev$|(^|\.)brandavox\.com$/.test(host) ? 'https' : 'http');
+  return `${proto}://${host}`;
+}
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -1100,6 +1124,13 @@ async function handleApi(req, res, pathname, parsedUrl) {
     // lives behind /api/v1/admin/status below.
     if (req.method === 'GET' && pathname === '/api/v1/health') {
       return apiJson(res, 200, { ok: true });
+    }
+
+    // Public meeting-house config: lets any fresh browser/device learn
+    // where internet meetings live without manual Admin entry.
+    if (req.method === 'GET' && pathname === '/api/v1/meetings/config') {
+      const publicUrl = requestPublicUrl(req);
+      return apiJson(res, 200, { ok: true, public_url: publicUrl, internet_meetings: !!publicUrl });
     }
 
     // Public developer API (2026-12-13): per-church API keys created in

@@ -727,14 +727,14 @@ export class RemoteView {
       return data;
     };
 
-    // Meeting location choice: internet stays disabled until a public
-    // meetings server is saved in Settings.
+    // Meeting location choice: internet uses the automatic public
+    // meeting house (or an operator override); local stays available.
     const mtLocInternet = container.querySelector('#mt-loc-internet');
     const mtLocHint = container.querySelector('#mt-loc-hint');
     const mtPublicUrl = MeetingSettings.getPublicUrl();
     if (mtLocInternet && !mtPublicUrl) {
       mtLocInternet.disabled = true;
-      if (mtLocHint) mtLocHint.innerHTML = '<small>Internet ScrinusMeet needs a public ScrinusMeet server — set one in Settings → Streaming → ScrinusMeet over the Internet.</small>';
+      if (mtLocHint) mtLocHint.innerHTML = '<small>Internet ScrinusMeet is not available from this local host yet. Use local mode for guests on the church Wi-Fi, or open Scrinus online to invite guests from anywhere.</small>';
     } else if (mtLocHint && mtPublicUrl) {
       mtLocHint.innerHTML = `<small>Internet meetings will run on <strong>${esc(mtPublicUrl)}</strong> — the join link and QR point there.</small>`;
     }
@@ -916,7 +916,7 @@ export class RemoteView {
       const internet = !!container.querySelector('#mt-loc-internet')?.checked;
       mtBase = internet ? MeetingSettings.getPublicUrl() : resolveAccountsBaseUrl();
       if (internet && !mtBase) {
-        if (mtStatus) mtStatus.textContent = 'Internet ScrinusMeet needs a public ScrinusMeet server — set one in Settings → Streaming → ScrinusMeet over the Internet first.';
+        if (mtStatus) mtStatus.textContent = 'Internet ScrinusMeet is not available from this local host yet. Use local mode, or open Scrinus online to invite guests from anywhere.';
         return;
       }
       if (mtStatus) mtStatus.textContent = 'Creating the meeting room…';
@@ -930,7 +930,7 @@ export class RemoteView {
         // session token.
         const sessionToken = PlanService.session()?.token;
         const createHeaders = { 'Content-Type': 'application/json' };
-        if (sessionToken && mtBase === resolveAccountsBaseUrl()) {
+        if (sessionToken && mtBase === (resolveAccountsBaseUrl() || location.origin)) {
           createHeaders.Authorization = `Bearer ${sessionToken}`;
         }
         const res = await fetch(mtApi('/api/v1/meetings/create'), {
@@ -1010,7 +1010,7 @@ export class RemoteView {
         if (mtStatus) mtStatus.textContent = err && err.code === 'sign_in_required'
           ? 'Sign in to your church account to start a meeting. Guests can still join by link or code with no account.'
           : internet
-            ? `Could not reach the public meetings server at ${mtBase}. Check the address in Settings → Streaming, and that the SCRINUS server there is running and reachable from the internet.`
+            ? `Could not reach the public meetings server at ${mtBase}. Check your connection and try again.`
             : 'Could not reach the Scrinus server to create the meeting. Meetings run through the server this console is connected to — check the connection and try again.';
         mtBase = resolveAccountsBaseUrl();
       }
