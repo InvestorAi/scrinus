@@ -103,7 +103,7 @@ export class PresentationView {
 
             <div class="inspector-form">
               <label>Slide Title
-                <input id="insp-slide-title" value="${activeSlide.title}" />
+                <input id="insp-slide-title" value="${esc(activeSlide.title)}" />
               </label>
 
               <label>Layout Type
@@ -117,7 +117,7 @@ export class PresentationView {
 
               <label>Background Color
                 <div class="color-picker-row">
-                  <input type="color" id="insp-slide-color" value="${activeSlide.bgColor || '#101a1e'}" />
+                  <input type="color" id="insp-slide-color" value="${esc(activeSlide.bgColor || '#101a1e')}" />
                   <span id="insp-color-label">${activeSlide.bgColor || '#101a1e'}</span>
                 </div>
               </label>

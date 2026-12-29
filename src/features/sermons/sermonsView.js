@@ -43,7 +43,7 @@ export class SermonsView {
               type="text" 
               id="sermon-search-box" 
               placeholder="Ask Church Brain: 'What did we teach about prayer?' or 'Find scriptures on faith'..." 
-              value="${this.currentSearchResult?.query || ''}"
+              value="${esc(this.currentSearchResult?.query || '')}"
             />
             <button class="primary-button small" id="btn-brain-search">Ask Brain <span>→</span></button>
             ${this.currentSearchResult ? '<button class="secondary-button small" id="btn-brain-clear">Clear</button>' : ''}

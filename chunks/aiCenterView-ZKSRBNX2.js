@@ -102,7 +102,7 @@ var AICenterView = class {
           </div>
           <div class="audio-mode-indicator">
             <span class="status-dot"></span>
-            <strong>Mode: ${autopilotMode.toUpperCase()}</strong>
+            <strong>Mode: ${esc(String(autopilotMode || "").toUpperCase())}</strong>
 
             <!-- Realtime Telemetry HUD Pill -->
             <div class="realtime-sla-pill ${telemetry && telemetry.slaBreached ? "sla-breached" : "sla-compliant"}" id="ai-sla-pill">
@@ -132,9 +132,9 @@ var AICenterView = class {
               ${transcriptSegments.map(
       (seg) => `
                 <div class="transcript-entry">
-                  <span class="transcript-time">[${seg.timestamp}]</span>
-                  <strong class="transcript-speaker">${seg.speaker}:</strong>
-                  <span class="transcript-text">${seg.text}</span>
+                  <span class="transcript-time">[${esc(seg.timestamp)}]</span>
+                  <strong class="transcript-speaker">${esc(seg.speaker)}:</strong>
+                  <span class="transcript-text">${esc(seg.text)}</span>
                 </div>
               `
     ).join("")}
@@ -170,19 +170,19 @@ var AICenterView = class {
                   <span class="eyebrow" style="color:var(--green); margin-bottom:8px; display:block;">AI SONG DETECTION (PRD \xA733)</span>
                   ${detectedSongs.map(
       (s) => `
-                    <div class="detection-card conf-high song-match-card" data-id="${s.id}">
+                    <div class="detection-card conf-high song-match-card" data-id="${esc(s.id)}">
                       <div class="detection-top">
                         <div class="detection-ref-wrap">
                           <span class="conf-dot" style="background:#34d399; box-shadow:0 0 8px #34d399;">\u25CF</span>
-                          <strong>\u{1F3B5} ${s.title}</strong>
+                          <strong>\u{1F3B5} ${esc(s.title)}</strong>
                           <span class="conf-percent">${s.confidence.toFixed(1)}% Match</span>
                         </div>
                         <span class="detection-strategy-badge">Worship Library</span>
                       </div>
-                      <small style="color:var(--nav-muted); display:block; margin: 4px 0;">Matched lyric: \u201C${s.matchedPhrase}\u201D (${s.sectionLabel})</small>
+                      <small style="color:var(--nav-muted); display:block; margin: 4px 0;">Matched lyric: \u201C${esc(s.matchedPhrase)}\u201D (${esc(s.sectionLabel)})</small>
                       <div class="detection-actions">
-                        <button class="primary-button small btn-cue-song" data-id="${s.id}">Stage Lyrics <span>\u2192</span></button>
-                        <button class="icon-button btn-dismiss-song" data-id="${s.id}" title="Dismiss">\u2715</button>
+                        <button class="primary-button small btn-cue-song" data-id="${esc(s.id)}">Stage Lyrics <span>\u2192</span></button>
+                        <button class="icon-button btn-dismiss-song" data-id="${esc(s.id)}" title="Dismiss">\u2715</button>
                       </div>
                     </div>
                   `
@@ -192,30 +192,30 @@ var AICenterView = class {
 
               ${detectedScriptures.map(
       (item) => `
-                <div class="detection-card ${item.status === "superseded" ? "conf-superseded" : item.confidence >= 95 ? "conf-high" : item.confidence >= 85 ? "conf-med" : "conf-low"}" data-id="${item.id}">
+                <div class="detection-card ${item.status === "superseded" ? "conf-superseded" : item.confidence >= 95 ? "conf-high" : item.confidence >= 85 ? "conf-med" : "conf-low"}" data-id="${esc(item.id)}">
                   <div class="detection-top">
                     <div class="detection-ref-wrap">
                       <span class="conf-dot">\u25CF</span>
-                      <strong>${item.reference}</strong>
+                      <strong>${esc(item.reference)}</strong>
                       <span class="conf-percent">${item.confidence.toFixed(1)}%</span>
                       ${item.status === "superseded" ? '<span class="superseded-badge">SUPERSEDED</span>' : ""}
                       ${item.status === "live" ? '<span class="live-badge">ON AIR</span>' : ""}
                     </div>
-                    <span class="detection-strategy-badge">${item.type || item.method}</span>
-                    <span class="detection-time">${item.timestamp}</span>
+                    <span class="detection-strategy-badge">${esc(item.type || item.method)}</span>
+                    <span class="detection-time">${esc(item.timestamp)}</span>
                   </div>
 
-                  ${item.status === "confirmed" && item.text && item.text.trim() ? `<p class="detection-verse-body">\u201C${item.text}\u201D</p>
+                  ${item.status === "confirmed" && item.text && item.text.trim() ? `<p class="detection-verse-body">\u201C${esc(item.text)}\u201D</p>
 
                   <div class="detection-actions">
-                    <button class="secondary-button small det-btn-preview" data-id="${item.id}">Preview</button>
-                    <button class="primary-button small det-btn-live" data-id="${item.id}">Go Live <span>\u2192</span></button>
-                    <button class="icon-button det-btn-reject" data-id="${item.id}" title="Reject suggestion">\u2715</button>
+                    <button class="secondary-button small det-btn-preview" data-id="${esc(item.id)}">Preview</button>
+                    <button class="primary-button small det-btn-live" data-id="${esc(item.id)}">Go Live <span>\u2192</span></button>
+                    <button class="icon-button det-btn-reject" data-id="${esc(item.id)}" title="Reject suggestion">\u2715</button>
                   </div>` : `<p class="detection-verse-body">Not verified in the bundled Bible \u2014 kept as a note only, not projectable.</p>
 
                   <div class="detection-actions">
                     <span class="live-badge" style="background:#8a6d1f;">NOT VERIFIED</span>
-                    <button class="icon-button det-btn-reject" data-id="${item.id}" title="Reject suggestion">\u2715</button>
+                    <button class="icon-button det-btn-reject" data-id="${esc(item.id)}" title="Reject suggestion">\u2715</button>
                   </div>`}
                 </div>
               `
@@ -253,13 +253,13 @@ var AICenterView = class {
             <div class="notes-cards-grid" id="ai-micro-notes-grid">
               ${microNoteEvents.length === 0 ? '<div class="empty-notice">Awaiting speech... Micro-events (KEY_IDEA, POINT, QUOTE, APPLICATION, PRAYER) will stream here in realtime.</div>' : microNoteEvents.map(
       (e) => `
-                <div class="note-card panel micro-event-card ${e.type.toLowerCase()}">
+                <div class="note-card panel micro-event-card ${esc(String(e.type || "").toLowerCase())}">
                   <div class="micro-card-top">
-                    <span class="note-category">${e.type}</span>
-                    <span class="micro-state-tag ${e.status.toLowerCase()}">${e.status}</span>
-                    <span class="micro-timestamp">${e.timestamp}</span>
+                    <span class="note-category">${esc(e.type)}</span>
+                    <span class="micro-state-tag ${esc(String(e.status || "").toLowerCase())}">${esc(e.status)}</span>
+                    <span class="micro-timestamp">${esc(e.timestamp)}</span>
                   </div>
-                  <p class="note-text">${e.text}</p>
+                  <p class="note-text">${esc(e.text)}</p>
                 </div>
               `
     ).join("")}
@@ -296,7 +296,7 @@ var AICenterView = class {
                 </div>
                 <div class="telemetry-kpi-card">
                   <span class="kpi-label">BOTTLENECK</span>
-                  <strong class="kpi-val" id="tele-bottleneck" style="font-size:1.05rem;">${telemetry ? telemetry.bottleneck : "None"}</strong>
+                  <strong class="kpi-val" id="tele-bottleneck" style="font-size:1.05rem;">${esc(telemetry ? telemetry.bottleneck : "None")}</strong>
                   <small class="kpi-sub">Component attribution</small>
                 </div>
               </div>
@@ -361,12 +361,12 @@ var AICenterView = class {
             <div class="notes-cards-grid" id="ai-deep-notes-grid">
               ${notes.map(
       (n) => `
-                <div class="note-card panel" data-note-id="${n.id}">
+                <div class="note-card panel" data-note-id="${esc(n.id)}">
                   <div class="note-card-top" style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                    <span class="note-category">${n.category.toUpperCase()}</span>
-                    <button class="secondary-button small btn-push-note-lower-third" data-cat="${n.category}" data-content="${(n.content || "").replace(/"/g, "&quot;")}" style="font-size: 10px; padding: 2px 8px;">\u25A4 Push to Lower-Third</button>
+                    <span class="note-category">${esc(String(n.category || "").toUpperCase())}</span>
+                    <button class="secondary-button small btn-push-note-lower-third" data-cat="${esc(n.category)}" data-content="${esc(n.content || "")}" style="font-size: 10px; padding: 2px 8px;">\u25A4 Push to Lower-Third</button>
                   </div>
-                  <p class="note-text">${n.content}</p>
+                  <p class="note-text">${esc(n.content)}</p>
                 </div>
               `
     ).join("")}
@@ -377,11 +377,11 @@ var AICenterView = class {
           <div class="intel-tab-content" id="tab-content-summary" style="display:none;">
             <div class="summary-box">
               ${summary.title ? `
-              <h3>${summary.title}</h3>
-              <p class="summary-oneliner"><strong>One-Liner:</strong> ${summary.oneLiner}</p>
+              <h3>${esc(summary.title)}</h3>
+              <p class="summary-oneliner"><strong>One-Liner:</strong> ${esc(summary.oneLiner)}</p>
               <div class="summary-detailed">
                 <strong>Detailed Pastoral Synopsis:</strong>
-                <p>${summary.detailed}</p>
+                <p>${esc(summary.detailed)}</p>
               </div>` : '<div class="empty-state-notice">No sermon captured yet in this session. Start AI Listening during the message and the summary will be written here from the live transcript.</div>'}
             </div>
           </div>
@@ -391,17 +391,17 @@ var AICenterView = class {
             <div class="repurpose-grid">
               <div class="repurpose-card panel">
                 <span class="eyebrow">FACEBOOK POST</span>
-                <pre class="repurpose-text">${repurposed.facebook}</pre>
+                <pre class="repurpose-text">${esc(repurposed.facebook)}</pre>
                 <button class="secondary-button small btn-copy-repurpose">Copy Post</button>
               </div>
               <div class="repurpose-card panel">
                 <span class="eyebrow">INSTAGRAM CAPTION</span>
-                <pre class="repurpose-text">${repurposed.instagram}</pre>
+                <pre class="repurpose-text">${esc(repurposed.instagram)}</pre>
                 <button class="secondary-button small btn-copy-repurpose">Copy Caption</button>
               </div>
               <div class="repurpose-card panel">
                 <span class="eyebrow">WHATSAPP DEVOTIONAL</span>
-                <pre class="repurpose-text">${repurposed.whatsapp}</pre>
+                <pre class="repurpose-text">${esc(repurposed.whatsapp)}</pre>
                 <button class="secondary-button small btn-copy-repurpose">Copy Message</button>
               </div>
             </div>
@@ -498,7 +498,7 @@ var AICenterView = class {
       const empty = grid.querySelector(".empty-notice");
       if (empty) empty.remove();
       const card = document.createElement("div");
-      card.className = `note-card panel micro-event-card ${event.type.toLowerCase()}`;
+      card.className = `note-card panel micro-event-card ${String(event.type || "").toLowerCase().replace(/[^a-z0-9-]/g, "")}`;
       card.innerHTML = `
         <div class="micro-card-top">
           <span class="note-category">${esc(event.type)}</span>

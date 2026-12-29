@@ -597,6 +597,50 @@ const PAIRING_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const PAIRING_TTL_MS = 10 * 60 * 1000;
 const phoneMediaDir = path.join(__dirname, 'phone-media');
 try { fs.mkdirSync(phoneMediaDir, { recursive: true }); } catch { /* read-only fs: media save will report honestly */ }
+// Phone-media disk budget (security hardening 2026-12-29): uploads were
+// bounded per file (40 MB body) and per minute, but nothing bounded the
+// TOTAL — a paired phone (or a leaked pairing token) could fill the
+// disk of a small hosted instance or the church computer over hours.
+// A global budget plus a per-pairing-session budget now refuse new
+// uploads once reached. Nothing is ever deleted to make room: existing
+// media stays until the owner removes it, and the refusal says so.
+// Operators may raise/lower with SCRINUS_PHONE_MEDIA_MAX_MB and
+// SCRINUS_PHONE_MEDIA_SESSION_MAX_MB.
+function envMegabytes(name, fallbackMb) {
+  const mb = Number(process.env[name]);
+  return Number.isFinite(mb) && mb > 0 ? Math.floor(mb * 1024 * 1024) : fallbackMb * 1024 * 1024;
+}
+const PHONE_MEDIA_MAX_BYTES = envMegabytes('SCRINUS_PHONE_MEDIA_MAX_MB', 512);
+const PHONE_MEDIA_SESSION_MAX_BYTES = envMegabytes('SCRINUS_PHONE_MEDIA_SESSION_MAX_MB', 128);
+const PHONE_MEDIA_MAX_ITEMS = 2000;
+let phoneMediaBytesUsed = 0;
+try {
+  for (const name of fs.readdirSync(phoneMediaDir)) {
+    try {
+      const stat = fs.statSync(path.join(phoneMediaDir, name));
+      if (stat.isFile()) phoneMediaBytesUsed += stat.size;
+    } catch { /* unreadable entry: not counted, never touched */ }
+  }
+} catch { /* directory unavailable: saves will report honestly */ }
+const phoneMediaSessionBytes = new Map(); // pairing code -> bytes saved this process
+function phoneMediaBudgetRefusal(session, incomingBytes) {
+  if (phoneMediaIndex.length >= PHONE_MEDIA_MAX_ITEMS) return 'item_limit';
+  if (phoneMediaBytesUsed + incomingBytes > PHONE_MEDIA_MAX_BYTES) return 'storage_full';
+  if ((phoneMediaSessionBytes.get(session.code) || 0) + incomingBytes > PHONE_MEDIA_SESSION_MAX_BYTES) return 'session_storage_full';
+  return '';
+}
+function phoneMediaBudgetResponse(res, reason) {
+  return apiJson(res, 507, {
+    error: reason,
+    message: reason === 'session_storage_full'
+      ? 'This phone has reached its upload limit for this pairing. Ask the operator to generate a new pairing code, or remove older uploads first.'
+      : 'Phone upload storage is full on this server. Nothing was deleted — the operator needs to remove older uploads before new ones can be saved.'
+  });
+}
+function phoneMediaRecordSaved(session, bytes) {
+  phoneMediaBytesUsed += bytes;
+  phoneMediaSessionBytes.set(session.code, (phoneMediaSessionBytes.get(session.code) || 0) + bytes);
+}
 
 function newPairingSession(identity) {
   // Cap live sessions so unauthenticated session minting cannot grow
@@ -1298,8 +1342,11 @@ async function handleApi(req, res, pathname, parsedUrl) {
       const id = `ph_${crypto.randomBytes(16).toString('hex')}`; // 128-bit random: upload URLs are unguessable (M8)
       const fileName = `${session.code}-${id}.${ext}`;
       const buffer = Buffer.from(match[2], 'base64');
+      const budgetRefusal = phoneMediaBudgetRefusal(session, buffer.length);
+      if (budgetRefusal) return phoneMediaBudgetResponse(res, budgetRefusal);
       try {
         fs.writeFileSync(path.join(phoneMediaDir, fileName), buffer);
+        phoneMediaRecordSaved(session, buffer.length);
       } catch {
         return apiJson(res, 500, { error: 'save_failed', message: 'The computer could not save this file (disk unavailable).' });
       }
@@ -1366,12 +1413,15 @@ async function handleApi(req, res, pathname, parsedUrl) {
       if (!frame) return apiJson(res, 404, { error: 'no_frame', message: 'No live frame received from the phone yet.' });
       const id = `ph_${crypto.randomBytes(16).toString('hex')}`; // 128-bit random: upload URLs are unguessable (M8)
       const fileName = `${session.code}-${id}.jpg`;
+      const frameBudgetRefusal = phoneMediaBudgetRefusal(session, frame.buffer.length);
+      if (frameBudgetRefusal) return phoneMediaBudgetResponse(res, frameBudgetRefusal);
       try {
         fs.writeFileSync(path.join(phoneMediaDir, fileName), frame.buffer);
+        phoneMediaRecordSaved(session, frame.buffer.length);
       } catch {
         return apiJson(res, 500, { error: 'save_failed' });
       }
-      const item = { id, code: session.code, kind: 'photo', fileName, url: `/phone-media/${fileName}`, at: new Date().toISOString(), phoneName: session.phoneName };
+      const item = { id, code: session.code, kind: 'photo', fileName, url: `/phone-media/${fileName}`, at: new Date().toISOString(), phoneName: session.phoneName, size: frame.buffer.length };
       phoneMediaIndex.push(item);
       notifyPhoneEvent('phone.media', item, session.identity);
       return apiJson(res, 201, { ok: true, media: item });
@@ -2563,21 +2613,31 @@ function getNetworkAddresses() {
   return addresses;
 }
 
-// CORS origin policy (security audit 2026-12-13, M6). Meetings and the
-// developer API stay permissive by design: guests join from any origin
-// and churches call the developer API from their own websites, each
-// route demanding its own token/key. The account, admin, AI, control,
-// console, pairing and phone surfaces are restricted to Scrinus's own
+// CORS origin policy (security audit 2026-12-13, M6; narrowed
+// 2026-12-29). Account, admin, AI, control, console, pairing, phone,
+// presentation and meeting surfaces are restricted to Scrinus's own
 // origins (plus loopback/LAN, where the desktop shell and church
 // consoles legitimately run) so an arbitrary website cannot drive them
-// with a stolen or pasted token and read the answers.
-const CORS_SENSITIVE_PREFIXES = ['/api/v1/accounts', '/api/v1/admin', '/api/v1/ai/', '/api/v1/control/', '/api/v1/console/', '/api/v1/pairing/', '/api/v1/phone/', '/api/v1/events', '/api/v1/live/', '/api/v1/bible/'];
+// with a stolen or pasted token and read the answers. Meeting guests
+// arrive on Scrinus's own pages, so they are unaffected.
+// Only these stay readable from any origin (2026-12-29 narrowing): the
+// developer API, which churches deliberately call from their own
+// websites with their own API key, and the minimal health probe.
+// Everything else — meeting rooms with their peer/host tokens included,
+// and uploaded media — is limited to Scrinus's own origins below, so an
+// arbitrary website cannot drive token-bearing routes and read answers.
+const CORS_PUBLIC_PREFIXES = ['/api/v1/developer', '/api/v1/health'];
 function corsOriginAllowed(origin) {
   let url;
   try { url = new URL(origin); } catch (e) { return false; }
   const host = url.hostname.toLowerCase();
   if (host === 'brandavox.com' || host.endsWith('.brandavox.com')) return true;
-  if (host === 'scrinus.vercel.app' || host.endsWith('.vercel.app')) return true;
+  // Exact deployment host only: blanket *.vercel.app let any stranger's
+  // Vercel project call sensitive routes. Extra preview origins can be
+  // named explicitly in SCRINUS_CORS_ORIGINS (comma-separated origins).
+  if (host === 'scrinus.vercel.app') return true;
+  const extra = String(process.env.SCRINUS_CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
+  if (extra.includes(url.origin)) return true;
   if (host === 'scrinus.onrender.com' || host === 'scrinus-investorai.fly.dev') return true;
   if (host === 'localhost' || host.endsWith('.local')) return true;
   if (/^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host === '::1') return true;
@@ -2641,8 +2701,8 @@ function handleRequest(req, res) {
   }
 
   const origin = String(req.headers.origin || '');
-  const sensitive = CORS_SENSITIVE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
-  if (!sensitive) {
+  const corsPublic = CORS_PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  if (corsPublic) {
     res.setHeader('Access-Control-Allow-Origin', '*');
   } else if (origin && corsOriginAllowed(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -2712,13 +2772,22 @@ function handleRequest(req, res) {
   // to /api/v1/admin/*). Served like the pair/meeting pages, straight from
   // web/, so it exists on the API server where those routes live.
   if (pathname === '/admin' && req.method === 'GET') {
-    fs.readFile(path.join(__dirname, 'web', 'admin.html'), 'utf8', (err, html) => {
+    // Minimal sign-in shell only (2026-12-29): the full console markup
+    // (sections, forms, endpoint map) is fetched from
+    // /api/v1/admin/console after a platform-admin sign-in, so
+    // unauthenticated visitors learn nothing about its structure.
+    fs.readFile(path.join(__dirname, 'web', 'admin-shell.html'), 'utf8', (err, html) => {
       if (err) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Platform admin console is not available in this installation.');
         return;
       }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+        'Referrer-Policy': 'no-referrer'
+      });
       res.end(html);
     });
     return;

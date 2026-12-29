@@ -2581,7 +2581,7 @@ var StudioView = class _StudioView {
               `).join("")}
             </div>
 
-            <input type="text" class="vpane-search" id="drawer-bible-search" placeholder="Search verses..." value="${this.bibleSearchQuery}" />
+            <input type="text" class="vpane-search" id="drawer-bible-search" placeholder="Search verses..." value="${esc(this.bibleSearchQuery)}" />
           </div>
 
           <div class="vpane-verses-list">
@@ -2727,17 +2727,17 @@ Supporting point" data-ref="Points Slide">Go Live \u21B5</button>
 
                 <div class="vmedia-field-wrap">
                   <label>Or Paste Web Media URL</label>
-                  <input type="text" class="vmedia-input" id="drawer-media-url-input" placeholder="${isImg ? "https://example.com/church-banner.png" : "https://example.com/welcome-loop.mp4"}" value="${staged && staged.url && !staged.file ? staged.url : ""}" />
+                  <input type="text" class="vmedia-input" id="drawer-media-url-input" placeholder="${isImg ? "https://example.com/church-banner.png" : "https://example.com/welcome-loop.mp4"}" value="${esc(staged && staged.url && !staged.file ? staged.url : "")}" />
                 </div>
 
                 <div class="vmedia-meta-row">
                   <div class="vmedia-field-wrap">
                     <label>Input Title</label>
-                    <input type="text" class="vmedia-input" id="drawer-media-title-input" placeholder="${isImg ? "e.g., Sunday Sermon Key Art" : "e.g., 5-Min Welcome Countdown"}" value="${staged ? staged.title : ""}" />
+                    <input type="text" class="vmedia-input" id="drawer-media-title-input" placeholder="${isImg ? "e.g., Sunday Sermon Key Art" : "e.g., 5-Min Welcome Countdown"}" value="${esc(staged ? staged.title : "")}" />
                   </div>
                   <div class="vmedia-field-wrap">
                     <label>Subtitle / Format</label>
-                    <input type="text" class="vmedia-input" id="drawer-media-sub-input" placeholder="Measured from your file when one is loaded" value="${staged ? staged.sub : ""}" />
+                    <input type="text" class="vmedia-input" id="drawer-media-sub-input" placeholder="Measured from your file when one is loaded" value="${esc(staged ? staged.sub : "")}" />
                   </div>
                 </div>
 
@@ -2793,7 +2793,7 @@ Supporting point" data-ref="Points Slide">Go Live \u21B5</button>
               <button type="button" class="vmedia-filter-chip ${filter === "image" ? "active" : ""}" data-media-filter="image">\u{1F5BC} Images (${imgCount})</button>
               <button type="button" class="vmedia-filter-chip ${filter === "video" ? "active" : ""}" data-media-filter="video">\u{1F3AC} Videos (${vidCount})</button>
             </div>
-            <input type="text" class="vmedia-search-input" id="drawer-media-search" placeholder="Search images & videos..." value="${this.mediaSearchQuery}" />
+            <input type="text" class="vmedia-search-input" id="drawer-media-search" placeholder="Search images & videos..." value="${esc(this.mediaSearchQuery)}" />
           </div>
 
           <div class="vmedia-cards-grid">
@@ -4354,11 +4354,11 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
       body.innerHTML = `
         <div class="vmodal-field-group">
           <label>Input Title</label>
-          <input type="text" class="vmodal-input" id="inp-edit-title" value="${inp.title}" />
+          <input type="text" class="vmodal-input" id="inp-edit-title" value="${esc(inp.title)}" />
         </div>
         <div class="vmodal-field-group">
           <label>Subtitle / Reference / Feed Info</label>
-          <input type="text" class="vmodal-input" id="inp-edit-sub" value="${inp.sub}" />
+          <input type="text" class="vmodal-input" id="inp-edit-sub" value="${esc(inp.sub)}" />
         </div>
         <div class="vmodal-field-group">
           <label>Display Text / Lyrics / Scripture Content</label>
@@ -6338,7 +6338,7 @@ Thank you for your generosity" data-ref="Giving (Lower Third)">Go Live \u21B5</b
 
                   <!-- Book Filter Search -->
                   <div class="bshow-book-search-wrap" style="margin-top: 4px;">
-                    <input type="text" class="bshow-book-search-input" id="sb-book-search" placeholder="\u{1F50D} Filter books..." value="${this.bibleShowBookSearch}" />
+                    <input type="text" class="bshow-book-search-input" id="sb-book-search" placeholder="\u{1F50D} Filter books..." value="${esc(this.bibleShowBookSearch)}" />
                   </div>
 
                   <!-- Scrollable Book List -->

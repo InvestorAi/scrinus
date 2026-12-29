@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex, nofollow" />
+<title>SCRINUS Super Admin</title>
+<link rel="icon" type="image/png" href="/assets/scrinus-app-icon.png" />
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#080710;color:#f1f0fb;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:20px}
+  main{width:100%;max-width:400px;background:#12101f;border:1px solid rgba(167,139,250,.18);border-radius:14px;padding:28px}
+  img{width:44px;height:44px;border-radius:10px;display:block;margin-bottom:14px}
+  h1{font-size:20px;margin:0 0 6px}
+  p{color:#a49fc4;font-size:13.5px;line-height:1.55;margin:0 0 8px}
+  label{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a49fc4;margin:16px 0 6px}
+  input{width:100%;padding:11px 13px;border-radius:9px;border:1px solid rgba(167,139,250,.18);background:#17142b;color:#f1f0fb;font-size:14px}
+  button{width:100%;margin-top:20px;cursor:pointer;border:none;background:linear-gradient(120deg,#6366f1,#8b5cf6);color:#fff;padding:12px 16px;border-radius:9px;font-size:14px;font-weight:600}
+  button:disabled{opacity:.5;cursor:wait}
+  .error{color:#f87171;font-size:13px;min-height:18px;margin-top:12px}
+</style>
+</head>
+<body>
+<main>
+  <img src="/assets/scrinus-app-icon.png" alt="" />
+  <h1>SCRINUS Super Admin</h1>
+  <p>Sign in with the platform owner account to open the console.</p>
+  <form id="login-form">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required />
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required />
+    <button id="submit" type="submit">Sign in</button>
+    <div class="error" id="error" role="alert"></div>
+  </form>
+</main>
+<script>
+  // Minimal sign-in shell (2026-12-29): the full console markup is only
+  // fetched from the server after a platform-admin sign-in, so this page
+  // reveals nothing about the console's structure to a visitor.
+  var TOKEN_KEY = 'scrinus.platformAdmin.token';
+  var errorEl = document.getElementById('error');
+  var submitBtn = document.getElementById('submit');
+
+  function showError(message) { errorEl.textContent = message; }
+
+  function loadConsole(token) {
+    submitBtn.disabled = true;
+    return fetch('/api/v1/admin/console', { headers: { Authorization: 'Bearer ' + token } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('console_refused');
+        return res.text();
+      })
+      .then(function (html) {
+        document.open();
+        document.write(html);
+        document.close();
+      })
+      .catch(function () {
+        try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+        submitBtn.disabled = false;
+        showError('This account cannot open the Super Admin console.');
+      });
+  }
+
+  var saved = '';
+  try { saved = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+  if (saved) loadConsole(saved);
+
+  document.getElementById('login-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    showError('');
+    submitBtn.disabled = true;
+    fetch('/api/v1/accounts/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value
+      })
+    })
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (result) {
+        if (!result.ok || !result.data.session || !result.data.session.token) {
+          submitBtn.disabled = false;
+          showError(result.data && result.data.error === 'too_many_attempts'
+            ? 'Too many failed attempts. Wait a while and try again.'
+            : 'That email and password do not match.');
+          return;
+        }
+        if (!result.data.user || !result.data.user.isPlatformAdmin) {
+          submitBtn.disabled = false;
+          showError('This account cannot open the Super Admin console.');
+          return;
+        }
+        try { localStorage.setItem(TOKEN_KEY, result.data.session.token); } catch (e) {}
+        loadConsole(result.data.session.token);
+      })
+      .catch(function () {
+        submitBtn.disabled = false;
+        showError('Sign-in could not reach the server. Try again in a moment.');
+      });
+  });
+</script>
+</body>
+</html>

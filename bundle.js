@@ -1650,17 +1650,17 @@ function friendlyError(err) {
 
 // src/app/router.js
 var VIEW_LOADERS = {
-  Studio: () => import("./chunks/studioView-X5H3XZL4.js").then((m) => m.StudioView),
+  Studio: () => import("./chunks/studioView-COCPCVM3.js").then((m) => m.StudioView),
   Dashboard: () => import("./chunks/dashboardView-CUMJLX6E.js").then((m) => m.DashboardView),
   Service: () => import("./chunks/serviceView-AHMQ5JWI.js").then((m) => m.ServiceView),
   Announcements: () => import("./chunks/announcementsView-22I4JCGT.js").then((m) => m.AnnouncementsView),
-  Present: () => import("./chunks/presentationView-4NMN7VCD.js").then((m) => m.PresentationView),
+  Present: () => import("./chunks/presentationView-ICGBP4W6.js").then((m) => m.PresentationView),
   Bible: () => import("./chunks/bibleView-W3WECV2R.js").then((m) => m.BibleView),
   CustomScripture: () => import("./chunks/customScriptureView-MQDR4TJ7.js").then((m) => m.CustomScriptureView),
   Songs: () => import("./chunks/songsView-YP6HR3HN.js").then((m) => m.SongsView),
   Media: () => import("./chunks/mediaView-FZ6LOEB2.js").then((m) => m.MediaView),
-  Sermons: () => import("./chunks/sermonsView-J5OELE2J.js").then((m) => m.SermonsView),
-  "AI Center": () => import("./chunks/aiCenterView-GEJI2OTP.js").then((m) => m.AICenterView),
+  Sermons: () => import("./chunks/sermonsView-BT2NKZCH.js").then((m) => m.SermonsView),
+  "AI Center": () => import("./chunks/aiCenterView-ZKSRBNX2.js").then((m) => m.AICenterView),
   Stream: () => import("./chunks/streamView-T7LF76DH.js").then((m) => m.StreamView),
   Outputs: () => import("./chunks/outputsView-USEKQ7Q2.js").then((m) => m.OutputsView),
   Remote: () => import("./chunks/remoteView-RHRFQO4K.js").then((m) => m.RemoteView),

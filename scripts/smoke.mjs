@@ -451,9 +451,15 @@ try {
   check('landing offers Sign in + Create a free church account (no pricing claims)', landing.body.includes('href="/app.html#account"') && landing.body.includes('Sign in') && landing.body.includes('Create a free church account'));
   check('app ships the account gate (sign in / create / device-only)', jsBody.includes('Continue on this device only') && jsBody.includes('Create free account') && jsBody.includes('scrinus.accounts.session') && jsBody.includes('Account & Team'));
   const adminPage = await get('/admin');
-  check('GET /admin serves the SCRINUS Super Admin console (the one platform seat)', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/accounts'), `got ${adminPage.status}`);
-  check('admin console carries the neon form treatment', adminPage.body.includes('glow-form-system'));
-  check('admin console is rearranged behind a nav bar: Overview / Churches / Integrations / Payments sections, payments kept separate from integrations', adminPage.body.includes('console-nav') && adminPage.body.includes('data-section="overview"') && adminPage.body.includes('data-section="churches"') && adminPage.body.includes('data-section="integrations"') && adminPage.body.includes('data-section="payments"') && adminPage.body.includes('/api/v1/admin/meeting-relay') && adminPage.body.includes('/api/v1/admin/control-access'));
+  // 2026-12-29: /admin is a minimal sign-in shell; the full console is
+  // fetched from /api/v1/admin/console only after platform-admin sign-in,
+  // so the unauthenticated page must not disclose its structure/endpoints.
+  check('GET /admin serves only the minimal Super Admin sign-in shell', adminPage.status === 200 && adminPage.body.includes('<title>SCRINUS Super Admin</title>') && adminPage.body.includes('/api/v1/admin/console') && !adminPage.body.includes('/api/v1/admin/accounts') && !adminPage.body.includes('console-nav') && adminPage.body.length < 12000, `got ${adminPage.status}/${adminPage.body.length}`);
+  const adminConsoleSrc = readFileSync(path.join(root, 'web/admin.html'), 'utf8');
+  const adminConsoleAnon = await get('/api/v1/admin/console');
+  check('admin console markup is refused without a platform-admin session', adminConsoleAnon.status !== 200 && !adminConsoleAnon.body.includes('console-nav'), `got ${adminConsoleAnon.status}`);
+  check('admin console carries the neon form treatment', adminConsoleSrc.includes('glow-form-system'));
+  check('admin console is rearranged behind a nav bar: Overview / Churches / Integrations / Payments sections, payments kept separate from integrations', adminConsoleSrc.includes('console-nav') && adminConsoleSrc.includes('data-section="overview"') && adminConsoleSrc.includes('data-section="churches"') && adminConsoleSrc.includes('data-section="integrations"') && adminConsoleSrc.includes('data-section="payments"') && adminConsoleSrc.includes('/api/v1/admin/meeting-relay') && adminConsoleSrc.includes('/api/v1/admin/control-access'));
   // Stream keys moved to the churches (owner reversal, 2026-12-06):
   // the Super Admin console carries NO per-church stream-key card,
   // picker or endpoint; the church Admin carries its own Integrations
@@ -461,7 +467,7 @@ try {
   // platform stream-keys route and gates the church route by
   // membership + owner/admin role.
   check('stream keys: Super Admin console carries no per-church stream-key card, picker or endpoint',
-    !adminPage.body.includes('stream-card') && !adminPage.body.includes('stream-account') && !adminPage.body.includes('stream-dests') && !adminPage.body.includes('/api/v1/admin/stream-keys'));
+    !adminConsoleSrc.includes('stream-card') && !adminConsoleSrc.includes('stream-account') && !adminConsoleSrc.includes('stream-dests') && !adminConsoleSrc.includes('/api/v1/admin/stream-keys'));
   check('stream keys: church Admin ships its own Integrations tab + management form on the church-scoped endpoints',
     jsBody.includes('sa-pane-integrations') && jsBody.includes('/accounts/stream-keys') && jsBody.includes('sa-stream-form') && jsBody.includes('data-stream-clear'));
   const streamMoveAccountsSrc = readFileSync(path.join(root, 'server/accounts.js'), 'utf8');
@@ -469,7 +475,7 @@ try {
     !streamMoveAccountsSrc.includes("'/api/v1/admin/stream-keys'") && !streamMoveAccountsSrc.includes('"/api/v1/admin/stream-keys"') &&
     streamMoveAccountsSrc.includes("pathname === '/api/v1/accounts/stream-keys'") &&
     streamMoveAccountsSrc.includes('Only the church owner or an admin can manage stream keys.'));
-  check('admin console Churches rows carry a permanent Delete action behind a named confirmation (account id + confirm flag)', adminPage.body.includes('data-act="delete"') && adminPage.body.includes('delete-account') && adminPage.body.includes('id="delete-confirm"') && adminPage.body.includes('Delete permanently') && adminPage.body.includes('permanently removed. This cannot be undone') && adminPage.body.includes("method: 'DELETE'") && adminPage.body.includes('confirm: true'));
+  check('admin console Churches rows carry a permanent Delete action behind a named confirmation (account id + confirm flag)', adminConsoleSrc.includes('data-act="delete"') && adminConsoleSrc.includes('delete-account') && adminConsoleSrc.includes('id="delete-confirm"') && adminConsoleSrc.includes('Delete permanently') && adminConsoleSrc.includes('permanently removed. This cannot be undone') && adminConsoleSrc.includes("method: 'DELETE'") && adminConsoleSrc.includes('confirm: true'));
   const accStatus = await get('/api/v1/accounts/status');
   let accStatusJson = {};
   try { accStatusJson = JSON.parse(accStatus.body); } catch (e) { /* handled below */ }
@@ -1041,6 +1047,27 @@ try {
   check('M6: sensitive routes give no CORS grant to unknown origins', !('access-control-allow-origin' in corsBad.headers));
   const corsGood = await raw('GET', '/api/v1/accounts/status', { Origin: 'https://scrinus.brandavox.com' });
   check('M6/M7: scrinus.brandavox.com origin is granted on sensitive routes', corsGood.headers['access-control-allow-origin'] === 'https://scrinus.brandavox.com');
+  const corsMeetingBad = await raw('GET', '/api/v1/meetings/config', { Origin: 'https://evil.example.com' });
+  check('CORS narrowing: meeting routes give no grant to unknown origins', !('access-control-allow-origin' in corsMeetingBad.headers));
+  const corsVercelStranger = await raw('GET', '/api/v1/accounts/status', { Origin: 'https://someone-elses-project.vercel.app' });
+  check('CORS narrowing: blanket *.vercel.app no longer granted', !('access-control-allow-origin' in corsVercelStranger.headers));
+  const corsHealth = await raw('GET', '/api/v1/health', { Origin: 'https://evil.example.com' });
+  check('CORS narrowing: health stays public', corsHealth.headers['access-control-allow-origin'] === '*');
+  {
+    const { createRequire } = await import('node:module');
+    const acc = createRequire(import.meta.url)('../server/accounts.js');
+    check('DB TLS: verification on by default for hosted Postgres, CA + explicit opt-out honoured',
+      acc.databaseSslConfig('postgres://u:p@ep-x.neon.tech/db?sslmode=require', {}).rejectUnauthorized === true &&
+      acc.databaseSslConfig('postgres://u:p@db.example.com/db?sslmode=verify-full', { DATABASE_SSL_CA: 'CA\\nPEM' }).ca === 'CA\nPEM' &&
+      acc.databaseSslConfig('postgres://u:p@ep-x.neon.tech/db', { DATABASE_SSL_REJECT_UNAUTHORIZED: 'false' }).rejectUnauthorized === false &&
+      acc.databaseSslConfig('postgres://u:p@localhost/db', {}) === undefined &&
+      acc.databaseSslConfig('postgres://u:p@db.example.com/db?sslmode=disable', {}) === undefined);
+  }
+  check('escalating lockout guards PIN, recovery and login failures', pentestAccountsSrc.includes('LOCKOUT_LADDER_MS') && pentestAccountsSrc.includes("recordAuthFailure('phone:' + phone)") && pentestAccountsSrc.includes("recordAuthFailure('recover:' + email)") && pentestAccountsSrc.includes("recordAuthFailure('email:' + email)"));
+  check('Super Admin actions and denied attempts are audited', pentestAccountsSrc.includes("'platform_admin_action'") && pentestAccountsSrc.includes("'platform_admin_access_denied'") && pentestAccountsSrc.includes("'/api/v1/admin/audit-log'"));
+  check('phone-media disk budget refuses without deleting', pentestServerSrc.includes('PHONE_MEDIA_MAX_BYTES') && pentestServerSrc.includes('PHONE_MEDIA_SESSION_MAX_BYTES') && pentestServerSrc.includes('phoneMediaBudgetRefusal'));
+  const aiCenterEscSrc = readFileSync(path.join(root, 'src/features/ai/aiCenterView.js'), 'utf8');
+  check('transcript/detection/note rendering escapes user text', aiCenterEscSrc.includes('${esc(seg.text)}') && aiCenterEscSrc.includes('${esc(item.text)}') && aiCenterEscSrc.includes('${esc(n.content)}') && !aiCenterEscSrc.includes('<span class="transcript-text">${seg.text}</span>'));
   const accountsClientSrc = readFileSync(path.join(root, 'src/features/accounts/accountsClient.js'), 'utf8');
   check('M7: accounts base resolver recognises brandavox hosts as production', accountsClientSrc.includes("host.endsWith('.brandavox.com')"));
   const secTxt = await raw('GET', '/.well-known/security.txt');
@@ -2060,18 +2087,25 @@ try {
   check('meetings config publishes the public meeting-house URL for fresh browsers', meetConfig.status === 200 && meetConfig.body.includes('public_url') && meetConfig.body.includes('internet_meetings'), `got ${meetConfig.status}`);
   check('guest join opens on Brandavox, Fly server behind scenes', meetPage.body.includes('https://scrinus.brandavox.com') && meetPage.body.includes('GUEST +') && readFileSync(path.join(root,'vercel.json'),'utf8').includes('/meeting/:code') && readFileSync(path.join(root,'web/meeting.html'),'utf8').includes('API_BASE'));
 
-  // CORS: a console on another origin must be able to preflight a JSON
-  // POST (create/chat/upload) and read API responses at all.
+  // CORS (narrowed 2026-12-29): a Scrinus console/guest page on a
+  // Brandavox origin preflights a meetings JSON POST successfully; an
+  // unknown origin gets no grant on token-bearing meeting routes.
   const preflight = await raw('OPTIONS', '/api/v1/meetings/create', {
+    Origin: 'https://scrinus.brandavox.com',
+    'Access-Control-Request-Method': 'POST',
+    'Access-Control-Request-Headers': 'content-type',
+  });
+  check('CORS preflight for a meetings POST succeeds from a Scrinus origin', preflight.status === 204
+    && preflight.headers['access-control-allow-origin'] === 'https://scrinus.brandavox.com'
+    && (preflight.headers['access-control-allow-methods'] || '').includes('POST')
+    && (preflight.headers['access-control-allow-headers'] || '').includes('content-type'),
+  `got ${preflight.status} methods=${preflight.headers['access-control-allow-methods']} headers=${preflight.headers['access-control-allow-headers']}`);
+  const preflightBad = await raw('OPTIONS', '/api/v1/meetings/create', {
     Origin: 'https://console.example.org',
     'Access-Control-Request-Method': 'POST',
     'Access-Control-Request-Headers': 'content-type',
   });
-  check('CORS preflight for a meetings POST succeeds', preflight.status === 204
-    && preflight.headers['access-control-allow-origin'] === '*'
-    && (preflight.headers['access-control-allow-methods'] || '').includes('POST')
-    && (preflight.headers['access-control-allow-headers'] || '').includes('content-type'),
-  `got ${preflight.status} methods=${preflight.headers['access-control-allow-methods']} headers=${preflight.headers['access-control-allow-headers']}`);
+  check('CORS preflight for a meetings POST is refused from an unknown origin', !('access-control-allow-origin' in preflightBad.headers));
   const corsGet = await raw('GET', '/api/v1/health', { Origin: 'https://console.example.org' });
   check('API responses carry Access-Control-Allow-Origin', corsGet.status === 200 && corsGet.headers['access-control-allow-origin'] === '*', `got ${corsGet.status}`);
 
@@ -3208,6 +3242,12 @@ if (process.env.SMOKE_DATABASE_URL) {
       const listedA = adminList.json?.accounts?.find((x) => x.id === aAccount);
       const listedB = adminList.json?.accounts?.find((x) => x.id === bAccount);
       check('accounts DB: platform admin lists accounts with owners + member counts', adminList.status === 200 && listedA?.ownerEmail === 'alice@smoke.test' && listedA?.memberCount === 3 && listedB?.memberCount === 1, `got ${adminList.status}`);
+      const consoleForAdmin = await req('GET', '/api/v1/admin/console', { token: paToken });
+      check('accounts DB: platform admin receives the full console markup after sign-in', consoleForAdmin.status === 200 && (consoleForAdmin.body || '').includes('console-nav'), `got ${consoleForAdmin.status}`);
+      const consoleForOwner = await req('GET', '/api/v1/admin/console', { token: aToken });
+      check('accounts DB: church owner is refused the console markup (403)', consoleForOwner.status === 403 && !(consoleForOwner.body || '').includes('console-nav'), `got ${consoleForOwner.status}`);
+      const auditLog = await req('GET', '/api/v1/admin/audit-log', { token: paToken });
+      check('accounts DB: Super Admin audit log records login + denied attempts', auditLog.status === 200 && auditLog.json?.entries?.some((e) => e.action === 'platform_admin_login_succeeded') && auditLog.json?.entries?.some((e) => e.action === 'platform_admin_access_denied'), `got ${auditLog.status}`);
       const nonAdmin = await req('GET', '/api/v1/admin/accounts', { token: aToken });
       check('accounts DB: a church owner is NOT a platform admin (403)', nonAdmin.status === 403, `got ${nonAdmin.status}`);
       // ELEVATION proof (Admin rename, 2026-12-04): the platform seat is

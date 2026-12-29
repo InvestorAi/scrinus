@@ -37,6 +37,8 @@
  */
 
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const { sendMail, mailerConfigured, buildTestEmail, scrinusEmailHtml } = require('./mailer');
 const {
   DEVELOPER_WRITE_MIN_RANK,
@@ -263,6 +265,59 @@ function authThrottleKey(key, maxAttempts = AUTH_MAX_ATTEMPTS, windowMs = AUTH_W
   entry.count += 1;
   authAttempts.set(key, entry);
   return entry.count > maxAttempts;
+}
+
+// Escalating failure lockout (security hardening 2026-12-29): the flat
+// per-IP/per-identity throttle above counts every attempt in a fixed
+// window, so a patient guesser against a 4-6 digit PIN or a security
+// answer got a fresh allowance every few minutes forever. Consecutive
+// FAILURES now lock the identity for a growing period (1m, 5m, 15m,
+// then 1h), a success clears the slate, and the level decays after an
+// hour without a failure so a locked-out owner is never locked out
+// permanently. In-memory per process, like the throttle: a restart
+// clears it, which is acceptable for a single small instance and is
+// stated honestly rather than pretending to be a distributed lock.
+const LOCKOUT_FAILURES_PER_LEVEL = 5;
+const LOCKOUT_LADDER_MS = [60, 300, 900, 3600].map((sec) => sec * 1000);
+const failureLockouts = new Map(); // key -> { failures, level, lockedUntil, lastFailureAt }
+function lockoutRetryAfterSeconds(key) {
+  if (!key || key.endsWith(':')) return 0; // no identity supplied: IP throttle still applies
+  const entry = failureLockouts.get(key);
+  if (!entry) return 0;
+  const remaining = entry.lockedUntil - Date.now();
+  return remaining > 0 ? Math.ceil(remaining / 1000) : 0;
+}
+function recordAuthFailure(key) {
+  if (!key || key.endsWith(':')) return 0;
+  const now = Date.now();
+  let entry = failureLockouts.get(key);
+  if (!entry) { entry = { failures: 0, level: 0, lockedUntil: 0, lastFailureAt: 0 }; failureLockouts.set(key, entry); }
+  if (entry.lastFailureAt && now - entry.lastFailureAt > 60 * 60 * 1000 && entry.lockedUntil <= now) {
+    entry.failures = 0; entry.level = 0;
+  }
+  entry.failures += 1;
+  entry.lastFailureAt = now;
+  if (entry.failures >= LOCKOUT_FAILURES_PER_LEVEL) {
+    entry.lockedUntil = now + LOCKOUT_LADDER_MS[Math.min(entry.level, LOCKOUT_LADDER_MS.length - 1)];
+    entry.level += 1;
+    entry.failures = 0;
+  }
+  if (failureLockouts.size > 5000) {
+    for (const [k, e] of failureLockouts) {
+      if (e.lockedUntil <= now && now - e.lastFailureAt > 60 * 60 * 1000) failureLockouts.delete(k);
+    }
+  }
+  return lockoutRetryAfterSeconds(key);
+}
+function clearAuthFailures(key) { failureLockouts.delete(key); }
+function lockoutResponse(res, json, retryAfterSeconds) {
+  try { res.setHeader('Retry-After', String(retryAfterSeconds)); } catch (e) { /* headers already sent */ }
+  return json(res, 429, {
+    ok: false,
+    error: 'too_many_attempts',
+    message: 'Too many failed attempts. Wait a while and try again, or use the email reset link.',
+    retry_after_seconds: retryAfterSeconds
+  }), true;
 }
 
 function clientIp(req) {
@@ -888,6 +943,31 @@ async function bootstrapPlatformAdmin() {
   console.log('[SCRINUS Accounts] Platform admin seeded from environment.');
 }
 
+// Database TLS (security hardening 2026-12-29): the pool previously set
+// rejectUnauthorized:false for every TLS database, so the connection was
+// encrypted but the server's identity was never checked — a network
+// attacker with any certificate could impersonate the database and read
+// every church record and session hash in transit. Verification is now
+// ON by default whenever TLS is in play (Neon and other hosted Postgres
+// present publicly trusted certificates, so this needs no new config).
+// Operators with a private CA set DATABASE_SSL_CA to its PEM (literal
+// \n escapes are accepted, as dashboards mangle real newlines); the
+// explicit opt-out DATABASE_SSL_REJECT_UNAUTHORIZED=false remains for a
+// self-signed database the operator controls, and is logged loudly.
+function databaseSslConfig(databaseUrl, env = process.env) {
+  const raw = String(databaseUrl || '');
+  let sslmode = '';
+  try { sslmode = String(new URL(raw).searchParams.get('sslmode') || '').toLowerCase(); } catch (e) { /* unparseable: fall through to host heuristics */ }
+  if (sslmode === 'disable') return undefined;
+  const tlsWanted = /neon\.tech/i.test(raw) || ['require', 'verify-ca', 'verify-full', 'prefer'].includes(sslmode);
+  if (!tlsWanted) return undefined;
+  const ca = String(env.DATABASE_SSL_CA || '').trim();
+  const rejectUnauthorized = String(env.DATABASE_SSL_REJECT_UNAUTHORIZED || '').trim().toLowerCase() !== 'false';
+  const ssl = { rejectUnauthorized };
+  if (ca) ssl.ca = ca.replace(/\\n/g, '\n');
+  return ssl;
+}
+
 async function initAccounts() {
   if (!process.env.DATABASE_URL) {
     state = 'disabled';
@@ -904,9 +984,13 @@ async function initAccounts() {
   }
   state = 'starting';
   try {
+    const ssl = databaseSslConfig(process.env.DATABASE_URL);
+    if (ssl && ssl.rejectUnauthorized === false) {
+      console.warn('[SCRINUS Accounts] WARNING: DATABASE_SSL_REJECT_UNAUTHORIZED=false — database TLS identity is NOT verified. Set DATABASE_SSL_CA for a private CA instead where possible.');
+    }
     pool = new pg.Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: /neon\.tech|sslmode=require/.test(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined,
+      ssl,
       max: 5
     });
     await pool.query(MIGRATIONS_SQL);
@@ -1847,12 +1931,24 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       // Per-email bucket as well as per-IP (L1): distributed guessing
       // against one account is throttled even from rotating IPs.
       if (authThrottleKey('email:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const loginLock = lockoutRetryAfterSeconds('email:' + email);
+      if (loginLock) return lockoutResponse(res, json, loginLock);
       const { rows } = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
       const user = rows[0];
       // Always run a verify (against a dummy hash when the email is unknown)
       // so the response time does not reveal which emails exist.
       const ok = await verifyPassword(password, user ? user.password_hash : 'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==');
-      if (!user || !ok) return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
+      if (!user || !ok) {
+        recordAuthFailure('email:' + email);
+        if (user && user.is_platform_admin) {
+          await auditAuth(user.id, email, 'platform_admin_login_failed', clientIp(req));
+        }
+        return json(res, 401, { ok: false, error: 'invalid_credentials' }), true;
+      }
+      clearAuthFailures('email:' + email);
+      if (user.is_platform_admin) {
+        await auditAuth(user.id, email, 'platform_admin_login_succeeded', clientIp(req));
+      }
       if (!user.email_confirmed_at && !user.is_platform_admin) {
         let delivery = 'not_accepted';
         try {
@@ -1881,13 +1977,19 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const phone = normalisePhone(body.phone);
       const pin = String(body.pin || '');
       if (authThrottleKey('phone:' + phone)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const pinLock = lockoutRetryAfterSeconds('phone:' + phone);
+      if (pinLock) return lockoutResponse(res, json, pinLock);
       const { rows } = phone ? await pool.query('SELECT * FROM users WHERE phone = $1 AND pin_hash IS NOT NULL', [phone]) : { rows: [] };
       let matched = null;
       for (const row of rows) {
         if (await verifyPassword(pin, row.pin_hash)) { matched = row; break; }
       }
       if (!rows.length) await verifyPassword(pin, DUMMY_HASH);
-      if (!matched) return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That phone number and PIN do not match. Check them and try again.' }), true;
+      if (!matched) {
+        recordAuthFailure('phone:' + phone);
+        return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That phone number and PIN do not match. Check them and try again.' }), true;
+      }
+      clearAuthFailures('phone:' + phone);
       if (!matched.email_confirmed_at && !matched.is_platform_admin) {
         const delivery = await issueConfirmationCodeThrottled(matched, clientIp(req), 'email_code_resend_requested');
         return emailNotConfirmed(res, json, matched, delivery);
@@ -1906,6 +2008,8 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const body = await readBody(req);
       const email = normaliseEmail(body.email);
       if (authThrottleKey('recover:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const recoverQuestionLock = lockoutRetryAfterSeconds('recover:' + email);
+      if (recoverQuestionLock) return lockoutResponse(res, json, recoverQuestionLock);
       const { rows } = isPlausibleEmail(email)
         ? await pool.query('SELECT security_question FROM users WHERE email = $1', [email])
         : { rows: [] };
@@ -1919,14 +2023,20 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
       const answer = normaliseAnswer(body.answer);
       const password = String(body.password || '');
       if (authThrottleKey('recover:' + email)) return json(res, 429, { ok: false, error: 'too_many_attempts' }), true;
+      const recoverLock = lockoutRetryAfterSeconds('recover:' + email);
+      if (recoverLock) return lockoutResponse(res, json, recoverLock);
       if (password.length < 8) return json(res, 400, { ok: false, error: 'password_too_short', message: 'Use at least 8 characters.' }), true;
       const { rows } = isPlausibleEmail(email)
         ? await pool.query('SELECT id, security_answer_hash FROM users WHERE email = $1', [email])
         : { rows: [] };
       const ok = await verifyPassword(answer, rows.length && rows[0].security_answer_hash ? rows[0].security_answer_hash : DUMMY_HASH);
       if (!rows.length || !rows[0].security_answer_hash || !ok) {
+        recordAuthFailure('recover:' + email);
+        await auditAuth(rows.length ? rows[0].id : null, email, 'security_answer_recovery_failed', clientIp(req));
         return json(res, 401, { ok: false, error: 'invalid_credentials', message: 'That answer does not match our records. Check it and try again, or use the email reset link.' }), true;
       }
+      clearAuthFailures('recover:' + email);
+      await auditAuth(rows[0].id, email, 'security_answer_recovery_succeeded', clientIp(req));
       await pool.query('UPDATE users SET password_hash = $1 WHERE id = $2', [await hashPassword(password), rows[0].id]);
       await pool.query('DELETE FROM sessions WHERE user_id = $1', [rows[0].id]);
       return json(res, 200, { ok: true, message: 'Your password has been reset. Sign in with your new password.' }), true;
@@ -2521,7 +2631,49 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
 
     // ---- Platform admin (Godswill only) --------------------------------------
     if (isAdmin) {
-      if (!user.is_platform_admin) return json(res, 403, { ok: false, error: 'platform_admin_required' }), true;
+      if (!user.is_platform_admin) {
+        await auditAuth(user.id, user.email, 'platform_admin_access_denied', clientIp(req), { method: req.method, path: pathname });
+        return json(res, 403, { ok: false, error: 'platform_admin_required' }), true;
+      }
+      // Super Admin audit (2026-12-29): every state-changing platform
+      // action is recorded (method + path only — never bodies, keys or
+      // payment values) so the owner can see what the one platform seat
+      // did and when. Reads are not audited; the console polls them.
+      if (req.method !== 'GET') {
+        await auditAuth(user.id, user.email, 'platform_admin_action', clientIp(req), { method: req.method, path: pathname });
+      }
+
+      // The full console markup is served only to a signed-in platform
+      // admin (2026-12-29): /admin itself now returns a minimal sign-in
+      // shell, so an unauthenticated visitor no longer receives the
+      // console's structure, section names and endpoint map.
+      if (req.method === 'GET' && pathname === '/api/v1/admin/console') {
+        try {
+          const html = await fs.promises.readFile(path.join(__dirname, '..', 'web', 'admin.html'), 'utf8');
+          res.writeHead(200, {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Cache-Control': 'no-store',
+            'X-Robots-Tag': 'noindex, nofollow',
+            'Referrer-Policy': 'no-referrer'
+          });
+          res.end(html);
+        } catch (err) {
+          json(res, 404, { ok: false, error: 'console_not_available' });
+        }
+        return true;
+      }
+
+      // Recent audit trail for the platform seat (login success/failure,
+      // denied attempts, state-changing actions, recovery events).
+      if (req.method === 'GET' && pathname === '/api/v1/admin/audit-log') {
+        const { rows } = await pool.query(
+          'SELECT email, action, detail, ip, created_at FROM auth_audit ORDER BY created_at DESC LIMIT 100'
+        );
+        return json(res, 200, {
+          ok: true,
+          entries: rows.map((r) => ({ email: r.email, action: r.action, detail: r.detail, ip: r.ip, at: r.created_at }))
+        }), true;
+      }
 
       if (req.method === 'GET' && pathname === '/api/v1/admin/stats') {
         const users = await pool.query('SELECT COUNT(*)::int AS n FROM users');
@@ -2842,4 +2994,4 @@ async function handleAccountsApi(req, res, pathname, parsedUrl, { json, readBody
   }
 }
 
-module.exports = { initAccounts, handleAccountsApi, handleDeveloperApi, getSoleAccountIdForUser, accountsStatus, authenticate, getCallerMaxPlanRank, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };
+module.exports = { databaseSslConfig, initAccounts, handleAccountsApi, handleDeveloperApi, getSoleAccountIdForUser, accountsStatus, authenticate, getCallerMaxPlanRank, SYNC_STORES, normaliseAssignedPlan, sanitisePaymentDetails, paymentMethodConfigured, ASSIGNABLE_PLANS, sanitiseAiIntegrations, aiIntegrationConfigured, getPlatformAiKey, getAiIntegrationStatus, getPlatformAiModel, getPlatformMeetingRelay, getPlatformControlKey, AI_PROVIDERS, STREAM_DESTINATION_IDS };
