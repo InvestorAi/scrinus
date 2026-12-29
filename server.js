@@ -225,7 +225,7 @@ function effectiveControlKey() {
 }
 function controlKeyOk(req) {
   const key = effectiveControlKey();
-  if (!key) return true;
+  if (!key) return !(process.env.FLY_APP_NAME || process.env.SCRINUS_REQUIRE_CONTROL_KEY === '1');
   const provided = req.headers['x-scrinus-control-key'] || '';
   return safeEqual(provided, key);
 }
